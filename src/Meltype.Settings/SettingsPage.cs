@@ -32,8 +32,8 @@ internal static class SettingsPage
             [nameof(Settings.EscRevertsSelectedClause), nameof(Settings.FunctionKeysAffectSelectedClause), nameof(Settings.AtokConversionKeys), nameof(Settings.PartialCommit), nameof(Settings.ConversionStartsAtLastClause)]),
         new("Control キーの割り当て", "入力中の Ctrl + 英字で使うキーです。",
             [nameof(Settings.ControlKeys), nameof(Settings.ControlKeyBindings)]),
-        new("アプリ別設定", "アプリごとに ON/OFF と種類 (一般・コード・ゲーム) を決めます。",
-            [nameof(Settings.AppRules), nameof(Settings.AppKinds)]),
+        new("アプリ別設定", "アプリごとに ON/OFF と種類 (一般・コード) を決めます。",
+            [nameof(Settings.AppRules)]),
     ];
 
     /// <param name="openGroup">まとまりのカードを押したときに、その名前で呼ぶ。null なら検索の結果 (いくつもの分類の一部) で、まとめずに並べ、分類ごとの「既定値に戻す」も出さない。</param>
@@ -48,7 +48,7 @@ internal static class SettingsPage
             // 検索の結果の 2 つ目からの分類は、前の分類と間を空ける
             if (!first) header.Margin = new Thickness(0, 24, 0, 8);
             page.Children.Add(header);
-            page.Children.Add(Cards(items, store, owner, openGroup, profileNote: first));
+            page.Children.Add(Cards(items, store, owner, openGroup));
             first = false;
             if (!search) page.Children.Add(ResetButton(category, items, store, owner));
         }
@@ -56,12 +56,9 @@ internal static class SettingsPage
     }
 
     /// <summary>項目のカードを縦に並べる。設定以外のページ (<see cref="Pages"/>) の上にも置く。openGroup があれば <see cref="Groups"/> の項目を 1 枚にまとめる。</summary>
-    public static StackPanel Cards(IEnumerable<SettingItem> items, SettingsStore store, Window owner, Action<string>? openGroup, bool profileNote = true)
+    public static StackPanel Cards(IEnumerable<SettingItem> items, SettingsStore store, Window owner, Action<string>? openGroup)
     {
         var cards = new StackPanel { Spacing = 10 };
-        // 値はトレイで選んだプロファイルにも入るので、プロファイルを使い分けている人には、どれを変えているかを出す
-        if (profileNote && store.Current.Profiles.Count > 1)
-            cards.Children.Add(new TextBlock { Text = $"プロファイル「{store.Current.ActiveProfile}」の値を変えています。", Classes = { "hint" }, Margin = new Thickness(0, 0, 0, 8) });
         var list = items.ToList();
         foreach (var item in list)
         {
