@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Meltype.Config;
 
 /// <summary>
-/// Meltype が覚えておく状態 (state.json)。ユーザーが選ぶ設定 (config.json) とは別のファイルで、プロファイルにも入れない。
+/// Meltype が覚えておく状態 (state.json)。ユーザーが選ぶ設定 (config.json) とは別のファイル。
 /// 変えたら <see cref="Save"/> で書く。
 /// </summary>
 public sealed class AppState
