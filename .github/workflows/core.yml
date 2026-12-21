@@ -4,7 +4,7 @@
 #   精度の比較   … Pull Request・マージキューの統合結果とベースの精度評価結果 (--accuracy) を比較し、新たに不正解となった事例があれば失敗とする。main の必須チェック
 #                  期待値が設定されていない事例 (よく使う語の判定) は、main から結果が変化した事例を参考情報として一覧表示する。
 #                  ベース側も統合結果の Mozc (mozc_server) を使う (MOZC_COMMIT の変更による影響は比較対象外とする)。Mozc のデータ (mozc.data) は
-#                  語の辞書を入れるので、ベース側はベースの語の辞書で作る (語の辞書の変更による影響は比較対象とする)
+#                  語の辞書と変換エンジンの補正の語句を入れるので、ベース側はベースの辞書で作る (辞書の変更による影響は比較対象とする)
 #                  関連する変更が無いときだけ計測を省略する。変更内容の検出に失敗した場合は必須チェックを失敗にする。
 # 本文を読む「報告の再現」は pr-expectations.yml。このワークフローは本文の編集 (edited) では実行しない。
 # (承認待ちのフォークの Pull Request で、編集のたびにワークフローが実行待ちとなり、互いにキャンセルされ、必須チェックが報告されないまま残るため)。
@@ -169,7 +169,7 @@ jobs:
       - uses: ./.github/actions/linux-mozc
         if: needs.changes.outputs.core == 'true'
         with:
-          words: .base/dictionaries/words
+          dictionaries: .base/dictionaries
           out: .base-mozc
       - name: 精度 (ベース)
         if: needs.changes.outputs.core == 'true'

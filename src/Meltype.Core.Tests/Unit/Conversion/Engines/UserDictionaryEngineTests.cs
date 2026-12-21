@@ -12,32 +12,29 @@ namespace Meltype.Tests;
 public static class UserDictionaryEngineTests
 {
     [Fact]
-    public static void BuiltInPhrases_AreGivenToTheEngine()
+    public static void BuiltInConjugatingWords_AreGivenToTheEngine()
     {
         var dictionary = new UserDictionary(null);
         dictionary.Add("ほんあか", "本垢");
         var words = dictionary.EngineWords().Words;
-        Assert.True(words.Contains(new UserWord("あげあしとる", "揚げ足取る", "動詞ラ行五段")), "同梱の語句を品詞と一緒に Mozc に渡す");
-        Assert.Equal(1, words.Count(w => w is { Reading: "ほんあか", Word: "本垢" }), "ユーザーの語と同じ語句は 1 つだけ渡す");
-        Assert.Equal("ほんあか", string.Join(" ", dictionary.Words.Select(w => w.Reading)), "同梱の語句はユーザー辞書の一覧に出さない");
-        Assert.True(words.Contains(new UserWord("めすがきくちょう", "メスガキ口調", "名詞")), "Zenzai の誤変換を直す語句も Mozc に渡す");
-        Assert.True(words.Contains(new UserWord("ごかいうむ", "誤解生む", "動詞マ行五段")), "語の辞書の活用する語は、Mozc に活用させるためにユーザー辞書に渡す");
-        Assert.True(!words.Any(w => w.Word == "ブルアカ"), "語の辞書の活用しない語は Mozc のデータ (mozc.data) に入っているので渡さない");
+        Assert.True(words.Contains(new UserWord("あげあしとる", "揚げ足取る", "動詞ラ行五段")), "変換エンジンの補正の活用する語句を、Mozc に活用させるために品詞と一緒に渡す");
+        Assert.True(words.Contains(new UserWord("ごかいうむ", "誤解生む", "動詞マ行五段")), "語の辞書の活用する語も渡す");
+        Assert.Equal("ほんあか", string.Join(" ", dictionary.Words.Select(w => w.Reading)), "同梱の語はユーザー辞書の一覧に出さない");
+        Assert.True(!words.Any(w => w.Word is "ブルアカ" or "メスガキ口調" or "所詮"), "活用しない語と語句は Mozc のデータ (mozc.data) に入っているので渡さない");
         Assert.Empty(dictionary.Lookup("あげあしとる"));
         Assert.Empty(new UserDictionary(null, builtIn: false).EngineWords().Words);
-        // Mozc のユーザー辞書は、語が 100 語ほど増えるとユーザーの語を含むすべての語のコストが上がる (#3047)。
-        // 同梱の語は、ユーザーが登録する分を残して半分まで
+        // Mozc のユーザー辞書の語のコストには、語の数に応じた値が足される (#3047)。同梱の語は、ユーザーが登録する分を残して半分まで
         Assert.True(new UserDictionary(null).EngineWords().Words.Count <= 50, "同梱の語を Mozc のユーザー辞書に渡しすぎない (#3047)");
     }
 
     [Fact]
-    public static void UserReading_HidesTheSamePhrase()
+    public static void UserReading_HidesTheSameBuiltInWord()
     {
         // いちがっき → 壱学期 を登録すると、同梱の語句 いち|がっき → 一|学期 で上書きしていた
         var dictionary = new UserDictionary(null);
-        Assert.True(dictionary.EngineWords().Words.Any(w => w.Word == "所詮"), "同梱の語句も渡す");
-        dictionary.Add("しょせん", "初戦");
-        Assert.True(dictionary.EngineWords().Words.Where(w => w.Reading == "しょせん").Select(w => w.Word).SequenceEqual(["初戦"]), "同じ読みの語句は渡さない");
+        Assert.True(dictionary.EngineWords().Words.Any(w => w.Word == "揚げ足取る"), "同梱の語も渡す");
+        dictionary.Add("あげあしとる", "上げ足取る");
+        Assert.True(dictionary.EngineWords().Words.Where(w => w.Reading == "あげあしとる").Select(w => w.Word).SequenceEqual(["上げ足取る"]), "同じ読みの同梱の語は渡さない");
         dictionary.Add("いちがっき", "壱学期");
         var k = new TypingHarness.Keyboard(converter: new Engine(new() { ["いちがっき"] = [new("いちがっき", "壱学期")] }), userDictionary: dictionary);
         k.Type("ichigakki ");
@@ -96,6 +93,23 @@ public static class UserDictionaryEngineTests
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> sentence = [(new("しのが", "紫乃が") { UserWord = true }, ["紫乃が", "篠が"]), (new("きた", "来た"), ["来た", "北"])];
         Assert.Equal("紫乃が|北", Text(HybridConverter.Choose(sentence, [new("しのがきた", "紫乃が北")])), "ほかの文節は Zenzai の答え");
         Assert.Equal("紫乃が|来た", Text(HybridConverter.Choose(sentence, [new("しのがきた", "篠が北")])), "登録語を残して作れなければ Mozc の結果");
+
+        static string Text(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => c.Text) ?? []);
+    }
+
+    [Fact]
+    public static void Zenzai_DoesNotReplaceEngineFixes()
+    {
+        // 変換エンジンの補正の語句 (本垢: cheap-zenzai-clone.txt) は mozc.data に入っていて、Mozc の候補に印が付かない
+        var helper = new FakeHelper("OK") { Conversion = "これ\x1fこれ\x1eほんあかだね\x1f本垢だね\x1f本赤だね" };
+        using var mozc = new MozcConverter(helper);
+        var fixedPhrase = mozc.ConvertWithCandidatesNow("これほんあかだね")!;
+        Assert.Equal("これ:False|本垢だね:True", string.Join("|", fixedPhrase.Select(s => $"{s.Clause.Text}:{s.Clause.UserWord}")), "語句の後ろに助詞・助動詞が付いた文節も語句の文節");
+        Assert.Equal("これ|本垢だね", Text(HybridConverter.Choose(fixedPhrase, [new("これほんあかだね", "これ本赤だね")])), "Mozc が選んだ語句は、Zenzai の答えで置き換えない");
+
+        helper.Conversion = "ほんあかだね\x1f本赤だね\x1f本垢だね";
+        var other = mozc.ConvertWithCandidatesNow("ほんあかだね")!;
+        Assert.False(other[0].Clause.UserWord, "Mozc が語句の表記にしなければ語句の文節でない");
 
         static string Text(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => c.Text) ?? []);
     }
