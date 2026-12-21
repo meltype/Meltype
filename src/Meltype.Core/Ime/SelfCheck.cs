@@ -61,12 +61,12 @@ public static class SelfCheck
                 if (!converter.MozcInstalled) return "(Mozc (mozc_server) が無い)";
                 // Zenzai (llama-server) は起動しない
                 // 同梱しているのに変換できないなら、配布物が壊れている (Mozc を起動できない・やり取りできない)
-                var clauses = converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = ZenzaiUse.MozcOnly })
+                var clauses = converter.Lookup("きょうはいいてんき", null)
                     ?? throw new InvalidOperationException("Mozc が変換しませんでした (理由はログの Mozc の行)");
                 var reading = converter.Reading("漢字") ?? throw new InvalidOperationException("Mozc が逆変換しませんでした (理由はログの Mozc の行)");
                 // 同梱の Mozc のデータ (mozc.data。MozcServer.LoadData) を読めていなければ、語の辞書の活用しない語 (Mozc のデータにだけある general.txt の 競プロ) が出ない。
                 // general.txt から 競プロ を消すときは、Mozc のデータにだけある別の語に替える
-                var word = string.Concat((converter.Convert(new ConversionRequest("きょうぷろ", null) { Zenzai = ZenzaiUse.MozcOnly }) ?? []).Select(c => c.Text));
+                var word = string.Concat((converter.Lookup("きょうぷろ", null) ?? []).Select(c => c.Text));
                 if (word != "競プロ") throw new InvalidOperationException($"Mozc が Mozc のデータ (mozc.data) を読んでいません (きょうぷろ → {word}。理由はログの Mozc の行)");
                 return $"{string.Concat(clauses.Select(c => c.Text))} / 漢字 → {reading} / きょうぷろ → {word}";
             }
@@ -99,10 +99,8 @@ public static class SelfCheck
             listener.Start();
             var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             var server = Task.Run(() => AnswerOnce(listener, """{"content":"今日は"}"""));
-            // 答えを確かめる Mozc は、きょうは を 今日は にするだけの偽物
-            using var mozc = new MozcConverter(new OneWordMozc());
-            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), mozc, timeoutMs: 10000);
-            var text = zenzai.Convert(new ConversionRequest("きょうは", null)) is [var clause] ? clause.Text : null;
+            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), timeoutMs: 10000);
+            var text = zenzai.Answer("きょうは", null);
             // 偽のサーバーの側で例外になったときは、その例外を出す (Wait が投げる)
             server.Wait(TimeSpan.FromSeconds(10));
             return text ?? throw new InvalidOperationException("偽の llama-server から答えを受け取れない");
@@ -140,12 +138,6 @@ public static class SelfCheck
         stream.Write(body);
     }
 
-    /// <summary>きょうは を 今日は に変換するだけの Mozc (Zenzai の自己診断で、答えを確かめるのに使う)。</summary>
-    private sealed class OneWordMozc : LineMozcEngine
-    {
-        protected override string? Send(string line) => line.StartsWith('C') ? "きょうは\x1f今日は" : "";
-    }
-
     private sealed class NoEnvironment : IImeEnvironment
     {
         public Config.InputMode? InputMethod => null;
@@ -157,7 +149,6 @@ public static class SelfCheck
 
     private sealed class NoConverter : IKanjiConverter
     {
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => null;
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => null;
+        public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => null;
     }
 }

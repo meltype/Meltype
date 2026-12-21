@@ -12,14 +12,14 @@ namespace Meltype.DevTools;
 /// </summary>
 internal abstract class TestConverter : IKanjiConverter
 {
+    /// <summary>答えを変える偽物は、変えるたびに増やす (変換サービスの控えを使わせない)。</summary>
+    public virtual int Generation { get; protected set; }
+
     public virtual string? Convert(string hiragana, string? before) => null;
 
     public virtual IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => null;
 
-
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => Answer(request.Hiragana, request.Before);
-
-    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
+    IReadOnlyList<ConversionClause>? IKanjiConverter.Convert(string hiragana, string? before) => Answer(hiragana, before);
 
     /// <summary>
     /// 読み全体の答え。無ければ、英数字の混ざった読み (githubにぷっしゅ) を、英数字の部分はそのままの文節、かなの部分はその部分だけの答えにする
@@ -56,28 +56,27 @@ internal abstract class TestConverter : IKanjiConverter
 /// </summary>
 internal sealed class MoreCandidatesConverter(IKanjiConverter inner, Func<string, IReadOnlyList<string>> more) : IKanjiConverter
 {
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => With(request, inner.Convert(request));
+    public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => With(hiragana, inner.Convert(hiragana, before));
 
-    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => With(request, inner.Cached(request));
+    public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => With(hiragana, inner.Lookup(hiragana, before));
 
-    public event Action? ResultReady
+    public int Generation => inner.Generation;
+
+    public event Action? Changed
     {
-        add => inner.ResultReady += value;
-        remove => inner.ResultReady -= value;
+        add => inner.Changed += value;
+        remove => inner.Changed -= value;
     }
 
-    private List<ConversionClause>? With(ConversionRequest request, IReadOnlyList<ConversionClause>? answer) =>
+    private List<ConversionClause>? With(string hiragana, IReadOnlyList<ConversionClause>? answer) =>
         answer?.Select(c => more(c.Reading) is { Count: > 0 } found ? c with { Candidates = found } : c).ToList()
-        ?? (more(request.Hiragana) is { Count: > 0 } only ? [new ConversionClause(request.Hiragana, request.Hiragana) { Candidates = only }] : null);
+        ?? (more(hiragana) is { Count: > 0 } only ? [new ConversionClause(hiragana, hiragana) { Candidates = only }] : null);
 }
 
-/// <summary>テストから変換エンジンを呼ぶ。deadline を渡さなければ、答えるまで待つ。</summary>
+/// <summary>テストから変換エンジンを呼ぶ。</summary>
 internal static class ConverterCalls
 {
-    public static IReadOnlyList<ConversionClause>? ConvertClauses(this IKanjiConverter converter, string hiragana, string? before, Deadline? deadline = null) =>
-        converter.Convert(new ConversionRequest(hiragana, before) { Deadline = deadline ?? Deadline.Unbounded });
-
     /// <summary>文節をつなげた文字列。変換できなければ null。</summary>
-    public static string? ConvertText(this IKanjiConverter converter, string hiragana, string? before, Deadline? deadline = null) =>
-        converter.ConvertClauses(hiragana, before, deadline) is { Count: > 0 } clauses ? string.Concat(clauses.Select(c => c.Text)) : null;
+    public static string? ConvertText(this IKanjiConverter converter, string hiragana, string? before) =>
+        converter.Convert(hiragana, before) is { Count: > 0 } clauses ? string.Concat(clauses.Select(c => c.Text)) : null;
 }

@@ -23,8 +23,8 @@ internal sealed class TestSession : IImeEnvironment
     /// <param name="lateResults">変換エンジンの答えを待たず、後から RefreshConversion で受け取るか (<see cref="SessionParts.LateResults"/>)。</param>
     /// <param name="time">キーを処理した時刻と、変換エンジンの答えを待つ時間を測る時計 (<see cref="SessionParts.Time"/>)。null なら進まない偽の時計。</param>
     public TestSession(Func<Settings> settings, IKanjiConverter? converter = null, CompositionServices? services = null, CompositionDetector? detector = null,
-        Func<string, bool, Detection.Verdict>? classifyDirect = null, bool lateResults = false, TimeProvider? time = null)
-        : this(new SessionParts(detector ?? Detection.CompositionDetector.CreateDefault(), new ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices())
+        Func<string, bool, Detection.Verdict>? classifyDirect = null, bool lateResults = false, TimeProvider? time = null, bool inline = false)
+        : this(new SessionParts(detector ?? Detection.CompositionDetector.CreateDefault(), new ConversionService(converter ?? new TypingHarness.FakeConverter(), inline), services ?? new CompositionServices())
         {
             ClassifyDirect = classifyDirect is null ? null : (letters, final, _) => classifyDirect(letters, final),
             LateResults = () => lateResults,
@@ -39,9 +39,13 @@ internal sealed class TestSession : IImeEnvironment
     /// <param name="parts">入力欄の本体を作る部品 (<see cref="MeltypeRuntime.SessionParts"/> で作ったもの)。</param>
     public TestSession(SessionParts parts, Func<Settings> settings)
     {
+        Conversion = parts.Conversion;
         MeltypeRuntime.Connect(parts.Detector, parts.Services);
         _host = new ImeHost(this, parts, settings);
     }
+
+    /// <summary>変換エンジンに頼む変換サービス。答えが後から届いたら <see cref="ConversionService.ResultReady"/> で知らせる。</summary>
+    public ConversionService Conversion { get; }
 
     public InputMode? InputMethod => null;
 

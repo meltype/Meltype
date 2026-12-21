@@ -1349,21 +1349,24 @@ public static class IssueReproTests
         auto.Press(VirtualKeys.Right);
         Assert.Equal("今日は|Make", string.Join("|", auto.Host.View!.Clauses!));
     }
-    /// <summary>Zenzai を使える変換エンジンの代わり。Zenzai にも頼む依頼と頼まない依頼 (<see cref="ConversionRequest.Zenzai"/>) の読みを記録する。</summary>
+    /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IKanjiConverter.Lookup"/>) の読みを記録する。</summary>
     private sealed class RecordingStandaloneConverter : IKanjiConverter
     {
         private readonly FakeConverter _inner = new();
         public List<string> WithZenzai { get; } = [];
         public List<string> WithoutZenzai { get; } = [];
 
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
+        public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
         {
-            (request.Zenzai != ZenzaiUse.MozcOnly ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
-            return _inner.Convert(request);
+            lock (WithZenzai) WithZenzai.Add(hiragana);
+            return ((IKanjiConverter)_inner).Convert(hiragana, before);
         }
 
-        // 控えを見るだけの問い合わせは、頼んだ読みに数えない
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
+        public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before)
+        {
+            lock (WithoutZenzai) WithoutZenzai.Add(hiragana);
+            return ((IKanjiConverter)_inner).Convert(hiragana, before);
+        }
     }
     [Fact]
     public static void Issue1737_OtherAlternativesDoNotAskZenzai()

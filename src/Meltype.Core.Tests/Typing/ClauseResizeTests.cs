@@ -251,14 +251,17 @@ public static class ClauseResizeTests
     private sealed class MutableZenzaiConverter : IKanjiConverter
     {
         public bool Zenzai { get; set; }
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => request.Hiragana switch
+        public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Answer(hiragana, Zenzai);
+        public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Answer(hiragana, zenzai: false);
+        // Zenzai を切り替えたら、控えた答えを使わない
+        public int Generation => Zenzai ? 1 : 0;
+        private static List<ConversionClause>? Answer(string hiragana, bool zenzai) => hiragana switch
         {
-            "きのうは" => [new("きのうは", "昨日は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
-            "きのう" => [new("きのう", "昨日", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
-            "は" => [new("は", "は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
+            "きのうは" => [new("きのうは", "昨日は", zenzai)],
+            "きのう" => [new("きのう", "昨日", zenzai)],
+            "は" => [new("は", "は", zenzai)],
             _ => null,
         };
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
     }
     [Fact]
     public static void Clauses_ResizedClausesReflectCurrentZenzaiAttribution()

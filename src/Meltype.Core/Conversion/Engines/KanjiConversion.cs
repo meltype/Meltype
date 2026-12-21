@@ -17,61 +17,26 @@ internal sealed record ConversionClause(string Reading, string Text, bool Zenzai
     public IReadOnlyList<string>? Candidates { get; init; }
 }
 
-/// <summary>変換エンジンへの依頼で、Zenzai の答えをどう使うか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
-internal enum ZenzaiUse
-{
-    /// <summary>Zenzai には頼まず、Mozc の答えだけを使う。</summary>
-    MozcOnly,
-
-    /// <summary>Zenzai の答えがあれば使い、無ければ Mozc の答えを使う。</summary>
-    Prefer,
-
-    /// <summary>
-    /// Zenzai が答えられる (使えて、起動している) なら、Mozc と Zenzai の両方の答えが揃うまで答えない (null)。答えられなければ Mozc の答えを使う。
-    /// 答えを待たないライブ変換の表示で使う。Prefer では、読みが伸びるたびに Mozc の答えを見せてから Zenzai の答えに替えるので、見せた漢字が揺れる。
-    /// Mozc の答えも待つのは、Zenzai の答えを使うかを Mozc の答えと比べて決める (<see cref="HybridConverter.Choose"/>) ため。
-    /// </summary>
-    Require,
-}
-
-/// <summary>変換エンジンへの依頼。</summary>
-/// <param name="Hiragana">読み。</param>
-/// <param name="Before">
-/// キャレットの前の確定済みの文字列そのまま (変換の文脈として使うだけで、結果には含めない)。どこまでをどう使うかは変換エンジンが決める。
-/// </param>
-internal sealed record ConversionRequest(string Hiragana, string? Before)
-{
-    /// <summary>
-    /// Zenzai の答えをどう使うか。英日の区切りの 2 番目以降の案と、文節ごとの候補に足す「その読みだけの変換」は Zenzai に頼まない (<see cref="ZenzaiUse.MozcOnly"/>)。
-    /// Zenzai は最後に頼まれた 1 件だけを裏で処理するので、案ごとに頼むと、いちばん良い案の依頼が後の案の依頼に上書きされて答えが遅れる。
-    /// 文節ごとに頼むと、文節の数だけ待たされる (CPU のみで、文節に分かれた文の変換 1 回あたり中央値 98 ミリ秒増えた)。
-    /// </summary>
-    public ZenzaiUse Zenzai { get; init; } = ZenzaiUse.Prefer;
-
-    /// <summary>答えを待ってよい時刻。過ぎても答えが無ければ null を返し、答えができたら <see cref="IKanjiConverter.ResultReady"/> で知らせる。</summary>
-    public Deadline Deadline { get; init; } = Deadline.Unbounded;
-}
-
 /// <summary>
-/// ひらがな → 漢字かな混じりの変換。Meltype 自身は変換の辞書を持たず、全 OS で Mozc (と Zenzai) を使う (<see cref="HybridConverter"/>)。
+/// ひらがな → 漢字かな混じりの変換。Meltype 自身は変換の辞書を持たず、全 OS で Mozc と Zenzai を使う (<see cref="HybridConverter"/>)。
+/// 答えるまで待つ (Mozc の応答・Zenzai の推論) ので、入力スレッドでは呼ばない。入力スレッドからは Conversion の ConversionService が、ワーカーで呼んで答えを控える。
 /// </summary>
 internal interface IKanjiConverter
 {
-    /// <summary>文節に区切って変換する。変換できなければ (変換エンジンが使えない・Deadline までに答えが無い) null。</summary>
-    IReadOnlyList<ConversionClause>? Convert(ConversionRequest request);
+    /// <summary>文の変換: 文節に区切った、いちばん良い答え。before はキャレットの前の確定済みの文字列そのまま (文脈にするだけで、結果には含めない)。変換できなければ null。</summary>
+    IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before);
 
     /// <summary>
-    /// <see cref="Convert"/> と同じ答えのうち、控えにあるものだけ。無ければ null で、変換エンジンには頼まない (<see cref="ResultReady"/> も起きない)。
-    /// Mozc・Zenzai は最後に頼まれた 1 件だけを処理する (LatestRequestWorker) ので、見せられる答えを探すだけの問い合わせで、本当に要る依頼を上書きしない。
-    /// 答えを同期で返す変換エンジンは、Convert と同じ答え。
+    /// 辞書を引くだけの安い変換 (文節に区切り、文節ごとの候補つき)。英日の区切りの 2 番目以降の案と、文節の候補に足す「その読みだけの変換」に使う。
+    /// 案ごと・文節ごとに <see cref="Convert"/> を頼むと、その数だけ推論を待つ (CPU のみで、文節に分かれた文の変換 1 回あたり中央値 98 ミリ秒増えた)。
     /// </summary>
-    IReadOnlyList<ConversionClause>? Cached(ConversionRequest request);
+    IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Convert(hiragana, before);
 
-    /// <summary>
-    /// Deadline の後に変換エンジンのキャッシュに結果が入った (または変換エンジンが使えるようになった)。ワーカーのスレッドで呼ぶ。
-    /// 受け取った側は入力スレッドに移して RefreshConversion を呼ぶ。結果を渡さないので、古い読みの結果は表示に使われない。
-    /// </summary>
-    event Action? ResultReady { add { } remove { } }
+    /// <summary>同じ要求への答えが変わりうるたびに変わる値 (ユーザー辞書を入れ替えた・Zenzai が答えられるようになった・休み始めた)。答えの控えは、この値が同じ間だけ使う。</summary>
+    int Generation => 0;
+
+    /// <summary><see cref="Generation"/> が、要求と関係なく変わった (Zenzai が起動した)。どのスレッドからも呼ぶ。</summary>
+    event Action? Changed { add { } remove { } }
 }
 
 /// <summary>キャレットの前の確定済みの文字列から、変換エンジンが文脈に使う部分を取り出す。</summary>

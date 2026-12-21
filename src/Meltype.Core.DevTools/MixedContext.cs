@@ -33,7 +33,6 @@ internal static class MixedContext
             if (line.Split('\t') is not [var keys, var expected, var category, .. var others])
                 throw new FormatException($"「打つキー<Tab>期待<Tab>種類」の形ではありません: {line}");
             string[] correct = [expected, .. others];
-            henkan.Reset();
             var mozc = Jht.Try(keys, expected, henkan.Keyboard);
             bool? withZenzai = null;
             if (zenzai is not null)

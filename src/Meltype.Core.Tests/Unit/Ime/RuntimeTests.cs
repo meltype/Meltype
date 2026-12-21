@@ -21,7 +21,7 @@ public static class RuntimeTests
         using var runtime = new MeltypeRuntime(directory.Path);
         Assert.True(runtime.Settings.Current.UseZenzai);
         var converter = runtime.CreateConverter(directory.Path, new FakeMozc(FakeMozc.Answer));
-        Assert.True(converter.ConvertClauses("きょう", null) is [{ Text: "今日", Zenzai: false }]);
+        Assert.True(converter.Convert("きょう", null) is [{ Text: "今日", Zenzai: false }]);
         Assert.Equal("llama-server かモデルが見つかりません", runtime.ZenzaiStatus());
     }
 
@@ -37,7 +37,7 @@ public static class RuntimeTests
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
         // 変換すると Zenzai (偽の llama-server) を起動する
-        runtime.CreateConverter(app.Path).ConvertClauses("きょう", null);
+        runtime.CreateConverter(app.Path).Convert("きょう", null);
         var records = ZenzaiConverter.ServerRecords(directory.Path);
         string? record = null;
         for (var i = 0; i < 100 && record is null; i++)
@@ -99,7 +99,7 @@ public static class RuntimeTests
             settings.DirectModeAutoDetect = true;
             return settings;
         });
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
+        var parts = runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()), _ => null);
         var session = new TestSession(parts, () => runtime.Settings.Current);
         session.Direct = true;
         foreach (var c in "konnnichiha") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
@@ -121,7 +121,7 @@ public static class RuntimeTests
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><array><dict><key>phrase</key><string>雪代</string><key>shortcut</key><string>ゆきしろ</string></dict></array></plist>
             """);
-        new TestSession(runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null), () => runtime.Settings.Current)
+        new TestSession(runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()), _ => null), () => runtime.Settings.Current)
             .HandleKey('A', 'a', false, false, false, false);
         Assert.Equal("雪代", runtime.UserDictionary.Lookup("ゆきしろ") is [var word, ..] ? word : "(なし)");
     }

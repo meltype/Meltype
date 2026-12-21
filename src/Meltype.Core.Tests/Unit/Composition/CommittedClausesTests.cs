@@ -162,6 +162,9 @@ public static class CommittedClausesTests
             var history = new ConversionHistory(null);
             var converter = new LateItteConverter { Answered = shownBeforeF6 };
             var (state, env) = Composing("itte", liveConversion: true, converter, new CompositionServices { History = history }, lateResults: true);
+            // 打鍵の依頼の答えが届いてから表示を作り直す
+            env.Conversion.Convert("いって", null, Conversion.ConversionUse.Sentence, Conversion.Engines.Deadline.Unbounded);
+            CompositionController.RefreshConversion(state, env);
             Press(state, env, VirtualKeys.F6);
             converter.Answered = true;
             CompositionController.RefreshConversion(state, env);
@@ -172,7 +175,15 @@ public static class CommittedClausesTests
 
     private sealed class LateItteConverter : TestConverter
     {
-        public bool Answered { get; set; }
+        public bool Answered
+        {
+            get;
+            set
+            {
+                field = value;
+                Generation++;
+            }
+        }
 
         public override string? Convert(string hiragana, string? before) => Answered && hiragana == "いって" ? "言って" : null;
     }

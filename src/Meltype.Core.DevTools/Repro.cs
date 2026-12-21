@@ -256,7 +256,7 @@ internal static class Checks
             {
                 case Input.Reading(var reading):
                     {
-                        var found = candidates.Lookup(reading).Concat(Conversion.ClauseCandidates.AnswerCandidates(mozc?.ConvertClauses(reading, null))).Distinct().ToList();
+                        var found = candidates.Lookup(reading).Concat(Conversion.ClauseCandidates.AnswerCandidates(mozc?.Convert(reading, null))).Distinct().ToList();
                         results.Add(new(typed, expected, "候補", string.Join(" ", found.Take(12)), found.Contains(expected)));
                         break;
                     }
@@ -265,7 +265,6 @@ internal static class Checks
                         var k = henkan.Keyboard();
                         k.Type(keys + "\n");
                         var entered = k.Host.Document;
-                        henkan.Reset();
                         var s = henkan.Keyboard();
                         s.Type(keys + " ");
                         var view = s.Host.View;
@@ -277,7 +276,6 @@ internal static class Checks
                 default:
                     throw new InvalidOperationException($"入力の種類を確かめていません: {typed}");
             }
-            henkan.Reset();
         }
         // MozcConverter は失敗を null や空の候補で返すので、Mozc なしの結果で通っていないことを確かめる
         if (mozc is not null && mozc.ConvertText("にほんご", null) is null) throw new InvalidOperationException("Mozc を起動できないか、Mozc が応答しませんでした");
@@ -306,12 +304,6 @@ internal sealed class Henkan
         try { if (Directory.Exists(ProfileDirectory)) Directory.Delete(ProfileDirectory, recursive: true); } catch { }
     }
 
-    /// <summary>続けて試すとき (--jht-batch)、前の文の控えを次の文に持ち越さない (1 文ずつ起動したときと同じ結果にする)。</summary>
-    public void Reset()
-    {
-        if (_mozc.IsValueCreated) _mozc.Value?.ClearCache();
-    }
-
     private readonly Lazy<Conversion.Engines.MozcConverter?> _mozc;
     private readonly Lazy<Conversion.Engines.ZenzaiConverter?> _zenzai;
     private readonly Lazy<Dictionary.TranslationDictionary> _translations = new(Dictionary.TranslationDictionary.Load);
@@ -323,8 +315,8 @@ internal sealed class Henkan
         _zenzai = new(() =>
             // Zenzai の答えは Mozc の候補で確かめるので、Mozc が無い (--judge-only) なら使わない
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
-            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model && _mozc.Value is { } mozc
-                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), mozc, ZenzaiTimeoutMs)
+            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model && _mozc.Value is not null
+                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), ZenzaiTimeoutMs)
                 : null);
     }
 

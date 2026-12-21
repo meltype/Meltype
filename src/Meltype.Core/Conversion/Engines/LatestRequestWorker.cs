@@ -9,7 +9,7 @@ namespace Meltype.Conversion.Engines;
 /// 1 つのループで、処理中の 1 件と最後に頼まれた 1 件だけを処理する。古い予約は処理せずに捨てる。
 /// 打鍵が続く間の要求は、処理中に予約を上書きすることでまとまる (処理を始める前には待たない。待っても、処理中でない間に
 /// 読みが続けて変わることはほとんど無く、推論の回数が減らずに答えが遅れるだけだった)。
-/// 結果は process が変換エンジンのキャッシュに入れる (入力スレッドは次の問い合わせでキャッシュから読む)。
+/// 結果は process が変換サービスの控えに入れる (入力スレッドは次の問い合わせで控えから読む)。
 /// </summary>
 /// <param name="process">1 件を処理する。thread pool のスレッドで呼ぶ。</param>
 internal sealed class LatestRequestWorker<TRequest> : IDisposable
@@ -35,15 +35,6 @@ internal sealed class LatestRequestWorker<TRequest> : IDisposable
 
     /// <summary>request を最後の要求にする。処理中の要求と同じなら、古い予約を捨てるだけ。</summary>
     public void Submit(TRequest request) => Enqueue(request);
-
-    /// <summary>処理中も予約も無いときだけ、request を頼む。答えを待っている要求の予約を上書きしない。</summary>
-    public void SubmitIfIdle(TRequest request)
-    {
-        lock (_gate)
-        {
-            if (_active is null && !_pending.Reader.TryPeek(out _)) Enqueue(request);
-        }
-    }
 
     /// <summary>request を最後の要求にして、処理が終わるまで deadline まで待つ。終わった (または処理の予定が無い) なら true。</summary>
     public bool SubmitAndWait(TRequest request, Deadline deadline) => deadline.Wait(Enqueue(request));
