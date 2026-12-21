@@ -13,7 +13,6 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
 using Meltype.Config;
-using Meltype.Dictionary;
 
 namespace Meltype.SettingsApp;
 
@@ -73,16 +72,13 @@ internal sealed class MainWindow : Window
         MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけのユーザー辞書の語などが消える
-        Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup))];
+        Page[] others = [.. Pages.All(this, _store, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup))];
         _pages = [.. _catalog.Where(g => others.All(p => p.Title != g.Category))
             .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, OpenGroup), ShowsSettings: true))
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
-        // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
-        _view = args is ["--add-word", .. var word]
-            ? new View.Browsing(_pages.Single(p => p.Title == UserDictionaryPage.Title), new UserWord(word.ElementAtOrDefault(1) ?? "", word.ElementAtOrDefault(0) ?? ""))
-            : new View.Browsing(_pages[0]);
+        _view = new View.Browsing(_pages[0]);
         Show(keepOffset: false);
         // --release-notes: 更新したあとの初めての起動で、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) がリリースノートを出させる
         if (args is ["--release-notes"]) Opened += async (_, _) => await ReleaseNotesWindow.Show(this, _store, updated: true);
@@ -144,8 +140,8 @@ internal sealed class MainWindow : Window
     {
         private View() { }
 
-        /// <summary>一覧で選んだページ。AddWord は起動の引数でユーザー辞書の登録欄に入れる語 (ほかのページに移ったら捨てる)。</summary>
-        public sealed record Browsing(Page Page, UserWord? AddWord = null) : View;
+        /// <summary>一覧で選んだページ。</summary>
+        public sealed record Browsing(Page Page) : View;
 
         /// <summary>すべての分類から Words に一致する設定。検索欄を空にしたら Back のページに戻る。</summary>
         public sealed record Searching(string[] Words, Page Back) : View;

@@ -46,6 +46,14 @@ POS_OF_CLASS = {
 }
 HIRAGANA = re.compile(r"^[ぁ-ゖゝゞー]+$")
 ASCII_LETTER = re.compile(r"[A-Za-z]")
+# 英字とかなが混ざる読み (IgGそがいやく・みとうjr。WordDictionary.IsLetterKana)。英字の語も入れ、英字を小文字にした読みも入れる
+# (Meltype は打った大文字・小文字のまま Mozc に頼み、Mozc は大文字・小文字を区別して引く。WordDictionary.MozcReadings)
+LETTER_KANA = re.compile(r"^[ぁ-ゖゝゞー!-~]+$")
+KANA = re.compile(r"[ぁ-ゖー]")
+
+
+def is_letter_kana(reading: str) -> bool:
+    return bool(LETTER_KANA.match(reading) and ASCII_LETTER.search(reading) and KANA.search(reading))
 
 
 def load_merge_ut():
@@ -75,18 +83,25 @@ def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str, int]]:
                 continue
             surface, *fields = line.split("\t")
             word_class = next((f[len("CLASS "):] for f in fields if f.startswith("CLASS ")), None)
-            if word_class not in POS_OF_CLASS or "VARIANT" in fields or ASCII_LETTER.search(surface):
+            if word_class not in POS_OF_CLASS or "VARIANT" in fields:
                 continue
             for field in fields:
                 if not field.startswith("READING "):
                     continue
                 reading, *flags = field[len("READING "):].split(" ")
-                if "SHORTENED" in flags or "MISSPELLED" in flags or not HIRAGANA.match(reading):
+                if "SHORTENED" in flags or "MISSPELLED" in flags:
                     continue
+                if is_letter_kana(reading):
+                    keys = {reading, reading.lower()}
+                elif ASCII_LETTER.search(surface) or not HIRAGANA.match(reading):
+                    continue
+                else:
+                    keys = {reading}
                 cost = RARE_COST if "RARE" in flags else COST
-                # 2 つの辞書にある語は、安いほうのコストにする
-                if (reading, surface) not in result or cost < result[(reading, surface)][1]:
-                    result[(reading, surface)] = (word_class, cost)
+                for key in keys:
+                    # 2 つの辞書にある語は、安いほうのコストにする
+                    if (key, surface) not in result or cost < result[(key, surface)][1]:
+                        result[(key, surface)] = (word_class, cost)
     return [(reading, surface, word_class, cost) for (reading, surface), (word_class, cost) in result.items()]
 
 

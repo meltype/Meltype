@@ -1,10 +1,9 @@
 # Meltype 語の辞書: ゲーム (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # ゲームの会社。
-# ローマ字として最後まで読める綴り (zozo・konami・casio) は日本語の語とぶつかるので、SPELLING を書かない。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
 CAPCOM	CLASS PROPER_NOUN	SPELLING capcom	READING かぷこん
-KONAMI	CLASS PROPER_NOUN	READING こなみ
+KONAMI	CLASS PROPER_NOUN	SPELLING konami	READING こなみ
 SQUARE ENIX	CLASS PROPER_NOUN	READING すくうぇあえにっくす	READING すくえに SHORTENED
 BANDAI NAMCO	CLASS PROPER_NOUN	READING ばんだいなむこ	READING ばんなむ SHORTENED
 SEGA SAMMY	CLASS PROPER_NOUN	READING せがさみー

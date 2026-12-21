@@ -85,7 +85,7 @@ internal sealed class WordJudge
         return _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
     }
 
-    /// <summary>同梱のよく使う英単語の一覧 (english-words.txt) にある語か。</summary>
+    /// <summary>同梱のよく使う英単語の一覧 (english-words.generated.txt) にある語か。</summary>
     internal static bool IsCommonEnglishWord(ReadOnlySpan<char> lower) => BuiltInWordChecker.Shared.IsWord(lower);
 
     /// <summary>同梱の英単語の辞書・固有名詞にある語か、ユーザーが英字に直して覚えた語か (ok、github)。よく使う英単語の一覧は使わない。</summary>
@@ -152,7 +152,7 @@ internal sealed class WordJudge
         return Romaji.AnalyzeFragment(rest) is not { IsValid: true, Partial: "" } || IsListedEnglishWord(learning, rest);
     }
 
-    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/special/names.txt) になるか (Takahashi・Sato)。</summary>
+    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/special/names.generated.txt) になるか (Takahashi・Sato)。</summary>
     internal bool IsJapaneseName(ReadOnlySpan<char> span, ReadOnlySpan<char> lower)
     {
         for (var i = 1; i < span.Length; i++)
@@ -195,7 +195,7 @@ internal sealed class WordJudge
     /// 1 文字は a・i と、チャットの略し方の u (you)・r (are) だけ。
     /// </summary>
     /// <remarks>
-    /// 知っている英単語 (DictionarySource.LoadEnglish) の -s の形 (deploys) も語にする。english-words.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
+    /// 知っている英単語 (DictionarySource.LoadEnglish) の -s の形 (deploys) も語にする。english-words.generated.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
     /// </remarks>
     internal bool IsLatticeEnglishWord(LanguageMemory? learning, ReadOnlySpan<char> lower)
     {

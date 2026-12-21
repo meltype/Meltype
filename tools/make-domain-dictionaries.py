@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# 分野ごとの辞書 dictionaries/words/domain-*.txt を、外部の辞書から作る (#1650)。
+# 分野ごとの辞書 dictionaries/words/domain-*.generated.txt を、外部の辞書から作る (#1650)。
 # 出力は「読み<Tab>表記<Tab>CLASS[<Tab>SHORTENED]」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
 #
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/domain-medical.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-it.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/words/domain-stations.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/domain-names.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/domain-laws.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-railways.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/domain-medical.generated.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-it.generated.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/words/domain-stations.generated.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns.generated.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/domain-names.generated.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/domain-laws.generated.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-railways.generated.txt
 #
 # どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
 #
@@ -40,13 +40,13 @@ KANJI = re.compile(r'[\u3400-\u9fff々〆ヶ]')
 
 # よく使う語の読み。この読みは変換エンジンの候補で足りていて、分野の語 (きょう → 京・恭) を足すと、ふだんの語の候補 (ひらがな) が後ろに押される。
 # 分野の語は、よく使う語に無い読みだけにする。Core が日英の区切りでよく使う語として読むもの (WordDictionary.JudgingTexts の Common) と同じで、
-# dictionaries/special/readings.txt と、語の辞書と dictionaries/special/ の Mozc・Zenzai が誤変換する語の辞書 (WordDictionary.EngineFixNames) の、英字の表記でない語の RARE でないひらがなの読み
+# dictionaries/special/readings.generated.txt と、語の辞書と dictionaries/special/ の Mozc・Zenzai が誤変換する語の辞書 (WordDictionary.EngineFixNames) の、英字の表記でない語の RARE でないひらがなの読み
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def common_readings():
     readings = set()
-    for line in (ROOT / 'dictionaries' / 'special' / 'readings.txt').read_text(encoding='utf-8').splitlines():
+    for line in (ROOT / 'dictionaries' / 'special' / 'readings.generated.txt').read_text(encoding='utf-8').splitlines():
         if line and not line.startswith('#'):
             readings.add(line.split('\t')[0])
     engine_fixes = [ROOT / 'dictionaries' / 'special' / name for name in ('cheap-zenzai-clone.txt', 'zenzai-guesses-wrong.txt')]
@@ -236,7 +236,7 @@ def medical(folder):
         '# Meltype 分野の辞書: 医療 (病名・症状・医薬品・体の部位)',
         '# 元データ: JMED-DICT-mini ver 1.1.2 (奈良先端科学技術大学院大学 ソーシャル・コンピューティング研究室) https://sociocom.naist.jp/jmed-dict/',
         '# ライセンス: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)。',
-        '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
+        '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
     return header, entries, []
 
@@ -251,7 +251,7 @@ def it(path):
         '# Meltype 分野の辞書: 情報 (高等学校の情報科の用語)',
         '# 元データ: IDiME (https://github.com/ssvp003/IDiME)。情報処理学会 情報入試委員会「情報科全教科書用語リスト 第2版」をもとにしたもの',
         '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
-        '# 加工: 読みがひらがなだけの行を、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
+        '# 加工: 読みがひらがなだけの行を、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
     return header, entries, []
 
@@ -284,7 +284,7 @@ def skk(*paths):
         '# 元データ: SKK 辞書 https://github.com/skk-dev/dict',
         *[f'# {n}' for n in dict.fromkeys(notices)],
         '# ライセンス: GPL-2.0-or-later (各ファイルの先頭の「version 2, or (at your option) any later version」)。Meltype では GPL-3.0-or-later で使う。',
-        '# 加工: 送り仮名の無い語の候補から注釈と式を除き、読みがひらがなだけの語を取り出した。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
+        '# 加工: 送り仮名の無い語の候補から注釈と式を除き、読みがひらがなだけの語を取り出した。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
     return header, entries, []
 
@@ -420,8 +420,8 @@ def wikidata(path):
         '# Meltype 分野の辞書: 鉄道 (日本の鉄道路線・鉄道事業体・運転系統の名前)',
         '# 元データ: Wikidata (https://www.wikidata.org/)。鉄道路線 (Q728937)・鉄道事業体 (Q249556)・鉄道の運転系統 (Q15141321) のうち、国 (P17) が日本で仮名表記 (P1814) のある項目',
         '# ライセンス: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)。',
-        '# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.txt) は除いた。',
-        '# 駅名は domain-stations.txt (SKK 辞書)。手で書いた鉄道の用語は domain-railways-terms.txt',
+        '# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.generated.txt) は除いた。',
+        '# 駅名は domain-stations.generated.txt (SKK 辞書)。手で書いた鉄道の用語は domain-railways-terms.txt',
     ]
     return header, entries, []
 

@@ -1,8 +1,8 @@
 # Meltype 分野の辞書: 鉄道 (日本の鉄道路線・鉄道事業体・運転系統の名前)
 # 元データ: Wikidata (https://www.wikidata.org/)。鉄道路線 (Q728937)・鉄道事業体 (Q249556)・鉄道の運転系統 (Q15141321) のうち、国 (P17) が日本で仮名表記 (P1814) のある項目
 # ライセンス: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)。
-# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.txt) は除いた。
-# 駅名は domain-stations.txt (SKK 辞書)。手で書いた鉄道の用語は domain-railways-terms.txt
+# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.generated.txt) は除いた。
+# 駅名は domain-stations.generated.txt (SKK 辞書)。手で書いた鉄道の用語は domain-railways-terms.txt
 # Mozc (MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せる語は除いた。
 # 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py wikidata … | node tools/to-word-dictionary.ts
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)

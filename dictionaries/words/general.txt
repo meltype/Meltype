@@ -37,6 +37,11 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 # Issue #3026・#2971 (Mozc は いち|い・め|けん と分ける)
 一意	CLASS NOUN	READING いちい
 目検	CLASS SURU_NOUN	READING めけん
+# Issue #3373 (週刊少年ジャンプの作品名)
+マッシュル	CLASS PROPER_NOUN	READING まっしゅる
+# 英字とかなが混ざる読みの語。英字の部分は、当てる大文字・小文字で書く (IgG は igg・IgG で打つと当たり、IGG では当たらない)
+IgG阻害薬	CLASS NOUN	READING IgGそがいやく
+未踏ジュニア	CLASS PROPER_NOUN	READING みとうjr
 # 辞書追加リクエストのメモの語
 蛍石	CLASS NOUN	READING けいせき
 珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん
@@ -126,7 +131,7 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 通る	CLASS VERB_GODAN_R	READING とうる
 通す	CLASS VERB_GODAN_S	READING とうす
 通り	CLASS NOUN	READING とうり
-# 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.txt に無い読み)。
+# 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.generated.txt に無い読み)。
 # Mozc が出せる語も書く。判定は RARE の読みを、よく使う語でない語として扱う (WordDictionary.JudgingTexts)
 ほんと	CLASS NOUN	READING ほんと
 ほんとに	CLASS NOUN	READING ほんとに

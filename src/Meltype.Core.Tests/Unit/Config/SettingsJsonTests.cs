@@ -274,6 +274,16 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_RemovedHotkeysAreIgnored()
+    {
+        // 前の版の一時停止 / 再開と単語の登録のホットキー (Windows)
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"PauseHotkey\": \"Ctrl+Alt+Shift+A\", \"RegisterWordHotkey\": \"\", \"ZSymbols\": false }");
+        Assert.True(Settings.Load(path) is { ZSymbols: false }, "ほかの設定も読む");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
     public static void SettingsJson_V7ValuesMoveToV8Choices()
     {
         // v8 で 1 つの選択肢にまとめた項目・アプリ別設定に移したアプリの一覧を移す。消した項目は保存で消える

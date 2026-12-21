@@ -256,7 +256,7 @@ internal static class KeyReader
         // 1 つだけの w は、日本語のかなの後ろ (きた + w) のときだけ笑いとみなす
         if (count == 1 && !(start > 0 && state.Units[start - 1].Kana is [var kana, ..] && kana is >= 'ぁ' and <= 'ヺ')) return end;
         // 前から続く英単語の終わり (aww・new・show) なら笑いではない。英単語とみなすのは、英字の並びの頭から始まる語か、同梱の辞書の語だけ
-        // (english-words.txt の短い語が音の途中から見つかる kiyagat|taw の taw で、笑いの w を英字にしていた)
+        // (english-words.generated.txt の短い語が音の途中から見つかる kiyagat|taw の taw で、笑いの w を英字にしていた)
         var letters = string.Concat(state.Units.Skip(start).Take(end - start).Select(u => u.Raw)) + pending;
         var laugh = letters;
         for (var i = start - 1; i >= 0 && IsLetters(state.Units[i]); i--)

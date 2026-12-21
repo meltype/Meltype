@@ -196,9 +196,6 @@ public sealed class MeltypeRuntime : IDisposable
         _keyCounter.Count(key.Vk, key.Ch, DateTime.Now);
     }
 
-    /// <summary>単語の登録のホットキー (Windows) 用: 選んでいた語の読みを推測する。分からなければ空。</summary>
-    public string GuessReading(string word) => Converter.Reading(word) ?? "";
-
     /// <summary>変換エンジン (テストでは <see cref="StartConverter"/> を通さずに作って直接使う)。</summary>
     internal HybridConverter CreateConverter(string appDirectory, IMozcEngine? mozcEngine = null)
     {

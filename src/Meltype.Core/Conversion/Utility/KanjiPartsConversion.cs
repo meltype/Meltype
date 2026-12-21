@@ -11,7 +11,7 @@ namespace Meltype.Conversion.Utility;
 /// <summary>
 /// 部首・構成要素の呼び名を「に」でつないだ読み (ごんべんにふるとり) に、それらをすべて含む漢字 (誰・讎 …) を出す (#345)。
 /// 読みが分からない字や、口で説明された字を打つのに使う。
-/// 呼び名は dictionaries/special/radicals.txt、漢字の構成要素と並び (よく使う字が先) は dictionaries/special/kanji-parts.txt (KRADFILE・KANJIDIC2)。
+/// 呼び名は dictionaries/special/radicals.txt、漢字の構成要素と並び (よく使う字が先) は dictionaries/special/kanji-parts.generated.txt (KRADFILE・KANJIDIC2)。
 /// 左右・上下の配置は KRADFILE に無いので見ない (同じ要素を含む字は並べて出す)。KRADFILE の要素は集合なので、
 /// 同じ要素を重ねた字 (林・森) は説明と区別できない。
 /// 候補は説明どおりの字 (余分な要素の少ない字) から出す。ほかの要素も含む字 (護 = 言 + 隹 + 又 …) はその後ろ。
@@ -30,7 +30,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
     public UtilityCandidates? Convert(UtilityInput input)
     {
         if (input.Reading is not { } reading || Find(reading) is not { Count: > 0 } found) return null;
-        // 呼び名を「に」でつないだ読みは、ふだんの語・句には無い (readings.txt の語はどれも当てはまらないことをテストで確かめる)。
+        // 呼び名を「に」でつないだ読みは、ふだんの語・句には無い (readings.generated.txt の語はどれも当てはまらないことをテストで確かめる)。
         // 漢字を最初の候補にし、後ろに変換エンジンの候補 (言偏にふるとり。字の書き方を説明するときに打つ) も残す (Prepend)。
         // 漢字は時刻や設定で変わらないので、選んだら学習してよい
         return new UtilityCandidates(found, UtilityPlacement.Prepend) { Learnable = true };
@@ -47,7 +47,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
         if (!StartsWithRadicalName(reading, names)) return [];
         var descriptions = Parse(reading, names).Where(parts => parts.Count >= 2).ToList();
         if (descriptions.Count == 0) return [];
-        // 説明どおりの字 (説明に無い要素の少ない字) を先に。同じなら kanji-parts.txt の順 (よく使う字が先)。OrderBy は同じ値の順を保つ
+        // 説明どおりの字 (説明に無い要素の少ない字) を先に。同じなら kanji-parts.generated.txt の順 (よく使う字が先)。OrderBy は同じ値の順を保つ
         return kanji
             .Select(k => (k.Kanji, Extra: descriptions.Where(parts => parts.All(k.Parts.Contains)).Select(parts => k.Parts.Count(p => !parts.Contains(p))).DefaultIfEmpty(-1).Min()))
             .Where(k => k.Extra >= 0)
@@ -55,7 +55,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
             .Select(k => k.Kanji).Take(MaxCandidates).ToList();
     }
 
-    /// <summary>読みが、ふだんの語の読み (readings.txt) でない呼び名と「に」で始まるか。</summary>
+    /// <summary>読みが、ふだんの語の読み (readings.generated.txt) でない呼び名と「に」で始まるか。</summary>
     private static bool StartsWithRadicalName(string reading, FrozenDictionary<string, string> names)
     {
         for (var length = 1; length < reading.Length; length++)
@@ -92,7 +92,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
             var fields = line.Split('\t');
             if (fields.Length == 2) names[fields[0]] = fields[1];
         }
-        var kanji = DictionarySource.DataLines(DictionarySource.ReadEmbedded("kanji-parts.txt"))
+        var kanji = DictionarySource.DataLines(DictionarySource.ReadEmbedded("kanji-parts.generated.txt"))
             .Select(line => line.Split('\t'))
             .Select(fields => (fields[0], fields[1].Split(' ').ToHashSet(StringComparer.Ordinal)))
             .ToArray();

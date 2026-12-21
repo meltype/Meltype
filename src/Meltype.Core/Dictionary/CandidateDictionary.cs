@@ -8,7 +8,7 @@ namespace Meltype.Dictionary;
 
 /// <summary>
 /// 変換候補の補助辞書 (読み → 候補)。語の辞書の語 (RARE の読みは変換エンジンが出せない英字の語・略語・記号だけ) と絵文字を足す。
-/// 組み込みの語の辞書 (dictionaries/words/)・絵文字の辞書 (dictionaries/special/emoji.txt・emoji-cldr.txt) と、%LOCALAPPDATA%\Meltype\dictionaries\candidates.txt
+/// 組み込みの語の辞書 (dictionaries/words/)・絵文字の辞書 (dictionaries/special/emoji.txt・emoji-cldr.generated.txt) と、%LOCALAPPDATA%\Meltype\dictionaries\candidates.txt
 /// (1 行に「読み 候補 候補 …」。# 以降はコメント)・%LOCALAPPDATA%\Meltype\dictionaries\emoji.txt (<see cref="AddTabText"/>) を読む。
 /// 組み込み辞書はすべて読み取り専用の <see cref="PackedKeyTable"/> としてプロセスで一度だけ構築し、カタカナ表記は初回参照時に構築する。
 /// </summary>
@@ -49,13 +49,13 @@ internal sealed class CandidateDictionary
         var wholeReadings = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in WordDictionary.EmbeddedNames) WordDictionary.AppendReadingTable(name, DictionarySource.Words, table, wholeReadings);
         var entries = PackedKeyTable.FromTabText(table.ToString());
-        // 絵文字・顔文字 (手で書いた emoji.txt の後に、Unicode CLDR から作った emoji-cldr.txt が並ぶ)
+        // 絵文字・顔文字 (手で書いた emoji.txt の後に、Unicode CLDR から作った emoji-cldr.generated.txt が並ぶ)
         table.Clear();
         foreach (var name in WordDictionary.EmojiNames) WordDictionary.AppendReadingTable(name, DictionarySource.Special, table, wholeReadings);
         var emoji = PackedKeyTable.FromTabText(table.ToString());
-        // 英単語のカタカナ表記 (katakana-spellings.txt) は初回参照時に構築する
+        // 英単語のカタカナ表記 (katakana-spellings.generated.txt) は初回参照時に構築する
         var katakana = new Lazy<PackedKeyTable>(() =>
-            PackedKeyTable.FromSpaceText(DictionarySource.ReadEmbedded("katakana-spellings.txt")));
+            PackedKeyTable.FromSpaceText(DictionarySource.ReadEmbedded("katakana-spellings.generated.txt")));
         return new(entries, wholeReadings.ToFrozenSet(StringComparer.Ordinal), emoji, katakana);
     }
 

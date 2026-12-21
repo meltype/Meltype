@@ -18,15 +18,14 @@ namespace Meltype.SettingsApp;
 /// </summary>
 internal static class Pages
 {
-    /// <param name="newWord">ユーザー辞書の登録欄に入れておく語 (MainWindow の --add-word)。</param>
     /// <param name="settings">ページと同じ名前の分類の設定のカード。ページの上に並べる。</param>
-    public static IEnumerable<Page> All(Window owner, SettingsStore store, Func<Dictionary.UserWord?> newWord, Func<string, Control> settings) =>
+    public static IEnumerable<Page> All(Window owner, SettingsStore store, Func<string, Control> settings) =>
     [
-        new(UserDictionaryPage.Title, () => UserDictionaryPage.Build(owner, newWord())),
+        new(UserDictionaryPage.Title, () => UserDictionaryPage.Build(owner)),
         new(LearningPage.Title, () => LearningPage.Build(owner, settings(LearningPage.Title))),
         new(KeyCountPage.Title, () => KeyCountPage.Build(owner, settings(KeyCountPage.Title)), ShowsSettings: true),
         new("バックアップ", () => BackupPage.Build(owner)),
-        // 有効 / 一時停止と動作モードは、トレイ・ホットキーでも変わるので、config.json が書き換わったら作り直す
+        // 動作モードは Meltype.exe (Meltype IME を登録したとき) でも変わるので、config.json が書き換わったら作り直す
         new(AboutPage.Title, () => AboutPage.Build(owner, store, settings(AboutPage.Title)), ShowsSettings: true),
     ];
 
@@ -132,7 +131,7 @@ internal static class Pages
     /// <summary>キーの名前 1 つを、キーキャップの形で出す。</summary>
     public static Border Keycap(string key) => new() { Classes = { "keycap" }, Child = new TextBlock { Text = key } };
 
-    /// <summary>「Ctrl + Alt + F12」のようなキー操作を、キーキャップを + でつないで出す。読み上げには元の文字を読ませる。</summary>
+    /// <summary>「Shift + Space」のようなキー操作を、キーキャップを + でつないで出す。読み上げには元の文字を読ませる。</summary>
     public static Control Keys(string description)
     {
         var row = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, VerticalAlignment = VerticalAlignment.Center };

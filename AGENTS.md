@@ -57,7 +57,7 @@
   - 大分 → だいぶ / だいぶん / おおいた
   - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い / `genteigachakiterujan` → 限定ガチャ来てるじゃん
   - Zenzai のハルシネーション: `suiikirokujou` → 水域測定値上 (#3007)
-- `tools/make-*` の出力は手で編集せず、スクリプトを実行して再生成する。辞書は先頭のコメントに生成元のスクリプトが書いてある。
+- 辞書の `*.generated.txt` は手で編集せず、先頭のコメントに書いてある生成元のスクリプトを実行して作り直す。
 
 ## Issue に取り組むとき
 
@@ -99,7 +99,7 @@ OS 間の差分はできるだけ作らない。
 - 機能の判定と処理は、1 つの OS でしか使わない機能も `src/Meltype.Core` に書く。プラットフォーム層からは呼ぶだけにする
 - OS の API を呼ぶ機能は、Core でビルドできれば (P/Invoke・COM の関数表を直接呼ぶ。NativeAOT で動作する) Core に置く。機能のフォルダーに OS の名前を付けて並べ (`NowPlaying/WindowsMediaSession.cs`)、`OperatingSystem.IsWindows()` などで選択する。Windows の API には `[SupportedOSPlatform("windows")]` を付ける
 - WinForms・組み込みの COM (`[ComImport]`) を使うものは、プラットフォーム層に置く
-- 英単語の判定は全 OS で同梱の一覧 (`english-words.txt`) だけ (#1508)
+- 英単語の判定は全 OS で同梱の一覧 (`english-words.generated.txt`) だけ (#1508)
 - 設定・辞書・学習データと変換エンジンは、どの OS も `MeltypeRuntime` で生成する
 - 変換エンジンは全 OS で Mozc と Zenzai だけ (#1740)
 

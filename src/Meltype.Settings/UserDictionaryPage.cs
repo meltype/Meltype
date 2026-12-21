@@ -20,15 +20,14 @@ internal static class UserDictionaryPage
     // 同梱の語 (語の辞書の活用する語・dictionaries/special/cheap-zenzai-clone.txt・zenzai-guesses-wrong.txt) は読まない。この画面で扱うのは userdict.txt の語だけ
     private static UserDictionary Open() => new(AppPaths.UserDictionaryFile, builtIn: false);
 
-    /// <param name="newWord">登録欄に入れておく語と読み (Windows の単語の登録のホットキーで、選んでいた語)。</param>
-    public static Control Build(Window owner, UserWord? newWord = null)
+    public static Control Build(Window owner)
     {
         var typed = new TypedReading(AppPaths.DataDirectory);
 
-        var reading = new TextBox { PlaceholderText = "読み (ローマ字・ひらがな)", Width = 220, Text = newWord?.Reading };
+        var reading = new TextBox { PlaceholderText = "読み (ローマ字・ひらがな)", Width = 220 };
         var preview = Pages.Hint("");
         preview.VerticalAlignment = VerticalAlignment.Center;
-        var word = new TextBox { PlaceholderText = "単語", Width = 220, Text = newWord?.Word };
+        var word = new TextBox { PlaceholderText = "単語", Width = 220 };
         // 分類: 登録・取り込み・「分類を変える」で語に付ける名前 (Google 日本語入力の辞書を分ける使い方の代わり)
         var category = new AutoCompleteBox { PlaceholderText = "分類 (なくてもよい)", Width = 220, FilterMode = AutoCompleteFilterMode.Contains };
         const string AllCategories = "すべての分類";

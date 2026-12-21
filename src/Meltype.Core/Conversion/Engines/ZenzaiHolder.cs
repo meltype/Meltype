@@ -89,11 +89,15 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
 
     public void Dispose()
     {
+        ZenzaiConverter? zenzai;
         lock (_gate)
         {
             _disposed = true;
+            zenzai = _zenzai;
             Stop();
         }
+        // 待つ間に Get を止めない (止めた後の Get は _disposed で null を返す)
+        zenzai?.WaitForStart();
     }
 
     /// <summary>Zenzai の今の状態 (トレイのアイコンのツールチップに出す。issue #1152)。OFF・まだ一度も変換していなければ null。</summary>

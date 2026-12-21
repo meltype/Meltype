@@ -1,8 +1,8 @@
 # Meltype 語の辞書: 国・地域名の英語の語
-# Unicode CLDR common/main/en.xml の国・地域名 (別名を含む) を語に分け、よく使う英単語 (english-words.txt) にある語を除いた。
+# Unicode CLDR common/main/en.xml の国・地域名 (別名を含む) を語に分け、よく使う英単語 (english-words.generated.txt) にある語を除いた。
 # Copyright © 1991-2026 Unicode, Inc. Unicode License v3 (SPDX: Unicode-3.0)。全文は THIRD-PARTY-NOTICES.md。
-# 作り直し: node tools/make-countries.ts en.xml dictionaries/special/english-words.txt > dictionaries/words/countries.txt
-# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り)
+# 作り直し: node tools/make-countries.ts en.xml dictionaries/special/english-words.generated.txt > dictionaries/words/countries.generated.txt
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り [RARE])
 Afghanistan	CLASS PROPER_NOUN	SPELLING afghanistan
 Africa	CLASS PROPER_NOUN	SPELLING africa
 African	CLASS PROPER_NOUN	SPELLING african
@@ -12,7 +12,6 @@ American	CLASS PROPER_NOUN	SPELLING american
 Andorra	CLASS PROPER_NOUN	SPELLING andorra
 Angola	CLASS PROPER_NOUN	SPELLING angola
 Anguilla	CLASS PROPER_NOUN	SPELLING anguilla
-Antarctic	CLASS PROPER_NOUN	SPELLING antarctic
 Antarctica	CLASS PROPER_NOUN	SPELLING antarctica
 Antigua	CLASS PROPER_NOUN	SPELLING antigua
 Aotearoa	CLASS PROPER_NOUN	SPELLING aotearoa
@@ -83,7 +82,6 @@ Dominican	CLASS PROPER_NOUN	SPELLING dominican
 Ecuador	CLASS PROPER_NOUN	SPELLING ecuador
 Egypt	CLASS PROPER_NOUN	SPELLING egypt
 El	CLASS PROPER_NOUN	SPELLING el
-Emirates	CLASS PROPER_NOUN	SPELLING emirates
 Eritrea	CLASS PROPER_NOUN	SPELLING eritrea
 Estonia	CLASS PROPER_NOUN	SPELLING estonia
 Eswatini	CLASS PROPER_NOUN	SPELLING eswatini
@@ -107,11 +105,9 @@ Gibraltar	CLASS PROPER_NOUN	SPELLING gibraltar
 Greece	CLASS PROPER_NOUN	SPELLING greece
 Greenland	CLASS PROPER_NOUN	SPELLING greenland
 Grenada	CLASS PROPER_NOUN	SPELLING grenada
-Grenadines	CLASS PROPER_NOUN	SPELLING grenadines
 Guadeloupe	CLASS PROPER_NOUN	SPELLING guadeloupe
 Guam	CLASS PROPER_NOUN	SPELLING guam
 Guatemala	CLASS PROPER_NOUN	SPELLING guatemala
-Guernsey	CLASS PROPER_NOUN	SPELLING guernsey
 Guiana	CLASS PROPER_NOUN	SPELLING guiana
 Guyana	CLASS PROPER_NOUN	SPELLING guyana
 Haiti	CLASS PROPER_NOUN	SPELLING haiti
@@ -131,7 +127,6 @@ Islas	CLASS PROPER_NOUN	SPELLING islas
 Israel	CLASS PROPER_NOUN	SPELLING israel
 Italy	CLASS PROPER_NOUN	SPELLING italy
 Jamaica	CLASS PROPER_NOUN	SPELLING jamaica
-Jan	CLASS PROPER_NOUN	SPELLING jan
 Japan	CLASS PROPER_NOUN	SPELLING japan
 Jordan	CLASS PROPER_NOUN	SPELLING jordan
 Kazakhstan	CLASS PROPER_NOUN	SPELLING kazakhstan
@@ -168,8 +163,6 @@ Mali	CLASS PROPER_NOUN	SPELLING mali
 Malta	CLASS PROPER_NOUN	SPELLING malta
 Malvinas	CLASS PROPER_NOUN	SPELLING malvinas
 Mariana	CLASS PROPER_NOUN	SPELLING mariana
-Marino	CLASS PROPER_NOUN	SPELLING marino
-Marshall	CLASS PROPER_NOUN	SPELLING marshall
 Martinique	CLASS PROPER_NOUN	SPELLING martinique
 Mauritania	CLASS PROPER_NOUN	SPELLING mauritania
 Mauritius	CLASS PROPER_NOUN	SPELLING mauritius
@@ -201,7 +194,7 @@ Niue	CLASS PROPER_NOUN	SPELLING niue
 Norfolk	CLASS PROPER_NOUN	SPELLING norfolk
 Norway	CLASS PROPER_NOUN	SPELLING norway
 Oceania	CLASS PROPER_NOUN	SPELLING oceania
-Oman	CLASS PROPER_NOUN	SPELLING oman
+Oman	CLASS PROPER_NOUN	SPELLING oman RARE
 Pakistan	CLASS PROPER_NOUN	SPELLING pakistan
 Palau	CLASS PROPER_NOUN	SPELLING palau
 Palestine	CLASS PROPER_NOUN	SPELLING palestine

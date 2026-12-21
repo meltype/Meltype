@@ -30,7 +30,7 @@ bash linux/build-cli.sh --setup --all
 ```bash
 linux/build-cli.sh --test            # テストだけ
 bash linux/build-cli.sh --build      # ビルドだけ
-linux/build-cli.sh --package         # パッケージを作るだけ
+linux/build-cli.sh --package         # パッケージを作るだけ (Mozc (mozc_server) と llama-server は無いときだけビルドする)
 linux/build-cli.sh --mozc --package  # Mozc (mozc_server) も作り直してパッケージにする
 ```
 
@@ -40,7 +40,7 @@ linux/build-cli.sh --mozc --package  # Mozc (mozc_server) も作り直してパ�
 linux/build-cli.sh --install
 ```
 
-`linux/build/Meltype-linux/` から `.deb` (apt のディストリビューション) か `.rpm` (Fedora) を作って入れます。版には `+dev.<日時>` が付くので、同じ版で何度入れ直しても、同じ版のリリース版を入れてあっても、更新として入ります。
+`--package` で `linux/build/Meltype-linux/` を作り直し、そこから `.deb` (apt のディストリビューション) か `.rpm` (Fedora) を作って入れます。版には `+dev.<日時>` が付くので、同じ版で何度入れ直しても、同じ版のリリース版を入れてあっても、更新として入ります。
 
 `+dev` の版は、同じ版のリリース版より新しい扱いになります。リリース版に戻すときは、ダウングレードを明示します。
 

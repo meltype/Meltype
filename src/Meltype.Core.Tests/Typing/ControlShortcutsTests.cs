@@ -166,4 +166,23 @@ public static class ControlShortcutsTests
         k.Type("kyou");
         Assert.Equal("きょう", k.Showing, "ショートカットの後も普通に変換ボックスが使える");
     }
+    [Fact]
+    public static void CtrlEnter_CommitsWhileEditingReadingOrAfterPrefixShift()
+    {
+        // 読みの途中を直している間の Ctrl+Enter は、カーソルの後ろの読みも確定する
+        var k = new Keyboard();
+        k.Type("aiueo");
+        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Left);
+        CtrlPress(k, VirtualKeys.Return);
+        Assert.Equal("あいうえお", k.Host.Document);
+        Assert.True(k.Showing is null, "変換ボックスを閉じる");
+
+        // 前置シフト (月配列の D) を打ちかけた Ctrl+Enter は、打ちかけのキーを入れずに確定する
+        var tsuki = new Keyboard { Kana = true, KanaLayout = KanaLayout.Tsuki };
+        tsuki.TypeKanaKeys("wd");
+        CtrlPress(tsuki, VirtualKeys.Return);
+        Assert.Equal("と", tsuki.Host.Document);
+        Assert.True(tsuki.Showing is null, "変換ボックスを閉じる");
+    }
 }

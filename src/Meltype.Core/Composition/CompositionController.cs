@@ -165,5 +165,7 @@ internal static class CompositionController
 
     internal static void CancelPending(CompositionState state) => CompositionLifecycle.CancelPending(state);
 
-    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) => ControlShortcuts.ComposingControlKeys(state, env);
+    /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー。入力していなければ空。ほかの Ctrl のキーは、確定してアプリへ送る。</summary>
+    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) =>
+        state.Scene is CompositionScene.WithInput scene ? [.. env.Keymap.ControlKeys(scene is CompositionScene.Converting).Distinct().Order()] : [];
 }

@@ -136,12 +136,6 @@ internal sealed class PhraseHistory
         return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order);
     }
 
-    /// <summary>覚えている語句 (読みと語句) の一覧。</summary>
-    public IReadOnlyList<(string Reading, string Text)> Entries()
-    {
-        lock (_gate) return _entries.Keys.ToList();
-    }
-
     /// <summary>覚えている語句の読みのうち、typed で始まるもの (予測の候補を確定したときに、同じ読みで覚え直すため)。</summary>
     public string? ReadingOf(string text, string typed) =>
         Matches(typed, 1).FirstOrDefault(m => m.Text == text).Reading;
@@ -224,8 +218,8 @@ internal sealed class PhraseHistory
 /// <summary>
 /// 予測変換の候補 (issue #38)。打っている途中の読み・英字から、続きの候補を出す。
 ///   日本語: 2 回以上確定した語句 (PhraseHistory) → ユーザー辞書 → 1 回だけ確定した語句 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
-///   英語: 知っている英単語 (DictionarySource.LoadEnglish) → 同梱の英単語の一覧 (english-words.txt) の、前方一致する語 (短い順)
-///   英字の名前 (設定が ON のとき、issue #890): 英字の固有名詞 (社名・サービス名) → 英字で書く語 (loanwords.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
+///   英語: 知っている英単語 (DictionarySource.LoadEnglish) → 同梱の英単語の一覧 (english-words.generated.txt) の、前方一致する語 (短い順)
+///   英字の名前 (設定が ON のとき、issue #890): 英字の固有名詞 (社名・サービス名) → 英字で書く語 (loanwords.generated.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
 /// </summary>
 internal sealed class Predictor
 {

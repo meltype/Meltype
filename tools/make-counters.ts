@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// Mozc の辞書 (src/data/dictionary_oss。IPAdic を含む) から、助数詞の読みの一覧 dictionaries/special/counters.txt を作る。
+// Mozc の辞書 (src/data/dictionary_oss。IPAdic を含む) から、助数詞の読みの一覧 dictionaries/special/counters.generated.txt を作る。
 // 日英の区切り (ReadingLattice.cs) で、数字の直後の読みを日本語の語にするのに使う。
-//   node tools/make-counters.ts <mozc>/src/data/dictionary_oss > dictionaries/special/counters.txt
+//   node tools/make-counters.ts <mozc>/src/data/dictionary_oss > dictionaries/special/counters.generated.txt
 // <mozc> は native/mozc/MOZC_COMMIT の版の Mozc。
-// 数字の後ろで連濁・半濁音化した読み (3ぷん・1ぽん・1ぴき) は、JMdict にも readings.txt にも無い。
+// 数字の後ろで連濁・半濁音化した読み (3ぷん・1ぽん・1ぴき) は、JMdict にも readings.generated.txt にも無い。
 // 1 文字の読み (ぱ = 羽・ぴ = 匹) は英字の綴りとぶつかる (2pa・1pi) ので入れない。
 // 表記に漢字を含む語だけを入れる。カタカナで書く単位 (ビット・ドル) は英字で打つと英単語 (8bit・100dollar) なので入れない。
 import fs from "node:fs";

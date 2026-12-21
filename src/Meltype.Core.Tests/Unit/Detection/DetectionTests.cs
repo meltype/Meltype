@@ -30,6 +30,24 @@ public static class DetectionTests
         }
     }
 
+    [Fact]
+    public static void ProperNouns_KeepRareSpellingsOutOfWordsButCanonical()
+    {
+        // 綴りが RARE の固有名詞 (web-services.txt の DeNA) は、語として判定せず、正しい形だけを返す
+        var builtIn = ProperNouns.Load(null);
+        Assert.False(builtIn.Contains("dena"));
+        Assert.True(builtIn.IsRare("dena"));
+        Assert.Equal("DeNA", builtIn.Canonical("dena"));
+        Assert.True(builtIn.Contains("mercari"));
+        Assert.False(builtIn.IsRare("mercari"));
+        // ユーザーの propernouns.txt に書いた語は、組み込みで RARE でも普通の固有名詞にする
+        using var userDir = new DevTools.TempDirectory();
+        userDir.Write("propernouns.txt", "DeNA");
+        var user = ProperNouns.Load(userDir.Path);
+        Assert.True(user.Contains("dena"));
+        Assert.False(user.IsRare("dena"));
+    }
+
     [Fact] public static void Design_Japanese() => ExpectJapanese("konnichiwa", "arigatou", "ohayou", "watashi", "ashita");
 
     [Fact] public static void Design_Typo() => ExpectJapanese("konnitiwa", "konnichia", "arigatouu");

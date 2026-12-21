@@ -80,8 +80,14 @@ internal static class CompositionKeys
         }
         if (key.Control && state.Scene is CompositionScene.WithInput withInput)
         {
-            if (ControlShortcuts.Translate(state, withInput, env, key) is not { } translated) return;
-            key = key with { Vk = translated };
+            var chord = Keymap.ChordOf(key);
+            if (!env.Keymap.Typing.ContainsKey(chord) && !(withInput is CompositionScene.Converting && env.Keymap.Converting.ContainsKey(chord)))
+            {
+                // 割り当ての無いショートカット (Ctrl+C・Ctrl+Z …) は、確定してから Ctrl と一緒にアプリへ送る。
+                CompositionCommit.Commit(state, withInput, env);
+                CompositionOutput.PassCurrent(env);
+                return;
+            }
         }
         else if (key.Modifier)
         {
@@ -179,12 +185,12 @@ internal static class CompositionKeys
         // 親指キーは (入力していないとき・変換中も) 受け取っておき、文字に使わずに離したらもとの働き (再変換・変換・無変換) をする
         // (文頭の 変換 + W を再変換にしない・変換中の 変換 + W をシフト面にする。親指シフトの配列では親指キーで変換ボックスを開く: StartsComposition)
         // 前置シフトの直後の BackSpace (Ctrl+H も) は、シフトのキーを打ち消す (前の文字は消さない)
-        if (key.Vk == VirtualKeys.Back && state.Keys.KanaLayout.HasPrefix)
+        if (state.Keys.KanaLayout.HasPrefix && env.Keymap.Typing.GetValueOrDefault(Keymap.ChordOf(key)) is TypingAction.DeleteBackward)
         {
             state.Keys = state.Keys.WithoutPending();
             return true;
         }
-        // Ctrl のキーは配列のキーにせず、仮想キーで処理する (ControlShortcuts が読み替えた矢印などの位置はもとの文字キー)。ほかの配列のキー以外と同じく、打ちかけの前置シフトは忘れる
+        // Ctrl のキーは配列のキーにせず、表の行で処理する。ほかの配列のキー以外と同じく、打ちかけの前置シフトは忘れる
         if (key.Control)
         {
             state.Keys = state.Keys.WithoutPending();

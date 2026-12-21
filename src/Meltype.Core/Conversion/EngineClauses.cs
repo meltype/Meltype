@@ -125,11 +125,17 @@ internal static class EngineClauses
     /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、
     /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
     /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
+    /// 語の辞書の英字とかなが混ざる読み (みとうjr・iggそがいやく) は Mozc のデータにあるので、英字も変換エンジンに渡す。
     /// </summary>
     private static bool[] KeptChars(string kana)
     {
         var keep = new bool[kana.Length];
         for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]);
+        foreach (var reading in CommonReadings.LetterKana)
+        {
+            for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
+                Array.Fill(keep, false, at, reading.Length);
+        }
         for (var i = 0; i < kana.Length; i++)
         {
             if (!char.IsAsciiDigit(kana[i])) continue;

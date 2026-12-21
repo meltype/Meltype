@@ -10,7 +10,8 @@ namespace Meltype.Ime;
 
 /// <summary><see cref="ImeSession"/> の処理が使う、入力欄の状態でないもの。<see cref="ImeHost"/> が出来事ごとに渡す。</summary>
 /// <param name="Settings">設定 (config.json)。出来事の始めに 1 回読んだもの。</param>
-internal sealed record ImeEnv(IImeEnvironment Environment, SessionParts Parts, Settings Settings)
+/// <param name="Keymap">Settings から作ったキーの働き。</param>
+internal sealed record ImeEnv(IImeEnvironment Environment, SessionParts Parts, Settings Settings, Keymap Keymap)
 {
     public UserDictionary? UserDictionary => Parts.Services.UserDictionary;
 

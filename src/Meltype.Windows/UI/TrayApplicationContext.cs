@@ -2,19 +2,16 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Meltype.Config;
 
 namespace Meltype.UI;
 
-/// <summary>タスクトレイ (設計書 §28)。Ctrl+Alt+F12 で Meltype の一時停止/再開。</summary>
+/// <summary>タスクトレイ (設計書 §28)。</summary>
 internal sealed class TrayApplicationContext : ApplicationContext
 {
     private readonly MeltypeEngine _engine;
     private readonly AppState _state;
     private readonly NotifyIcon _tray;
-    private readonly HotkeyWindow _hotkey;
-    private HotkeyWindow? _registerHotkey;
     private readonly Control _invoker = new();
     private readonly Composition.CompositionService _composition;
     private readonly Tip.TipServer _tipServer;
@@ -73,16 +70,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 入力モードは Windows の入力インジケーターと ModeIndicatorWindow が表示するので、トレイは Meltype のアイコンだけにする
         using (var icon = typeof(TrayApplicationContext).Assembly.GetManifestResourceStream("Meltype.icon.ico")!)
             _tray = new NotifyIcon { Icon = new Icon(icon, SystemInformation.SmallIconSize), Visible = true };
-        // メニューは出さず、左右どちらのクリックでも設定アプリを開く。一時停止は Ctrl + 半角/全角 とホットキー、終了は設定アプリで行う
+        // メニューは出さず、左右どちらのクリックでも設定アプリを開く。一時停止と終了は設定アプリで行う
         _tray.MouseClick += (_, e) =>
         {
             if (e.Button is MouseButtons.Left or MouseButtons.Right) SettingsApp.Show();
         };
         // 状態の表示 (Zenzai の状態は時間で変わる) は、アイコンに乗せたときに作り直す
         _tray.MouseMove += (_, _) => UpdateStatus();
-        _hotkey = new HotkeyWindow(ToggleEnabled, HotkeyWindow.WithCustom(_engine.Settings.PauseHotkey, HotkeyWindow.ToggleKeys));
-        UpdateRegisterHotkey(_engine.Settings);
-        _engine.ToggleRequested += OnToggleRequested;
         _updater = new Updater(() => !AppPaths.IsPortable && _engine.Settings.AutoUpdate, () => Prerelease);
         _updater.Ready += OnUpdateReady;
         UpdateStatus();
@@ -268,11 +262,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (!WindowsUpdate.Installed.Apply(Prerelease)) MessageBox.Show("更新を始められませんでした。ログを確認してください。", "Meltype", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
-    private void OnToggleRequested()
-    {
-        if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(ToggleEnabled);
-    }
-
     private void OnKeyboardModeChanged()
     {
         if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(UpdateStatus);
@@ -293,17 +282,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    private void UpdateRegisterHotkey(Settings settings)
-    {
-        _registerHotkey?.Dispose();
-        // ゲームなどの操作に使うため変更したキーを、代替候補で再び奪わない。
-        _registerHotkey = null;
-        if (settings.GetRegisterWordShortcut() is not { } key) return;
-        var keys = HotkeyWindow.WithCustom(settings.RegisterWordHotkey, key == new Meltype.Input.KeyShortcut(0x76, true, false, false, false)
-            ? HotkeyWindow.RegisterWordFallback : []);
-        _registerHotkey = new HotkeyWindow(RegisterSelectedWord, keys, "単語の登録");
-    }
-
     // MeltypeRuntime のタイマーのスレッドからも呼ばれる
     private void OnEngineSettingsChanged(Settings previous, Settings next)
     {
@@ -312,7 +290,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _invoker.BeginInvoke(() =>
             {
                 _engine.OnSettingsChanged(previous, next);
-                if (previous.RegisterWordHotkey != next.RegisterWordHotkey) UpdateRegisterHotkey(next);
                 UpdateStatus();
                 NotifyShortcutExclusions(next);
             });
@@ -321,13 +298,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             // 終了してハンドルを破棄した
         }
-    }
-
-    private void ToggleEnabled()
-    {
-        _engine.Enabled = !_engine.Enabled;
-        // 設定で通知を OFF にしていれば出さない (Windows の通知は音も鳴る)。
-        if (_engine.Settings.ShowNotifications) ShowBalloonTip(1500, "Meltype", _engine.Enabled ? "Meltype を有効にしました" : "Meltype を一時停止しました");
     }
 
     /// <summary>動作モードを Meltype IME にする。</summary>
@@ -359,40 +329,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _tray.Text = tip.Length > 127 ? tip[..127] : tip;
     }
 
-    /// <summary>
-    /// Ctrl+F7: 前面のアプリで選んでいる語を、設定アプリのユーザー辞書の登録欄に入れて開く (読みは変換エンジンで推測)。
-    /// 選んでいる語は、Ctrl+C を送ってクリップボードから読む (クリップボードの元の中身は戻す)。
-    /// </summary>
-    private async void RegisterSelectedWord()
-    {
-        string? word = null;
-        DataObject? saved = null;
-        try
-        {
-            saved = Composition.CompositionService.CopyClipboard();
-            Clipboard.Clear();
-            Input.KeyInjector.SendShortcut(0x11, 0x43); // Ctrl+C
-            for (var i = 0; i < 10 && !Clipboard.ContainsText(); i++) await Task.Delay(30);
-            if (Clipboard.ContainsText()) word = Clipboard.GetText().Trim();
-        }
-        catch (Exception ex)
-        {
-            Diagnostics.Log.Warn($"選んでいる語を読めませんでした: {ex.Message}");
-        }
-        finally
-        {
-            try { if (saved is not null) Clipboard.SetDataObject(saved, copy: true); } catch { }
-        }
-        // 1 行で短いものだけ (文章を選んでいたら語は入れない)
-        if (word is { Length: > 0 and <= 30 } && !word.Contains('\n')) SettingsApp.Open("--add-word", word, _composition.Runtime.GuessReading(word));
-        else SettingsApp.Open("--add-word");
-    }
-
     protected override void ExitThreadCore()
     {
         _engine.SettingsChanged -= OnEngineSettingsChanged;
         _engine.TsfUnavailable -= OnTsfUnavailable;
-        _engine.ToggleRequested -= OnToggleRequested;
         _tipServer.Dispose();
         _engine.Keyboard = null;
         _keyboard.Dispose();
@@ -400,76 +340,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // フォームが使う変換サービスより先に、フォームを閉じる。
         _composition.Dispose();
         _updater.Dispose();
-        _hotkey.Dispose();
-        _registerHotkey?.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _invoker.Dispose();
         base.ExitThreadCore();
-    }
-
-    private sealed class HotkeyWindow : NativeWindow, IDisposable
-    {
-        private const int WM_HOTKEY = 0x0312, Id = 1;
-        private const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002, MOD_SHIFT = 0x0004, MOD_NOREPEAT = 0x4000, VK_F12 = 0x7B;
-        private readonly Action _pressed;
-
-        // 一時停止 / 再開。他のアプリと衝突したら順に次の候補を試す。
-        public static readonly (uint Modifiers, uint Key, string Name)[] ToggleKeys =
-        [
-            (MOD_CONTROL | MOD_ALT, VK_F12, "Ctrl+Alt+F12"),
-            (MOD_CONTROL | MOD_ALT, 0x7A, "Ctrl+Alt+F11"),
-            (MOD_CONTROL | MOD_ALT | MOD_SHIFT, 0x41, "Ctrl+Shift+Alt+A"),
-            (MOD_CONTROL | MOD_ALT, 0x13, "Ctrl+Alt+Pause"),
-        ];
-
-        // 選んでいる語をユーザー辞書に登録する (Microsoft IME の単語の登録と同じ Ctrl+F7)
-        public static readonly (uint Modifiers, uint Key, string Name)[] RegisterWordFallback =
-        [
-            (MOD_CONTROL | MOD_ALT, 0x76, "Ctrl+Alt+F7"),
-        ];
-
-        /// <summary>設定 Settings.PauseHotkey (Ctrl+Alt+F10 など) を先頭の候補にする。読めなければ組み込みの候補だけ。</summary>
-        public static (uint Modifiers, uint Key, string Name)[] WithCustom(string? setting, (uint Modifiers, uint Key, string Name)[] defaults)
-        {
-            var custom = Meltype.Input.KeyShortcut.ParseList(setting).Take(1)
-                .Select(shortcut => (
-                    (shortcut.Ctrl ? MOD_CONTROL : 0u) | (shortcut.Alt ? MOD_ALT : 0u) | (shortcut.Shift ? MOD_SHIFT : 0u) | (shortcut.Win ? 0x0008u : 0u),
-                    (uint)shortcut.Vk,
-                    setting!.Trim()))
-                .ToArray();
-            return [.. custom, .. defaults];
-        }
-
-        public string? Name { get; }
-
-        public HotkeyWindow(Action pressed, (uint Modifiers, uint Key, string Name)[]? candidates = null, string purpose = "一時停止/再開")
-        {
-            _pressed = pressed;
-            CreateHandle(new CreateParams { Caption = "Meltype Hotkey" });
-            foreach (var (modifiers, key, name) in candidates ?? ToggleKeys)
-            {
-                if (!RegisterHotKey(Handle, Id, modifiers | MOD_NOREPEAT, key)) continue;
-                Name = name;
-                Diagnostics.Log.Info($"{purpose}のホットキー: {name}");
-                return;
-            }
-            Diagnostics.Log.Warn($"{purpose}のホットキーを登録できませんでした (候補がすべて他のアプリで使用中)。");
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == Id) _pressed();
-            base.WndProc(ref m);
-        }
-
-        public void Dispose()
-        {
-            UnregisterHotKey(Handle, Id);
-            DestroyHandle();
-        }
-
-        [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
-        [DllImport("user32.dll", SetLastError = true)] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
     }
 }

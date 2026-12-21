@@ -382,7 +382,7 @@ public static class IssueReproTests
     {
         // 知っている英単語 (DictionarySource.LoadEnglish) の後ろの、大きい あ行で始まる語 (bot|いきかえった・log|あったらしい) を、英単語の子音の切り間違いとして重くしていた
         AssertCommitted(("botikikaetta", "botいきかえった"), ("logattarasii", "logあったらしい"), ("webiketa", "webいけた"),
-            // 母音 1 音だけ残る切り間違い (get|う)・english-words.txt にしかない語の切り間違い (tow|いる)・小書きのかな (rate|ぃす) と、日本語の語に読める入力は日本語のまま
+            // 母音 1 音だけ残る切り間違い (get|う)・english-words.generated.txt にしかない語の切り間違い (tow|いる)・小書きのかな (rate|ぃす) と、日本語の語に読める入力は日本語のまま
             ("getu", "げつ"), ("towiru", "とうぃる"), ("ratelisu", "らてぃす"), ("tenisu", "てにす"),
             ("botiniiku", "ぼちにいく"), ("manaita", "まないた"), ("netaosiete", "ねたおしえて"), ("sakanaoisii", "さかなおいしい"));
     }
@@ -1001,13 +1001,17 @@ public static class IssueReproTests
     [Fact]
     public static void Issue530_ToggleShortcutsAreParsed()
     {
-        var list = KeyShortcut.ParseList("Ctrl+Space; Alt+Backquote, Shift+F10, bad+key, Muhenkan");
-        Assert.Equal(4, list.Count, "読める 4 つだけ");
-        Assert.Equal(new KeyShortcut(0x20, true, false, false, false), list[0], "Ctrl+Space");
-        Assert.Equal(new KeyShortcut(0xC0, false, true, false, false), list[1], "Alt+Backquote");
-        Assert.Equal(new KeyShortcut(0x79, false, false, true, false), list[2], "Shift+F10");
-        Assert.Equal(new KeyShortcut(0x1D, false, false, false, false), list[3], "Muhenkan");
-        Assert.Equal(0, KeyShortcut.ParseList("").Count, "空");
+        foreach (var (text, expected) in new[]
+        {
+            ("Ctrl+Space", new KeyShortcut(0x20, true, false, false, false)),
+            ("Alt+Backquote", new KeyShortcut(0xC0, false, true, false, false)),
+            ("Shift+F10", new KeyShortcut(0x79, false, false, true, false)),
+            ("Muhenkan", new KeyShortcut(0x1D, false, false, false, false)),
+        })
+        {
+            Assert.True(KeyShortcut.TryParse(text, out var parsed) && parsed == expected, text);
+        }
+        Assert.True(!KeyShortcut.TryParse("bad+key", out _) && !KeyShortcut.TryParse("", out _), "読めない・空");
         // #955: CapsLock・JIS の 英数 キーも書ける
         Assert.True(KeyShortcut.TryParse("Shift+CapsLock", out var caps) && caps == new KeyShortcut(0x14, false, false, true, false), "Shift+CapsLock");
         Assert.True(KeyShortcut.TryParse("Eisu", out var eisu) && eisu == new KeyShortcut(0xF0, false, false, false, false), "Eisu");
@@ -1118,28 +1122,6 @@ public static class IssueReproTests
         off.Type("kurippubo-do ");
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("コピーした語"), "OFF はクリップボードを読まない");
         Assert.True(TextChars.CandidateLine("a\nb") is null && TextChars.CandidateLine(new string('あ', 257)) is null && TextChars.CandidateLine(" ") is null, "複数行・長い・空は出さない");
-    }
-    [Fact]
-    public static void Issue946_RegisterWordShortcutCanBeChangedOrDisabled()
-    {
-        var settings = new Meltype.Config.Settings();
-        Assert.Equal(new KeyShortcut(0x76, true, false, false, false), settings.GetRegisterWordShortcut(), "既定は Ctrl+F7");
-        settings.RegisterWordHotkey = "Ctrl+Alt+F8";
-        Assert.Equal(new KeyShortcut(0x77, true, true, false, false), settings.GetRegisterWordShortcut(), "組み合わせを変更できる");
-        settings.RegisterWordHotkey = "";
-        Assert.True(settings.GetRegisterWordShortcut() is null, "空なら無効");
-        settings.RegisterWordHotkey = "A";
-        Assert.True(settings.GetRegisterWordShortcut() is null, "文字入力を奪わない");
-    }
-
-    [Fact]
-    public static void Issue810_PauseHotkeySettingIsParsed()
-    {
-        // 一時停止 / 再開のホットキーの設定 (Ctrl+Alt+F10) は、切り替えキーの設定と同じ書き方で読む
-        var list = KeyShortcut.ParseList("Ctrl+Alt+F10");
-        Assert.Single(list);
-        Assert.Equal(new KeyShortcut(0x79, true, true, false, false), list[0], "Ctrl+Alt+F10");
-        Assert.Equal("", new Meltype.Config.Settings().PauseHotkey, "既定は空 (組み込みの Ctrl+Alt+F12)");
     }
     [Fact]
     public static void Issue677_EnterCommitsWhatTheFrontShows()

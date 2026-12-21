@@ -22,6 +22,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 {
     public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns);
 
+    /// <summary>キーの働き。設定を読み直したときに作ったものを渡す。渡さなければ、使うときに Settings から作る。</summary>
+    public Keymap Keymap { get => field ??= Keymap.FromSettings(Settings); init; }
+
     /// <summary>フロントが入力中の文節の候補も出すか。</summary>
     public bool ShowTypingCandidates { get; init; }
 

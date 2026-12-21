@@ -70,7 +70,8 @@ public static class BackgroundConversionTests
         worker.Submit(2);
         worker.Submit(3);
         first.Set();
-        Assert.True(worker.SubmitAndWait(3, Deadline.Unbounded), "最後の要求が終わる");
+        // SubmitAndWait(3) で待つと、3 の処理が先に終わっていたときに 3 をもう一度頼むので、処理した要求を見て待つ
+        Assert.True(SpinWait.SpinUntil(() => { lock (processed) return processed.Contains(3); }, 5000), "最後の要求が終わる");
         lock (processed) Assert.Equal("1,3", string.Join(",", processed));
     }
 

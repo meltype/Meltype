@@ -25,8 +25,6 @@ internal static class WelcomeWindow
             ("Space", "変換 (英単語で終わっていれば、確定して空白)"),
             ("Enter", "確定"),
             ("← →", "変換する区切り (文節) を選ぶ"),
-            // 一時停止のキーは Windows だけ (設定「一時停止のキー」)
-            .. (OperatingSystem.IsWindows() ? [("Ctrl + 半角/全角", "Meltype を一時停止 / 再開")] : Array.Empty<(string, string)>()),
         ])));
         body.Children.Add(Section("思いどおりにならないとき", ref section));
         body.Children.Add(Pages.Card(
@@ -36,8 +34,6 @@ internal static class WelcomeWindow
                 ("F6 / F7", "ひらがな / カタカナにする (次からその語は日本語)"),
                 ("Shift + Space", "英字になった語を、ローマ字として変換する (go → 語)"),
                 ("Esc", "変換を取り消す・打った文字を消す"),
-                // ユーザー辞書に登録するキーは、Meltype.exe が登録するホットキーなので Windows だけ
-                .. (OperatingSystem.IsWindows() ? [("Ctrl + F7", "選んでいる語をユーザー辞書に登録する (読みは自動で入ります)")] : Array.Empty<(string, string)>()),
             ]),
             Paragraph("候補で少し止まると、その語の意味が出ます (設定で OFF にできます)。")));
         body.Children.Add(Section("困ったら", ref section));

@@ -20,18 +20,6 @@ public readonly record struct KeyShortcut(int Vk, bool Ctrl, bool Alt, bool Shif
         ["Eisu"] = VirtualKeys.OemAttn,
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>「Ctrl+Space; Alt+Backquote」のような文字列を読む。読めない項目は飛ばす。</summary>
-    public static List<KeyShortcut> ParseList(string? text)
-    {
-        var result = new List<KeyShortcut>();
-        if (string.IsNullOrWhiteSpace(text)) return result;
-        foreach (var part in text.Split([';', ',', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (TryParse(part, out var shortcut)) result.Add(shortcut);
-        }
-        return result;
-    }
-
     public static bool TryParse(string text, out KeyShortcut shortcut)
     {
         shortcut = default;

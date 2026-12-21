@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// JMdict (EDRDG、CC BY-SA 4.0) から、英字の略語に日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.txt を作る
+// JMdict (EDRDG、CC BY-SA 4.0) から、英字の略語に日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.generated.txt を作る
 // (なとー → NATO(北大西洋条約機構) の候補)。正式名の読みに略語を添える向き (北大西洋条約機構(NATO)) は出さない。
 // 正式名はふつうの語として打つことが多く、略語を添えて書く場面は少ない。
 //   node tools/make-abbreviations.ts JMdict_e.xml
@@ -164,9 +164,9 @@ const lines = [
   ...words,
 ];
 writeFileSync(
-  join(root, "dictionaries", "words", "abbreviations.txt"),
+  join(root, "dictionaries", "words", "abbreviations.generated.txt"),
   lines.join("\n") + "\n",
 );
 console.log(
-  `dictionaries/words/abbreviations.txt を作りました (${sorted.length} 組、${words.length} 語)`,
+  `dictionaries/words/abbreviations.generated.txt を作りました (${sorted.length} 組、${words.length} 語)`,
 );

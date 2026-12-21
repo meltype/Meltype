@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // 金融庁 EDINET のコードリスト (Edinetcode.zip の EdinetcodeDlInfo.csv) から、上場会社の証券コード → 社名の表
-// dictionaries/special/stock-codes.txt を作る (5253 → カバー(株) の候補)。Meltype は使うときにネットにつながず、リリースのときに作った表を同梱する。
+// dictionaries/special/stock-codes.generated.txt を作る (5253 → カバー(株) の候補)。Meltype は使うときにネットにつながず、リリースのときに作った表を同梱する。
 // リリースの前に実行してコミットする (docs/dev/RELEASE.md)。
 //   node tools/make-stock-codes.ts
 // EDINET の情報は公共データ利用規約 (第1.0版) で、出典と加工したことを書けば再配布できる
@@ -74,11 +74,11 @@ const out = join(
   "..",
   "dictionaries",
   "special",
-  "stock-codes.txt",
+  "stock-codes.generated.txt",
 );
 writeFileSync(out, lines.join("\n") + "\n");
 console.log(
-  `dictionaries/special/stock-codes.txt を作りました (${day}、${entries.size} 社)`,
+  `dictionaries/special/stock-codes.generated.txt を作りました (${day}、${entries.size} 社)`,
 );
 
 /** 提出者名 (カバー株式会社・Ｓａｎｓａｎ株式会社) を、候補に出す社名 (カバー(株)・Sansan(株)) にする。 */

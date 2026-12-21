@@ -165,12 +165,28 @@ public static class SegmentationTests
         Assert.Equal("mixiでともだち", k.Host.Document);
     }
     [Fact]
+    public static void RareSpellings_StayJapaneseButAppearAsCandidates()
+    {
+        // 綴りが RARE の固有名詞 (web-services.txt の DeNA) は、日本語の読み (でな) に譲り、英語の区切りの案として候補に出す
+        var k = new Keyboard();
+        k.Type("dena ");
+        Assert.Equal("でな", string.Concat(k.Host.View!.Clauses!));
+        Assert.True(k.Host.View.Candidates.Contains("DeNA"), string.Join(" ", k.Host.View.Candidates));
+        // 読みがどれも RARE の語 (domain-medical.generated.txt の NOUN の sepsis・vancomycin) は固有名詞でないので、知っている英単語のまま
+        foreach (var word in new[] { "sepsis", "vancomycin" })
+        {
+            var m = new Keyboard();
+            m.Type(word);
+            Assert.Equal(word, m.Showing);
+        }
+    }
+    [Fact]
     public static void DictionaryAdditions_ReportedWordsStayEnglish()
     {
         // #1541・#1637・#1530・#1638: IME や OS の名前がかなに割れる
         // #1615: 国名 / #1651: アーティスト名
         foreach (var word in new[] { "fcitx5", "iGPU", "iCloud", "AsahiLinux", "azooKey", "hazkey", "mozkey", "Benin", "Panama", "Tonga", "Madagascar", "picco", "nqrse",
-            // #1650: CLDR の国・地域名から作った語の辞書 countries.txt
+            // #1650: CLDR の国・地域名から作った語の辞書 countries.generated.txt
             // Congo - Kinshasa は、フロントを通すと Kinしゃさ になる
             "Bermuda", "Puerto Rico", "Central African Republic", "Clipperton Island", "Palestinian Territories" })
         {

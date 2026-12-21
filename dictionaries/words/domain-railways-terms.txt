@@ -1,7 +1,7 @@
 # Meltype 分野の辞書: 鉄道の用語・通称 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # Mozc (変換エンジン) が出せない鉄道の用語・事業者の通称・列車名を手で書いた (#2827)。Mozc が候補に出せる語 (狭軌・快特・各停) は入れない。
-# 路線・事業者の名前は domain-railways.txt (Wikidata から生成)、駅名は domain-stations.txt。Wikidata の読みでは略称と見分けられず生成から落ちる名前 (多摩都市モノレール) はここに書く。
+# 路線・事業者の名前は domain-railways.generated.txt (Wikidata から生成)、駅名は domain-stations.generated.txt。Wikidata の読みでは略称と見分けられず生成から落ちる名前 (多摩都市モノレール) はここに書く。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)
 # 車両・運転
 併結	CLASS SURU_NOUN	READING へいけつ RARE
@@ -48,7 +48,7 @@ EX予約	CLASS PROPER_NOUN	READING いーえっくすよやく RARE
 緩解音	CLASS NOUN	READING かんかいおん
 國鐵廣島	CLASS PROPER_NOUN	READING こくてつひろしま
 # 鉄道電報の略号・信号・運転用語。別の語を略号で引く場合は Space の候補だけに出す。
-# SHORTENED の読みの語は Space の候補で最初の候補のすぐ後ろに出るので、ほかの語の読みとしてよく打つ読み (よく使う語の読み (readings.txt)・
+# SHORTENED の読みの語は Space の候補で最初の候補のすぐ後ろに出るので、ほかの語の読みとしてよく打つ読み (よく使う語の読み (readings.generated.txt)・
 # 英字 1〜2 字の名前) と同じ略号は入れない。てん → 運転・あーる → 停止 を入れると、だれの候補でも 点・店・R が後ろに下がる
 TOICA	CLASS PROPER_NOUN	READING といか RARE
 スル関	CLASS NOUN	READING するかん SHORTENED RARE
