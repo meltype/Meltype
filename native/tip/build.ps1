@@ -36,6 +36,36 @@ function Get-Sha256([string]$path) {
     finally { $sha.Dispose() }
 }
 
+# 64 ビットの DLL の TLS コールバックの数 (TLS ディレクトリの AddressOfCallBacks が指す、0 で終わる配列の長さ)
+function Get-TlsCallbackCount([string]$path) {
+    $bytes = [IO.File]::ReadAllBytes($path)
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+    $sections = [BitConverter]::ToUInt16($bytes, $pe + 6)
+    $optional = $pe + 24
+    $optionalSize = [BitConverter]::ToUInt16($bytes, $pe + 20)
+    if ([BitConverter]::ToUInt16($bytes, $optional) -ne 0x20B) { throw "$path は 64 ビットの DLL ではありません。" }
+    $imageBase = [BitConverter]::ToUInt64($bytes, $optional + 24)
+    # データディレクトリの 9 番目が TLS
+    $tlsRva = [BitConverter]::ToUInt32($bytes, $optional + 112 + 9 * 8)
+    if ($tlsRva -eq 0) { return 0 }
+    $toOffset = {
+        param([uint64]$rva)
+        for ($i = 0; $i -lt $sections; $i++) {
+            $section = $optional + $optionalSize + $i * 40
+            $virtualAddress = [BitConverter]::ToUInt32($bytes, $section + 12)
+            $size = [Math]::Max([BitConverter]::ToUInt32($bytes, $section + 8), [BitConverter]::ToUInt32($bytes, $section + 16))
+            if ($rva -ge $virtualAddress -and $rva -lt $virtualAddress + $size) { return [int]($rva - $virtualAddress + [BitConverter]::ToUInt32($bytes, $section + 20)) }
+        }
+        throw "$path の RVA 0x$('{0:X}' -f $rva) がどのセクションにもありません。"
+    }
+    $callbacks = [BitConverter]::ToUInt64($bytes, (& $toOffset $tlsRva) + 24)
+    if ($callbacks -eq 0) { return 0 }
+    $offset = & $toOffset ($callbacks - $imageBase)
+    $count = 0
+    while ([BitConverter]::ToUInt64($bytes, $offset + $count * 8) -ne 0) { $count++ }
+    return $count
+}
+
 # impl の静的ライブラリを作り、リンクに要る Windows のライブラリ (rustc の native-static-libs) と一緒に返す。
 # native-static-libs は rustc がこの crate をコンパイルしたときだけ出すので、この crate だけ毎回コンパイルし直す
 function Build-Impl([string]$target) {
@@ -96,6 +126,12 @@ foreach ($arch in $Architectures) {
     ) -join ' && '
     cmd /c $cmd
     if ($LASTEXITCODE -ne 0) { throw "$arch のビルドに失敗しました。" }
+    # ARM64X の impl に TLS コールバックがあると、x64 のアプリが読み込んだときに落ちる。link は ARM64 のコールバックを
+    # x64 用の入口なしで TLS ディレクトリに入れ、ローダーがそれを x64 のコードとして呼ぶため (#3384)。ARM64 の実機は CI に無いので、ここで止める
+    if ($arch -eq 'arm64') {
+        $tlsCallbacks = Get-TlsCallbackCount (Join-Path $out 'MeltypeTipImpl.dll')
+        if ($tlsCallbacks -ne 0) { throw "arm64 の MeltypeTipImpl.dll に TLS コールバックが $tlsCallbacks 個あります。ARM64 の Windows で x64 のアプリが読み込むと落ちます。" }
+    }
     # 署名する前の中身のハッシュ。インストールのとき、登録済みの DLL と同じかを比べるのに使う (署名には毎回違う時刻が入るため)。
     # impl のハッシュは、インストール先での impl のフォルダー名にもなり、Meltype.exe が要求の impl と照合する
     foreach ($name in 'MeltypeTip', 'MeltypeTipImpl') {
