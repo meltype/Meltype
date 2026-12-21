@@ -114,7 +114,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "512", "--parallel", "1",
             "--cache-ram", "0",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
-            "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0" };
+            "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0",
+            // ライブ変換は打鍵のたびに計算し、4 コアの CPU では全コアを使う。前面のアプリが CPU を使うときは譲るように、プロセスと計算スレッドの優先度を下げる
+            // (Windows: BELOW_NORMAL、Linux: nice 5 と SCHED_BATCH、Mac: nice 5)。low のとき、Windows 版の llama.cpp は計算スレッドの電力調整 (EcoQoS) を無効にしない
+            "--prio", "-1" };
         return arguments;
     }
 
