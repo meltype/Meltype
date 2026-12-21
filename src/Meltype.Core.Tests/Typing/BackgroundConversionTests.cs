@@ -15,7 +15,7 @@ namespace Meltype.Tests;
 /// <summary>変換エンジンを入力スレッドで待たず、結果が届いたら表示を作り直す仕組みのテスト。</summary>
 public static class BackgroundConversionTests
 {
-    /// <summary>ワーカーで答える変換エンジン。release を渡すと、それが Set されるまで答えない。</summary>
+    /// <summary>thread pool のスレッドで答える変換エンジン。release を渡すと、それが Set されるまで答えない。</summary>
     private static BackgroundCallbackConverter Slow(ManualResetEventSlim? release = null) => new(
         (reading, _) =>
         {
@@ -23,8 +23,8 @@ public static class BackgroundConversionTests
             return [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")];
         });
 
-    private static TestSession Session(IKanjiConverter converter, bool inline = false) =>
-        new(() => new Settings { LiveConversion = true }, converter, lateResults: true, time: TestSession.ImpatientTime(), inline: inline);
+    private static TestSession Session(IKanjiConverter converter) =>
+        new(() => new Settings { LiveConversion = true }, converter, lateResults: true);
 
     [Fact]
     public static void Signal_DoesNotLoseANotificationBeforeWaiting()
@@ -51,56 +51,6 @@ public static class BackgroundConversionTests
         Assert.True(!timingOut.IsCompleted, "時間切れまで待つ");
         time.Advance(TimeSpan.FromMilliseconds(50));
         Assert.Equal(1L, timingOut.Result, "時間切れでも今の世代を返す");
-    }
-
-    [Fact]
-    public static void Worker_ProcessesOnlyTheActiveAndLatestRequests()
-    {
-        var processed = new List<int>();
-        using var started = new ManualResetEventSlim();
-        using var first = new ManualResetEventSlim();
-        using var worker = new LatestRequestWorker<int>(n =>
-        {
-            started.Set();
-            first.Wait();
-            lock (processed) processed.Add(n);
-        });
-        worker.Submit(1);
-        Assert.True(started.Wait(5000), "1 は処理中");
-        worker.Submit(2);
-        worker.Submit(3);
-        first.Set();
-        // SubmitAndWait(3) で待つと、3 の処理が先に終わっていたときに 3 をもう一度頼むので、処理した要求を見て待つ
-        Assert.True(SpinWait.SpinUntil(() => { lock (processed) return processed.Contains(3); }, 5000), "最後の要求が終わる");
-        lock (processed) Assert.Equal("1,3", string.Join(",", processed));
-    }
-
-    [Fact]
-    public static void Worker_WaitGivesUpAtTimeout()
-    {
-        var time = new FakeTimeProvider();
-        using var release = new ManualResetEventSlim();
-        using var worker = new LatestRequestWorker<int>(_ => release.Wait());
-        var deadline = Deadline.After(time, TimeSpan.FromMilliseconds(50));
-        var waiting = Task.Run(() => worker.SubmitAndWait(1, deadline));
-        time.Advance(TimeSpan.FromMilliseconds(50));
-        Assert.True(!waiting.Result, "終わらないまま時刻を過ぎたら false");
-        release.Set();
-        Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded), "終われば true");
-    }
-
-    [Fact]
-    public static void Worker_SurvivesAnExceptionInProcess()
-    {
-        var calls = 0;
-        using var worker = new LatestRequestWorker<int>(n =>
-        {
-            Interlocked.Increment(ref calls);
-            if (n == 1) throw new InvalidOperationException("試し");
-        });
-        Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded), "例外でも終わる");
-        Assert.True(worker.SubmitAndWait(2, Deadline.Unbounded), "次の要求も処理する");
-        Assert.Equal(2, Volatile.Read(ref calls));
     }
 
     [Fact]
@@ -206,7 +156,7 @@ public static class BackgroundConversionTests
         var phrases = new PhraseHistory(null);
         phrases.Remember("とることができる", "取ることができる");
         var session = new TestSession(() => new Settings { LiveConversion = true, PredictiveCandidates = true }, converter,
-            new CompositionServices { Predictor = new Predictor(phrases, null, null) }, lateResults: true, time: TestSession.ImpatientTime());
+            new CompositionServices { Predictor = new Predictor(phrases, null, null) }, lateResults: true);
         Assert.Equal(0, SessionFacadeTests.Type(session, "tanniwotoru")[^1].View?.Predictions?.Count ?? 0);
 
         release.Set();
@@ -228,26 +178,45 @@ public static class BackgroundConversionTests
         Assert.True(Session(converter).RefreshConversion() is null, "入力していなければ null");
     }
 
-    /// <summary>答えが届くまで候補を開いて、その後に答えを届ける。</summary>
-    private static (TestSession Session, ManualResetEventSlim Release, ManualResetEventSlim Ready) OpenWithoutAnswer(string typed)
+    /// <summary>
+    /// 起動中の Mozc のように、<see cref="Start"/> まで答えず (null を返す)、起動したら <see cref="Changed"/> で知らせる変換エンジン。
+    /// 答えないまま Space で候補を開くのは、変換エンジンが null を返したときだけ (答えを待つ時間は変換エンジンが決める)。
+    /// </summary>
+    private sealed class Starting : IKanjiConverter
     {
-        var release = new ManualResetEventSlim();
-        var ready = new ManualResetEventSlim();
-        var converter = new BackgroundCallbackConverter(
-            (reading, _) =>
-            {
-                release.Wait(10000);
-                return reading switch
-                {
-                    "たんいをとる" => [new ConversionClause("たんいを", "単位を"), new ConversionClause("とる", "取る")],
-                    "にほんごをかく" => [new ConversionClause("にほんごを", "日本語を"), new ConversionClause("かく", "書く")],
-                    _ => [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")],
-                };
-            });
-        var session = Session(converter);
-        session.Conversion.ResultReady += ready.Set;
+        private volatile bool _started;
+
+        public int Generation => _started ? 1 : 0;
+
+        public event Action? Changed;
+
+        public void Start()
+        {
+            _started = true;
+            Changed?.Invoke();
+        }
+
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
+            Task.FromResult(_started ? Answer(hiragana) : null);
+
+        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+            Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
+
+        private static IReadOnlyList<ConversionClause> Answer(string reading) => reading switch
+        {
+            "たんいをとる" => [new ConversionClause("たんいを", "単位を"), new ConversionClause("とる", "取る")],
+            "にほんごをかく" => [new ConversionClause("にほんごを", "日本語を"), new ConversionClause("かく", "書く")],
+            _ => [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")],
+        };
+    }
+
+    /// <summary>変換エンジンが答えないまま Space で候補を開く。</summary>
+    private static (TestSession Session, Starting Engine) OpenWithoutAnswer(string typed)
+    {
+        var engine = new Starting();
+        var session = Session(engine);
         SessionFacadeTests.Type(session, typed + " ");
-        return (session, release, ready);
+        return (session, engine);
     }
 
     private static CompositionView? RefreshUntil(TestSession session, Func<CompositionView, bool> done)
@@ -260,73 +229,54 @@ public static class BackgroundConversionTests
     [Fact]
     public static void Refresh_ReplacesAnUntouchedOpenConversion()
     {
-        // 答えが間に合わないまま Space で開く (予算 400ms を待ってから、かなで開く)。3 文字以内の読みも同じ
-        var (session, release, _) = OpenWithoutAnswer("kyou");
-        using (release)
-        {
-            release.Set();
-            var view = RefreshUntil(session, v => v.Text == "きょう!");
-            Assert.Equal("きょう!", view?.Text);
-            Assert.True(view?.Converting == true, "候補を開いたまま");
-        }
+        // 3 文字以内の読みも同じ
+        var (session, engine) = OpenWithoutAnswer("kyou");
+        engine.Start();
+        var view = RefreshUntil(session, v => v.Text == "きょう!");
+        Assert.Equal("きょう!", view?.Text);
+        Assert.True(view?.Converting == true, "候補を開いたまま");
     }
 
     [Fact]
     public static void Refresh_SplitsAnUntouchedConversionIntoTheArrivedClauses()
     {
-        var (session, release, _) = OpenWithoutAnswer("nihongowokaku");
-        using (release)
-        {
-            release.Set();
-            var view = RefreshUntil(session, v => v.Clauses is { Count: 2 });
-            Assert.Equal("日本語を,書く", string.Join(",", view?.Clauses ?? []));
-            Assert.Equal(0, view?.SelectedClause, "文節が増えても先頭を選ぶ");
-        }
+        var (session, engine) = OpenWithoutAnswer("nihongowokaku");
+        engine.Start();
+        var view = RefreshUntil(session, v => v.Clauses is { Count: 2 });
+        Assert.Equal("日本語を,書く", string.Join(",", view?.Clauses ?? []));
+        Assert.Equal(0, view?.SelectedClause, "文節が増えても先頭を選ぶ");
     }
 
     [Fact]
     public static void Refresh_KeepsTheChosenCandidate_AndInsertsNewOnesAbove()
     {
-        var (session, release, _) = OpenWithoutAnswer("nihongo");
-        using (release)
-        {
-            // 候補を選び直す (↓)。ひらがな → カタカナ
-            var moved = session.HandleKey(VirtualKeys.Down, null, false, false, false, false).View;
-            var chosen = moved?.Text;
-            Assert.True(chosen != "にほんご", $"選び直した: {chosen}");
-            release.Set();
-            // 1 回の作り直しの途中で答えが届くと、日本語 が にほんご の下に入った一覧が一度出る。答えがすべて届いた後の一覧を待つ
-            var view = RefreshUntil(session, v => v.Candidates is ["日本語", ..]);
-            Assert.Equal(chosen, view?.Text, "選んでいる候補は変えない");
-            Assert.Equal("日本語", view?.Candidates[0], "新しい候補は上に入る");
-            Assert.Equal(view!.Candidates.ToList().IndexOf(chosen!), view.SelectedIndex);
-        }
+        var (session, engine) = OpenWithoutAnswer("nihongo");
+        // 候補を選び直す (↓)。ひらがな → カタカナ
+        var moved = session.HandleKey(VirtualKeys.Down, null, false, false, false, false).View;
+        var chosen = moved?.Text;
+        Assert.True(chosen != "にほんご", $"選び直した: {chosen}");
+        engine.Start();
+        var view = RefreshUntil(session, v => v.Candidates is ["日本語", ..]);
+        Assert.Equal(chosen, view?.Text, "選んでいる候補は変えない");
+        Assert.Equal("日本語", view?.Candidates[0], "新しい候補は上に入る");
+        Assert.Equal(view!.Candidates.ToList().IndexOf(chosen!), view.SelectedIndex);
     }
 
-    /// <summary>変換エンジンの候補の一覧 (辞書だけの変換) を、converter の文の変換を待たずに返す入力欄。</summary>
+    /// <summary>変換エンジンの候補の一覧 (辞書だけの変換) に 候補1・候補2 が入る入力欄。</summary>
     private static TestSession SessionWithEngineList(IKanjiConverter converter) =>
-        new(() => new Settings { LiveConversion = true }, new MoreCandidatesConverter(new BackgroundCallbackConverter(converter.Convert, (_, _) => null), _ => ["候補1", "候補2"]),
-            lateResults: true, time: TestSession.ImpatientTime());
+        new(() => new Settings { LiveConversion = true }, new MoreCandidatesConverter(converter, _ => ["候補1", "候補2"]), lateResults: true);
 
     [Fact]
     public static void Refresh_KeepsACandidateChosenFromTheEngineList()
     {
         // 文節を選んだときに取った変換エンジンの一覧の候補を選んでから答えが届いても、選んだ候補のまま (新しい候補が上に入って位置は変わる)
-        var release = new ManualResetEventSlim();
-        var converter = new BackgroundCallbackConverter(
-            (reading, _) =>
-            {
-                release.Wait(10000);
-                return [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")];
-            });
-        var session = SessionWithEngineList(converter);
-        // 一覧 (辞書だけの変換) は文の答えより先に届いている
-        session.Conversion.Convert("にほんご", null, ConversionUse.Standalone, Deadline.Unbounded);
+        var engine = new Starting();
+        var session = SessionWithEngineList(engine);
         SessionFacadeTests.Type(session, "nihongo ");
         CompositionView? moved = null;
         for (var i = 0; i < 8 && moved?.Text != "候補2"; i++) moved = session.HandleKey(VirtualKeys.Down, null, false, false, false, false).View;
         Assert.Equal("候補2", moved?.Text, "変換エンジンの一覧の候補を選んだ: " + string.Join(",", moved?.Candidates ?? []));
-        release.Set();
+        engine.Start();
         var view = RefreshUntil(session, v => v.Candidates is ["日本語", ..]);
         Assert.Equal("候補2", view?.Text, "選んでいる候補は変えない");
         Assert.Equal(view!.Candidates.ToList().IndexOf("候補2"), view.SelectedIndex);
@@ -335,24 +285,18 @@ public static class BackgroundConversionTests
     [Fact]
     public static void Refresh_KeepsTheChosenCandidateOfAFixedClause()
     {
-        // 前の入力の答えが届くと、開いている変換を作り直す。固定の文節 (uuid() の Replace) で選んだ候補も、一覧に残って選んだままになる
-        var release = new ManualResetEventSlim();
-        var converter = new BackgroundCallbackConverter(
-            (reading, _) =>
-            {
-                release.Wait(10000);
-                return [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading)];
-            });
-        var session = SessionWithEngineList(converter);
+        // 変換エンジンが起動すると、開いている変換を作り直す。固定の文節 (uuid() の Replace) で選んだ候補も、一覧に残って選んだままになる
+        var engine = new Starting();
+        var session = SessionWithEngineList(engine);
         SessionFacadeTests.Type(session, "nihongo");
         session.HandleKey(VirtualKeys.Escape, null, false, false, false, false);
         session.HandleKey(VirtualKeys.Escape, null, false, false, false, false);
         SessionFacadeTests.Type(session, "uuid() ");
         var chosen = session.HandleKey(VirtualKeys.Down, null, false, false, false, false).View;
         Assert.True(chosen is { Converting: true, SelectedIndex: > 0 }, $"uuid() の候補を選んだ: {chosen?.Text} {chosen?.SelectedIndex}");
-        release.Set();
+        engine.Start();
         var view = RefreshUntil(session, _ => true);
-        Assert.True(view is not null, "前の入力の答えで、開いている変換を作り直す");
+        Assert.True(view is not null, "変換エンジンが起動したら、開いている変換を作り直す");
         Assert.Equal(chosen!.Text, view?.Text, "選んだ候補のまま");
         Assert.Equal(view!.Candidates.ToList().IndexOf(chosen.Text), view.SelectedIndex, "選んだ候補が一覧にある");
         Assert.True(view.SelectedIndex >= 0, "選んだ候補が一覧から消えない");
@@ -378,11 +322,10 @@ public static class BackgroundConversionTests
     [Fact]
     public static void Refresh_DoesNotUndoAResizedClause()
     {
-        var (session, release, _) = OpenWithoutAnswer("tanniwotoru");
+        var (session, engine) = OpenWithoutAnswer("tanniwotoru");
         var resized = session.HandleKey(VirtualKeys.Left, null, true, false, false, false).View;
-        release.Set();
-        // 読み全体の答えが届くまで待つ (打鍵ごとの依頼は最後の 1 件だけ処理するので、読み全体の依頼は区切りを動かした依頼に上書きされている)
-        Assert.True(session.Conversion.Convert("たんいをとる", null, ConversionUse.Sentence, Deadline.Unbounded) is [_, _], "読み全体の結果が届く");
+        engine.Start();
+        Assert.True(session.Conversion.Convert("たんいをとる", null, ConversionUse.Sentence, wait: true) is [_, _], "読み全体の結果が届く");
         Assert.True(session.RefreshConversion() is null, $"区切りを動かしたあとは置き換えない: {resized?.Text}");
     }
 
@@ -409,7 +352,7 @@ public static class BackgroundConversionTests
         foreach (var focusCommit in new[] { false, true })
         {
             var converter = new ChangingAnswer { Clauses = [new("にほんご", "日本語")] };
-            var session = Session(converter, inline: true);
+            var session = Session(converter);
             SessionFacadeTests.Type(session, "nihongo ");
             var committed = focusCommit ? session.CommitPending() : session.HandleKey(VirtualKeys.Return, null, false, false, false, false);
             Assert.Equal("日本語", string.Concat(committed.Commits.Select(c => c.Text)), $"確定: {focusCommit}");
@@ -431,7 +374,7 @@ public static class BackgroundConversionTests
         foreach (var deleteAll in new[] { false, true })
         {
             var converter = new ChangingAnswer { Clauses = [new("にほんご", "日本語")] };
-            var session = Session(converter, inline: true);
+            var session = Session(converter);
             SessionFacadeTests.Type(session, "nihongo");
             if (deleteAll)
             {
@@ -452,7 +395,7 @@ public static class BackgroundConversionTests
         foreach (var startWithRight in new[] { false, true })
         {
             var converter = new ChangingAnswer { Clauses = [new("たんいを", "単位を"), new("とる", "取る")] };
-            var session = Session(converter, inline: true);
+            var session = Session(converter);
             SessionFacadeTests.Type(session, "tanniwotoru");
             if (!startWithRight) session.HandleKey(VirtualKeys.Space, null, false, false, false, false);
             var view = session.HandleKey(startWithRight ? VirtualKeys.Right : VirtualKeys.Left, null, false, false, false, false).View;
@@ -467,7 +410,7 @@ public static class BackgroundConversionTests
     {
         // 英日の区切りの案を候補にした文全体の文節を ← で分けたら、届いた答えで文全体の文節に戻さない (issue #1737)
         var converter = new ChangingAnswer { Clauses = [new("と", "と")] };
-        var session = Session(converter, inline: true);
+        var session = Session(converter);
         SessionFacadeTests.Type(session, "botto ");
         var split = session.HandleKey(VirtualKeys.Left, null, false, false, false, false).View;
         Assert.Equal("bot,と", string.Join(",", split?.Clauses ?? []));
@@ -480,7 +423,7 @@ public static class BackgroundConversionTests
     {
         // 文全体の文節で案を選び直したあとに届いた答えで作り直すと、選んだ文が新しい案に無くなり、その案の文節に分けられなくなる (issue #1737)
         var converter = new ChangingAnswer { Clauses = [new("と", "と")] };
-        var session = Session(converter, inline: true);
+        var session = Session(converter);
         SessionFacadeTests.Type(session, "botto ");
         var chosen = SessionFacadeTests.Type(session, " ")[^1].View;
         Assert.True(chosen?.Clauses is [var text] && text != "botと", string.Join(",", chosen?.Clauses ?? []));
@@ -494,7 +437,7 @@ public static class BackgroundConversionTests
         foreach (var key in new[] { VirtualKeys.Space, VirtualKeys.Convert, VirtualKeys.Right, VirtualKeys.Down })
         {
             var converter = new ChangingAnswer { Clauses = [new("にほんごを", "日本語を"), new("かく", "書く")] };
-            var session = Session(converter, inline: true);
+            var session = Session(converter);
             SessionFacadeTests.Type(session, "nihongowokaku");
             var opened = session.HandleKey(key, null, false, false, false, false).View;
             Assert.Equal("日本語を,書く", string.Join(",", opened?.Clauses ?? []), $"変換開始: {key}");
@@ -515,7 +458,7 @@ public static class BackgroundConversionTests
     public static void Refresh_SelectsTheLastClauseWhenTheSettingIsOn()
     {
         var converter = new ChangingAnswer { Clauses = [new("にほんごを", "日本語を"), new("かく", "書く")] };
-        var session = new TestSession(() => new Settings { LiveConversion = true, ConversionStartsAtLastClause = true }, converter, inline: true);
+        var session = new TestSession(() => new Settings { LiveConversion = true, ConversionStartsAtLastClause = true }, converter);
         SessionFacadeTests.Type(session, "nihongowokaku");
         var opened = session.HandleKey(VirtualKeys.Space, null, false, false, false, false).View;
         Assert.Equal(1, opened?.SelectedClause, "最後の文節を選ぶ");
@@ -531,7 +474,7 @@ public static class BackgroundConversionTests
         foreach (var key in new[] { VirtualKeys.Space, VirtualKeys.Up })
         {
             var converter = new ChangingAnswer { Clauses = [new("にほんごを", "日本語を"), new("かく", "書く")] };
-            var session = Session(converter, inline: true);
+            var session = Session(converter);
             SessionFacadeTests.Type(session, "nihongowokaku");
             var view = session.HandleKey(key, null, false, false, false, false).View;
             if (key == VirtualKeys.Space) view = session.HandleKey(VirtualKeys.Down, null, false, false, false, false).View;
@@ -543,24 +486,37 @@ public static class BackgroundConversionTests
     }
 
     [Fact]
-    public static void Space_WaitsWithinTheBudget()
+    public static void Space_WaitsForTheAnswer()
     {
-        // 時計を進めないので、Space は答えが届くまで待つ (待てる時間を使い切らない)
-        var converter = Slow();
-        var session = new TestSession(() => new Settings { LiveConversion = true }, converter, lateResults: true, time: new FakeTimeProvider());
+        // 待つ時間は変換エンジンが決める (HybridConverter の予算)。入力欄は答えるまで待つ
+        var session = Session(Slow());
         SessionFacadeTests.Type(session, "nihongo");
         Assert.Equal("日本語", SessionFacadeTests.Type(session, " ")[^1].View?.Text);
     }
 
     [Fact]
-    public static void Space_GivesUpAtTheBudget()
+    public static void Live_CancelsTheRequestsOfEarlierKeys()
     {
-        using var release = new ManualResetEventSlim();
-        var converter = Slow(release: release);
-        var session = new TestSession(() => new Settings { LiveConversion = true }, converter, lateResults: true, time: TestSession.ImpatientTime());
+        // 打鍵ごとの読みの依頼は、次の打鍵で要らなくなる。答えていない依頼を取り消して、変換エンジン (Zenzai の生成) を空ける
+        var cancelled = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var session = Session(new Unanswering(cancelled));
         SessionFacadeTests.Type(session, "nihongo");
-        Assert.Equal("にほんご", SessionFacadeTests.Type(session, " ")[^1].View?.Text, "答えが来なくても返る");
-        release.Set();
+        Assert.True(cancelled.Any(r => r != "にほんご"), "前の打鍵の読みを取り消す: " + string.Join(",", cancelled));
+        Assert.DoesNotContain("にほんご", cancelled);
+    }
+
+    /// <summary>取り消されるまで答えず、取り消された読みを cancelled に入れる変換エンジン。</summary>
+    private sealed class Unanswering(System.Collections.Concurrent.ConcurrentBag<string> cancelled) : IKanjiConverter
+    {
+        public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
+        {
+            await using var registration = cancel.Register(() => cancelled.Add(hiragana));
+            await Task.Delay(Timeout.Infinite, cancel).ConfigureAwait(false);
+            return null;
+        }
+
+        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+            Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
     }
 
     [Fact]
@@ -591,10 +547,10 @@ public static class BackgroundConversionTests
         using var hold = new ManualResetEventSlim();
         using var mozc = FakeMozc.Holding("おそい", hold);
         using var service = new ConversionService(mozc);
-        Assert.Equal("あ", Ask(service, "あ", Deadline.Unbounded)?[0].Text, "起動して答える");
+        Assert.Equal("あ", Ask(service, "あ", true)?[0].Text, "起動して答える");
 
-        Assert.True(Ask(service, "おそい", Deadline.Expired) is null, "遅い読みをワーカーに頼む");
-        var answer = Ask(service, "あ", Deadline.Expired);
+        Assert.True(Ask(service, "おそい", false) is null, "遅い読みは待たない");
+        var answer = Ask(service, "あ", false);
         Assert.Equal("あ", answer?[0].Text, "変換エンジンの応答を待っている間も、届いている答えを読める");
         Assert.True(answer?[0].Candidates?.Count > 0, "候補も読める");
         hold.Set();
@@ -609,17 +565,44 @@ public static class BackgroundConversionTests
         var notified = 0;
         service.ResultReady += () => Interlocked.Increment(ref notified);
 
-        Assert.True(Ask(service, "あ", Deadline.Expired) is null, "控えが無ければ待たない (変換エンジンは答えずに止まっている)");
+        Assert.True(Ask(service, "あ", false) is null, "控えが無ければ待たない (変換エンジンは答えずに止まっている)");
         hold.Set();
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref notified) >= 1, 5000), "答えが届いたら知らせる");
-        Assert.Equal("あ", Ask(service, "あ", Deadline.Expired)?[0].Text);
+        Assert.Equal("あ", Ask(service, "あ", false)?[0].Text);
 
         // 失敗は知らせない (再描画が同じ要求を繰り返さない)。答えが出るまで待ってから数える
         var before = Volatile.Read(ref notified);
-        Assert.True(Ask(service, "おちる", Deadline.Unbounded) is null, "落ちる読み");
+        Assert.True(Ask(service, "おちる", true) is null, "落ちる読み");
         Assert.Equal(before, Volatile.Read(ref notified));
     }
 
-    private static IReadOnlyList<ConversionClause>? Ask(ConversionService service, string reading, Deadline deadline) =>
-        service.Convert(reading, null, ConversionUse.Standalone, deadline);
+    [Fact]
+    public static void Service_GenerationChangingWhileAnswering_ConvertsAgain()
+    {
+        // 答えている間に変換エンジンの世代が変わる (ユーザー辞書が届く) と、答えを待つ変換が null を返していた
+        // (RuntimeTests.MissingZenzai_ConvertsWithInProcessMozc が負荷の高いときに落ちた)
+        var converter = new ChangingWhileAnswering();
+        using var service = new ConversionService(converter);
+        Assert.Equal("今日", Ask(service, "きょう", true)?[0].Text);
+        Assert.Equal(2, converter.Calls);
+    }
+
+    /// <summary>最初の答えを返すときに世代が変わる変換エンジン。</summary>
+    private sealed class ChangingWhileAnswering : SyncConverter
+    {
+        private int _generation;
+
+        public int Calls { get; private set; }
+
+        public override int Generation => _generation;
+
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
+        {
+            if (Calls++ == 0) _generation++;
+            return [new ConversionClause(hiragana, "今日")];
+        }
+    }
+
+    private static IReadOnlyList<ConversionClause>? Ask(ConversionService service, string reading, bool wait) =>
+        service.Convert(reading, null, ConversionUse.Standalone, wait);
 }

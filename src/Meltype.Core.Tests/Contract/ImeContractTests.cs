@@ -42,10 +42,7 @@ public static class ImeContractTests
         private ConversionService? _conversion;
 
         /// <summary>変換エンジンに頼む変換サービス。答えが後から届いたら <see cref="ConversionService.ResultReady"/> で知らせる。</summary>
-        public ConversionService Conversion => _conversion ??= new ConversionService(Converter, Inline);
-
-        /// <summary>Converter に打鍵のスレッドで頼む (<see cref="ConversionService"/> の inline)。後から受け取るフロントでも、答えを同期で返す偽物の答えをすぐ見せる。</summary>
-        public bool Inline { get; init; }
+        public ConversionService Conversion => _conversion ??= new ConversionService(Converter);
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
         public bool LateResults { get; set; }
@@ -1034,7 +1031,7 @@ public static class ImeContractTests
         }
     }
 
-    private sealed class TypingCandidatesConverter : IKanjiConverter
+    private sealed class TypingCandidatesConverter : SyncConverter
     {
         private readonly TypingHarness.FakeConverter _inner = new();
         public List<string> Requested { get; } = [];
@@ -1044,11 +1041,13 @@ public static class ImeContractTests
             set
             {
                 field = value;
-                Generation++;
+                _generation++;
             }
         }
 
-        public int Generation { get; private set; }
+        public override int Generation => _generation;
+
+        private int _generation;
 
         /// <summary>Zenzai にも頼んだ変換 (ライブ変換・Space の変換) では、先頭の文節を Mozc だけの答え (にほん語を) と違う答え (日本語を) にする。</summary>
         public bool ZenzaiDiffers { get; set; }
@@ -1056,9 +1055,9 @@ public static class ImeContractTests
         /// <summary>かく の文節の答え。描く にすると、候補も 描く・書く の順になる。</summary>
         public string Kaku { get; set; } = "書く";
 
-        public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Ask(hiragana, before, lookup: false);
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Ask(hiragana, before, lookup: false);
 
-        public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Ask(hiragana, before, lookup: true);
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Ask(hiragana, before, lookup: true);
 
         private List<ConversionClause>? Ask(string hiragana, string? before, bool lookup)
         {
@@ -1088,7 +1087,6 @@ public static class ImeContractTests
         {
             ShowTypingCandidates = showTypingCandidates,
             LateResults = true,
-            Inline = true,
             Converter = converter,
             Services = new CompositionServices
             {

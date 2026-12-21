@@ -303,19 +303,25 @@ internal static class Performance
             _calls = 0;
         }
 
-        // 変換サービスの 2 つのワーカー (文の変換と辞書を引く変換) から呼ぶ
-        public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Time(() => inner.Convert(hiragana, before));
+        // 変換は並んで動く (文の変換と辞書を引く変換) ので、数えるのは Interlocked で
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Time(inner.ConvertAsync(hiragana, before, cancel));
 
-        public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Time(() => inner.Lookup(hiragana, before));
+        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => Time(inner.LookupAsync(hiragana, before, cancel));
 
         public int Generation => inner.Generation;
 
-        private T Time<T>(Func<T> call)
+        public event Action? Changed
+        {
+            add => inner.Changed += value;
+            remove => inner.Changed -= value;
+        }
+
+        private async Task<T> Time<T>(Task<T> call)
         {
             var started = Stopwatch.GetTimestamp();
             try
             {
-                return call();
+                return await call.ConfigureAwait(false);
             }
             finally
             {

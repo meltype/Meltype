@@ -19,7 +19,9 @@ internal abstract class TestConverter : IKanjiConverter
 
     public virtual IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => null;
 
-    IReadOnlyList<ConversionClause>? IKanjiConverter.Convert(string hiragana, string? before) => Answer(hiragana, before);
+    // 偽物は同期で答える (変換サービスはすぐ控えるので、打っている間にも答えが見える)
+    Task<IReadOnlyList<ConversionClause>?> IKanjiConverter.ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
+        Task.FromResult<IReadOnlyList<ConversionClause>?>(Answer(hiragana, before));
 
     /// <summary>
     /// 読み全体の答え。無ければ、英数字の混ざった読み (githubにぷっしゅ) を、英数字の部分はそのままの文節、かなの部分はその部分だけの答えにする
@@ -50,15 +52,31 @@ internal abstract class TestConverter : IKanjiConverter
         ConvertClauses(hiragana, before) ?? (Convert(hiragana, before) is { } text ? [new ConversionClause(hiragana, text)] : null);
 }
 
+/// <summary>同期で答える偽の変換エンジン (変換サービスはすぐ控えるので、打っている間にも答えが見える)。Lookup は、書かなければ Convert と同じ。</summary>
+internal abstract class SyncConverter : IKanjiConverter
+{
+    public abstract IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before);
+
+    public virtual IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Convert(hiragana, before);
+
+    public virtual int Generation => 0;
+
+    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult(Convert(hiragana, before));
+
+    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult(Lookup(hiragana, before));
+}
+
 /// <summary>
 /// 変換エンジン inner の答えの文節に、文節の読みの候補の一覧 more を持たせる (more が空ならその文節は inner の候補のまま)。
 /// inner が答えない読みも、more に候補があれば、かなのままの 1 文節に候補を持たせて答える。
 /// </summary>
 internal sealed class MoreCandidatesConverter(IKanjiConverter inner, Func<string, IReadOnlyList<string>> more) : IKanjiConverter
 {
-    public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => With(hiragana, inner.Convert(hiragana, before));
+    public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
+        With(hiragana, await inner.ConvertAsync(hiragana, before, cancel).ConfigureAwait(false));
 
-    public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => With(hiragana, inner.Lookup(hiragana, before));
+    public async Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+        With(hiragana, await inner.LookupAsync(hiragana, before, cancel).ConfigureAwait(false));
 
     public int Generation => inner.Generation;
 
@@ -76,6 +94,14 @@ internal sealed class MoreCandidatesConverter(IKanjiConverter inner, Func<string
 /// <summary>テストから変換エンジンを呼ぶ。</summary>
 internal static class ConverterCalls
 {
+    /// <summary>答えるまで待った文の変換。</summary>
+    public static IReadOnlyList<ConversionClause>? Convert(this IKanjiConverter converter, string hiragana, string? before) =>
+        converter.ConvertAsync(hiragana, before, CancellationToken.None).GetAwaiter().GetResult();
+
+    /// <summary>答えるまで待った辞書を引く変換。</summary>
+    public static IReadOnlyList<ConversionClause>? Lookup(this IKanjiConverter converter, string hiragana, string? before) =>
+        converter.LookupAsync(hiragana, before, CancellationToken.None).GetAwaiter().GetResult();
+
     /// <summary>文節をつなげた文字列。変換できなければ null。</summary>
     public static string? ConvertText(this IKanjiConverter converter, string hiragana, string? before) =>
         converter.Convert(hiragana, before) is { Count: > 0 } clauses ? string.Concat(clauses.Select(c => c.Text)) : null;

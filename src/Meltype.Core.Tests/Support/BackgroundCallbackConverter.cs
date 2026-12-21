@@ -7,14 +7,15 @@ namespace Meltype.Tests;
 
 /// <summary>
 /// 背景の変換を確かめるための偽の変換エンジン (BackgroundConversionTests)。答えるまで待つのは clauses の中で決める
-/// (変換サービスがワーカーから呼ぶので、待っても打鍵は止まらない)。
+/// (thread pool のスレッドで呼ぶので、待っても打鍵は止まらない。Space は答えるまで待つ)。
 /// </summary>
 /// <param name="clauses">(読み, 文脈) → 文節。変換できなければ null。</param>
-/// <param name="lookup">辞書だけの変換 (<see cref="IKanjiConverter.Lookup"/>)。null なら clauses。</param>
+/// <param name="lookup">辞書だけの変換 (<see cref="IKanjiConverter.LookupAsync"/>)。null なら clauses。</param>
 internal sealed class BackgroundCallbackConverter(
     Func<string, string?, IReadOnlyList<ConversionClause>?> clauses, Func<string, string?, IReadOnlyList<ConversionClause>?>? lookup = null) : IKanjiConverter
 {
-    public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => clauses(hiragana, before);
+    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.Run(() => clauses(hiragana, before), CancellationToken.None);
 
-    public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => (lookup ?? clauses)(hiragana, before);
+    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+        Task.Run(() => (lookup ?? clauses)(hiragana, before), CancellationToken.None);
 }

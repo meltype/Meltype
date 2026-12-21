@@ -248,13 +248,13 @@ public static class ClauseResizeTests
         Assert.Equal("この|hotel|Xyz", string.Join("|", k.Host.View.Clauses!), "次の文節がかなに読めないので伸ばせない");
         k.Key(VirtualKeys.LShift, up: true);
     }
-    private sealed class MutableZenzaiConverter : IKanjiConverter
+    private sealed class MutableZenzaiConverter : SyncConverter
     {
         public bool Zenzai { get; set; }
-        public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Answer(hiragana, Zenzai);
-        public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Answer(hiragana, zenzai: false);
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Answer(hiragana, Zenzai);
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Answer(hiragana, zenzai: false);
         // Zenzai を切り替えたら、控えた答えを使わない
-        public int Generation => Zenzai ? 1 : 0;
+        public override int Generation => Zenzai ? 1 : 0;
         private static List<ConversionClause>? Answer(string hiragana, bool zenzai) => hiragana switch
         {
             "きのうは" => [new("きのうは", "昨日は", zenzai)],

@@ -37,10 +37,8 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     /// <summary>入力を覚えないように求める入力欄か。その欄で扱った未確定入力は、欄を離れて確定しても学習しない (<see cref="CompositionInput.Private"/>)。</summary>
     public bool PrivateField { get; init; }
 
-    /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
-    internal static readonly TimeSpan InputBudget = TimeSpan.FromMilliseconds(400);
-
-    internal CompositionEnv WaitingForInput() => LateResults ? this with { Deadline = Deadline.After(Time, InputBudget) } : this;
+    /// <summary>Space・確定では、答えを後から受け取れるフロントでも変換エンジンの答えを待つ (待つ上限は変換エンジンが決める)。</summary>
+    internal CompositionEnv WaitingForInput() => this with { WaitsForAnswers = true };
 
     /// <summary>
     /// 英数状態で打ち始めた文字がローマ字 (日本語) かを判定する。null なら英数状態では判定しない。

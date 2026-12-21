@@ -19,23 +19,27 @@ internal sealed record ConversionClause(string Reading, string Text, bool Zenzai
 
 /// <summary>
 /// ひらがな → 漢字かな混じりの変換。Meltype 自身は変換の辞書を持たず、全 OS で Mozc と Zenzai を使う (<see cref="HybridConverter"/>)。
-/// 答えるまで待つ (Mozc の応答・Zenzai の推論) ので、入力スレッドでは呼ばない。入力スレッドからは Conversion の ConversionService が、ワーカーで呼んで答えを控える。
+/// 答えるまでの時間の上限は変換エンジンが決める (間に合わない Zenzai はあきらめて Mozc の答えにする)。呼ぶ側は待つか、終わったかを見るだけ。
+/// 入力スレッドからは Conversion の ConversionService が呼び、答えを控える。
 /// </summary>
 internal interface IKanjiConverter
 {
-    /// <summary>文の変換: 文節に区切った、いちばん良い答え。before はキャレットの前の確定済みの文字列そのまま (文脈にするだけで、結果には含めない)。変換できなければ null。</summary>
-    IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before);
+    /// <summary>
+    /// 文の変換: 文節に区切った、いちばん良い答え。before はキャレットの前の確定済みの文字列そのまま (文脈にするだけで、結果には含めない)。変換できなければ null。
+    /// cancel は答えが要らなくなった (読みが変わった) とき。取り消したら null か <see cref="OperationCanceledException"/>。
+    /// </summary>
+    Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel);
 
     /// <summary>
     /// 辞書を引くだけの安い変換 (文節に区切り、文節ごとの候補つき)。英日の区切りの 2 番目以降の案と、文節の候補に足す「その読みだけの変換」に使う。
-    /// 案ごと・文節ごとに <see cref="Convert"/> を頼むと、その数だけ推論を待つ (CPU のみで、文節に分かれた文の変換 1 回あたり中央値 98 ミリ秒増えた)。
+    /// 案ごと・文節ごとに <see cref="ConvertAsync"/> を頼むと、その数だけ推論を待つ (CPU のみで、文節に分かれた文の変換 1 回あたり中央値 98 ミリ秒増えた)。
     /// </summary>
-    IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Convert(hiragana, before);
+    Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => ConvertAsync(hiragana, before, cancel);
 
     /// <summary>同じ要求への答えが変わりうるたびに変わる値 (ユーザー辞書を入れ替えた・Zenzai が答えられるようになった・休み始めた)。答えの控えは、この値が同じ間だけ使う。</summary>
     int Generation => 0;
 
-    /// <summary><see cref="Generation"/> が、要求と関係なく変わった (Zenzai が起動した)。どのスレッドからも呼ぶ。</summary>
+    /// <summary>答えられなかった要求に、今なら答えられる (Mozc・Zenzai が起動した)。<see cref="Generation"/> も変わりうる。どのスレッドからも呼ぶ。</summary>
     event Action? Changed { add { } remove { } }
 }
 

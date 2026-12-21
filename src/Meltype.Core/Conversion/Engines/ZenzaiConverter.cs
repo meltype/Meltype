@@ -31,9 +31,6 @@ internal sealed partial class ZenzaiConverter : IDisposable
     private const int StartTimeoutMs = 30000;
     private const int MaxReading = 80;
 
-    // ワーカーで待つ時間。入力は止めないので、CPU だけで計算する PC でも答えが届く長さにする (Space で待つのは Conversion の ConversionService の Deadline まで)
-    private const int DefaultTimeoutMs = 1500;
-
     /// <summary>
     /// 前の文脈が無いときに代わりに渡す文脈。文脈なしの入力はモデルの学習データにほとんど無く、迷う (きょう → 強 / 今 / 鏡 / 京 がほぼ同じ確率 0.13、
     /// 答えは 強)。文の始まりの合図の「。」を前に置くと、ふつうの読みに寄る (きょう → 今日 0.65、あした → 明日 0.88、しごと → 仕事 0.97。実測)。
@@ -43,7 +40,6 @@ internal sealed partial class ZenzaiConverter : IDisposable
 
     private readonly string _serverPath;
     private readonly string _modelPath;
-    private readonly int _timeoutMs;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
@@ -73,14 +69,12 @@ internal sealed partial class ZenzaiConverter : IDisposable
     /// <param name="serverPath">llama-server の実行ファイル。</param>
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
     /// <param name="serverRecords">起動した llama-server の記録を置くフォルダー (<see cref="ServerRecords"/>)。</param>
-    /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
+    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, TimeProvider? time = null)
     {
         _serverRecords = serverRecords;
         _time = time ?? TimeProvider.System;
         _serverPath = serverPath;
         _modelPath = modelPath;
-        _timeoutMs = timeoutMs;
     }
 
     /// <summary>
@@ -103,7 +97,7 @@ internal sealed partial class ZenzaiConverter : IDisposable
     }
 
     /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", timeoutMs, time)
+    internal ZenzaiConverter(Uri endpoint, TimeProvider? time = null) : this("", "", "", time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -142,11 +136,11 @@ internal sealed partial class ZenzaiConverter : IDisposable
     }
 
     /// <summary>
-    /// 読みの答え (<see cref="Clean"/> した文字列)。推論を待つので、入力スレッドでは呼ばない。
-    /// 文脈は、文をまたぐ文章 (<see cref="EngineContext.Passage"/>)。無ければ「。」(文の始まり)。
+    /// 読みの答え (<see cref="Clean"/> した文字列)。文脈は、文をまたぐ文章 (<see cref="EngineContext.Passage"/>)。無ければ「。」(文の始まり)。
+    /// late を過ぎたら推論を止めて null にし、遅かったのでしばらく休む (<see cref="Pause"/>)。cancel (答えが要らなくなった) で止めたときは、遅かったとは数えない。
     /// 読みが長すぎる・使えない・休んでいる・起動していない (起動を始める) 間と、失敗したら null。
     /// </summary>
-    public string? Answer(string hiragana, string? before)
+    public async Task<string?> AnswerAsync(string hiragana, string? before, CancellationToken late, CancellationToken cancel)
     {
         if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || IsResting) return null;
         lock (_gate)
@@ -156,10 +150,11 @@ internal sealed partial class ZenzaiConverter : IDisposable
         }
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
-            var answer = Complete(Prompt(hiragana, EngineContext.Passage(before) ?? NeutralContext), timeout.Token);
-            // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
-            var slow = timeout.IsCancellationRequested;
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(late, cancel);
+            var answer = await CompleteAsync(Prompt(hiragana, EngineContext.Passage(before) ?? NeutralContext), stop.Token).ConfigureAwait(false);
+            if (cancel.IsCancellationRequested) return null;
+            // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも上限より短く測れて、失敗に数えてしまう
+            var slow = late.IsCancellationRequested;
             lock (_gate)
             {
                 // 遅いときは休む (休む間は頼まない)
@@ -176,8 +171,8 @@ internal sealed partial class ZenzaiConverter : IDisposable
         }
         catch
         {
-            // 失敗は Complete の中で null にするので、ここに来るのはコードの誤り。使い続けると要求のたびに同じ例外になるので諦め
-            // (ZenzaiHolder が止めて作り直す)、例外は呼んだ側 (背景の処理の一番外) に投げてログに 1 回書く
+            // 失敗は CompleteAsync の中で null にするので、ここに来るのはコードの誤り。使い続けると要求のたびに同じ例外になるので諦め
+            // (ZenzaiHolder が止めて作り直す)、例外は呼んだ側 (変換サービス) に投げてログに 1 回書く
             Fail();
             throw;
         }
@@ -209,7 +204,9 @@ internal sealed partial class ZenzaiConverter : IDisposable
                 span[i] = source[i] is >= 'ぁ' and <= 'ゖ' ? (char)(source[i] + 0x60) : source[i];
         });
 
-    private string? Complete(string prompt, CancellationToken timeout)
+    // ストリームで受け取る。ストリームでない応答は、llama-server が書き込むときまで接続が切れたことに気づかず、取り消した推論を最後まで続ける
+    // (後の要求がその分だけ待たされる。b11719 で、0.1 秒で切った 400 トークンの推論の後の要求が、ストリームでなければ約 900 ms、ストリームなら約 27 ms 待った)
+    private async Task<string?> CompleteAsync(string prompt, CancellationToken stop)
     {
         try
         {
@@ -221,21 +218,33 @@ internal sealed partial class ZenzaiConverter : IDisposable
                 ["top_k"] = 1,
                 ["cache_prompt"] = true,
                 ["parse_special"] = true,
+                ["stream"] = true,
             }.ToJsonString();
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
                 Headers = { Authorization = _authorization },
             };
-            using var response = _http.Send(request, timeout);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return null;
-            using var reader = new StreamReader(response.Content.ReadAsStream(timeout), Encoding.UTF8);
-            using var json = JsonDocument.Parse(reader.ReadToEnd());
-            // 形の違う答え (content が無い・文字列でない) は、答えなかったのと同じ (失敗として数え、続けば諦める)
-            var content = json.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String
-                ? c.GetString()
-                : null;
-            return Clean(content);
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false), Encoding.UTF8);
+            var content = new StringBuilder();
+            // 生成したトークンごとに「data: {"content":"…","stop":false}」の 1 行が届き、最後の行が "stop":true
+            while (await reader.ReadLineAsync(stop).ConfigureAwait(false) is { } line)
+            {
+                if (!line.StartsWith("data: ", StringComparison.Ordinal)) continue;
+                using var json = JsonDocument.Parse(line.AsMemory("data: ".Length));
+                // 形の違う答え (content が文字列でない) は、答えなかったのと同じ (失敗として数え、続けば諦める)
+                if (json.RootElement is not { ValueKind: JsonValueKind.Object } chunk) return null;
+                if (chunk.TryGetProperty("content", out var piece))
+                {
+                    if (piece.ValueKind != JsonValueKind.String) return null;
+                    content.Append(piece.GetString());
+                }
+                if (chunk.TryGetProperty("stop", out var done) && done.ValueKind == JsonValueKind.True) return Clean(content.ToString());
+            }
+            // 最後の行の前に切れた
+            return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or IOException or ObjectDisposedException)
         {

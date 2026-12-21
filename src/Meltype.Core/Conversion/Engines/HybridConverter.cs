@@ -8,9 +8,22 @@ namespace Meltype.Conversion.Engines;
 /// 文の変換は、Zenzai が使えればその答えを Mozc の文節ごとの候補で作って返し、使えない・作れなければ Mozc の答えを返す。Mozc が使えなければ変換しない (かなのまま)。
 /// 組み立ては Ime の MeltypeRuntime.CreateConverter。
 /// </summary>
-internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>? zenzai = null) : IKanjiConverter
+/// <param name="budget">1 回の変換で Mozc・Zenzai の答えを待つ上限 (<see cref="DefaultBudget"/>)。</param>
+internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>? zenzai = null, TimeProvider? time = null, TimeSpan? budget = null) : IKanjiConverter
 {
+    /// <summary>
+    /// 1 回の変換で答えを待つ上限。Space はこの長さまで待つ。TSF の DLL の応答期限 (800ms) より短くする。
+    /// 間に合わない Zenzai はあきらめて Mozc の答えにし、遅かったので Zenzai をしばらく休ませる (<see cref="ZenzaiConverter.Pause"/>)。
+    /// 起動中で間に合わない Mozc は、その要求が答えるまで次の要求を待たない。1 回の Space で読みを何回か変換しても、待つのは上限 1 回分ほどになる。
+    /// CPU だけで計算する遅い PC では長い文がいつも Mozc の答えになるが、Space で待たせない方を選んだ。
+    /// </summary>
+    internal static readonly TimeSpan DefaultBudget = TimeSpan.FromMilliseconds(400);
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly TimeSpan _budget = budget ?? DefaultBudget;
     private readonly object _gate = new();
+    // 上限までに答えなかった Mozc の要求 (起動を待っている)。答えるまでは次の要求を待たない
+    private Task? _mozcStarting;
     private ZenzaiConverter? _subscribedZenzai;
     private (int Mozc, ZenzaiConverter? Zenzai, bool CanAnswer) _state;
     private int _generation;
@@ -51,21 +64,22 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     /// Mozc がユーザー辞書の語を含む候補にした文節 (しのが → 紫乃が、とった → 撮った) は、Zenzai の答えで置き換えない (Mozc のコストで選んだ登録語を優先する)。
     /// その文節を Mozc の答えのままにして Zenzai の答えを作れなければ、Mozc の答えを使う。
     /// </summary>
-    public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
+    public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
     {
         // Zenzai は Mozc の答えを待たずに取る (取ると起動する。Mozc の起動中も llama-server の起動を進める)
         var z = Usable();
         if (z is not null) Subscribe(z);
-        if (mozc.Segments(hiragana) is not { } segments) return null;
+        using var late = new CancellationTokenSource(_budget, _time);
+        if (await Mozc(() => mozc.Segments(hiragana), late.Token).ConfigureAwait(false) is not { } segments) return null;
         var mozcOnly = segments.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
-        if (z is null) return mozcOnly;
-        if (z.Answer(hiragana, before) is not { } answer) return mozcOnly;
+        if (z is null || cancel.IsCancellationRequested) return mozcOnly;
+        if (await z.AnswerAsync(hiragana, before, late.Token, cancel).ConfigureAwait(false) is not { } answer) return mozcOnly;
         var built = Build(mozc, hiragana, answer, segments);
         if (built is null && DropUntypedReading(mozc, hiragana, answer) is { } dropped) built = Build(mozc, hiragana, dropped, segments);
         return built?.Select(c => c with { Zenzai = true }).ToList() ?? mozcOnly;
     }
 
-    /// <summary>Zenzai の答え answer を Mozc の文節ごとの候補で作った文節 (<see cref="Convert"/>)。作れなければ null。segments は読み全体を Mozc が変換した文節。</summary>
+    /// <summary>Zenzai の答え answer を Mozc の文節ごとの候補で作った文節 (<see cref="ConvertAsync"/>)。作れなければ null。segments は読み全体を Mozc が変換した文節。</summary>
     internal static IReadOnlyList<ConversionClause>? Build(MozcConverter mozc, string hiragana, string answer, IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)> segments)
     {
         if (!segments.Any(s => s.Clause.UserWord)) return mozc.BuildNow(hiragana, answer, segments);
@@ -74,7 +88,31 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         return MozcConverter.Align(kept, answer)?.Select((c, i) => c with { Candidates = segments[i].Candidates }).ToList();
     }
 
-    public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => mozc.Convert(hiragana, before);
+    public async Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel)
+    {
+        using var late = new CancellationTokenSource(_budget, _time);
+        return await Mozc(() => mozc.Convert(hiragana, before), late.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Mozc に頼んだ答え。起動している間 (数秒) は答えないので、late を過ぎたら待つのをやめて null にする (Mozc の要求は取り消せない)。
+    /// 起動を待っていた要求が後から答えたら、Mozc が起動したので <see cref="Changed"/> で知らせる (かなのまま見せている変換を作り直させる)。
+    /// </summary>
+    private async Task<T?> Mozc<T>(Func<T?> request, CancellationToken late) where T : class
+    {
+        if (Volatile.Read(ref _mozcStarting) is { IsCompleted: false }) return null;
+        var task = Task.Run(request, CancellationToken.None);
+        try
+        {
+            return await task.WaitAsync(late).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (late.IsCancellationRequested)
+        {
+            Volatile.Write(ref _mozcStarting, task.ContinueWith(answered => { if (answered.Result is not null) Changed?.Invoke(); },
+                CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default));
+            return null;
+        }
+    }
 
     /// <summary>
     /// Mozc の候補で作れなかった Zenzai の答えが、まだ打っていない読みまで補っていれば (にゅうりょ → 入力、せっていをへんこ → 設定を変更)、最後の漢字の並びを打った読みのかなに戻した答え (issue #1511)。補っていなければ null。

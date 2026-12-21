@@ -50,11 +50,16 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     public bool IsAvailable => IsInstalled && (_failures < 3 || _time.GetElapsedTime(Interlocked.Read(ref _gaveUpAt)) >= RetryAfter);
 
     /// <summary>
-    /// 文節に区切った変換と、文節ごとの候補。Mozc は文の変換も辞書を引くだけなので、<see cref="IKanjiConverter.Lookup"/> と同じ答え。
+    /// 文節に区切った変換と、文節ごとの候補。Mozc は文の変換も辞書を引くだけなので、<see cref="IKanjiConverter.LookupAsync"/> と同じ答え。
+    /// Mozc の応答 (起動していなければ起動) を待つ。
     /// 前の文脈 (before) は Mozc に渡さない (Mozc の文脈はいつも空)。Mozc は前の文字列のうち最後の英数字の語しか文脈にせず、
     /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Conversion の EngineClauses.EngineRequest)。
     /// </summary>
     public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Segments(hiragana)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
+
+    /// <summary>Mozc だけで変換する (DevTools・テスト)。Mozc の要求は取り消せないので cancel は見ない。答えるまでの上限は無い (アプリでは HybridConverter が待つ上限を決める)。</summary>
+    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
+        Task.Run(() => Convert(hiragana, before), CancellationToken.None);
 
     public int Generation => _dictionaryChanges * 2 + (IsAvailable ? 1 : 0);
 

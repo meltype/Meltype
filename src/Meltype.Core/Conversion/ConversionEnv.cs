@@ -21,13 +21,10 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// </summary>
     public bool LateResults { get; init; }
 
-    /// <summary>変換エンジンの答えを待ってよい時刻。</summary>
-    public Engines.Deadline Deadline { get; init; } = Engines.Deadline.Unbounded;
+    /// <summary>変換エンジンの答えを待つか (待つ上限は変換エンジンが決める)。待たないなら、答えていない読みはかなのまま。</summary>
+    public bool WaitsForAnswers { get; init; } = true;
 
-    /// <summary>変換エンジンの答えを待つ時間を測る時計 (<see cref="Deadline"/> を作る)。</summary>
-    public TimeProvider Time { get; init; } = TimeProvider.System;
-
-    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
+    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="WaitsForAnswers"/> に従う。</summary>
     public ConversionService.LiveQuery? LiveQuery { get; init; }
 
     /// <summary>

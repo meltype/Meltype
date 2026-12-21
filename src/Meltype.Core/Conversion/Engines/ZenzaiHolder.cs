@@ -16,7 +16,7 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly Func<string, string, ZenzaiConverter> _create = create;
-    // 入力スレッド (答えの控えの世代) とワーカー (変換) の両方から呼ぶ
+    // 入力スレッド (答えの控えの世代) と thread pool (変換) の両方から呼ぶ
     private readonly object _gate = new();
     private ZenzaiConverter? _zenzai;
     private string _key = "";

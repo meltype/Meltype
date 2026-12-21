@@ -140,9 +140,9 @@ public sealed class MeltypeRuntime : IDisposable
     {
         var converter = CreateConverter(appDirectory, mozc);
         _converter = converter;
-        // 入力欄どうしで、変換エンジンのワーカーと答えの控えを共有する
+        // 入力欄どうしで、答えの控えを共有する
         _conversion = new ConversionService(converter);
-        // 変換エンジンより先に止める (止めたあとにワーカーが変換エンジンを呼ばない)
+        // 変換エンジンより先に止める (答えていない要求を取り消してから変換エンジンを止める)
         _converters.Insert(0, _conversion);
         converter.WarmUp();
         return converter.MozcInstalled;
@@ -155,7 +155,7 @@ public sealed class MeltypeRuntime : IDisposable
 
     private ConversionService Conversion => _conversion ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 
-    /// <summary>変換エンジンの答えが後から届いた (入力欄に refresh を送る)。ワーカーのスレッドで呼ぶ。<see cref="StartConverter"/> の後に登録する。</summary>
+    /// <summary>変換エンジンの答えが後から届いた (入力欄に refresh を送る)。thread pool のスレッドで呼ぶ。<see cref="StartConverter"/> の後に登録する。</summary>
     public event Action? ConversionReady
     {
         add => Conversion.ResultReady += value;
@@ -209,7 +209,7 @@ public sealed class MeltypeRuntime : IDisposable
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
         var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
-            : zenzai.Get("", ""));
+            : zenzai.Get("", ""), _time);
         ConnectUserDictionary(converter);
         return converter;
     }

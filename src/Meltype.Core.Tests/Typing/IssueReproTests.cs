@@ -1332,19 +1332,19 @@ public static class IssueReproTests
         Assert.Equal("今日は|Make", string.Join("|", auto.Host.View!.Clauses!));
     }
     /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IKanjiConverter.Lookup"/>) の読みを記録する。</summary>
-    private sealed class RecordingStandaloneConverter : IKanjiConverter
+    private sealed class RecordingStandaloneConverter : SyncConverter
     {
         private readonly FakeConverter _inner = new();
         public List<string> WithZenzai { get; } = [];
         public List<string> WithoutZenzai { get; } = [];
 
-        public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
         {
             lock (WithZenzai) WithZenzai.Add(hiragana);
             return ((IKanjiConverter)_inner).Convert(hiragana, before);
         }
 
-        public IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before)
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before)
         {
             lock (WithoutZenzai) WithoutZenzai.Add(hiragana);
             return ((IKanjiConverter)_inner).Convert(hiragana, before);

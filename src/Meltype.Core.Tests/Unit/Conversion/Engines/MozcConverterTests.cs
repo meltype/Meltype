@@ -19,40 +19,25 @@ public static class MozcConverterTests
     }
 
     [Fact]
-    public static void Service_UserDictionaryArrivingBeforeTheAnswerIsRead_ConvertsAgain()
-    {
-        // ユーザー辞書を渡すと控えの世代が変わる。ワーカーが答えを控えてから、待っていた変換が控えを読むまでの間に渡されると、
-        // 答えを待つ変換 (Deadline なし) が null を返していた (RuntimeTests.MissingZenzai_ConvertsWithInProcessMozc が負荷の高いときに落ちた)
-        using var mozc = new MozcConverter(new FakeMozc(FakeMozc.Answer));
-        using var service = new ConversionService(mozc);
-        var sent = false;
-        service.ResultReady += () =>
-        {
-            if (sent) return;
-            sent = true;
-            mozc.SetUserDictionary([("めるたいぷ", "Meltype", "名詞")]);
-        };
-        Assert.True(service.Convert("きょう", null, ConversionUse.Sentence, Deadline.Unbounded) is [{ Text: "今日" }]);
-        Assert.True(sent);
-    }
-
-    [Fact]
-    public static void Mozc_StartsInBackground_AndTheServiceDoesNotWaitForIt()
+    public static void Hybrid_DoesNotWaitForMozcToStart()
     {
         using var starting = new ManualResetEventSlim();
         using var mozc = FakeMozc.Converter(starting);
-        using var service = new ConversionService(mozc);
+        using var service = new ConversionService(new HybridConverter(mozc, budget: TimeSpan.FromMilliseconds(50)));
+        using var notified = new ManualResetEventSlim();
+        service.ResultReady += notified.Set;
 
-        // 起動しているあいだ (READY を待っているあいだ) の変換は、待たずに null を返す (呼び出し側はかなのまま見せる)
+        // 起動しているあいだ (READY を待っているあいだ) の変換は、予算を過ぎたら null を返し (呼び出し側はかなのまま見せる)、起動して答えたら知らせる
         mozc.WarmUp();
-        Assert.True(Ask(service, "あ", Deadline.Expired) is null, "起動を待たない (Mozc は起動の途中で止まっている)");
+        Assert.True(Ask(service, "あ") is null, "起動を待たない (Mozc は起動の途中で止まっている)");
         starting.Set();
+        Assert.True(notified.Wait(10000), "起動して答えたら知らせる");
         Assert.True(WaitConverted(service, "い"), "起動したら変換する");
 
         // Mozc が落ちたら、起動し直しを待たずに null を返し、起動し直したらまた変換する
         starting.Reset();
-        Assert.True(Ask(service, "おちる", Deadline.Unbounded) is null, "落ちた");
-        Assert.True(Ask(service, "う", Deadline.Expired) is null, "起動し直しを待たない (Mozc は起動の途中で止まっている)");
+        Assert.True(Ask(service, "おちる") is null, "落ちた");
+        Assert.True(Ask(service, "う") is null, "起動し直しを待たない (Mozc は起動の途中で止まっている)");
         starting.Set();
         Assert.True(WaitConverted(service, "え"), "起動し直したら変換する");
         Assert.True(mozc.IsAvailable, "起動し直せたので使える");
@@ -75,14 +60,14 @@ public static class MozcConverterTests
     [Fact]
     public static void Service_CachedOnly_DoesNotAskTheEngine()
     {
-        // 見せる答えを探すだけの問い合わせは、変換エンジンへの依頼を出さない (出すと、最後の 1 件だけを処理するワーカーで、本当に要る依頼を上書きする)
+        // 見せる答えを探すだけの問い合わせ (再描画) は、変換エンジンへの依頼を出さない
         var helper = new FakeMozc((_, reading) => reading + "\x1f" + reading.ToUpperInvariant());
         using var mozc = new MozcConverter(helper);
         using var service = new ConversionService(mozc);
         Assert.True(service.Live("かな", cachedOnly: true).Convert("かな", null, ConversionUse.Sentence) is null, "控えに無ければ null");
         Assert.Equal(0, helper.Requests.Count(r => r.StartsWith("C\t", StringComparison.Ordinal)));
 
-        Assert.True(Ask(service, "かな", Deadline.Unbounded) is not null, "ふつうの問い合わせは答えを待つ");
+        Assert.True(Ask(service, "かな") is not null, "ふつうの問い合わせは答えを待つ");
         var requests = helper.Requests.Count;
         Assert.True(service.Live("かな", cachedOnly: true).Convert("かな", null, ConversionUse.Sentence) is not null, "控えにあれば返す");
         Assert.Equal(requests, helper.Requests.Count);
@@ -121,10 +106,10 @@ public static class MozcConverterTests
     private static string Drop(MozcConverter mozc, string hiragana, string answer) =>
         mozc.BuildNow(hiragana, answer, mozc.Segments(hiragana)!) is null ? HybridConverter.DropUntypedReading(mozc, hiragana, answer) ?? answer : answer;
 
-    private static IReadOnlyList<ConversionClause>? Ask(ConversionService service, string reading, Deadline deadline) =>
-        service.Convert(reading, null, ConversionUse.Sentence, deadline);
+    private static IReadOnlyList<ConversionClause>? Ask(ConversionService service, string reading) =>
+        service.Convert(reading, null, ConversionUse.Sentence, wait: true);
 
     // 起動の途中は答えずに null を返すので、起動が終わって答えるまで聞き直す (時間の上限は、壊れて終わらないときに止めるため)
     private static bool WaitConverted(ConversionService service, string reading) =>
-        SpinWait.SpinUntil(() => Ask(service, reading, Deadline.Unbounded) is [{ Text: var text }] && text == reading, 10000);
+        SpinWait.SpinUntil(() => Ask(service, reading) is [{ Text: var text }] && text == reading, 10000);
 }

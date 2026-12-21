@@ -73,7 +73,7 @@ public static unsafe class Exports
 
     /// <summary>
     /// 変換エンジンを入力のスレッドで待たず、結果が届いたら notify を呼ぶ。meltype_init (Android は meltype_android_init) の後、meltype_ime_create の前に 1 回呼ぶ。
-    /// notify はワーカーのスレッドで呼ばれるので、フロントはメインループに移してから、フォーカスのある入力欄に refresh の出来事を送る。
+    /// notify は thread pool のスレッドで呼ばれるので、フロントはメインループに移してから、フォーカスのある入力欄に refresh の出来事を送る。
     /// 呼ばないフロント (古いフロント・--self-test) では、結果を反映する経路が無いので、答えが出るまで待つ。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_set_conversion_ready")]

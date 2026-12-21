@@ -19,9 +19,8 @@ internal enum ConversionUse
 }
 
 /// <summary>
-/// Composition と変換エンジンの間に置く変換サービス。変換エンジンは答えるまで待つので、ワーカーで頼み、答えを控える。
-/// 本命の文は <see cref="IKanjiConverter.Convert"/>、ほかの用途は <see cref="IKanjiConverter.Lookup"/> に頼む。
-/// どちらも最後に頼まれた 1 件だけを処理する (<see cref="LatestRequestWorker{TRequest}"/>)。
+/// Composition と変換エンジンの間に置く変換サービス。変換エンジンに頼んだ答え (Task) を読みごとに控える。
+/// 本命の文は <see cref="IKanjiConverter.ConvertAsync"/>、ほかの用途は <see cref="IKanjiConverter.LookupAsync"/> に頼む。
 /// 控えは変換エンジンの <see cref="IKanjiConverter.Generation"/> が同じ間だけ使う。
 /// </summary>
 internal sealed class ConversionService : IDisposable
@@ -30,30 +29,37 @@ internal sealed class ConversionService : IDisposable
     private readonly Answers _sentences;
     private readonly Answers _lookups;
 
-    /// <param name="inline">ワーカーを使わず、問い合わせたスレッドで変換エンジンに頼む (答えを同期で返す偽の変換エンジンのテスト用。待つ時刻は使わず、答えを知らせない)。</param>
-    public ConversionService(IKanjiConverter converter, bool inline = false)
+    public ConversionService(IKanjiConverter converter)
     {
         _converter = converter;
-        _sentences = new Answers(this, converter.Convert, inline);
-        _lookups = new Answers(this, converter.Lookup, inline);
+        _sentences = new Answers(this, converter.ConvertAsync, cancelsStale: true);
+        _lookups = new Answers(this, converter.LookupAsync, cancelsStale: false);
         converter.Changed += Notify;
     }
 
     /// <summary>
-    /// 待つ時刻 (Deadline) の後に答えを控えた (または変換エンジンの答えが変わりうるようになった)。ワーカーのスレッドで呼ぶ。
+    /// 待たなかった問い合わせの答えを控えた (または変換エンジンが答えられるようになった)。変換エンジンのスレッドで呼ぶ。
     /// 受け取った側は入力スレッドに移して RefreshConversion を呼ぶ。答えを渡さないので、古い読みの答えは表示に使われない。
     /// </summary>
     public event Action? ResultReady;
 
-    /// <summary>読みを文節に区切って変換する (待つのは deadline まで)。変換できなければ (変換エンジンが使えない・deadline までに答えが無い) null。</summary>
-    public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, Deadline deadline) =>
-        For(use).Get(Request(kana, before), deadline);
+    /// <summary>
+    /// 読みを文節に区切って変換する。wait なら答えるまで待つ (待つ上限は変換エンジンが決める)。待たないなら、控えに無ければ頼んで null。
+    /// 変換できなければ (変換エンジンが使えない・答えない) null。
+    /// </summary>
+    public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, bool wait) =>
+        For(use).Get(Request(kana, before), wait);
 
     /// <summary>
     /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たない。
     /// cachedOnly なら変換エンジンには頼まず、控えにある答えだけを見る。reading の問い合わせに答えがあったかは <see cref="LiveQuery.Outcome"/>。
+    /// 問い合わせを作るたびに、前の問い合わせまでに頼んで、この問い合わせで頼まなかった文の変換を取り消す (打ち進めた読みの推論を続けない)。
     /// </summary>
-    public LiveQuery Live(string reading, bool cachedOnly) => new(this, reading, cachedOnly);
+    public LiveQuery Live(string reading, bool cachedOnly)
+    {
+        if (!cachedOnly) _sentences.NextRound();
+        return new(this, reading, cachedOnly);
+    }
 
     public void Dispose()
     {
@@ -75,65 +81,133 @@ internal sealed class ConversionService : IDisposable
 
     private readonly record struct Key(string Reading, string? Before);
 
-    /// <summary>1 つの変換 (文の変換か辞書を引く変換) の、ワーカーと控え。</summary>
-    private sealed class Answers : IDisposable
+    /// <summary>1 つの変換 (文の変換か辞書を引く変換) の控え。</summary>
+    /// <param name="cancelsStale">前の問い合わせ (<see cref="NextRound"/>) までに頼み、まだ答えていない要求を、頼み直されなければ取り消す。</param>
+    private sealed class Answers(ConversionService owner, Func<string, string?, CancellationToken, Task<IReadOnlyList<ConversionClause>?>> convert, bool cancelsStale) : IDisposable
     {
         // 1 回の表示で要る要求より少ないと、答えが届くたびに作り直しても控えが足りず、再描画が終わらない
         private const int MaxCache = 512;
 
-        private readonly ConversionService _owner;
-        private readonly Func<string, string?, IReadOnlyList<ConversionClause>?> _convert;
         private readonly object _gate = new();
-        private readonly Dictionary<Key, (int Generation, IReadOnlyList<ConversionClause> Answer)> _answers = [];
-        // null なら問い合わせたスレッドで頼む
-        private readonly LatestRequestWorker<Key>? _worker;
+        private readonly Dictionary<Key, Entry> _answers = [];
+        // 答えていない要求。取り消す要求を、控え全体 (MaxCache まで) でなくここから探す (打鍵ごとに何十回も探す)
+        private readonly HashSet<Entry> _pending = [];
+        // 問い合わせ (Live) の回数。要求を最後に頼んだ回を Entry に覚え、前の回の要求を取り消す
+        private long _round;
 
-        public Answers(ConversionService owner, Func<string, string?, IReadOnlyList<ConversionClause>?> convert, bool inline)
+        // Round は _gate の中で書き換える
+        private sealed class Entry(int generation, Task<IReadOnlyList<ConversionClause>?> answer, CancellationTokenSource cancel, long round)
         {
-            _owner = owner;
-            _convert = convert;
-            _worker = inline ? null : new LatestRequestWorker<Key>(request => Process(request, notify: true));
+            public int Generation { get; } = generation;
+            public Task<IReadOnlyList<ConversionClause>?> Answer { get; } = answer;
+            public CancellationTokenSource Cancel { get; } = cancel;
+            public long Round { get; set; } = round;
         }
 
-        public IReadOnlyList<ConversionClause>? Get(Key request, Deadline deadline)
+        public void NextRound()
+        {
+            lock (_gate) _round++;
+        }
+
+        public IReadOnlyList<ConversionClause>? Get(Key request, bool wait)
         {
             if (request.Reading.Length == 0) return null;
             while (true)
             {
-                if (Cached(request) is { } cached) return cached.Answer;
-                if (_worker is null) Process(request, notify: false);
-                else if (!_worker.SubmitAndWait(request, deadline)) return null;
-                // 答えが無い・処理する前に後の要求に上書きされた
-                if (Cached(request, anyGeneration: true) is not { } answered) return null;
-                if (answered.Generation == _owner._converter.Generation) return answered.Answer;
+                var entry = Ask(request);
+                if (!wait && !entry.Answer.IsCompleted) return null;
+                if (Result(entry.Answer) is not { } answer) return null;
+                if (entry.Generation == owner._converter.Generation) return answer;
+                // 待たなければ、世代が変わった答えは使わない (Ask が頼み直したので、答えたら知らせる)
+                if (!wait) return null;
                 // 答えている間に世代が変わった (Zenzai が起動した・ユーザー辞書を入れ替えた) ので、頼み直す
             }
         }
 
-        public IReadOnlyList<ConversionClause>? Peek(Key request) => Cached(request)?.Answer;
-
-        public void Dispose() => _worker?.Dispose();
-
-        private (int Generation, IReadOnlyList<ConversionClause> Answer)? Cached(Key request, bool anyGeneration = false)
+        public IReadOnlyList<ConversionClause>? Peek(Key request)
         {
-            var generation = _owner._converter.Generation;
+            var generation = owner._converter.Generation;
             lock (_gate)
-                return _answers.TryGetValue(request, out var known) && (anyGeneration || known.Generation == generation) ? known : null;
+                return _answers.TryGetValue(request, out var entry) && entry.Generation == generation && entry.Answer.IsCompletedSuccessfully ? entry.Answer.Result : null;
         }
 
-        private void Process(Key request, bool notify)
+        public void Dispose()
         {
-            // 世代は頼む前に読む。答えている間に変わったら、その答えは控えから使わない
-            var generation = _owner._converter.Generation;
-            // 答えが無い (変換エンジンが使えない・起動し直している) ときは控えず、知らせない。知らせると、再描画が同じ要求を出して失敗のたびに繰り返す。
-            // 控えると、起動し直した後もその読みはかなのまま
-            if (_convert(request.Reading, request.Before) is not { } answer) return;
             lock (_gate)
             {
-                if (_answers.Count >= MaxCache) _answers.Clear();
-                _answers[request] = (generation, answer);
+                foreach (var entry in _pending) entry.Cancel.Cancel();
+                _answers.Clear();
             }
-            if (notify) _owner.Notify();
+        }
+
+        // 今の世代の控え (答えていない要求を含む) か、無ければ頼んだ要求
+        private Entry Ask(Key request)
+        {
+            // 世代は頼む前に読む。答えている間に変わったら、その答えは控えから使わない
+            var generation = owner._converter.Generation;
+            Entry entry;
+            lock (_gate)
+            {
+                if (_answers.TryGetValue(request, out var known) && known.Generation == generation && !known.Cancel.IsCancellationRequested)
+                {
+                    known.Round = _round;
+                    entry = known;
+                }
+                else
+                {
+                    if (_answers.Count >= MaxCache) _answers.Clear();
+                    var cancel = new CancellationTokenSource();
+                    entry = new Entry(generation, Start(request, cancel.Token), cancel, _round);
+                    _answers[request] = entry;
+                    if (!entry.Answer.IsCompleted) _pending.Add(entry);
+                    _ = entry.Answer.ContinueWith(answered => Answered(request, entry, answered), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                }
+                if (cancelsStale)
+                    foreach (var stale in _pending)
+                        if (stale.Round < _round) stale.Cancel.Cancel();
+            }
+            return entry;
+        }
+
+        // 偽の変換エンジンが同期で投げても、ほかの失敗と同じく答えなしにする
+        private Task<IReadOnlyList<ConversionClause>?> Start(Key request, CancellationToken cancel)
+        {
+            try
+            {
+                return convert(request.Reading, request.Before, cancel);
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<IReadOnlyList<ConversionClause>?>(ex);
+            }
+        }
+
+        private void Answered(Key request, Entry entry, Task<IReadOnlyList<ConversionClause>?> answered)
+        {
+            // 変換エンジンの失敗は中で null にするので、ここに来るのはコードの誤り。投げ直すと入力できなくなるので、中身 (場所) をログに書く
+            if (answered.IsFaulted) Diagnostics.Log.Error($"背景の変換に失敗しました: {answered.Exception}");
+            var answer = answered.IsCompletedSuccessfully ? answered.Result : null;
+            lock (_gate)
+            {
+                _pending.Remove(entry);
+                // 答えが無い (変換エンジンが使えない・起動し直している・取り消した) 要求は控えない。控えると、起動し直した後もその読みはかなのまま
+                if (answer is null && _answers.TryGetValue(request, out var known) && ReferenceEquals(known, entry)) _answers.Remove(request);
+            }
+            // 答えが無ければ知らせない。知らせると、再描画が同じ要求を出して失敗のたびに繰り返す
+            if (answer is not null) owner.Notify();
+        }
+
+        private static IReadOnlyList<ConversionClause>? Result(Task<IReadOnlyList<ConversionClause>?> answer)
+        {
+            try
+            {
+                return answer.GetAwaiter().GetResult();
+            }
+            catch (Exception)
+            {
+                // 取り消した・失敗した (ログは Answered が書く)
+                return null;
+            }
         }
     }
 
@@ -147,7 +221,7 @@ internal sealed class ConversionService : IDisposable
         {
             var answers = service.For(use);
             var request = Request(kana, before);
-            var answer = cachedOnly ? answers.Peek(request) : answers.Get(request, Deadline.Expired);
+            var answer = cachedOnly ? answers.Peek(request) : answers.Get(request, wait: false);
             if (kana == reading && Outcome != LiveOutcome.Answered) Outcome = answer is null ? LiveOutcome.Missed : LiveOutcome.Answered;
             return answer;
         }
