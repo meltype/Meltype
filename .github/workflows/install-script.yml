@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# web/public/install.sh (https://meltype.moe/install.sh) を、本番のリポジトリ (https://pkg.meltype.moe) に向けて実行して確かめる。
+#   lint    … shellcheck と dash の構文の検査
+#   distro  … ディストリビューションごとに、入る・実行し直しても登録が変わらない・--pre に切り替えて戻せる
+#   flatpak … --flatpak で fcitx5 の Flatpak の extension が入る・--pre に切り替えて戻せる
+# install.sh は変えなくても、リポジトリの公開 (packages.yml) やディストリビューションの更新で壊れるので、週に 1 回も実行する。
+name: install-script
+
+on:
+  pull_request:
+    paths: &paths
+      - 'web/public/install.sh'
+      - '.github/workflows/install-script.yml'
+  push:
+    branches: [main]
+    paths: *paths
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # curl | sh で、Debian・Ubuntu では dash が実行する。shellcheck と dash はランナーに入っている
+      - run: |
+          shellcheck --shell=sh web/public/install.sh
+          dash -n web/public/install.sh
+
+  distro:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu はランナーで直接動かし、root でない人の sudo の経路も通す
+          - name: ubuntu-24.04
+            check: dpkg -s meltype
+          - name: debian-12
+            container: docker.io/library/debian:12
+            check: dpkg -s meltype
+          - name: fedora-44
+            container: quay.io/fedora/fedora:44
+            check: rpm -q meltype
+          - name: almalinux-9
+            container: quay.io/almalinux/almalinux:9
+            check: rpm -q meltype
+          - name: archlinux
+            container: docker.io/library/archlinux:latest
+            check: pacman -Q meltype
+    name: distro (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.container }}
+    timeout-minutes: 20
+    env:
+      CHECK: ${{ matrix.check }}
+    steps:
+      # コンテナの Debian には curl が無い。Arch Linux のコンテナは pacman のキーリングの秘密鍵を持たず、pacman-key --lsign-key が失敗する
+      # (実機ではインストールのときに作られる)
+      - name: Prepare the container
+        run: |
+          if command -v apt-get > /dev/null && ! command -v curl > /dev/null; then
+            apt-get -o Acquire::Retries=3 update
+            apt-get -o Acquire::Retries=3 install -y curl ca-certificates
+          fi
+          if command -v pacman-key > /dev/null; then pacman-key --init; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 登録したファイル (apt の .sources・dnf の .repo・pacman.conf) の中身
+      - name: Install
+        run: |
+          registration() { cat /etc/apt/sources.list.d/meltype.sources /etc/yum.repos.d/meltype*.repo /etc/pacman.conf 2>/dev/null || true; }
+          sh web/public/install.sh
+          $CHECK
+          first="$(registration)"
+          # 実行し直しても、登録は変わらない (AlmaLinux のコンテナには diff が無い)
+          sh web/public/install.sh
+          test "$(registration)" = "$first"
+      - name: Switch to the prerelease channel and back
+        run: |
+          sh web/public/install.sh --pre
+          $CHECK
+          case "$CHECK" in
+            dpkg*) grep -qx 'URIs: https://pkg.meltype.moe/pre/apt' /etc/apt/sources.list.d/meltype.sources ;;
+            rpm*) test -f /etc/yum.repos.d/meltype-pre.repo ;;
+            pacman*) grep -qx '\[meltype-pre\]' /etc/pacman.conf && ! grep -qx '\[meltype\]' /etc/pacman.conf ;;
+          esac
+          sh web/public/install.sh
+          case "$CHECK" in
+            dpkg*) grep -qx 'URIs: https://pkg.meltype.moe/apt' /etc/apt/sources.list.d/meltype.sources ;;
+            rpm*) test ! -e /etc/yum.repos.d/meltype-pre.repo ;;
+            pacman*) test "$(grep -cx '\[meltype\]' /etc/pacman.conf)" = 1 && ! grep -qx '\[meltype-pre\]' /etc/pacman.conf ;;
+          esac
+
+  # flatpak install は root でないと polkit の確認を求めるが、CI には答える人がいないので sudo で実行する。
+  # SteamOS には Flathub の remote があり、install.sh はそれを前提にするので、先に登録する
+  flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install flatpak
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y flatpak
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Install, switch to the prerelease channel and back
+        run: |
+          origin() { flatpak info --show-origin org.fcitx.Fcitx5.Addon.Meltype; }
+          sudo sh web/public/install.sh --flatpak
+          test "$(origin)" = meltype
+          sudo sh web/public/install.sh --flatpak --pre
+          test "$(origin)" = meltype-pre
+          sudo sh web/public/install.sh --flatpak
+          test "$(origin)" = meltype
+          ! grep -qx meltype-pre <<< "$(flatpak remotes --columns=name)"

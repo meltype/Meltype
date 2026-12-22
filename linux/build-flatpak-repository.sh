@@ -43,10 +43,10 @@ if [[ -z "$fingerprint" ]]; then
   exit 1
 fi
 # meltype.flatpakrepo carries the key, and users who added the remote keep verifying with it, so a different key must not be published.
-# docs/LINUX.md writes the fingerprint for pacman-key --lsign-key.
-documented="$(sed -n 's/.*pacman-key --lsign-key \([0-9A-F]*\).*/\1/p' "$(dirname "$0")/../docs/LINUX.md")"
+# web/public/install.sh holds the fingerprint (FINGERPRINT).
+documented="$(sed -n 's/^FINGERPRINT=\([0-9A-F]*\)$/\1/p' "$(dirname "$0")/../web/public/install.sh")"
 if [[ "$documented" != "$fingerprint" ]]; then
-  echo "Error: the signing key $fingerprint differs from the fingerprint in docs/LINUX.md ($documented)." >&2
+  echo "Error: the signing key $fingerprint differs from the fingerprint in web/public/install.sh ($documented)." >&2
   exit 1
 fi
 # flatpak signs through gpgme, which has no option for a passphrase. Give the passphrase to gpg-agent beforehand.

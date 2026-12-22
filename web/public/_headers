@@ -23,3 +23,8 @@
 
 /guide/*
   Cache-Control: public, max-age=0, must-revalidate
+
+# curl | sh で root で実行されるので、直した版をすぐに配る。ブラウザーで開いたときも文字として見せる
+/install.sh
+  Cache-Control: no-cache
+  Content-Type: text/plain; charset=utf-8

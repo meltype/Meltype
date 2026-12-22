@@ -47,31 +47,26 @@ GUI の無いコンソールでは、端末版 `meltype-tty` を使います。[
 
 ## インストール
 
-Ubuntu・Debian は apt で、Fedora と RHEL 9 系は dnf で、Arch Linux は pacman で、NixOS は flake で、fcitx5 を Flatpak で使う環境は Flatpak で入れます。IBus と fcitx5 の両方に入れます (RHEL 9 系は IBus だけ、Flatpak は fcitx5 だけ)。
+次のコマンドで入れます。Ubuntu・Debian は apt、Fedora・RHEL 9 系は dnf、Arch Linux は pacman に Meltype のリポジトリを登録して入れるので、以後はそれぞれのパッケージマネージャーで更新できます。SteamOS では fcitx5 の Flatpak の extension を入れます。IBus と fcitx5 の両方に入れます (RHEL 9 系は IBus だけ、Flatpak は fcitx5 だけ)。
 
-以前の版の zip にあった `install.sh` / `uninstall.sh`（後の `*-legacy.sh`）は廃止しました。今後の zip にはインストール・アンインストール用スクリプトを同梱しません。以前のスクリプトで入れた人も、先に外す必要はありません。apt / dnf で入れると、旧スクリプトが配置したファイルはパッケージのものに置き換わり、apt / dnf で外すときにまとめて消えます。
+```bash
+curl -fsSL https://meltype.moe/install.sh | sh
+```
+
+- ほかのディストリビューションで fcitx5 の Flatpak (`org.fcitx.Fcitx5`) を使うときは、`sh -s -- --flatpak` で実行します
+- プレリリース版を使うときは、`sh -s -- --pre` で実行します ([プレリリース版](#プレリリース版))
+- 実行するコマンドは [install.sh](https://meltype.moe/install.sh) で見られます。root の権限が要るところは `sudo` で実行します
+- 以前の URL (`https://yksr-melt.github.io/Meltype/`) でリポジトリを登録した人も、実行し直すと新しい URL に書き換わります
+
+NixOS は [flake](#nixos--home-manager) で入れます。リポジトリを登録せずにファイルから入れる方法は、下のディストリビューションごとの節にあります。
+
+以前の版の zip にあった `install.sh` / `uninstall.sh`（後の `*-legacy.sh`）は廃止しました。以前のスクリプトで入れた人も、先に外す必要はありません。apt / dnf で入れると、旧スクリプトが配置したファイルはパッケージのものに置き換わり、apt / dnf で外すときにまとめて消えます。
 
 <a name="ubuntu--debian"></a>
 
 ### Ubuntu / Debian
 
-apt リポジトリから入れると、以後 `sudo apt update && sudo apt upgrade` で更新できます。初回だけ、公開鍵とリポジトリを登録します。
-
-```bash
-sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://pkg.meltype.moe/apt/meltype-archive-key.asc | sudo tee /etc/apt/keyrings/meltype-archive-key.asc >/dev/null
-sudo chmod 0644 /etc/apt/keyrings/meltype-archive-key.asc
-sudo tee /etc/apt/sources.list.d/meltype.sources >/dev/null <<'EOF'
-Types: deb
-URIs: https://pkg.meltype.moe/apt
-Suites: stable
-Components: main
-Architectures: amd64 arm64
-Signed-By: /etc/apt/keyrings/meltype-archive-key.asc
-EOF
-sudo apt update
-sudo apt install meltype
-```
+IBus の部品は「おすすめ」なので、ふつうは一緒に入ります。
 
 リポジトリを登録せずに入れるときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から CPU に合う `.deb` (x86_64 は `meltype_<version>_amd64.deb`、ARM64 は `meltype_<version>_arm64.deb`) をダウンロードして、次のコマンドでインストールします。
 
@@ -79,26 +74,9 @@ sudo apt install meltype
 sudo apt install ./meltype_<version>_amd64.deb
 ```
 
-IBus の部品は「おすすめ」なので、ふつうは一緒に入ります。
-
 <a name="fedora"></a>
 
 ### Fedora
-
-dnf リポジトリから入れると、以後 `sudo dnf upgrade` で更新できます。初回だけ、リポジトリを登録します (公開鍵は最初のインストールのときに確認を求められます)。
-
-```bash
-sudo dnf config-manager addrepo --from-repofile=https://pkg.meltype.moe/rpm/meltype.repo
-sudo dnf install meltype
-```
-
-AlmaLinux 9・Rocky Linux 9 などの RHEL 9 系では、リポジトリを次のコマンドで登録します。
-
-```bash
-sudo dnf install dnf-plugins-core
-sudo dnf config-manager --add-repo https://pkg.meltype.moe/rpm/meltype.repo
-sudo dnf install meltype
-```
 
 fcitx5 のアドオンは別のパッケージ `meltype-fcitx5` です。fcitx5 が入っていれば、dnf が `meltype` と一緒に入れます。
 
@@ -113,20 +91,9 @@ sudo dnf install ./meltype-<version>-1.x86_64.rpm ./meltype-fcitx5-<version>-1.x
 
 ### Arch Linux
 
-pacman のリポジトリから入れると、以後 `sudo pacman -Syu` で更新できます。初回だけ、公開鍵を取り込み、リポジトリを `/etc/pacman.conf` に登録します。公開鍵のフィンガープリントは `6841 1765 5A8D 1861 B301  E549 A8D0 AA87 CA89 20F5` です。
+install.sh は、Meltype と一緒にシステムのほかのパッケージも更新します (`pacman -Syu`)。IBus と fcitx5 は依存に入れていないので、使う方 (`ibus` か `fcitx5`) を入れておきます。
 
-```bash
-curl -fsSL https://pkg.meltype.moe/arch/meltype-archive-key.asc | sudo pacman-key --add -
-sudo pacman-key --lsign-key 684117655A8D1861B301E549A8D0AA87CA8920F5
-sudo tee -a /etc/pacman.conf >/dev/null <<'EOF'
-
-[meltype]
-Server = https://pkg.meltype.moe/arch/$arch
-EOF
-sudo pacman -Syu meltype
-```
-
-以前の版の zip のファイルを手で置いていた・`install.sh` で入れていたときは、pacman がファイルの衝突で止まります。そのときは、次のコマンドでパッケージのファイルに置き換えます。
+以前の版の zip のファイルを手で置いていた・zip の `install.sh` で入れていたときは、pacman がファイルの衝突で止まります。そのときは、次のコマンドでパッケージのファイルに置き換えます。
 
 ```bash
 sudo pacman -Syu --overwrite '/opt/meltype/*,/usr/bin/meltype-settings,/usr/share/applications/ibus-setup-meltype.desktop,/usr/share/ibus/component/meltype.xml,/usr/lib/fcitx5/meltype.so,/usr/share/fcitx5/*/meltype.conf' meltype
@@ -137,8 +104,6 @@ sudo pacman -Syu --overwrite '/opt/meltype/*,/usr/bin/meltype-settings,/usr/shar
 ```bash
 sudo pacman -U ./meltype-<version>-1-x86_64.pkg.tar.zst
 ```
-
-IBus と fcitx5 は依存に入れていないので、使う方 (`ibus` か `fcitx5`) を入れておきます。
 
 <a name="nixos--home-manager"></a>
 
@@ -190,13 +155,7 @@ NixOS 以外では、home-manager が入れる nixpkgs の fcitx5 で動きま�
 
 ### fcitx5 の Flatpak (SteamOS など)
 
-Flathub の fcitx5 (`org.fcitx.Fcitx5`) を使う環境では、fcitx5 の Flatpak の extension `org.fcitx.Fcitx5.Addon.Meltype` を入れます。Flatpak のリポジトリから入れると、以後 `flatpak update` で更新できます。初回だけ、リポジトリを登録します。
-
-```bash
-flatpak install flathub org.fcitx.Fcitx5  # fcitx5 の Flatpak をまだ入れていなければ
-flatpak remote-add --if-not-exists meltype https://pkg.meltype.moe/flatpak/meltype.flatpakrepo
-flatpak install meltype org.fcitx.Fcitx5.Addon.Meltype
-```
+Flathub の fcitx5 (`org.fcitx.Fcitx5`) を使う環境では、install.sh が fcitx5 の Flatpak の extension `org.fcitx.Fcitx5.Addon.Meltype` を入れます (fcitx5 の Flatpak が無ければ、それも入れます)。以後 `flatpak update` で更新できます。SteamOS 以外では `--flatpak` を付けて実行します。
 
 リポジトリを登録せずに入れるときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から CPU に合う `.flatpak` (x86_64 は `meltype-<version>-x86_64.flatpak`、ARM64 は `meltype-<version>-aarch64.flatpak`) をダウンロードして、次のコマンドでインストールします。この入れ方では `flatpak update` で更新されません。
 
@@ -209,22 +168,6 @@ Meltype は fcitx5 の Flatpak のサンドボックスの中で動きます。�
 - アプリの一覧に「Meltype」は出ません。設定は、fcitx5 のトレイのメニューの「Meltype の設定…」か、fcitx5 の設定の Meltype の「設定」で開きます
 - 設定と学習データは `~/.var/app/org.fcitx.Fcitx5/data/Meltype` にあります。ほかの入れ方の Meltype (`~/.local/share/Meltype`) とは共有しません
 - `config.json` の `"ZenzaiServerPath"`・`"ZenzaiModelPath"` には、サンドボックスの中から見える場所 (`~/.var/app/org.fcitx.Fcitx5/` の下など) を書きます
-
-<a name="以前の-url-で登録した人"></a>
-
-### 以前の URL で登録した人
-
-リポジトリの URL が `https://yksr-melt.github.io/Meltype/` から `https://pkg.meltype.moe/` に変わりました。以前の URL のままだと更新が届かないので、一度だけ次のコマンドで書き換えます。公開鍵は変わっていません。
-
-```bash
-# Ubuntu / Debian
-sudo sed -i 's#yksr-melt.github.io/Meltype#pkg.meltype.moe#' /etc/apt/sources.list.d/meltype.sources
-sudo apt update && sudo apt upgrade
-
-# Fedora・RHEL 9 系
-sudo sed -i 's#yksr-melt.github.io/Meltype#pkg.meltype.moe#' /etc/yum.repos.d/meltype.repo
-sudo dnf upgrade --refresh
-```
 
 <a name="ほかのディストリビューション"></a>
 
@@ -269,42 +212,13 @@ sudo dnf upgrade --refresh
 
 ### プレリリース版
 
-プレリリース版は、正式版の前に試してもらうための版で、不具合や動作の不安定さが含まれることがあります。プレリリース版のリポジトリ (`https://pkg.meltype.moe/pre/`) に切り替えると、上の更新のコマンドで、プレリリース版と正式版のうち新しいほうに更新されます。公開鍵は正式版のリポジトリと同じです。
+プレリリース版は、正式版の前に試してもらうための版で、不具合や動作の不安定さが含まれることがあります。`--pre` を付けて install.sh を実行すると、プレリリース版のリポジトリ (`https://pkg.meltype.moe/pre/`) に切り替わり、上の更新のコマンドで、プレリリース版と正式版のうち新しいほうに更新されます (Flatpak は `--flatpak --pre`)。
 
 ```bash
-# Ubuntu / Debian
-sudo sed -i 's#pkg.meltype.moe/apt#pkg.meltype.moe/pre/apt#' /etc/apt/sources.list.d/meltype.sources
-sudo apt update && sudo apt upgrade
-
-# Fedora (RHEL 9 系は sudo dnf config-manager --add-repo https://pkg.meltype.moe/pre/rpm/meltype-pre.repo)
-sudo dnf config-manager addrepo --from-repofile=https://pkg.meltype.moe/pre/rpm/meltype-pre.repo
-sudo dnf upgrade
-
-# Arch Linux
-sudo sed -i 's#^\[meltype\]$#[meltype-pre]#; s#pkg.meltype.moe/arch/#pkg.meltype.moe/pre/arch/#' /etc/pacman.conf
-sudo pacman -Syu
-
-# fcitx5 の Flatpak
-flatpak remote-add --if-not-exists meltype-pre https://pkg.meltype.moe/pre/flatpak/meltype.flatpakrepo
-flatpak install --reinstall meltype-pre org.fcitx.Fcitx5.Addon.Meltype
+curl -fsSL https://meltype.moe/install.sh | sh -s -- --pre
 ```
 
-正式版のリポジトリに戻すときは、次のコマンドを実行します。apt・dnf・pacman は、今のプレリリース版より新しい正式版が出たときに、正式版に更新されます。
-
-```bash
-# Ubuntu / Debian
-sudo sed -i 's#pkg.meltype.moe/pre/apt#pkg.meltype.moe/apt#' /etc/apt/sources.list.d/meltype.sources
-
-# Fedora・RHEL 9 系
-sudo rm /etc/yum.repos.d/meltype-pre.repo
-
-# Arch Linux
-sudo sed -i 's#^\[meltype-pre\]$#[meltype]#; s#pkg.meltype.moe/pre/arch/#pkg.meltype.moe/arch/#' /etc/pacman.conf
-
-# fcitx5 の Flatpak (すぐに正式版に入れ直す)
-flatpak install --reinstall meltype org.fcitx.Fcitx5.Addon.Meltype
-flatpak remote-delete meltype-pre
-```
+正式版のリポジトリに戻すときは、`--pre` を付けずに実行し直します。apt・dnf・pacman は、今のプレリリース版より新しい正式版が出たときに、正式版に更新されます。Flatpak はすぐに正式版に入れ直します。
 
 <a name="使い方"></a>
 
