@@ -91,8 +91,14 @@ internal static class Repro
         while (true)
         {
             Console.Write("> ");
-            var typed = Keys(Console.ReadLine() ?? "");
-            if (typed.Length == 0) break;
+            if (Console.ReadLine() is not { } line || string.IsNullOrWhiteSpace(line)) break;
+            // キーとして打てない文字 (かな・全角の英字) だけの行は、空の行と違って終わりにせず飛ばす
+            var typed = Keys(line);
+            if (typed.Length == 0)
+            {
+                Console.WriteLine("  打てるキー (英字・数字・記号と空白) がありません");
+                continue;
+            }
             var result = Run(Create, typed, "enter", hasMozc);
             Console.WriteLine($"  Enter: {result.Committed}");
             if (result.Converted is { } converted) Console.WriteLine($"  Space: {converted}");
