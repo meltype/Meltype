@@ -96,7 +96,7 @@ internal sealed class RomajiDetector
     [
         ("ぁ", ["xa", "la"]), ("ぃ", ["xi", "li", "xyi", "lyi"]), ("ぅ", ["xu", "lu"]), ("ぇ", ["xe", "le", "xye", "lye"]), ("ぉ", ["xo", "lo"]),
         ("ゃ", ["xya", "lya"]), ("ゅ", ["xyu", "lyu"]), ("ょ", ["xyo", "lyo"]), ("っ", ["xtu", "ltu", "xtsu", "ltsu"]), ("ゎ", ["xwa", "lwa"]),
-        ("ゕ", ["xka", "lka"]), ("ゖ", ["xke", "lke"]), ("ん", ["xn"]),
+        ("ゕ", ["xka", "lka"]), ("ゖ", ["xke", "lke"]),
         ("ゔぁ", ["va"]), ("ゔぃ", ["vi"]), ("ゔ", ["vu"]), ("ゔぇ", ["ve"]), ("ゔぉ", ["vo"]),
         ("いぇ", ["ye"]), ("うぃ", ["wi", "whi"]), ("うぇ", ["we", "whe"]),
         // 歴史的仮名 (Microsoft IME と同じ綴り。wi / we は ウィンドウ・ウェブ の うぃ / うぇ)
@@ -229,7 +229,7 @@ internal sealed class RomajiDetector
                 continue;
             }
 
-            if (IsSyllabicN(s, i))
+            if (IsSyllabicN(s, i, composition))
             {
                 // ユーザーの表の綴りの打ちかけ (ngh の ng) なら、「ん」と読まずに続きを待つ (issue #979)。
                 // 組み込みの綴りとして完成している語 (ka など) は待たない。対象は ん・っ だけ。
@@ -270,7 +270,7 @@ internal sealed class RomajiDetector
             }
 
             var rest = s[i..];
-            if (final && rest == "n" && !(i == 0 && strictStart))
+            if (final && IsUnfinishedN(rest, composition) && !(i == 0 && strictStart))
             {
                 tokens.Add(new RomajiToken(rest, "ん"));
                 break;
@@ -285,12 +285,25 @@ internal sealed class RomajiDetector
         return new RomajiAnalysis(true, tokens.ToArray(), "", null, strongYouon, tsu, sokuon, longVowels);
     }
 
-    /// <summary>s の i の n が、後ろに y 以外の子音 (n を含む) が続く「ん」か。</summary>
-    private static bool IsSyllabicN(string s, int i) => s[i] == 'n' && i + 1 < s.Length && (s[i + 1] == 'n' || (IsConsonant(s[i + 1]) && s[i + 1] != 'y'));
+    /// <summary>
+    /// s の i の n (変換ボックスでは xn も) が、後ろに y 以外の子音 (n を含む) が続く「ん」か。
+    /// xn も n と同じく、後ろに母音・y が続くなら ん と読まない。xのとる値 (x + no) が んおとる値 になっていた (issue #3117)。
+    /// んあ は nna と打てるので、xn + 母音 を ん と読まなくても打てなくなる音は無い。
+    /// </summary>
+    private static bool IsSyllabicN(string s, int i, bool composition)
+    {
+        var n = IsXn(s, i, composition) ? i + 1 : i;
+        return s[n] == 'n' && n + 1 < s.Length && (s[n + 1] == 'n' || (IsConsonant(s[n + 1]) && s[n + 1] != 'y'));
+    }
 
-    /// <summary>s の i から始まる「ん」の綴りの長さ。nn は、変換ボックスか、後ろが母音・y でないときだけ 2 文字。</summary>
+    private static bool IsXn(string s, int i, bool composition) => composition && s[i] == 'x' && i + 1 < s.Length && s[i + 1] == 'n';
+
+    /// <summary>s の i から始まる「ん」の綴りの長さ。xn は 2 文字。nn は、変換ボックスか、後ろが母音・y でないときだけ 2 文字。</summary>
     private static int SyllabicNLength(string s, int i, bool composition) =>
-        s[i + 1] == 'n' && (composition || i + 2 >= s.Length || !(IsVowel(s[i + 2]) || s[i + 2] == 'y')) ? 2 : 1;
+        s[i] == 'x' || (s[i + 1] == 'n' && (composition || i + 2 >= s.Length || !(IsVowel(s[i + 2]) || s[i + 2] == 'y'))) ? 2 : 1;
+
+    /// <summary>入力の残り rest が、後ろの文字を待っている「ん」の綴り (n。変換ボックスでは xn も) か。</summary>
+    private static bool IsUnfinishedN(string rest, bool composition) => rest == "n" || (composition && rest == "xn");
 
     /// <summary>s の i の子音が、同じ子音を重ねた (kk)・tch の「っ」か。</summary>
     private static bool IsDoubledConsonant(string s, int i)
@@ -303,7 +316,7 @@ internal sealed class RomajiDetector
     private string? CustomWaiting(string s, int i, bool final) => !final && _custom is not null ? CustomPrefixTail(s, i) : null;
 
     /// <summary>s の i から末尾までが、組み込みかユーザーの表の綴りの打ちかけか。</summary>
-    private bool IsSpellingPrefix(SpellingTrie spellings, string s, int i) => spellings.IsPrefix(s, i) || s[i..] is "n" or "tc" || _custom?.IsPrefix(s, i) == true;
+    private bool IsSpellingPrefix(SpellingTrie spellings, string s, int i) => spellings.IsPrefix(s, i) || IsUnfinishedN(s[i..], spellings == CompositionSpellings) || s[i..] == "tc" || _custom?.IsPrefix(s, i) == true;
 
     /// <summary>s の i から末尾までが、ユーザーの表の綴りの打ちかけ (それ自体は綴りでない) ならその部分。無ければ null。</summary>
     private string? CustomPrefixTail(string s, int i) => _custom!.IsOnlyPrefix(s, i) ? s[i..] : null;

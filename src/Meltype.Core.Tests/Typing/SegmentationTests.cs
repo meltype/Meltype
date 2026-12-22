@@ -81,6 +81,28 @@ public static class SegmentationTests
         }
     }
     [Fact]
+    public static void XnFollowedByVowel_IsLetterXAndNaRow()
+    {
+        // xn は n と同じく、後ろに y 以外の子音が続くか確定するときだけ ん。母音・y が続くなら英字の x + な行 (issue #3117)
+        var cases = new Dictionary<string, string>
+        {
+            ["xnotoruatainohanni"] = "xのとるあたいのはんい",
+            ["xniokikaeru"] = "xにおきかえる",
+            ["xn"] = "ん", ["xnn"] = "んん", ["kaxnji"] = "かんじ", ["xnna"] = "んな",
+        };
+        foreach (var (typed, expected) in cases)
+        {
+            var k = new Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, $"「{typed}」");
+        }
+        // 打っている途中の xn は、n と同じく後ろの文字を待ってから読む (ん に決めてしまわず、後ろの母音で x + な行 にする)
+        var typing = new Keyboard();
+        typing.Type("xn");
+        typing.Type("o");
+        Assert.Equal("xの", typing.Showing);
+    }
+    [Fact]
     public static void EnglishWord_StaysBeforeWordStartingWithParticleKana()
     {
         // カタカナ語の読みもある英単語 (java = じゃゔぁ) の後ろで、助詞と同じかなで始まる語 (のこ・でかく) が続いても、英単語のまま
