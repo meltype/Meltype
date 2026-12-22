@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
@@ -29,13 +30,15 @@ internal static class LearningPage
         var data = LearningData.OpenStandalone(AppPaths.DataDirectory);
         var message = Pages.Message();
         var filter = new TextBox { PlaceholderText = "絞り込み (語・読み)", Width = 220 };
+        // 読み上げはプレースホルダーを名前として読まない
+        AutomationProperties.SetName(filter, "絞り込み");
         var languages = new ListBox
         {
             SelectionMode = SelectionMode.Multiple,
             MaxHeight = 320,
             ItemTemplate = new FuncDataTemplate<LearnedLanguage>((e, _) => new TextBlock
             {
-                Text = e is null ? "" : $"{e.Word}　→　{(e.English ? "英語 (英字のまま)" : "日本語 (かな)")}{(e.Context is { } context ? $"・{context}" : "")}" +
+                Text = e is null ? "" : $"{e.Word}　→　{(e.English ? "英語 (英字のまま)" : "日本語 (かな)")}" +
                     $"　{e.Count} 回{(e.Active ? "" : "・もう一度で覚える")}　{Date(e.Used)}",
             }),
         };
@@ -61,10 +64,10 @@ internal static class LearningPage
 
         void ForgetLanguages()
         {
-            var keys = languages.SelectedItems?.OfType<LearnedLanguage>().Select(e => e.EntryKey).ToList() ?? [];
-            if (keys.Count == 0) return;
-            data.ForgetLanguages(keys);
-            Pages.Show(message, $"{keys.Count} 語を忘れました。");
+            var words = languages.SelectedItems?.OfType<LearnedLanguage>().Select(e => e.Word).ToList() ?? [];
+            if (words.Count == 0) return;
+            data.ForgetLanguages(words);
+            Pages.Show(message, $"{words.Count} 語を忘れました。");
             Reload();
         }
 

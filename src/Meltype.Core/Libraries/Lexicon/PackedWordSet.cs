@@ -35,7 +35,7 @@ internal sealed class PackedWordSet
 
     /// <summary>
     /// 1 行に 1 語の辞書の本文から作る。空行と # で始まる行は飛ばす。語ごとの文字列は作らない。
-    /// firstField なら、行のタブより前 (readings.txt の「読み [TAB] 活用の種類」の読み) を語にする。
+    /// firstField なら、行のタブより前 (readings.generated.txt の「読み [TAB] 活用の種類」の読み) を語にする。
     /// </summary>
     public static PackedWordSet FromLines(string text, bool firstField = false)
     {

@@ -90,7 +90,7 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
         self.assertEqual(self.run_script(), [])
 
     def test_writes_rare_readings_after_mozc_words(self):
-        self.write_words("names.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")
+        self.write_words("names.generated.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")
         self.assertEqual(self.run_script(), ["あいあき\t1920\t1920\t7000\t愛旭"])
 
     def test_writes_the_same_word_once_with_the_lower_cost(self):

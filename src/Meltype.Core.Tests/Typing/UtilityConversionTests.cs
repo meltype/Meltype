@@ -258,8 +258,8 @@ public static class UtilityConversionTests
         foreach (var phrase in new[] { "ひとくち", "ひとつき", "ひととき", "ひとめ", "かねとひと", "いしとき", "にほんにいく", "きのうにいった",
             "きにかける", "ひにかける", "めにみる", "てにいれる", "みみにいれる", "こころにきめる", "かいにいく", "やまにのぼる", "かわにいく", "いしにかく" })
             Assert.True(Kanji(phrase).Count == 0, phrase);
-        // よく使う語 (readings.txt と語の辞書の読み) とカタカナ語は、どれも呼び名の並びにならない。なれば、普通の変換が漢字の候補に置き換わる
-        foreach (var (name, text) in new[] { ("よく使う語", Detection.CommonReadings.ReadText()), ("katakana.txt", Libraries.Lexicon.DictionarySource.ReadEmbedded("katakana.txt")) })
+        // よく使う語 (readings.generated.txt と語の辞書の読み) とカタカナ語は、どれも呼び名の並びにならない。なれば、普通の変換が漢字の候補に置き換わる
+        foreach (var (name, text) in new[] { ("よく使う語", Detection.CommonReadings.ReadText()), ("katakana.generated.txt", Libraries.Lexicon.DictionarySource.ReadEmbedded("katakana.generated.txt")) })
         {
             var words = Libraries.Lexicon.DictionarySource.DataLines(text).Select(l => l.Split('\t')[0]);
             Assert.Equal("", string.Join(",", words.Where(w => Kanji(w).Count > 0).Take(10)), name);

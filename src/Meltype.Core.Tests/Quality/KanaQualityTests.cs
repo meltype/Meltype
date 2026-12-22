@@ -52,7 +52,7 @@ public static class KanaQualityTests
             if (before is null && expected.Length >= 2 && expected.All(ch => ch is >= 'ぁ' and <= 'ゔ' or 'ー')) japanese.Add(expected);
         }
         // 読みの一覧の語をつないだ文 (名詞 + 助詞 + 名詞 + 助詞 + 動詞)
-        var readings = DictionarySource.ReadEmbedded("readings.txt").Split('\n').Select(l => l.TrimEnd('\r'))
+        var readings = DictionarySource.ReadEmbedded("readings.generated.txt").Split('\n').Select(l => l.TrimEnd('\r'))
             .Where(l => !l.StartsWith('#') && l.Length > 0).Select(l => l.Split('\t')).ToList();
         var nouns = readings.Where(r => r.Length == 1 && r[0].Length >= 2).Select(r => r[0]).ToList();
         var verbs = readings.Where(r => r.Length > 1 && r[1].StartsWith('v')).Select(r => r[0]).ToList();

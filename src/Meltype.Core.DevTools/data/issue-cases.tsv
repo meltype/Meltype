@@ -40,7 +40,7 @@ image	image
 nasasou	なさそう
 autoclicker	autoclicker
 cwdniha	cwdには
-tver	tver
+tver	TVer
 openstreetmap	openstreetmap
 enshittification	enshittification
 re-torimitto	レートリミット
@@ -191,6 +191,7 @@ reflectsita	reflectした
 cve	cve
 Zenzai	Zenzai
 zenz	zenz
+z>	．
 linpeas	linpeas
 repro	repro
 yachi	やち
@@ -231,6 +232,9 @@ USENsama	USEN様
 osgawade	os側で
 sonnnawakeneledaro	そんなわけねぇだろ
 nitasune	に足すね
+kaoganitasuika	顔が似たスイカ
+watasininitasikata	私に似た仕方
+risutonitasune	リストに足すね
 sitaiwane	したいわね
 dokkanoverdeha	どっかのverでは
 sitatokini	した時に
@@ -464,6 +468,16 @@ mirebaiinoka	見ればいいのか
 nannboattemoii	なんぼあってもいい
 30pungonikaeru	30分後に変える
 1punkan	1分間
+べっぱん	別班
+いちい	一意
+めけん	目検
+もりど	盛り土
+げんのみんちょう	源ノ明朝
+つくしみんちょう	筑紫明朝
+getto	ゲット
+pityon	ぴちょん
+Fluorite	Fluorite
+rigure	リグレ
 !git status	!git status
 !pip install	!pip install
 !chuui	！注意
@@ -736,7 +750,58 @@ kentousuru	検討する
 kanojotouranai	彼女と占い
 teede	teeで
 nissinspaou	日清spa王
+10-20nen	10-20年
+sa-ba-	サーバー
+ra-men	ラーメン
+pre-releaseban	pre-release版
+-mutedde	-mutedで
+らでおん	Radeon
+すれっどりっぱー	Threadripper
+geforcenoshinsaku	GeForceの新作
+radeonnodoraiba	radeonのドライバ
+cudawotukau	cudaを使う
+kudawotukau	管を使う
+xeondesu	xeonです
+synopsys	synopsys
+kyoumoiitenki	今日もいい天気
+asitanochoushoku	明日の朝食
+konnnichiha	こんにちは
 sentankyodaishou	先端巨大症
 sentankyodaishounokanja	先端巨大症の患者
 faro-shichoushou	ファロー四徴症
 ikuseishaken	育成者権
+botikikaetta	bot生き返った
+logattarasii	logあったらしい
+webiketa	web行けた
+2nddesu	2ndです
+3rdmade	3rdまで
+proxmox	proxmox
+ShaperBox	ShaperBox
+oeksound	oeksound
+u-he	u-he
+Spectrasonics	Spectrasonics
+Kilohearts	Kilohearts
+pindome	ピン留め
+supesyarite	スペシャリテ
+zellij	zellij
+pixelorama	pixelorama
+astra	astra
+mixin	mixin
+nec	nec
+necnopasokon	necのパソコン
+gmo	gmo
+eneos	eneos
+inpex	inpex
+mercaridekatta	mercariで買った
+cygames	cygames
+zozotown	zozotown
+softbanknokeitai	SoftBankの携帯
+paypaydeharau	PayPayで払う
+bizreachdetenshoku	BizReachで転職
+necchuu	熱中
+nice to meet you	nice to meet you
+Nice to meet you	Nice to meet you
+Make sure you have time	Make sure you have time
+massyuru	マッシュル
+mitoujr	未踏ジュニア
+iggsogaiyaku	IgG阻害薬

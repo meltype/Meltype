@@ -4,7 +4,6 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
-using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Input;
 
@@ -113,8 +112,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     // ---- IImeEnvironment ----
 
     public InputMode? InputMethod => InputMode.Keyboard;
-
-    public SnippetStore Snippets => _composition.Snippets;
 
     public string? ClipboardText => CompositionService.ClipboardText;
 
@@ -626,7 +623,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             _lastForcedClose = now;
             var closed = WindowsIme.Imm32ImeController.TrySetOpen(target, false, null, ImeTimeoutMs);
             Log.Warn($"Meltype キーボードの使用中に Windows の IME が ON になっていました ({state}) → {(closed ? "OFF にしました" : "OFF にできませんでした")}。" +
-                     (_forcedCloses == 3 ? " (続けて ON になるため、しばらく自動で OFF にしません。IME を使うときは Ctrl+半角/全角 で Meltype を一時停止してください)" : ""));
+                     (_forcedCloses == 3 ? " (続けて ON になるため、しばらく自動で OFF にしません。IME を使うときは「Meltype」の最初のページで Meltype を一時停止してください)" : ""));
         }
         catch (Exception ex)
         {

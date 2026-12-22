@@ -45,7 +45,7 @@
 GitHub のアカウントが無い場合は、[公式サイトの報告フォーム](https://meltype.moe/report/)から送れます。
 「Meltype」の最初のページの「不具合の報告・提案」の「誤判定を報告…」から、Meltype の版と実行環境が入った状態で「変換・判定の間違い」の報告を始められます。
 
-[Issue](https://github.com/meltype/Meltype/issues/new/choose) のひな形 (不具合 / 変換・判定の間違い / 辞書 / 提案) から選んで書いてください。
+[Issue](https://github.com/meltype/Meltype/issues/new/choose) のひな形 (不具合 / 変換・判定の間違い / 提案) から選んで書いてください。
 どのひな形でも、大事なのは次の 3 つです。
 
 1. どのアプリで (メモ帳 / Chrome / Discord など)
@@ -61,7 +61,7 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 <img src="docs/images/headings/contributing/02.svg" alt="辞書の追加" height="53"><br>
 
 
-`dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Pull Request か Issue でお送りください。
+`dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Pull Request か Issue (「変換・判定の間違い」) でお送りください。
 
 外部の辞書から作る分野の辞書 (`dictionaries/words/domain-*.txt`) は、ライセンスが GPL-3.0 と両立するもの (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) だけを同梱します。分野ごとにファイルを分け、先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に出典とライセンスを書きます。再配布できないもの・条件が分からないものは同梱せず、利用者が自分で `candidates.txt` の形式にしてデータのフォルダーに置きます。
 

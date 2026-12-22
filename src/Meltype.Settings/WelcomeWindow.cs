@@ -25,8 +25,6 @@ internal static class WelcomeWindow
             ("Space", "変換 (英単語で終わっていれば、確定して空白)"),
             ("Enter", "確定"),
             ("← →", "変換する区切り (文節) を選ぶ"),
-            // 一時停止のキーは Windows だけ (設定「一時停止のキー」)
-            .. (OperatingSystem.IsWindows() ? [("Ctrl + 半角/全角", "Meltype を一時停止 / 再開")] : Array.Empty<(string, string)>()),
         ])));
         body.Children.Add(Section("思いどおりにならないとき", ref section));
         body.Children.Add(Pages.Card(
@@ -36,8 +34,6 @@ internal static class WelcomeWindow
                 ("F6 / F7", "ひらがな / カタカナにする (次からその語は日本語)"),
                 ("Shift + Space", "英字になった語を、ローマ字として変換する (go → 語)"),
                 ("Esc", "変換を取り消す・打った文字を消す"),
-                // ユーザー辞書に登録するキーは、Meltype.exe が登録するホットキーなので Windows だけ
-                .. (OperatingSystem.IsWindows() ? [("Ctrl + F7", "選んでいる語をユーザー辞書に登録する (読みは自動で入ります)")] : Array.Empty<(string, string)>()),
             ]),
             Paragraph("候補で少し止まると、その語の意味が出ます (設定で OFF にできます)。")));
         body.Children.Add(Section("困ったら", ref section));
@@ -71,7 +67,7 @@ internal static class WelcomeWindow
     private static Border Section(string title, ref int index)
     {
         var pink = index++ % 2 == 0;
-        var text = Themed(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.Bold }, TextBlock.ForegroundProperty, pink ? "MeltPinkDeep" : "MeltSkyDeep");
+        var text = Themed(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeight.Bold }, TextBlock.ForegroundProperty, pink ? "MeltNotesSecondaryInk" : "MeltNotesPrimaryInk");
         return Themed(new Border
         {
             Child = text,
@@ -79,7 +75,7 @@ internal static class WelcomeWindow
             Padding = new Thickness(10, 3),
             Margin = new Thickness(0, 6, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
-        }, Border.BackgroundProperty, pink ? "MeltPinkSoft" : "MeltSkySoft");
+        }, Border.BackgroundProperty, pink ? "MeltNotesSecondarySoft" : "MeltNotesPrimarySoft");
     }
 
     private static TextBlock Paragraph(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
@@ -94,12 +90,12 @@ internal static class WelcomeWindow
             var row = table.RowDefinitions.Count - 1;
             var label = Themed(new Border
             {
-                Child = Themed(new TextBlock { Text = key, FontFamily = new FontFamily("monospace"), FontWeight = FontWeight.Bold }, TextBlock.ForegroundProperty, "MeltSkyDeep"),
+                Child = Themed(new TextBlock { Text = key, FontFamily = new FontFamily("monospace"), FontWeight = FontWeight.Bold }, TextBlock.ForegroundProperty, "MeltNotesPrimaryInk"),
                 CornerRadius = new CornerRadius(6),
                 Padding = new Thickness(8, 3),
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Top,
-            }, Border.BackgroundProperty, "MeltSkySoft");
+            }, Border.BackgroundProperty, "MeltNotesPrimarySoft");
             var text = new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetRow(label, row);
             Grid.SetRow(text, row);

@@ -168,7 +168,7 @@ public static unsafe class Exports
         try
         {
             if (handle == IntPtr.Zero || GCHandle.FromIntPtr(handle).Target is not ImeHost host) return null;
-            return ToUtf8(host.Handle(FromUtf8(json) ?? ""));
+            return ToUtf8(host.Handle(FromUtf8(json) ?? "", OperatingSystem.IsLinux() ? LinuxGameWindow.WithFacts : null));
         }
         catch (Exception ex)
         {
@@ -194,8 +194,6 @@ public static unsafe class Exports
     private sealed class NativeEnvironment : IImeEnvironment
     {
         public Config.InputMode? InputMethod => null;
-
-        public SnippetStore Snippets => Runtime.Snippets;
 
         public string? ClipboardText => null;
 

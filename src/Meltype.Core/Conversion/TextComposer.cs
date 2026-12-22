@@ -237,7 +237,8 @@ internal static class TextComposer
             var isLast = i == segments.Count - 1;
             var kana = segment.Kana;
             var pending = isLast ? PendingText(text, segment, final) : "";
-            if (final && isLast && pending == "ん")
+            // 確定するときは、入力途中の子音 (…n の ん・mitoujr の r) も読みに入れて変換する (Space の変換の読みと同じ)
+            if (final && isLast)
             {
                 kana += pending;
                 pending = "";

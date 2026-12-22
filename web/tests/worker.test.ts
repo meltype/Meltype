@@ -211,10 +211,12 @@ function report(extra: Record<string, unknown> = {}, ip = "203.0.113.5") {
     method: "POST",
     headers: { "content-type": "application/json", "cf-connecting-ip": ip },
     body: JSON.stringify({
-      form: "dictionary",
+      form: "misdetection",
       fields: {
-        kind: "そのほか",
-        words: "しゃおみ → Xiaomi",
+        typed: "しゃおみ",
+        expected: "Xiaomi",
+        zenzai: "使っていない",
+        version: "1.9.0",
         contact: "Discord: someone",
       },
       files: [],
@@ -638,7 +640,7 @@ describe("本文の上限 (readJson)", () => {
   });
 
   it("公開の報告 API でも、大きな本文は Turnstile の前に 413 になる", async () => {
-    const res = await report({ fields: { words: "x".repeat(300 * 1024) } });
+    const res = await report({ fields: { note: "x".repeat(300 * 1024) } });
     assert.equal(res.status, 413);
     assert.equal(turnstileRequests.length, 0);
   });
@@ -873,7 +875,7 @@ describe("報告の振り分け", async () => {
 
   function makeIssue(
     id: number,
-    title = "[辞書] しゃおみ → Xiaomi",
+    title = "[誤判定] しゃおみ → Xiaomi",
     extra: Record<string, string> = {},
   ) {
     return headers(extra).then((h) =>
@@ -884,6 +886,31 @@ describe("報告の振り分け", async () => {
       }),
     );
   }
+
+  it("受け付けなくなった種類 (辞書) の新しい報告は送れない", async () => {
+    const response = await report({
+      form: "dictionary",
+      fields: { kind: "そのほか", words: "しゃおみ → Xiaomi" },
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await box("inbox"), []);
+  });
+
+  it("保存済みの辞書の報告も Issue にできる", async () => {
+    fakeGithubApp();
+    const { id } = await (await report()).json();
+    await env.DB.prepare("UPDATE reports SET form = ?, fields = ? WHERE id = ?")
+      .bind(
+        "dictionary",
+        JSON.stringify({ kind: "そのほか", words: "しゃおみ → Xiaomi" }),
+        id,
+      )
+      .run();
+    assert.equal((await makeIssue(id, "[辞書] しゃおみ → Xiaomi")).status, 201);
+    const issue = created[0] ?? assert.fail("Issue を作っていない");
+    assert.deepEqual(issue.labels, ["辞書"]);
+    assert.match(issue.body, /### 語\n\nしゃおみ → Xiaomi/);
+  });
 
   it("アーカイブすると受信箱から外れ、戻すと受信箱に戻る", async () => {
     const { id } = await (await report()).json();
@@ -979,8 +1006,9 @@ describe("報告の振り分け", async () => {
     assert.equal(created.length, 1);
     const issue = created[0] ?? assert.fail("Issue を作っていない");
     assert.equal(issue.title, "直したタイトル");
-    assert.deepEqual(issue.labels, ["辞書"]);
-    assert.match(issue.body, /### 語\n\nしゃおみ → Xiaomi/);
+    assert.deepEqual(issue.labels, ["誤判定"]);
+    assert.match(issue.body, /### 打ったもの \(キーをそのまま\)\n\nしゃおみ/);
+    assert.ok(!issue.body.includes("### 出たもの"));
     assert.match(issue.body, /連絡先は公開しないため載せていません/);
     assert.ok(!issue.body.includes("Discord: someone"));
     assert.deepEqual(await box("inbox"), []);

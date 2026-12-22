@@ -64,7 +64,7 @@ internal static class CompositionKeys
 
         // 修飾キーの押下そのものは、変換ボックスを変えずにアプリに通す。Shift・Ctrl は続くキーのフラグとして届き、そこで大文字・文節の長さ・Ctrl のショートカットに使う。
         // 押下を使うと、Meltype キーボードのフックは押下を OS に届けないので、続くキーに Shift・Ctrl が付かない (#2012)。
-        // 修飾キーだけではキャレットは動かないので、直前の語は確定し直せるままにする。Windows キーは単独で離すとスタートメニューに移るので、確定してから通す
+        // Windows キーは単独で離すとスタートメニューに移るので、確定してから通す
         if (VirtualKeys.IsModifier(vk))
         {
             if (vk is VirtualKeys.LWin or VirtualKeys.RWin) CompositionCommit.CommitIfAny(state, env);
@@ -75,19 +75,25 @@ internal static class CompositionKeys
         // 入力中なら今までどおり変換ボックスに入れる (3 + ji → 3時 のように続けて変換できる)
         if (state.Scene is not CompositionScene.WithInput && !key.Control && !key.Modifier && vk is >= 0x60 and <= 0x6F)
         {
-            KeyStrokes.PassKey(state, env);
+            CompositionOutput.PassCurrent(env);
             return;
         }
         if (key.Control && state.Scene is CompositionScene.WithInput withInput)
         {
-            if (ControlShortcuts.Translate(state, withInput, env, vk) is not { } translated) return;
-            key = key with { Vk = translated };
+            var chord = Keymap.ChordOf(key);
+            if (!env.Keymap.Typing.ContainsKey(chord) && !(withInput is CompositionScene.Converting && env.Keymap.Converting.ContainsKey(chord)))
+            {
+                // 割り当ての無いショートカット (Ctrl+C・Ctrl+Z …) は、確定してから Ctrl と一緒にアプリへ送る。
+                CompositionCommit.Commit(state, withInput, env);
+                CompositionOutput.PassCurrent(env);
+                return;
+            }
         }
         else if (key.Modifier)
         {
             // Ctrl / Alt / Command のショートカットの前に確定する。
             CompositionCommit.CommitIfAny(state, env);
-            KeyStrokes.PassKey(state, env);
+            CompositionOutput.PassCurrent(env);
             return;
         }
         if (!env.BypassKanaLayout && HandleKanaLayout(state, env, key)) return;
@@ -106,7 +112,6 @@ internal static class CompositionKeys
         if (key.Vk == VirtualKeys.Convert)
         {
             if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
-            CompositionLifecycle.ForgetCorrectable(state);
             // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
             if (Sentences.IsRomajiText(selection.Text))
             {
@@ -132,7 +137,7 @@ internal static class CompositionKeys
                 Config.SpaceWidth.Standard => false,
                 _ => throw new InvalidOperationException($"不明な SpaceWidth: {spaceWidth}"),
             };
-            CompositionCommit.CommitText(state, env, ComposedText.Of(halfWidth ? SpanKind.English : SpanKind.Japanese, halfWidth ? " " : "　"), english: false);
+            CompositionCommit.CommitText(state, env, ComposedText.Of(halfWidth ? SpanKind.English : SpanKind.Japanese, halfWidth ? " " : "　"));
             return;
         }
         var c = KeyStrokes.CharOf(key);
@@ -143,7 +148,7 @@ internal static class CompositionKeys
             if (env.ClassifyDirect is null || key.Shift || char.IsAsciiLetterUpper(c!.Value))
             {
                 Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!, env.Settings.LogTypedText)}は大文字 / Shift なので英語のまま");
-                KeyStrokes.PassKey(state, env);
+                CompositionOutput.PassCurrent(env);
                 CompositionLifecycle.StartEnglishWord(state);
             }
             else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state, env), env, key);
@@ -156,7 +161,7 @@ internal static class CompositionKeys
             CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.Append(c!.Value) });
             return;
         }
-        KeyStrokes.PassKey(state, env);
+        CompositionOutput.PassCurrent(env);
     }
 
     /// <summary>
@@ -180,12 +185,12 @@ internal static class CompositionKeys
         // 親指キーは (入力していないとき・変換中も) 受け取っておき、文字に使わずに離したらもとの働き (再変換・変換・無変換) をする
         // (文頭の 変換 + W を再変換にしない・変換中の 変換 + W をシフト面にする。親指シフトの配列では親指キーで変換ボックスを開く: StartsComposition)
         // 前置シフトの直後の BackSpace (Ctrl+H も) は、シフトのキーを打ち消す (前の文字は消さない)
-        if (key.Vk == VirtualKeys.Back && state.Keys.KanaLayout.HasPrefix)
+        if (state.Keys.KanaLayout.HasPrefix && env.Keymap.Typing.GetValueOrDefault(Keymap.ChordOf(key)) is TypingAction.DeleteBackward)
         {
             state.Keys = state.Keys.WithoutPending();
             return true;
         }
-        // Ctrl のキーは配列のキーにせず、仮想キーで処理する (ControlShortcuts が読み替えた矢印などの位置はもとの文字キー)。ほかの配列のキー以外と同じく、打ちかけの前置シフトは忘れる
+        // Ctrl のキーは配列のキーにせず、表の行で処理する。ほかの配列のキー以外と同じく、打ちかけの前置シフトは忘れる
         if (key.Control)
         {
             state.Keys = state.Keys.WithoutPending();

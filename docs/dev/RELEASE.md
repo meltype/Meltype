@@ -19,13 +19,57 @@ flowchart TD
 1. 版を上げる
    - `src/Directory.Build.props` の `<Version>`
    - `mac/Resources/Info.plist` の `CFBundleShortVersionString` (プレリリースの接尾辞を除いた `X.Y.Z`。bot が照合する) と `CFBundleVersion` (バンドルのビルド番号)。ビルドしたアプリの表示用 `CFBundleShortVersionString` は `mac/build.sh` が Core と同じ版で書き換える
-   - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/tables/exchange-rates.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
-   - 上場会社の証券コードの表を作り直す: `node tools/make-stock-codes.ts` (金融庁 EDINET のコードリストから `dictionaries/tables/stock-codes.txt` を書く。証券コード (5253) から社名 (カバー(株)) を出す候補で使う)
-   - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。先頭のロゴと版・見出し・OS のタグの画像は、前の版のノートと同じ形で書く (アプリと Web サイトでは、`<p …>` の行を捨て、画像を alt の文字やタグにする)。版の画像 (`title-<版>.svg`) と、増やした見出しの画像は、`docs/images/make-headings.py` にそのファイルを渡して作る。設定アプリに埋め込み、どの OS でも設定の「Meltype」のページから見られる。更新したあとの初めての起動では (初めて入れたときは、使い方を出すので出さない)、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が設定アプリで見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ設定アプリのビルド (すべての OS) が止まる
+   - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/special/exchange-rates.generated.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
+   - 上場会社の証券コードの表を作り直す: `node tools/make-stock-codes.ts` (金融庁 EDINET のコードリストから `dictionaries/special/stock-codes.generated.txt` を書く。証券コード (5253) から社名 (カバー(株)) を出す候補で使う)
+   - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。書き方と画像の作り方は下の「リリースノートの形式」。設定アプリに埋め込み、どの OS でも設定の「Meltype」のページから見られる。更新したあとの初めての起動では (初めて入れたときは、使い方を出すので出さない)、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が設定アプリで見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ設定アプリのビルド (すべての OS) が止まる
 2. コミットして main に入れ、タグを付けて push する (例: `git tag v1.7.2 && git push origin v1.7.2`。準備した版に置き換える)
 3. 配布物は下の表のとおりです。タグの push で `.github/workflows/release.yml` が動き、Windows (windows.yml)・Mac (mac.yml)・Linux (linux.yml)・端末版 (tui.yml) の配布物を作って、全部できたらリリースに付ける。どれかが失敗したら、どの配布物も付けず、下の Homebrew・apt・dnf・pacman・Flatpak にも出さない。公開の前に、main の Web サイトのデプロイ (web.yml の最新の実行) が終わるのを待つ。デプロイに失敗していたら公開しないので、直してから release.yml の失敗したジョブを再実行する
 4. リリースのページの本文が `docs/release-notes/<版>.md` と同じか確かめる (bot を使うと、そのファイルを本文にした下書きまで自動で作ります。下の「bot でリリースする」)。リリースのページだけ書き直すと、アプリで見せる本文と食い違うので、直すときはファイルも直す
 5. 使っている人の Meltype (Windows) は、自動で新しい版に更新されます (`Meltype-<版>-setup.exe` をダウンロードし、次のサインインのときに実行する)
+
+### リリースノートの形式
+
+`docs/release-notes/<版>.md` は次の形で書きます (例: [1.9.0-pre.1](../release-notes/1.9.0-pre.1.md))。
+
+```markdown
+<p align="center"><img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/logo.png" alt="Meltype" width="480"></p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/title-<版>.svg" alt="Meltype v<版>" width="520"></p>
+
+v1.9.0 をひとあし先に試せるプレビュー版です。**この版でいちばん伝えたいこと**。
+
+## <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/important.svg" alt="先に読んでほしいこと" width="480">
+
+- **更新すると困る人がいる変更**。どうすればよいかも書く (#1234)。
+
+## <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/new.svg" alt="新しい機能" width="480">
+
+### 入力・変換
+
+- <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/tags/windows.svg" alt="Windows:" height="24" align="top"> できるようになったこと (#1234, #1235)。
+
+## <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/changed.svg" alt="変わったこと" width="480">
+
+## <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/fixed.svg" alt="不具合の修正" width="480">
+```
+
+- **範囲**: プレリリースには直前の版からの変更だけを書き、2 回目からは、どの版からの変更かを冒頭に書く。
+- **節**: 上の 4 つをこの順に置き、書くことの無い節は省く。「新しい機能」が多いときは `###` で分ける (見た目・入力・変換・OS ごとなど)。
+- **項目**: 1 項目に 1 つの変更を、利用者から見て何が変わるかで書き、末尾に PR か Issue の番号を `(#1234)` で付ける。大事な変更だけを太字にし、節の上のほうに置く。
+- **載せないもの**: 利用者から見て変わらない変更 (内部の整理・テスト・CI・開発者向けの文書など) と、前の版のあとに足して、出す前に無くしたもの。
+- **OS のタグ**: 一部の OS だけの変更には、項目の頭にタグの画像を 1 つ置く。すべての OS で変わるものには付けない。`alt` は末尾に `:` を付ける。
+
+| 画像 (`docs/images/tags/`) | `alt` |
+| --- | --- |
+| `windows.svg` | `Windows:` |
+| `windows-ime.svg` (Meltype キーボードでは変わらないとき) | `Windows (Meltype IME):` |
+| `mac.svg` | `Mac:` |
+| `mac-linux.svg` | `Mac・Linux:` |
+| `linux.svg` | `Linux:` |
+| `android.svg` | `Android:` |
+| `tty.svg` | `端末版:` |
+
+書いたら、リポジトリのいちばん上のフォルダーで `python3 docs/images/make-headings.py docs/release-notes/<版>.md` を実行し、版の画像と、まだ無い見出し・タグの画像を作ります (フォントの用意はスクリプトの先頭のコメントを参照)。画像は main の URL で書くので、main に入るまで GitHub では表示されません。設定アプリと Web サイトでは、`<p …>` の行を捨て、見出しの画像は文字に、タグの画像は色の付いたタグにして出します。タグの種類を足すときは、`make-headings.py` の `TAG_COLORS`、設定アプリの `ReleaseNotesMarkdown.OsTag` と `MeltypeTheme`、Web サイトの `.os-tag` (`site.css`) にも足します。
 
 ### 配布物
 

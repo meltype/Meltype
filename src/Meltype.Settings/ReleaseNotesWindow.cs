@@ -31,7 +31,7 @@ internal static class ReleaseNotesWindow
         {
             var dontShow = new CheckBox { Content = "今後表示しない", IsChecked = !store.Current.ShowReleaseNotesAfterUpdate };
             dontShow.IsCheckedChanged += (_, _) =>
-                store.Edit(settings => settings.ShowReleaseNotesAfterUpdate = dontShow.IsChecked != true, store.Current.ActiveProfile);
+                store.Edit(settings => settings.ShowReleaseNotesAfterUpdate = dontShow.IsChecked != true);
             page.Children.Add(dontShow);
         }
         var intro = notes is null ? "この版のリリースノートは、GitHub のリリースのページで見られます。" : "新しい機能・直した不具合など、この版で変わったことです。";
@@ -48,7 +48,7 @@ internal static class ReleaseNotesWindow
     }
 
     /// <summary>
-    /// 版の見出しは大きく水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は濃いピンクの太字、インラインコードは等幅で淡い水色の地に出す。
+    /// 版の見出しは大きく水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は濃いピンクの太字、インラインコードは等幅で淡い水色の地に、OS のタグは角の丸い淡い色の地に、同じ色の濃い文字で出す。
     /// 箇条書きは「・」をピンクにし、折り返した行を「・」の後ろの文字にそろえる。
     /// </summary>
     private static StackPanel Body(string markdown)
@@ -61,14 +61,19 @@ internal static class ReleaseNotesWindow
             var text = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap };
             foreach (var span in line.Spans)
             {
+                if (span.Tag is { } tag)
+                {
+                    text.Inlines!.Add(new InlineUIContainer(Tag(span.Text, tag)) { BaselineAlignment = BaselineAlignment.Center });
+                    continue;
+                }
                 var run = new Run(span.Text);
                 if (span.Bold) run.FontWeight = FontWeight.Bold;
                 if (span.Code)
                 {
                     run.FontFamily = new FontFamily("monospace");
-                    run.Bind(TextElement.BackgroundProperty, text.GetResourceObservable("MeltSkySoft"));
+                    run.Bind(TextElement.BackgroundProperty, text.GetResourceObservable("MeltNotesPrimarySoft"));
                 }
-                if (span.Bold && !heading) run.Bind(TextElement.ForegroundProperty, text.GetResourceObservable("MeltPinkDeep"));
+                if (span.Bold && !heading) run.Bind(TextElement.ForegroundProperty, text.GetResourceObservable("MeltNotesSecondaryInk"));
                 text.Inlines!.Add(run);
             }
             if (heading)
@@ -79,7 +84,7 @@ internal static class ReleaseNotesWindow
                 {
                     // 節の見出しは、角の丸い淡い色の帯に載せる (ピンクと水色を交互に)
                     var pink = section++ % 2 == 0;
-                    Themed(text, TextBlock.ForegroundProperty, pink ? "MeltPinkDeep" : "MeltSkyDeep");
+                    Themed(text, TextBlock.ForegroundProperty, pink ? "MeltNotesSecondaryInk" : "MeltNotesPrimaryInk");
                     body.Children.Add(Themed(new Border
                     {
                         Child = text,
@@ -87,11 +92,11 @@ internal static class ReleaseNotesWindow
                         Padding = new Thickness(10, 3),
                         Margin = new Thickness(0, 12, 0, 2),
                         HorizontalAlignment = HorizontalAlignment.Left,
-                    }, Border.BackgroundProperty, pink ? "MeltPinkSoft" : "MeltSkySoft"));
+                    }, Border.BackgroundProperty, pink ? "MeltNotesSecondarySoft" : "MeltNotesPrimarySoft"));
                     continue;
                 }
                 text.Margin = new Thickness(0, line.HeadingLevel == 1 ? 10 : 4, 0, 2);
-                Themed(text, TextBlock.ForegroundProperty, "MeltSkyDeep");
+                Themed(text, TextBlock.ForegroundProperty, "MeltNotesPrimaryInk");
             }
             if (line.Kind != ReleaseNotesMarkdown.LineKind.Bullet)
             {
@@ -99,7 +104,7 @@ internal static class ReleaseNotesWindow
                 continue;
             }
             // 入れ子の箇条書きは、行頭の空白の数だけ字下げする
-            var bullet = Themed(new TextBlock { Text = "・", Margin = new Thickness(line.Indent * 8, 0, 0, 0) }, TextBlock.ForegroundProperty, "MeltPinkDeep");
+            var bullet = Themed(new TextBlock { Text = "・", Margin = new Thickness(line.Indent * 8, 0, 0, 0) }, TextBlock.ForegroundProperty, "MeltNotesSecondaryInk");
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
             Grid.SetColumn(text, 1);
             row.Children.Add(bullet);
@@ -107,6 +112,26 @@ internal static class ReleaseNotesWindow
             body.Children.Add(row);
         }
         return body;
+    }
+
+    /// <summary>OS のタグ。節の見出しと同じく、淡い地に濃い文字を載せる。</summary>
+    private static Border Tag(string name, ReleaseNotesMarkdown.OsTag tag)
+    {
+        var color = tag switch
+        {
+            ReleaseNotesMarkdown.OsTag.Windows => "MeltNotesPrimary",
+            ReleaseNotesMarkdown.OsTag.Mac or ReleaseNotesMarkdown.OsTag.MacLinux => "MeltNotesSecondary",
+            ReleaseNotesMarkdown.OsTag.Linux => "MeltTagLinux",
+            ReleaseNotesMarkdown.OsTag.Android => "MeltTagAndroid",
+            ReleaseNotesMarkdown.OsTag.Tty => "MeltTagTty",
+            _ => throw new ArgumentOutOfRangeException(nameof(tag), tag, null),
+        };
+        return Themed(new Border
+        {
+            Child = Themed(new TextBlock { Text = name, FontSize = 12, FontWeight = FontWeight.Bold }, TextBlock.ForegroundProperty, color + "Ink"),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(8, 1),
+        }, Border.BackgroundProperty, color + "Soft");
     }
 
     private static T Themed<T>(T control, AvaloniaProperty property, string key) where T : Control
