@@ -9,14 +9,17 @@
 
 | 場面 | OS・フロントエンド | 開始を知る事実 | 今の動き |
 | --- | --- | --- | --- |
-| ゲーム | Windows・Meltype キーボード (Unity・Godot など入力コンテキストを外すゲーム) | 入力コンテキストが結び付いたこと (下の「Meltype キーボードのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
+| ゲーム | Windows・Meltype キーボード (Unity・Godot など入力コンテキストを外すゲーム) | 入力コンテキストが結び付いたこと (下の「ゲームのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
 | ゲーム | Windows・Meltype キーボード (GLFW など入力コンテキストを外さないゲーム) | なし | ゲームでは止める。チャット欄が開いたことが分からないので、Meltype キーボードではチャットを打てない (Meltype IME を使う) |
-| ゲーム | Windows・Meltype IME | なし | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
-| ゲーム | Linux・IBus・fcitx5 | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
+| ゲーム | Windows・Meltype IME (Unity・Godot など入力コンテキストを外すゲーム) | 入力コンテキストが外れたのを見たウィンドウで、文書フォーカスが入ったこと (下の「ゲームのチャット欄の判定」) | チャット欄が開くたびに日本語 (チャット欄で英数に切り替えて閉じた後も)。閉じている間はキーが TIP に来ないので、英数に戻さずに WASD がゲームに届く |
+| ゲーム | Windows・Meltype IME (GLFW など入力コンテキストを外さないゲーム) | なし | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
+| ゲーム | Linux・IBus・fcitx5 (Proton で動く Steam のゲーム) | なし (L7)。キーはいつも IME に届く | Core が X の前面のウィンドウの WM_CLASS (`steam_app_<appid>`) でゲームと判定する (下の「ゲームの判定」)。Windows の Meltype IME で入力コンテキストを外さないゲームと同じく、英数で始め、Enter・Esc で確定したら英数に戻す |
+| ゲーム | Linux・IBus・fcitx5 (Proton でないゲーム) | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
 | ゲーム | macOS・InputMethodKit | `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
 | ターミナルの vim | すべて | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が日本語に切り替える。アプリに通した Esc で英数に戻す |
-| 入力欄にフォーカスが入った | すべて | 入力欄に入ったこと | 入力欄ごとに覚えたモード (アプリと要素のクラス名ごと)。覚えていなければ前のモードのまま |
-| 「ファイル名を指定して実行」 | Windows・Meltype IME と Meltype キーボード | 前面のウィンドウが shell32 の実行ダイアログ (`#32770` で、ID 12298 の ComboBox を持つ)。出来事ごとに読む | 英数で始め、英数ではキーを横取りせず自動判定もしない (コマンドと Enter をそのまま通す)。半角/全角 で日本語にできる。入力欄ごとのモードは使わず、覚えない。ダイアログを離れたら、入る前のモードに戻す |
+| ターミナルの vim (T1 に対応した端末と、T1 を出す設定) | Linux | T1 (下の「端末」)。挿入モードに入ったことは、入力欄に入ったこととして届き、端末のウィンドウにフォーカスが入ったことと区別できない | ノーマルモードのキーは IME に届かない。挿入モードは上の行と同じ (入ったときに日本語にすると、シェルに戻ったときもコマンドの行で日本語になる) |
+| 入力欄にフォーカスが入った | すべて | 入力欄に入ったこと | 前のモードのまま。入力欄ごとのモードは覚えない (覚えたモードが、コードの行の判定 ([CODE_INPUT.md](CODE_INPUT.md)) で表示したモードと食い違うため) |
+| 「ファイル名を指定して実行」 | Windows・Meltype IME と Meltype キーボード | 前面のウィンドウが shell32 の実行ダイアログ (`#32770` で、ID 12298 の ComboBox を持つ)。出来事ごとに読む | 英数で始め、英数ではキーを横取りせず自動判定もしない (コマンドと Enter をそのまま通す。ゲームと同じ)。半角/全角 で日本語にできる。ダイアログを離れたら、入る前のモードに戻す (Meltype キーボードはすべての入力欄が 1 つの入力の本体なので、戻さないと元の入力欄でも英数のまま) |
 
 ## 入力欄の開閉が Meltype に届く経路
 
@@ -27,7 +30,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 
 | 経路 | アプリが呼ぶ API | 中継 | Meltype に届く形 | Meltype の対応 |
 | --- | --- | --- | --- | --- |
-| W1 入力コンテキストを外す | `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_CHILDREN)` | IMM32 (TIP には TSF の IMM32 互換層) | キーボード: 既定の IME ウィンドウへの `WM_IME_CONTROL` の `IMC_GETCONVERSIONMODE` が 0。TIP: `OnSetFocus` の `pdimFocus` が NULL。Gecko で外れている間は、キーが TIP に来ない (`tip.log` に何も出ない) | キーボード: 100 ms ごとに読む (下の「Meltype キーボードのチャット欄の判定」)。TIP: 読まない |
+| W1 入力コンテキストを外す | `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_CHILDREN)` | IMM32 (TIP には TSF の IMM32 互換層) | キーボード: 既定の IME ウィンドウへの `WM_IME_CONTROL` の `IMC_GETCONVERSIONMODE` が 0。TIP: `OnSetFocus` の `pdimFocus` が NULL。Gecko で外れている間は、キーが TIP に来ない (`tip.log` に何も出ない) | キーボード: 100 ms ごとに読む (下の「ゲームのチャット欄の判定」)。TIP: `OnSetFocus` の NULL のときに、フォーカスのあるウィンドウの `ImmGetContext` が NULL なら、そのウィンドウを覚える |
 | W2 空の document にフォーカスを移す | `ITfThreadMgr::AssociateFocus(hwnd, 空の document manager)` | TSF | TIP: `OnSetFocus` の context の `GUID_COMPARTMENT_EMPTYCONTEXT` が 1。アプリが `GUID_COMPARTMENT_KEYBOARD_DISABLED` も 1 にすることがある (Chromium)。キーボード: 変換モードは変わらない | TIP: 2 つの compartment を読み、キーを通す (`tip.log` に「キーを通します: この入力欄では使わない」)。Meltype.exe には知らせない |
 | W3 開閉を変える | `ImmSetOpenStatus` | IMM32 | キーボード: `IMC_GETOPENSTATUS`。TIP: スレッドの `GUID_COMPARTMENT_KEYBOARD_OPENCLOSE` (実測: WinForms の `TextBox` に `ImmSetOpenStatus` を 3 秒ごとに呼ぶと、同じミリ秒に TIP の `OnChange` が来て `tip.log` に「入力モード: 日本語/英数」が出る) | TIP: 開閉として Core に送る |
 | W4 入力欄の種類 | `SetInputScope`・`ITfInputScope` | TSF | TIP: InputScope のプロパティ | TIP: パスワードの判定だけ |
@@ -77,13 +80,13 @@ Windows のタッチキーボードは、フォーカスのある要素が UIA �
 
 | 経路 | アプリが呼ぶ API | 中継 | Meltype に届く形 | Meltype の対応 |
 | --- | --- | --- | --- | --- |
-| L1 text-input-v3 | Wayland の `zwp_text_input_v3` の `enable`・`disable`・`set_content_type` | compositor。GNOME Shell は IBus のクライアントになる (fcitx5 には `ibusfrontend` 経由)。sway は text-input-v3 の `enable`・`disable` を input-method-v2 の `activate`・`deactivate` として送る (`sway/input/text_input.c`)。実測 (2026-12-08、sway 1.11・fcitx5 5.1.23、winit 0.30.13 の `set_ime_allowed`): `enable` から 1 ms 以内に input-method-v2 の `activate`・`content_type`・`done` が届き、fcitx5 はキーボードを grab して `activateInputMethod` する。`disable` では `deactivate`・`done` が届き、fcitx5 は grab を release して `deactivateInputMethod` (`event_type=4100`) する。KWin は text-input-v2・v3 のどちらかが有効なら input-method-v1 の `activate`、無効なら `deactivate` を送り、content type も送る (`src/inputmethod.cpp`)。実測 (2026-12-08、KWin 6.8.3・IBus 1.5.34 の `ibus-ui-gtk3 --enable-wayland-im`、winit 0.30.13 の `set_ime_allowed`): `enable` のたびに IBus に新しい入力コンテキスト (クライアント名 `wayland`) が作られて `FocusIn`・`ContentType` が届き、`disable` で `FocusOut`・`Destroy` が届く。fcitx5 の waylandim は、input-method-v1・v2 の `deactivate` で入力コンテキストを focus out し、purpose が password なら `CapabilityFlag::Password` を立てる (`waylandimserver.cpp`・`waylandimserverv2.cpp`) | IBus: `focus_in`・`focus_out`・`set_content_type`。fcitx5: `activate`・`deactivate` (下の実測) | IBus: `focus_in` を入力欄に入ったこと、`focus_out` を離れたこととして送る。content purpose の terminal・password・pin を読む。fcitx5: `activate` を入力欄に入ったこと、`deactivate` を離れたこととして送る |
+| L1 text-input-v3 | Wayland の `zwp_text_input_v3` の `enable`・`disable`・`set_content_type` | compositor。GNOME Shell は IBus のクライアントになる (fcitx5 には `ibusfrontend` 経由)。fcitx5 5.1.25 の `ibusfrontend` は、IBus の purpose を `PIN` まで、hint を `INHIBIT_OSK` までしか capability に変換しないので、GNOME の fcitx5 には purpose terminal・hint `PRIVATE` が届かない (fcitx/fcitx5#1748)。mutter (2026-12 の main) は purpose `pin` を `normal` にして送る (GTK は PIN の欄に hint `HIDDEN_TEXT` も付ける)。sway は text-input-v3 の `enable`・`disable` を input-method-v2 の `activate`・`deactivate` として送る (`sway/input/text_input.c`)。実測 (2026-12-08、sway 1.11・fcitx5 5.1.23、winit 0.30.13 の `set_ime_allowed`): `enable` から 1 ms 以内に input-method-v2 の `activate`・`content_type`・`done` が届き、fcitx5 はキーボードを grab して `activateInputMethod` する。`disable` では `deactivate`・`done` が届き、fcitx5 は grab を release して `deactivateInputMethod` (`event_type=4100`) する。KWin は text-input-v2・v3 のどちらかが有効なら input-method-v1 の `activate`、無効なら `deactivate` を送り、content type も送る (`src/inputmethod.cpp`)。実測 (2026-12-08、KWin 6.8.3・IBus 1.5.34 の `ibus-ui-gtk3 --enable-wayland-im`、winit 0.30.13 の `set_ime_allowed`): `enable` のたびに IBus に新しい入力コンテキスト (クライアント名 `wayland`) が作られて `FocusIn`・`ContentType` が届き、`disable` で `FocusOut`・`Destroy` が届く。fcitx5 の waylandim は、input-method-v1・v2 の `deactivate` で入力コンテキストを focus out し、purpose が password なら `CapabilityFlag::Password` を立てる (`waylandimserver.cpp`・`waylandimserverv2.cpp`) | IBus: `focus_in`・`focus_out`・`set_content_type`。fcitx5: `activate`・`deactivate` (下の実測) | IBus: `focus_in` を入力欄に入ったこと、`focus_out` を離れたこととして送る。content purpose の terminal・password・pin を読む。fcitx5: `activate` を入力欄に入ったこと、`deactivate` を離れたこととして送る |
 | L2 XIM | `XSetICFocus`・`XUnsetICFocus` | XIM サーバー (`ibus-x11`・fcitx5 の xim frontend) | IC のフォーカス。入力欄かどうかを表す属性はない (fcitx5 `src/frontend/xim/xim.cpp`) | L1 と同じ |
 | L3 IM モジュール | GTK の `GtkIMContext`・Qt の IM のフォーカス | IBus・fcitx5 の D-Bus | L1 と同じ | L1 と同じ |
 | L4 キーを IM に渡さない | | | 何も届かない | |
 | L5 外のプロセスが入力メソッドを切り替える | fcitx5 の D-Bus `org.fcitx.Fcitx.Controller1` の `Activate`・`Deactivate` (`fcitx5-remote -o`・`-c`)、`ibus engine <name>` | fcitx5・IBus | 入力メソッドの切り替え (Meltype ↔ `keyboard-us` など) | Meltype のモードは前のまま (下の実測) |
 | L6 AT-SPI のフォーカス | ツールキットが AT-SPI の `object:state-changed:focused`・`ATSPI_STATE_EDITABLE`・role (`ENTRY`・`TEXT`・`PASSWORD_TEXT`・`TERMINAL`) を出す | AT-SPI (D-Bus)。GTK3・GTK4 は既定で出す (`NO_AT_BRIDGE=1`・`GTK_A11Y=none` で止まる)。Qt は `QT_LINUX_ACCESSIBILITY_ALWAYS_ON` かスクリーンリーダーなどで有効なときだけ。Chromium・Firefox は `GNOME_ACCESSIBILITY` などの環境変数・`org.a11y.Status` の `IsEnabled`・gsettings `toolkit-accessibility` で有効なときだけ (`atk_util_auralinux.cc`・`accessible/atk/Platform.cpp`)。実測 (2026-12-08、GNOME Shell 50・Brave 157 (Chromium) を Wayland で起動、支援技術なし): 既定ではアプリが AT-SPI に登録されない。`ACCESSIBILITY_ENABLED=1` だけではアプリとウィンドウは出るが、ページの要素は出ず、フォーカスのイベントも来ない。`--force-renderer-accessibility` だけでも登録されない。両方を付けるとページの要素が出て、フォーカスが移るたびに `object:state-changed:focused` が来る (テキストの欄は `entry`、パスワードの欄は `password text`、contenteditable は `section`。どれも `EDITABLE`。ボタンは `button`) | 届かない (IBus・fcitx5 は AT-SPI を読まない。GNOME Shell の `focusCaretTracker.js` は拡大鏡にだけ使う) | 使わない |
-| L7 Wine の IMM | Windows のアプリが W1・W3 を呼ぶ | Wine の `winex11.drv`・`winewayland.drv` | W1 (`ImmAssociateContext(hwnd, NULL)`) は X11・Wayland に何も送らない。`XSetICFocus`・`XUnsetICFocus` は X11 の FocusIn・FocusOut のときだけ (`xim.c` の `xim_set_focus`)。W3 (`ImmSetOpenStatus`) は winex11 で XIC の `XNPreeditState` (閉では `XmbResetIC` も)。ibus-x11 は `XNPreeditState` を読まず (`client/x11/main.c`)、fcitx5 の xim frontend にも処理が見つからない。winewayland は `NotifyIMEStatus` を実装しない。実測 (2026-12-08、GNOME Shell 50・IBus。W1 と W3 を 4 秒ごとに呼ぶテストアプリで、IBus の `InputContext` への呼び出しを `dbus-monitor` で記録した): Wine 11.21 (Staging) の winex11 と Proton Experimental (11.0-20261123b) では、W1 の外す・結び付けるのどちらでも何も届かない。W3 の開は ibus-x11 から `SetCursorLocation`、閉は `SetCursorLocation`・`Reset` として届き、`FocusIn`・`FocusOut` はウィンドウを開いたときと閉じたときだけ。Wine の winewayland (`DISPLAY` なし) では、W1・W3 のどちらでも何も届かない。Proton で `PROTON_ENABLE_WAYLAND=1` にしても、ibus-x11 の入力コンテキストが作られ、届くものは winex11 と同じだった。XIM を使うには、Wine を起動する環境に `XMODIFIERS=@im=ibus` が要る | |
+| L7 Wine の IMM | Windows のアプリが W1・W3 を呼ぶ | Wine の `winex11.drv`・`winewayland.drv` | W1 (`ImmAssociateContext(hwnd, NULL)`) は X11・Wayland に何も送らない。`XSetICFocus`・`XUnsetICFocus` は X11 の FocusIn・FocusOut のときだけ (`xim.c` の `xim_set_focus`)。W3 (`ImmSetOpenStatus`) は winex11 で XIC の `XNPreeditState` (閉では `XmbResetIC` も)。ibus-x11 は `XNPreeditState` を読まず (`client/x11/main.c`)、fcitx5 の xim frontend にも処理が見つからない。winewayland は `NotifyIMEStatus` を実装しない。実測 (2026-12-08、GNOME Shell 50・IBus。W1 と W3 を 4 秒ごとに呼ぶテストアプリで、IBus の `InputContext` への呼び出しを `dbus-monitor` で記録した): Wine 11.21 (Staging) の winex11 と Proton Experimental (11.0-20261123b) では、W1 の外す・結び付けるのどちらでも何も届かない。W3 の開は ibus-x11 から `SetCursorLocation`、閉は `SetCursorLocation`・`Reset` として届き、`FocusIn`・`FocusOut` はウィンドウを開いたときと閉じたときだけ。Wine の winewayland (`DISPLAY` なし) では、W1・W3 のどちらでも何も届かない。Proton で `PROTON_ENABLE_WAYLAND=1` にしても、ibus-x11 の入力コンテキストが作られ、届くものは winex11 と同じだった。XIM を使うには、Wine を起動する環境に `XMODIFIERS=@im=ibus` が要る。VRChat (Unity) は Proton でも入力欄に合わせて W1 を呼ぶ。実測 (2026-12-21、Proton Experimental、 `WINEDEBUG=+imm,+xim`): 起動時に `ImmAssociateContextEx(hwnd, NULL, IACE_IGNORENOCONTEXT)`、ログイン画面の入力欄にフォーカスすると `ImmAssociateContextEx(hwnd, himc, 0)`、入力欄を閉じると起動時と同じ呼び出しが来て、XIM のトレースには何も出なかった。EAC のランチャー (`start_protected_game.exe`) はゲームに `WINEDEBUG=-all` を渡すので、トレースはゲームの exe を直接起動して取った。W1 は `ImmSetActiveContext` から Wine の組み込みの IME の `ImeSetActiveContext` (`dlls/imm32/ime.c`) まで届くが、そこからドライバーには何も知らせない (Wine `c8cb72863`)。Wine の Clean Room Guidelines は LLM で生成したコードを受け付けないので、Meltype からは修正を出さず、[Wine bug 61067](https://bugs.winehq.org/show_bug.cgi?id=61067) で報告した | |
 
 text-input-v3 の `enable` はフォーカスのある入力欄が変わるたび、`disable` は入力フォーカスがなくなったときに送る。content purpose に「日本語を入力する」を表す値はない (normal・alpha・digits・password・pin・terminal など。`text-input-unstable-v3.xml`)。
 
@@ -138,7 +141,7 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 
 | 経路 | アプリが出すもの | 端末が OS に送るもの |
 | --- | --- | --- |
-| T1 737769 | 独自の DECSET `CSI ? 737769 h`・`l` | foot: text-input-v3 の `enable` (purpose は terminal)・`disable` (L1)。DECRQM・XTSAVE・XTRESTORE にも対応する (`doc/foot-ctlseqs.7.scd`・`csi.c`)。CHANGELOG に用途として vim の挿入モードの出入りが書かれている。ほかの端末で実装したものは見つからなかった |
+| T1 737769 | 独自の DECSET `CSI ? 737769 h`・`l` | foot: text-input-v3 の `enable` (purpose は terminal)・`disable` (L1)。DECRQM・XTSAVE・XTRESTORE にも対応する (`doc/foot-ctlseqs.7.scd`・`csi.c`)。CHANGELOG に用途として vim の挿入モードの出入りが書かれている。ほかの端末で実装したものは見つからなかった。kitty は PR kovidgoyal/kitty#11141 (Wayland の text-input-v3 と X11 の IBus)、Ghostty は Discussion ghostty-org/ghostty#15645 で提案した (2026-12)。Ghostty・Alacritty は CSI の引数を 16 bit で持ち、WezTerm は引数を i64 で読むが DEC のモードの番号を 16 bit にする (`wezterm-escape-parser/src/csi.rs` の `dec`) ので、737769 が届かない |
 | T2 カーソルの形 | DECSCUSR | 送る端末は見つからなかった |
 
 | 端末を挟むもの | T1 | 根拠 |
@@ -234,22 +237,28 @@ fcitx.vim を使えば、ノーマルモードでは `keyboard-us` がキーを�
 
 まだ実測していない。
 
-## Meltype キーボードのチャット欄の判定
+## ゲームのチャット欄の判定
 
-Meltype キーボードが、ゲームでチャット欄が開いている間だけキーを受け持ち、閉じている間は移動のキー (WASD) をそのままゲームに通す仕組み。Unity・GLFW のチャット欄は UI Automation・キャレットに出てこない (#2248) ので、W1 を手がかりにする。
+ゲームでチャット欄が開いたら日本語にし、閉じている間は移動のキー (WASD) をそのままゲームに通す仕組み。Meltype キーボードは、チャット欄が開いている間だけキーを受け持つ。Unity・GLFW のチャット欄は UI Automation・キャレットに出てこない (#2248) ので、W1 を手がかりにする。
 
-1. 100 ms ごとに前面のウィンドウの変換モードと開閉を読む。読めたとき、変換モードが 0 でなければ入力コンテキストが結び付いている
-2. 外れているのを一度見たウィンドウだけ、結び付いたことを Core に送る。読めなかったときは何も判断しない
-3. Core は、ゲーム (`ImeTrait.Game`) で結び付いていればチャット欄が開いていると判断し、受け持って日本語にする。閉じたら止めて英数に戻す
+1. Meltype キーボードは、100 ms ごとに前面のウィンドウの変換モードと開閉を読む。読めたとき、変換モードが 0 でなければ入力コンテキストが結び付いている。読めなかったときは何も判断しない
+   Meltype IME は、文書フォーカスが NULL になったとき、フォーカスのあるウィンドウの `ImmGetContext` が NULL なら外れたとみなす (NULL は最小化・別のアプリへの切り替え・同じスレッドの別のウィンドウへの移動でも来るが、そのときは入力コンテキストが残っているか、フォーカスのあるウィンドウが無い)。閉じている間はキーが TIP に来ないので、結び付いたことは、そのウィンドウの入力欄に文書フォーカスが入ったことで分かる
+2. 外れているのを一度見たウィンドウ (Meltype IME はトップレベルのウィンドウ) だけ、結び付いたこと (`ImeTrait.ImeContext`) を Core に送る
+3. Core は、ゲーム (`ImeTrait.Game`) で結び付いていればチャット欄が開いていると判断し、受け持って日本語にする (OS の IME が閉じていても、前の出来事がゲームの外でも)。Meltype IME は閉じたことを入力欄の無い出来事でしか送らないので、結び付いた入力欄に入るたびにも日本語にする。Meltype キーボードは閉じたら止めて英数に戻す
 
-ゲームかは、Windows のフロントが、実行ファイルの場所 (Steam などのゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測する (`ForegroundTracker.LooksLikeGame`・`IsGameWindowClass`)。設定では変えない。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
+<a name="ゲームの判定"></a>
 
-結び付いたことを送るのは Windows の Meltype キーボードだけで、Windows の Meltype IME・Linux・macOS のフロントエンドは送らない。
+ゲームかは、Windows のフロントが、実行ファイルの場所 (Steam などのゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測する (`ForegroundTracker.LooksLikeGame`・`IsGameWindowClass`)。設定では変えない。
+Linux では、Core が X の前面のウィンドウ (`_NET_ACTIVE_WINDOW`) の WM_CLASS が `steam_app_` で始まればゲームとする (`LinuxGameWindow`)。実測 (2026-12-20、GNOME Shell 50・Proton Experimental): Proton のゲームのウィンドウは WM_CLASS が `steam_app_<appid>` で、ゲームのプロセスには `XMODIFIERS=@im=ibus` があった。Wayland のウィンドウ (gnome-calculator) が前面のとき、`_NET_ACTIVE_WINDOW` は mutter の WM_CLASS の無い 1x1 のウィンドウになる。Linux のネイティブのゲームと Wayland のゲームは判定しない。Core は最初の出来事で X につなぎ、つないだままにするので、Xwayland を必要になったときに起動する compositor では、IME が Xwayland を起動する。X との接続が切れたら (Xwayland が終わったら)、次の出来事でつなぎ直す。つなげなかったら、IME を起動し直すまで判定しない。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
+
+結び付いたことを送るのは Windows の Meltype キーボードと Meltype IME だけで、Linux・macOS のフロントエンドは送らない。
+
+実測 (2026-12-20、Meltype IME、`f5332f3f`): クラス名 `UnityWndClass` のテスト用のウィンドウで、起動時に `ImmAssociateContext(hwnd, NULL)` で外し、T で結び付け、結び付いている間の Enter・Esc で外した。T の後の `ka` と Enter で「か」が入り、閉じた後の W は `w` としてウィンドウに届いた。外さないウィンドウ (GLFW と同じ) では、T の後の `ka` は `k`・`a` として届いた。
 
 ゲームと判定した入力欄は、ターミナルの性質が付いていても、コードの入力欄 ([CODE_INPUT.md](CODE_INPUT.md)) にしない (`CodeLines.CodeFocusOf`)。
 
 W1 を使わないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
-その場合は止まったままで、Meltype キーボードではチャットを打てない (Meltype IME を使う)。
+その場合、Meltype キーボードは止まったままでチャットを打てず (Meltype IME を使う)、Meltype IME は英数で始める。
 
 ## Helix
 

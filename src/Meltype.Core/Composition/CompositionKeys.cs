@@ -31,8 +31,8 @@ internal static class CompositionKeys
         if (key.Vk == VirtualKeys.Convert && env.Selection is { Length: > 0 }) return true;
         if (key.Vk is VirtualKeys.Convert or VirtualKeys.NonConvert && !direct && CompositionLifecycle.KanaInput(env) &&
             env.Settings.KanaLayout is KanaLayout.Nicola or KanaLayout.NakayubiNicola or KanaLayout.Tron) return true;
-        // かな入力: かなのキーならすべて入力を始める (StartWith)
-        if (CompositionLifecycle.KanaInput(env) && !direct && Detection.KanaDetector.IsKanaKey(key.Position)) return true;
+        // かな入力: かなのキーならすべて入力を始める (HandleKanaLayout)
+        if (CompositionLifecycle.KanaInput(env) && !direct && JisKeys.Vks.Contains(key.Position)) return true;
         // 日本語入力の Shift+Space・設定「スペースの幅」が全角の Space は、全角スペースにする (StartWith)
         if (key.Vk == VirtualKeys.Space) return key.Shift || !direct && env.Settings.SpaceWidth == Config.SpaceWidth.FullWidth;
         if (key.Ch is not { } c) return false;
@@ -64,7 +64,7 @@ internal static class CompositionKeys
 
         // 修飾キーの押下そのものは、変換ボックスを変えずにアプリに通す。Shift・Ctrl は続くキーのフラグとして届き、そこで大文字・文節の長さ・Ctrl のショートカットに使う。
         // 押下を使うと、Meltype キーボードのフックは押下を OS に届けないので、続くキーに Shift・Ctrl が付かない (#2012)。
-        // 修飾キーだけではキャレットは動かないので、直前の語は確定し直せるままにする。Windows キーは単独で離すとスタートメニューに移るので、確定してから通す
+        // Windows キーは単独で離すとスタートメニューに移るので、確定してから通す
         if (VirtualKeys.IsModifier(vk))
         {
             if (vk is VirtualKeys.LWin or VirtualKeys.RWin) CompositionCommit.CommitIfAny(state, env);
@@ -75,19 +75,25 @@ internal static class CompositionKeys
         // 入力中なら今までどおり変換ボックスに入れる (3 + ji → 3時 のように続けて変換できる)
         if (state.Scene is not CompositionScene.WithInput && !key.Control && !key.Modifier && vk is >= 0x60 and <= 0x6F)
         {
-            KeyStrokes.PassKey(state, env);
+            CompositionOutput.PassCurrent(env);
             return;
         }
         if (key.Control && state.Scene is CompositionScene.WithInput withInput)
         {
-            if (ControlShortcuts.Translate(state, withInput, env, vk) is not { } translated) return;
-            key = key with { Vk = translated };
+            var chord = Keymap.ChordOf(key);
+            if (!env.Keymap.Typing.ContainsKey(chord) && !(withInput is CompositionScene.Converting && env.Keymap.Converting.ContainsKey(chord)))
+            {
+                // 割り当ての無いショートカット (Ctrl+C・Ctrl+Z …) は、確定してから Ctrl と一緒にアプリへ送る。
+                CompositionCommit.Commit(state, withInput, env);
+                CompositionOutput.PassCurrent(env);
+                return;
+            }
         }
         else if (key.Modifier)
         {
             // Ctrl / Alt / Command のショートカットの前に確定する。
             CompositionCommit.CommitIfAny(state, env);
-            KeyStrokes.PassKey(state, env);
+            CompositionOutput.PassCurrent(env);
             return;
         }
         if (!env.BypassKanaLayout && HandleKanaLayout(state, env, key)) return;
@@ -106,7 +112,6 @@ internal static class CompositionKeys
         if (key.Vk == VirtualKeys.Convert)
         {
             if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
-            CompositionLifecycle.ForgetCorrectable(state);
             // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
             if (Sentences.IsRomajiText(selection.Text))
             {
@@ -132,14 +137,7 @@ internal static class CompositionKeys
                 Config.SpaceWidth.Standard => false,
                 _ => throw new InvalidOperationException($"不明な SpaceWidth: {spaceWidth}"),
             };
-            CompositionCommit.CommitText(state, env, ComposedText.Of(halfWidth ? SpanKind.English : SpanKind.Japanese, halfWidth ? " " : "　"), english: false);
-            return;
-        }
-        // かな入力: かなのキーならすべて入力を始める (英数状態でなければ)。
-        if (CompositionLifecycle.KanaInput(env) && !direct && KeyStrokes.KanaOf(key) is { } kana)
-        {
-            var begun = CompositionLifecycle.Begin(state, env);
-            CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.AppendKana(kana.Raw, kana.Kana) });
+            CompositionCommit.CommitText(state, env, ComposedText.Of(halfWidth ? SpanKind.English : SpanKind.Japanese, halfWidth ? " " : "　"));
             return;
         }
         var c = KeyStrokes.CharOf(key);
@@ -150,7 +148,7 @@ internal static class CompositionKeys
             if (env.ClassifyDirect is null || key.Shift || char.IsAsciiLetterUpper(c!.Value))
             {
                 Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!, env.Settings.LogTypedText)}は大文字 / Shift なので英語のまま");
-                KeyStrokes.PassKey(state, env);
+                CompositionOutput.PassCurrent(env);
                 CompositionLifecycle.StartEnglishWord(state);
             }
             else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state, env), env, key);
@@ -163,11 +161,11 @@ internal static class CompositionKeys
             CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.Append(c!.Value) });
             return;
         }
-        KeyStrokes.PassKey(state, env);
+        CompositionOutput.PassCurrent(env);
     }
 
     /// <summary>
-    /// JIS かな以外のかな配列 (月・花・NICOLA・中指NICOLA・TRON) と SKY 配列の打鍵 (issue #1415)。配列のキーとして扱ったら true。
+    /// かな配列 (JIS かな・月・花・NICOLA・中指NICOLA・TRON) と SKY 配列の打鍵 (issue #1415)。配列のキーとして扱ったら true。
     /// 単打は打ったキーの表記も持つ。前置シフト・同時打鍵のキーは表示にだけ使う。
     /// </summary>
     private static bool HandleKanaLayout(CompositionState state, CompositionEnv env, KeyPress key)
@@ -182,16 +180,21 @@ internal static class CompositionKeys
             CompositionLifecycle.UpdateInput(state, input, input with { Text = romaji.Aggregate(text, (s, c) => s.Append(c)) });
             return true;
         }
-        var layout = CompositionLifecycle.KanaInput(env) && !direct ? env.Settings.KanaLayout : KanaLayout.Jis;
-        state.Keys = state.Keys.WithLayout(layout);
-        if (layout == KanaLayout.Jis) return false;
+        if (!CompositionLifecycle.KanaInput(env) || direct) return false;
+        state.Keys = state.Keys.WithLayout(env.Settings.KanaLayout);
         // 親指キーは (入力していないとき・変換中も) 受け取っておき、文字に使わずに離したらもとの働き (再変換・変換・無変換) をする
         // (文頭の 変換 + W を再変換にしない・変換中の 変換 + W をシフト面にする。親指シフトの配列では親指キーで変換ボックスを開く: StartsComposition)
-        // 前置シフトの直後の BackSpace は、シフトのキーを打ち消す (前の文字は消さない)
-        if (key.Vk == VirtualKeys.Back && state.Keys.KanaLayout.HasPrefix)
+        // 前置シフトの直後の BackSpace (Ctrl+H も) は、シフトのキーを打ち消す (前の文字は消さない)
+        if (state.Keys.KanaLayout.HasPrefix && env.Keymap.Typing.GetValueOrDefault(Keymap.ChordOf(key)) is TypingAction.DeleteBackward)
         {
             state.Keys = state.Keys.WithoutPending();
             return true;
+        }
+        // Ctrl のキーは配列のキーにせず、表の行で処理する。ほかの配列のキー以外と同じく、打ちかけの前置シフトは忘れる
+        if (key.Control)
+        {
+            state.Keys = state.Keys.WithoutPending();
+            return false;
         }
         var (kanaLayout, stroke) = state.Keys.KanaLayout.Down(key.Position, key.Shift, key.TimeMs);
         state.Keys = state.Keys with { KanaLayout = kanaLayout };
@@ -200,7 +203,7 @@ internal static class CompositionKeys
             // 配列のキー以外 (BackSpace・Enter・Esc・Space など): 打ちかけの前置シフトを忘れる
             state.Keys = state.Keys.WithoutPending();
             // 配列の表で空いているかなのキー (月配列の 1 や ]) は何も入れない (JIS かなの文字を入れない)
-            return !key.Shift && Detection.KanaDetector.IsKanaKey(key.Position);
+            return !key.Shift && JisKeys.Vks.Contains(key.Position);
         }
         ApplyKanaStroke(state, env, stroke);
         return true;
@@ -211,9 +214,7 @@ internal static class CompositionKeys
         if (stroke.Kana.Length == 0 && stroke.RemoveLast == 0) return;
         var input = state.Scene is not CompositionScene.WithInput scene ? CompositionLifecycle.Begin(state, env)
             : stroke.RemoveLast == 0 ? TypingKeys.CommitBeforeTyping(state, scene, env) : scene.Input;
-        var text = input.Text;
-        for (var i = 0; i < stroke.RemoveLast && !text.IsEmpty; i++) text = text.RemoveLast(env);
-        var next = CompositionLifecycle.UpdateInput(state, input, input with { Text = text.AppendLayoutKana(stroke.Kana, stroke.Keys, stroke.Repeat) }).Input;
+        var next = CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.AppendKanaStroke(stroke, env) }).Input;
         CompositionLifecycle.FinishIfEmpty(state, next);
     }
 }

@@ -2,19 +2,16 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Meltype.Config;
 
 namespace Meltype.UI;
 
-/// <summary>タスクトレイ (設計書 §28)。Ctrl+Alt+F12 で Meltype の一時停止/再開。</summary>
+/// <summary>タスクトレイ (設計書 §28)。</summary>
 internal sealed class TrayApplicationContext : ApplicationContext
 {
     private readonly MeltypeEngine _engine;
     private readonly AppState _state;
     private readonly NotifyIcon _tray;
-    private readonly HotkeyWindow _hotkey;
-    private readonly HotkeyWindow _registerHotkey;
     private readonly Control _invoker = new();
     private readonly Composition.CompositionService _composition;
     private readonly Tip.TipServer _tipServer;
@@ -23,12 +20,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HashSet<string> _panickedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _panics = new(StringComparer.Ordinal);
     private readonly Keyboard.KeyboardFront _keyboard;
-    private LogForm? _logForm;
-    private ReportDialog? _reportDialog;
-    private CorrectionReportDialog? _correctionDialog;
-    private WelcomeForm? _welcomeForm;
-    private UpdateCheckForm? _updateCheckForm;
-    private Task<string>? _updateCheck;
     private readonly Updater _updater;
     private readonly Config.LearningSaves _saves;
 
@@ -79,34 +70,29 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 入力モードは Windows の入力インジケーターと ModeIndicatorWindow が表示するので、トレイは Meltype のアイコンだけにする
         using (var icon = typeof(TrayApplicationContext).Assembly.GetManifestResourceStream("Meltype.icon.ico")!)
             _tray = new NotifyIcon { Icon = new Icon(icon, SystemInformation.SmallIconSize), Visible = true };
-        // メニューは出さず、左右どちらのクリックでも設定アプリを開く。一時停止は Ctrl + 半角/全角 とホットキー、終了は設定アプリで行う
+        // メニューは出さず、左右どちらのクリックでも設定アプリを開く。一時停止と終了は設定アプリで行う
         _tray.MouseClick += (_, e) =>
         {
             if (e.Button is MouseButtons.Left or MouseButtons.Right) SettingsApp.Show();
         };
         // 状態の表示 (Zenzai の状態は時間で変わる) は、アイコンに乗せたときに作り直す
         _tray.MouseMove += (_, _) => UpdateStatus();
-        _hotkey = new HotkeyWindow(ToggleEnabled, HotkeyWindow.WithCustom(_engine.Settings.PauseHotkey, HotkeyWindow.ToggleKeys));
-        _registerHotkey = new HotkeyWindow(RegisterSelectedWord, HotkeyWindow.RegisterWordKeys, "単語の登録");
-        _engine.ToggleRequested += OnToggleRequested;
         _updater = new Updater(() => !AppPaths.IsPortable && _engine.Settings.AutoUpdate, () => Prerelease);
         _updater.Ready += OnUpdateReady;
         UpdateStatus();
         // 前回の更新に失敗していたら知らせる (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
         if (Updater.FailedVersion is { } failed)
             _invoker.BeginInvoke(() => _tray.ShowBalloonTip(10000, "Meltype - 更新失敗", UpdateFailedMessage(failed, _engine.Settings.AutoUpdate), ToolTipIcon.Warning));
-        // 初めて起動したら使い方を見せる (見せたことは state.json に残す)
-        var firstRun = !_state.WelcomeShown;
-        if (firstRun)
+        // 初めての起動なら使い方、更新したあとの初めての起動ならその版のリリースノートを、設定アプリで見せる
+        var screen = _state.TakeStartupScreen(AppInfo.Version, _engine.Settings.ShowReleaseNotesAfterUpdate);
+        var firstRun = screen == StartupScreen.Welcome;
+        switch (screen)
         {
-            _state.WelcomeShown = true;
-            _state.Save();
-            _invoker.BeginInvoke(ShowWelcome);
+            case StartupScreen.Welcome: _invoker.BeginInvoke(() => SettingsApp.Open("--welcome")); break;
+            case StartupScreen.ReleaseNotes: _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes")); break;
+            case StartupScreen.None: break;
+            default: throw new InvalidOperationException($"起動したときに出す画面 {screen} を開けません");
         }
-        // 更新したあとの初めての起動なら、その版のリリースノートを一度だけ見せる (issue #1207)。
-        // 設定で自動表示を OFF にしていれば見せない
-        if (TakeReleaseNotes(_state, AppInfo.Version, firstRun, _engine.Settings.ShowReleaseNotesAfterUpdate))
-            _invoker.BeginInvoke(() => ReleaseNotesDialog.ShowFor(AppInfo.Version, updated: true, _engine));
         // Meltype IME が入る前の版から更新した人に、一度だけ Meltype IME を入れるかを聞く
         // (初めて起動した人には、インストーラーが聞いている)
         if (!AppPaths.IsPortable && !_state.TsfOffered)
@@ -186,7 +172,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private static async Task RegisterTsf()
     {
         var directory = AppContext.BaseDirectory;
-        var start = new ProcessStartInfo(Updater.PowerShell) { UseShellExecute = false, CreateNoWindow = true };
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe")) { UseShellExecute = false, CreateNoWindow = true };
         foreach (var arg in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(directory, "setup-ime.ps1"), "-Source", Path.Combine(directory, "tip") })
         {
             start.ArgumentList.Add(arg);
@@ -200,17 +186,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             Diagnostics.Log.Warn($"Meltype IME を登録できませんでした: {ex.Message}");
         }
-    }
-
-    private void ShowWelcome()
-    {
-        if (_welcomeForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_welcomeForm);
-            return;
-        }
-        _welcomeForm = FormControls.RaiseWhenShown(new WelcomeForm());
-        _welcomeForm.Show();
     }
 
     /// <summary>新しい版をダウンロードし終えた: 通知する (クリックで今すぐ更新)。</summary>
@@ -236,21 +211,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     /// Meltype IME を更新できなかったとき (UAC を断った) も、インストーラーが本体を入れ替えずに止めるので、この通知になる。
     /// </summary>
     internal static string UpdateFailedMessage(string version, bool autoUpdate) => autoUpdate
-        ? $"Meltype {version} に更新できませんでした。今の版のまま動いています。次に Windows にサインインしたときに、もう一度更新します。記録: {Updater.InstallLog}"
-        : $"Meltype {version} に更新できませんでした。今の版のまま動いています。設定の「更新」→「今すぐ更新を確認」から、もう一度更新できます。記録: {Updater.InstallLog}";
-
-    /// <summary>
-    /// 更新したあとの初めての起動で、その版のリリースノートを出すか決めて、見せた版を state.json に残す (issue #1207)。
-    /// 設定で自動表示を OFF にしていても、初めて起動した人でも、見せたことにしておく (あとで ON に戻しても、その版のは自動では出さない)。
-    /// </summary>
-    internal static bool TakeReleaseNotes(AppState state, string version, bool firstRun, bool autoShow)
-    {
-        if (state.ReleaseNotesShown == version) return false;
-        var show = ProjectInfo.ShouldShowReleaseNotes(state.ReleaseNotesShown, version, firstRun, autoShow);
-        state.ReleaseNotesShown = version;
-        state.Save();
-        return show;
-    }
+        ? $"Meltype {version} に更新できませんでした。今の版のまま動いています。次に Windows にサインインしたときに、もう一度更新します。記録: {WindowsUpdate.Installed.InstallLog}"
+        : $"Meltype {version} に更新できませんでした。今の版のまま動いています。設定の「更新」→「今すぐ更新を確認」から、もう一度更新できます。記録: {WindowsUpdate.Installed.InstallLog}";
 
     private void OnUpdateBalloonClicked(object? sender, EventArgs e)
     {
@@ -285,7 +247,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         var names = excluded.Take(3).Select(e => e.Shortcut is { } shortcut ? shortcut.Describe() : "不正な登録 (null)");
         var remaining = excluded.Count > 3 ? $"、ほか {excluded.Count - 3} 件" : "";
-        return $"{string.Join("、", names)}{remaining}\n詳細は「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」で確認できます。";
+        return $"{string.Join("、", names)}{remaining}\n詳細は「Meltype」の「打鍵数・ログ」→「ログ」で確認できます (設定「ファイルにログを書く」が ON のとき)。";
     }
 
     /// <summary>
@@ -297,42 +259,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void ApplyUpdate()
     {
         // インストーラーが Meltype を終了させてから入れ替え、新しい版を起動する。
-        if (!Updater.Apply(Prerelease)) MessageBox.Show("更新を始められませんでした。ログを確認してください。", "Meltype", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    }
-
-    private async void CheckForUpdate()
-    {
-        // 確認している間にもう一度押されたら、確認し直さずに窓を前に出す
-        if (_updateCheckForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_updateCheckForm);
-            return;
-        }
-        _updateCheckForm = FormControls.RaiseWhenShown(new UpdateCheckForm());
-        _updateCheckForm.Show();
-        // 窓を閉じてから押し直したときは、続いている確認を待つ (Updater は確認を 1 つずつしか動かさない。結果は最初に押した方で出す)
-        if (_updateCheck is { IsCompleted: false }) return;
-        _updateCheck = _updater.CheckNowAsync();
-        string result;
-        try
-        {
-            result = await _updateCheck;
-        }
-        finally
-        {
-            _updateCheckForm.Close();
-        }
-        if (Updater.Staged(Prerelease) is { } staged)
-        {
-            if (MessageBox.Show($"Meltype {staged.Version} に更新できます。今すぐ更新しますか？ (Meltype が再起動します)", "Meltype の更新", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) ApplyUpdate();
-            return;
-        }
-        MessageBox.Show(result, "Meltype の更新", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    private void OnToggleRequested()
-    {
-        if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(ToggleEnabled);
+        if (!WindowsUpdate.Installed.Apply(Prerelease)) MessageBox.Show("更新を始められませんでした。ログを確認してください。", "Meltype", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void OnKeyboardModeChanged()
@@ -373,60 +300,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    /// <summary>設定アプリから頼まれた画面を出す (AppSignal。UI スレッド)。</summary>
-    public void Open(AppWindow window)
-    {
-        // 合図の WndProc の中でダイアログを出すと、閉じるまで次の合図を受け取れないので、メッセージループに戻ってから出す
-        _invoker.BeginInvoke(() =>
-        {
-            switch (window)
-            {
-                case AppWindow.Guide: ShowWelcome(); break;
-                case AppWindow.Report: OpenReport(); break;
-                case AppWindow.Corrections: ShowCorrections(); break;
-                case AppWindow.Log: ShowLog(); break;
-                case AppWindow.ReleaseNotes: ReleaseNotesDialog.ShowFor(AppInfo.Version, updated: false, _engine); break;
-                case AppWindow.CheckForUpdate: CheckForUpdate(); break;
-                default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
-            }
-        });
-    }
-
-    private void ToggleEnabled()
-    {
-        _engine.Enabled = !_engine.Enabled;
-        // 設定で通知を OFF にしていれば出さない (Windows の通知は音も鳴る)。
-        if (_engine.Settings.ShowNotifications) ShowBalloonTip(1500, "Meltype", _engine.Enabled ? "Meltype を有効にしました" : "Meltype を一時停止しました");
-    }
-
-    /// <summary>
-    /// 不具合の報告の画面 (GitHub のアカウントが無くても報告できる)。実行環境とログを見せ、ログはコピーボタンで、フォームはボタンで開く。
-    /// ログは URL に入れない (履歴に残る・長さの上限がある)。
-    /// </summary>
-    private void OpenReport()
-    {
-        if (_reportDialog is { IsDisposed: false })
-        {
-            FormControls.Raise(_reportDialog);
-            return;
-        }
-        using var dialog = FormControls.RaiseWhenShown(new ReportDialog(_engine.Running));
-        _reportDialog = dialog;
-        dialog.FormClosed += (_, _) => _reportDialog = null;
-        dialog.ShowDialog();
-    }
-
-    private void ShowCorrections()
-    {
-        if (_correctionDialog is { IsDisposed: false })
-        {
-            FormControls.Raise(_correctionDialog);
-            return;
-        }
-        _correctionDialog = FormControls.RaiseWhenShown(new CorrectionReportDialog(_composition.Corrections, _engine.Running));
-        _correctionDialog.Show();
-    }
-
     /// <summary>動作モードを Meltype IME にする。</summary>
     private void SwitchToTsf()
     {
@@ -456,134 +329,20 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _tray.Text = tip.Length > 127 ? tip[..127] : tip;
     }
 
-    /// <summary>
-    /// Ctrl+F7: 前面のアプリで選んでいる語を、設定アプリのユーザー辞書の登録欄に入れて開く (読みは変換エンジンで推測)。
-    /// 選んでいる語は、Ctrl+C を送ってクリップボードから読む (クリップボードの元の中身は戻す)。
-    /// </summary>
-    private async void RegisterSelectedWord()
-    {
-        string? word = null;
-        DataObject? saved = null;
-        try
-        {
-            saved = Composition.CompositionService.CopyClipboard();
-            Clipboard.Clear();
-            Input.KeyInjector.SendShortcut(0x11, 0x43); // Ctrl+C
-            for (var i = 0; i < 10 && !Clipboard.ContainsText(); i++) await Task.Delay(30);
-            if (Clipboard.ContainsText()) word = Clipboard.GetText().Trim();
-        }
-        catch (Exception ex)
-        {
-            Diagnostics.Log.Warn($"選んでいる語を読めませんでした: {ex.Message}");
-        }
-        finally
-        {
-            try { if (saved is not null) Clipboard.SetDataObject(saved, copy: true); } catch { }
-        }
-        // 1 行で短いものだけ (文章を選んでいたら語は入れない)
-        if (word is { Length: > 0 and <= 30 } && !word.Contains('\n')) SettingsApp.Open("--add-word", word, _composition.Runtime.GuessReading(word));
-        else SettingsApp.Open("--add-word");
-    }
-
-    private void ShowLog()
-    {
-        if (_logForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_logForm);
-            return;
-        }
-        _logForm = FormControls.RaiseWhenShown(new LogForm(_engine));
-        _logForm.Show();
-    }
-
     protected override void ExitThreadCore()
     {
         _engine.SettingsChanged -= OnEngineSettingsChanged;
         _engine.TsfUnavailable -= OnTsfUnavailable;
-        _engine.ToggleRequested -= OnToggleRequested;
         _tipServer.Dispose();
         _engine.Keyboard = null;
         _keyboard.Dispose();
         _saves.FlushAll();
         // フォームが使う変換サービスより先に、フォームを閉じる。
-        _logForm?.Close();
-        _reportDialog?.Close();
-        _correctionDialog?.Close();
-        _welcomeForm?.Close();
-        _updateCheckForm?.Close();
         _composition.Dispose();
         _updater.Dispose();
-        _hotkey.Dispose();
-        _registerHotkey.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _invoker.Dispose();
         base.ExitThreadCore();
-    }
-
-    private sealed class HotkeyWindow : NativeWindow, IDisposable
-    {
-        private const int WM_HOTKEY = 0x0312, Id = 1;
-        private const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002, MOD_SHIFT = 0x0004, MOD_NOREPEAT = 0x4000, VK_F12 = 0x7B;
-        private readonly Action _pressed;
-
-        // 一時停止 / 再開。他のアプリと衝突したら順に次の候補を試す。
-        public static readonly (uint Modifiers, uint Key, string Name)[] ToggleKeys =
-        [
-            (MOD_CONTROL | MOD_ALT, VK_F12, "Ctrl+Alt+F12"),
-            (MOD_CONTROL | MOD_ALT, 0x7A, "Ctrl+Alt+F11"),
-            (MOD_CONTROL | MOD_ALT | MOD_SHIFT, 0x41, "Ctrl+Shift+Alt+A"),
-            (MOD_CONTROL | MOD_ALT, 0x13, "Ctrl+Alt+Pause"),
-        ];
-
-        // 選んでいる語をユーザー辞書に登録する (Microsoft IME の単語の登録と同じ Ctrl+F7)
-        public static readonly (uint Modifiers, uint Key, string Name)[] RegisterWordKeys =
-        [
-            (MOD_CONTROL, 0x76, "Ctrl+F7"),
-            (MOD_CONTROL | MOD_ALT, 0x76, "Ctrl+Alt+F7"),
-        ];
-
-        /// <summary>設定 Settings.PauseHotkey (Ctrl+Alt+F10 など) を先頭の候補にする。読めなければ組み込みの候補だけ。</summary>
-        public static (uint Modifiers, uint Key, string Name)[] WithCustom(string? setting, (uint Modifiers, uint Key, string Name)[] defaults)
-        {
-            var custom = Meltype.Input.KeyShortcut.ParseList(setting).Take(1)
-                .Select(shortcut => (
-                    (shortcut.Ctrl ? MOD_CONTROL : 0u) | (shortcut.Alt ? MOD_ALT : 0u) | (shortcut.Shift ? MOD_SHIFT : 0u) | (shortcut.Win ? 0x0008u : 0u),
-                    (uint)shortcut.Vk,
-                    setting!.Trim()))
-                .ToArray();
-            return [.. custom, .. defaults];
-        }
-
-        public string? Name { get; }
-
-        public HotkeyWindow(Action pressed, (uint Modifiers, uint Key, string Name)[]? candidates = null, string purpose = "一時停止/再開")
-        {
-            _pressed = pressed;
-            CreateHandle(new CreateParams { Caption = "Meltype Hotkey" });
-            foreach (var (modifiers, key, name) in candidates ?? ToggleKeys)
-            {
-                if (!RegisterHotKey(Handle, Id, modifiers | MOD_NOREPEAT, key)) continue;
-                Name = name;
-                Diagnostics.Log.Info($"{purpose}のホットキー: {name}");
-                return;
-            }
-            Diagnostics.Log.Warn($"{purpose}のホットキーを登録できませんでした (候補がすべて他のアプリで使用中)。");
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == Id) _pressed();
-            base.WndProc(ref m);
-        }
-
-        public void Dispose()
-        {
-            UnregisterHotKey(Handle, Id);
-            DestroyHandle();
-        }
-
-        [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
-        [DllImport("user32.dll", SetLastError = true)] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);
     }
 }

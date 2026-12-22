@@ -83,7 +83,7 @@ internal sealed class PhraseHistory
     /// <summary>確定した語句を覚える。読みが 3 文字未満・読みのまま (かなのまま) 確定したものは覚えない。</summary>
     public void Remember(string reading, string text)
     {
-        if (reading.Length < 3 || text.Length == 0 || text == reading || text.Contains('\t') || text.Contains('\n')) return;
+        if (reading.Length < 3 || text.Length == 0 || text == reading || text.Contains('\t') || text.Contains('\n') || StaleWords.IsStale(reading, text)) return;
         var key = (reading, text);
         lock (_gate)
         {
@@ -102,7 +102,11 @@ internal sealed class PhraseHistory
     }
 
     /// <summary>読みが prefix で始まり、prefix より長い、minCount 回以上確定した語句 (よく使う順 → 新しい順)。</summary>
-    public IEnumerable<string> StartingWith(string prefix, int minCount = 1)
+    public IEnumerable<string> StartingWith(string prefix, int minCount = 1) =>
+        Matches(prefix, minCount).Select(m => m.Text);
+
+    // 同じ表記に複数の読みがあるとき、確定時にも候補を出した順で読みを選ぶ (#1645)。
+    private IEnumerable<(string Reading, string Text, int Count, long Used, int Order)> Matches(string prefix, int minCount)
     {
         // 読みで並べた索引から、前方一致する範囲だけを見る (並びは、全部を順に見て安定に並べ替えたときと同じ)
         (int Version, (string Reading, string Text, int Count, long Used, int Order)[] Items) index;
@@ -124,12 +128,12 @@ internal sealed class PhraseHistory
             if (string.CompareOrdinal(index.Items[middle].Reading, prefix) < 0) low = middle + 1;
             else high = middle;
         }
-        var matches = new List<(string Text, int Count, long Used, int Order)>();
+        var matches = new List<(string Reading, string Text, int Count, long Used, int Order)>();
         for (var i = low; i < index.Items.Length && index.Items[i].Reading.StartsWith(prefix, StringComparison.Ordinal); i++)
         {
-            if (index.Items[i].Reading.Length > prefix.Length && index.Items[i].Count >= minCount) matches.Add((index.Items[i].Text, index.Items[i].Count, index.Items[i].Used, index.Items[i].Order));
+            if (index.Items[i].Reading.Length > prefix.Length && index.Items[i].Count >= minCount) matches.Add(index.Items[i]);
         }
-        return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order).Select(m => m.Text);
+        return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order);
     }
 
     /// <summary>覚えている語句 (読みと語句) の一覧。</summary>
@@ -139,10 +143,8 @@ internal sealed class PhraseHistory
     }
 
     /// <summary>覚えている語句の読みのうち、typed で始まるもの (予測の候補を確定したときに、同じ読みで覚え直すため)。</summary>
-    public string? ReadingOf(string text, string typed)
-    {
-        lock (_gate) return _entries.Keys.Where(k => k.Text == text && k.Reading.StartsWith(typed, StringComparison.Ordinal)).Select(k => k.Reading).FirstOrDefault();
-    }
+    public string? ReadingOf(string text, string typed) =>
+        Matches(typed, 1).FirstOrDefault(m => m.Text == text).Reading;
 
     /// <summary>覚えている語句 text を、読みにかかわらずすべて忘れる (予測変換の候補を Delete で消す)。忘れた数を返す。</summary>
     public int Forget(string text)
@@ -234,8 +236,8 @@ internal sealed class PhraseHistory
 /// <summary>
 /// 予測変換の候補 (issue #38)。打っている途中の読み・英字から、続きの候補を出す。
 ///   日本語: 2 回以上確定した語句 (PhraseHistory) → ユーザー辞書 → 1 回だけ確定した語句 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
-///   英語: よく使う英単語 (english.txt) → 同梱の英単語の一覧 (english-words.txt) の、前方一致する語 (短い順)
-///   英字の名前 (設定が ON のとき、issue #890): 社名・サービス名 (brands.txt) → 英字で書く語 (loanwords.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
+///   英語: 知っている英単語 (DictionarySource.LoadEnglish) → 同梱の英単語の一覧 (english-words.generated.txt) の、前方一致する語 (短い順)
+///   英字の名前 (設定が ON のとき、issue #890): 英字の固有名詞 (社名・サービス名) → 英字で書く語 (loanwords.generated.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
 /// </summary>
 internal sealed class Predictor
 {
@@ -253,11 +255,11 @@ internal sealed class Predictor
     private readonly ConversionHistory? _history;
 
     // 同梱辞書は入力ホストによらないので、最初に使うときだけ索引を作り、プロセス内で共有する。
-    private static readonly Lazy<PackedWordSet> CommonEnglish = new(() => PackedWordSet.FromWords(DictionarySource.Load("english.txt", null)));
+    private static readonly Lazy<PackedWordSet> CommonEnglish = new(() => PackedWordSet.FromWords(DictionarySource.LoadEnglish(null)));
     private static readonly Lazy<ImmutableArray<EnglishName>> EnglishNames = new(() => [.. LoadEnglishNames()]);
     private static readonly Lazy<ImmutableArray<(string Reading, string Phrase, string Start)>> Greetings = new(() => [.. LoadGreetings()]);
 
-    /// <summary>英字の名前の読みと語。Brand は社名・サービス名の辞書 (brands.txt) のもの、Order は辞書に書いた順。</summary>
+    /// <summary>英字の名前の読みと語。Brand は固有名詞 (社名・サービス名) か、Order は辞書に書いた順。</summary>
     private readonly record struct EnglishName(string Reading, string Word, bool Brand, int Order);
 
     /// <param name="userWords">ユーザー辞書の語 (読み, 語)。呼ぶたびに今の語を返す。</param>
@@ -360,20 +362,17 @@ internal sealed class Predictor
         return low;
     }
 
-    /// <summary>brands.txt と loanwords.txt から、英字を含む語だけを読みの順に並べる。</summary>
+    /// <summary>
+    /// 英字の綴り (SPELLING) のある語 (<see cref="Libraries.Lexicon.WordDictionary.SpelledWords"/>) を読みの順に並べる。
+    /// </summary>
     private static EnglishName[] LoadEnglishNames()
     {
         var names = new List<EnglishName>();
-        void Add(string file, bool brand)
+        foreach (var word in Libraries.Lexicon.WordDictionary.SpelledWords)
         {
-            foreach (var word in Libraries.Lexicon.WordDictionary.ReadEmbedded(file))
-            {
-                if (!word.Surface.Any(char.IsAsciiLetter)) continue;
-                foreach (var reading in word.Readings) names.Add(new(reading.Text, word.Surface, brand, names.Count));
-            }
+            var brand = word.Class == Libraries.Lexicon.WordClass.ProperNoun;
+            foreach (var reading in word.Readings) names.Add(new(reading, word.Surface, brand, names.Count));
         }
-        Add("brands.txt", brand: true);
-        Add("loanwords.txt", brand: false);
         return names.OrderBy(n => n.Reading, StringComparer.Ordinal).ThenBy(n => n.Order).ToArray();
     }
 

@@ -338,34 +338,15 @@ public static class IssueReproTests
         }
     }
     [Fact]
-    public static void Issue1650_DomainDictionariesOfferTerms()
+    public static void Issue1650_DomainWordsComeFromMozcOrder()
     {
-        // #1650: 分野の辞書 (医療・情報・駅名・固有名詞・人名) の語を候補に出す
+        // #1650: 分野の辞書の語は Mozc のデータに入れ、Mozc の候補の順 (同じ読みの Mozc の語より後ろ) で出す。
+        // 候補辞書が同じ語を足すと、Mozc の語より前 (最初の候補のすぐ後ろ) に入る (きょう → 京・恭 が ひらがな より前に出ていた)
         var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.LookupDomain("せんたんきょだいしょう").Contains("先端巨大症"), "医療 (JMED-DICT)");
-        Assert.True(dictionary.LookupDomain("いくせいしゃけん").Contains("育成者権"), "情報 (IDiME)");
-        Assert.True(dictionary.LookupDomain("あいづかのうえき").Contains("会津加納駅"), "駅名 (SKK)");
-        Assert.True(dictionary.LookupDomain("せんたんきょだいしょうの").Contains("先端巨大症の"), "助詞が付いても");
-        Assert.True(dictionary.LookupDomain("どくにんせい").Contains("独任制"), "一般の語 (SudachiDict)");
-        Assert.True(dictionary.LookupDomain("ちゅうえつぱるぷ").Contains("中越パルプ"), "固有名詞 (SudachiDict)");
-        Assert.True(dictionary.LookupDomain("あまみぐんとうしんこうかいはつとくべつそちほう").Contains("奄美群島振興開発特別措置法"), "法令名 (e-Gov)");
-        // 法令名: 題名の大きい ツ (マツサージ) は、ふだん打つ読み (まっさーじ) でも引ける。読みが改題前の題名のままの法律は入れない
-        Assert.True(dictionary.LookupDomain("あんままっさーじしあつしはりしきゆうしとうにかんするほうりつ").Count > 0, "あんままっさーじ…");
-        Assert.True(dictionary.LookupDomain("おきなわけんにおけるちゅうりゅうぐんようちのへんかんにともなうとくべつそちにかんするほうりつ").Count == 0, "改題前の読み");
-        // 異表記 (洗ひざらし) は入れない
-        Assert.True(!dictionary.LookupDomain("あらいざらし").Contains("洗ひざらし"), "異表記");
-        // 逆向き: よく使う語の読みには分野の語を足さない (きょう → 京・恭 が ひらがな より前に出ていた)
-        Assert.Empty(dictionary.LookupDomain("きょう"));
-        Assert.Empty(dictionary.LookupDomain("あい"));
-    }
-    [Fact]
-    public static void Issue1650_DomainTermsComeAfterEverydayCandidates()
-    {
-        // 分野の語は、使わない人には要らない候補なので、ふだんの候補 (変換エンジンの答え・ひらがな・カタカナ) を後ろに押さない
-        var k = new Keyboard();
-        k.Type("sentankyodaishou ");
-        var shown = k.Host.View!.Candidates.ToList();
-        Assert.Equal("せんたんきょだいしょう,センタンキョダイショウ,ｾﾝﾀﾝｷｮﾀﾞｲｼｮｳ,先端巨大症", string.Join(",", shown.Take(4)), string.Join(" ", shown));
+        Assert.DoesNotContain("会津加納駅", dictionary.LookupWords("あいづかのうえき"));
+        Assert.Empty(dictionary.LookupWords("きょう"));
+        // Mozc のデータに入らない語 (英字の語) は候補辞書が足す
+        Assert.Contains("Xiaomi", dictionary.LookupWords("しゃおみ"));
     }
     [Fact]
     public static void Issue409_TanomeOffersBirthdaySlang()
@@ -395,6 +376,23 @@ public static class IssueReproTests
             ("Kontakttolibrary", "Kontaktとlibrary"), ("Fabfilternoplugin", "Fabfilterのplugin"), ("Kiloheartsnoplugin", "Kiloheartsのplugin"),
             ("Omnispherenopreset", "Omnisphereのpreset"));
         // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
+    }
+    [Fact]
+    public static void Issue3349_Issue3351_WordStartingWithVowelFollowsEnglishDictionaryWord()
+    {
+        // 知っている英単語 (DictionarySource.LoadEnglish) の後ろの、大きい あ行で始まる語 (bot|いきかえった・log|あったらしい) を、英単語の子音の切り間違いとして重くしていた
+        AssertCommitted(("botikikaetta", "botいきかえった"), ("logattarasii", "logあったらしい"), ("webiketa", "webいけた"),
+            // 母音 1 音だけ残る切り間違い (get|う)・english-words.generated.txt にしかない語の切り間違い (tow|いる)・小書きのかな (rate|ぃす) と、日本語の語に読める入力は日本語のまま
+            ("getu", "げつ"), ("towiru", "とうぃる"), ("ratelisu", "らてぃす"), ("tenisu", "てにす"),
+            ("botiniiku", "ぼちにいく"), ("manaita", "まないた"), ("netaosiete", "ねたおしえて"), ("sakanaoisii", "さかなおいしい"));
+    }
+    [Fact]
+    public static void Issue3354_OrdinalSuffixAfterDigits()
+    {
+        // 序数の綴り (6th) の後ろの 1 音の子音まで英字に取っていた (6thk|ああ)
+        AssertCommitted(("6thkaa", "6thかあ"), ("2ndde", "2ndで"), ("3rdmade", "3rdまで"), ("11thnari", "11thなり"), ("1stkara", "1stから"),
+            // 序数の綴りでない数字の後ろのローマ字は日本語
+            ("3nen", "3ねん"), ("5tu", "5つ"), ("1sai", "1さい"));
     }
     [Fact]
     public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
@@ -503,24 +501,6 @@ public static class IssueReproTests
         var k = new Keyboard(live: true);
         k.Type("na~~~\n");
         Assert.Equal("な～～～", k.Host.Document);
-    }
-    [Fact]
-    public static void Issue653_ShotaOffersKatakana()
-    {
-        var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.Lookup("しょた").Contains("ショタ"), "しょた → ショタ");
-    }
-    [Fact]
-    public static void Issue654_LatticeOffersKatakana()
-    {
-        var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.Lookup("らてぃす").Contains("ラティス"), "らてぃす → ラティス");
-    }
-    [Fact]
-    public static void Issue706_AonishikiOffersName()
-    {
-        var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.Lookup("あおにしき").Contains("安青錦"), "あおにしき → 安青錦");
     }
     [Fact]
     public static void Issue710_UserDictionaryAcceptsOneCharacterReading()
@@ -956,18 +936,6 @@ public static class IssueReproTests
         }
     }
     [Fact]
-    public static void Issue62_ConsonantAbbreviationOffersWord()
-    {
-        var k = new Keyboard { ConsonantAbbreviations = true };
-        k.Type("ast ");
-        var candidates = k.Host.View!.Candidates;
-        Assert.True(candidates.Contains("明日"), "ast → 明日: " + string.Join(",", candidates));
-        // 設定が OFF (既定) なら、略入力の候補は出さない
-        var off = new Keyboard();
-        off.Type("ast ");
-        Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("明日"), "OFF は出さない");
-    }
-    [Fact]
     public static void Issue295_CalculatorOffersResult()
     {
         Assert.Equal("7", Calculator.Evaluate("1+2*3"), "掛け算が先");
@@ -1003,26 +971,6 @@ public static class IssueReproTests
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("1024"), "OFF は候補に出さない");
     }
     [Fact]
-    public static void Issue491_LearningCanBeSeparatedByContext()
-    {
-        var memory = new LanguageMemory(null);
-        memory.Remember("nw", english: false, explicitChoice: true, context: false);
-        memory.Remember("nw", english: true, explicitChoice: true, context: true);
-        Assert.Equal(false, memory.Get("nw", context: false), "日本語の後では日本語");
-        Assert.Equal(true, memory.Get("nw", context: true), "英語の後では英語");
-        // 学習した語の一覧には、印 (@e / @j) を出さず、語そのものと文脈を分けて返す。消すときは印付きの名前
-        var listed = memory.Entries().OrderBy(e => e.Context).ToList();
-        Assert.True(listed.All(e => e.Word == "nw"), "語に印が付かない: " + string.Join(",", listed.Select(e => e.Word)));
-        Assert.True(listed.Select(e => e.Context).SequenceEqual(["日本語の後", "英語の後"]) || listed.Select(e => e.Context).SequenceEqual(["英語の後", "日本語の後"]), "文脈が分かる");
-        memory.Remove([listed.First(e => e.Context == "英語の後").EntryKey]);
-        Assert.Equal(1, memory.Entries().Count, "文脈ごとに消せる");
-        memory.Remember("nw", english: true, explicitChoice: true, context: true);
-        Assert.True(memory.Get("nw") is null, "文脈が分からなければ、文脈ごとの学習は使わない");
-        var plain = new LanguageMemory(null);
-        plain.Remember("nw", english: true, explicitChoice: true);
-        Assert.Equal(true, plain.Get("nw", context: false), "OFF (文脈で分けずに覚えたもの) は今までどおり 1 つだけ");
-    }
-    [Fact]
     public static void Issue672_DigitChoiceIsLearned()
     {
         var k = new Keyboard(history: new ConversionHistory(null));
@@ -1053,13 +1001,17 @@ public static class IssueReproTests
     [Fact]
     public static void Issue530_ToggleShortcutsAreParsed()
     {
-        var list = KeyShortcut.ParseList("Ctrl+Space; Alt+Backquote, Shift+F10, bad+key, Muhenkan");
-        Assert.Equal(4, list.Count, "読める 4 つだけ");
-        Assert.Equal(new KeyShortcut(0x20, true, false, false, false), list[0], "Ctrl+Space");
-        Assert.Equal(new KeyShortcut(0xC0, false, true, false, false), list[1], "Alt+Backquote");
-        Assert.Equal(new KeyShortcut(0x79, false, false, true, false), list[2], "Shift+F10");
-        Assert.Equal(new KeyShortcut(0x1D, false, false, false, false), list[3], "Muhenkan");
-        Assert.Equal(0, KeyShortcut.ParseList("").Count, "空");
+        foreach (var (text, expected) in new[]
+        {
+            ("Ctrl+Space", new KeyShortcut(0x20, true, false, false, false)),
+            ("Alt+Backquote", new KeyShortcut(0xC0, false, true, false, false)),
+            ("Shift+F10", new KeyShortcut(0x79, false, false, true, false)),
+            ("Muhenkan", new KeyShortcut(0x1D, false, false, false, false)),
+        })
+        {
+            Assert.True(KeyShortcut.TryParse(text, out var parsed) && parsed == expected, text);
+        }
+        Assert.True(!KeyShortcut.TryParse("bad+key", out _) && !KeyShortcut.TryParse("", out _), "読めない・空");
         // #955: CapsLock・JIS の 英数 キーも書ける
         Assert.True(KeyShortcut.TryParse("Shift+CapsLock", out var caps) && caps == new KeyShortcut(0x14, false, false, true, false), "Shift+CapsLock");
         Assert.True(KeyShortcut.TryParse("Eisu", out var eisu) && eisu == new KeyShortcut(0xF0, false, false, false, false), "Eisu");
@@ -1170,15 +1122,6 @@ public static class IssueReproTests
         off.Type("kurippubo-do ");
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("コピーした語"), "OFF はクリップボードを読まない");
         Assert.True(TextChars.CandidateLine("a\nb") is null && TextChars.CandidateLine(new string('あ', 257)) is null && TextChars.CandidateLine(" ") is null, "複数行・長い・空は出さない");
-    }
-    [Fact]
-    public static void Issue810_PauseHotkeySettingIsParsed()
-    {
-        // 一時停止 / 再開のホットキーの設定 (Ctrl+Alt+F10) は、切り替えキーの設定と同じ書き方で読む
-        var list = KeyShortcut.ParseList("Ctrl+Alt+F10");
-        Assert.Single(list);
-        Assert.Equal(new KeyShortcut(0x79, true, true, false, false), list[0], "Ctrl+Alt+F10");
-        Assert.Equal("", new Meltype.Config.Settings().PauseHotkey, "既定は空 (組み込みの Ctrl+Alt+F12)");
     }
     [Fact]
     public static void Issue677_EnterCommitsWhatTheFrontShows()
@@ -1586,7 +1529,7 @@ public static class IssueReproTests
         // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
         AssertCommitted(
             ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z。"),
-            ("zj", "↓"), ("z.", "…"));
+            ("zj", "↓"), ("z.", "…"), ("z>", "．"), (".", "。"));
     }
     [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()

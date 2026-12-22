@@ -17,7 +17,7 @@ internal abstract record StartedSentence
     /// <summary>入力の全体に一致したユーティリティ変換の Replace の文節。前に選んだ候補は、候補の順 (注記と同じ順) を変えずに選択だけ戻す。</summary>
     public sealed record Fixed(Clause.Fixed Utility) : StartedSentence;
 
-    /// <summary>打った英字全体がユーザー辞書の読みか子音の略入力の読みの、1 つの文節。前に選んだ候補を当てない。</summary>
+    /// <summary>打った半角全体がユーザー辞書の読みの、1 つの文節。前に選んだ候補を当てない。</summary>
     public sealed record Registered(Clause.English Word) : StartedSentence;
 
     /// <summary>区切りを変換した文節の並び (英日の区切りの別案があれば文全体の文節 1 つ)。</summary>
@@ -27,10 +27,12 @@ internal abstract record StartedSentence
 /// <summary>変換を始める: 打ったものから文の案 (文節の並び) を組み立てる。英日の区切りの別案・ユーティリティ変換・登録した読み・ローマ字の文の変換。</summary>
 internal static class Sentences
 {
+    /// <summary>
+    /// 打ったもの全体が、ユーザー辞書に登録した半角の読み (ast・;ty・pr-template) か。登録していない記号入りの打鍵 (a;b) はふつうに変換する。
+    /// </summary>
     internal static bool HasRegisteredReading(CompositionTextState text, ConversionEnv env) =>
-        !text.Options.KanaInput && text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Raw is { Length: >= 2 } raw && raw.All(char.IsAsciiLetter) &&
-        (env.Sources.UserDictionary?.Lookup(raw.ToLowerInvariant()) is { Count: > 0 } ||
-         env.Settings.ConsonantAbbreviations && env.Sources.Candidates?.Lookup(raw.ToLowerInvariant()) is { Count: > 0 });
+        !text.Options.KanaInput && text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Raw is { Length: >= 2 } raw && raw.All(c => c is > ' ' and <= '~') &&
+        env.Sources.UserDictionary?.Lookup(raw.ToLowerInvariant()) is { Count: > 0 };
 
     /// <summary>ローマ字のまま入った文か (英字を含み、半角の英数字・記号・空白だけ)。</summary>
     internal static bool IsRomajiText(string text) =>
@@ -93,13 +95,12 @@ internal static class Sentences
                 NotLearned = [.. utility.NotLearned],
             });
         }
-        // 打った英字全体がユーザー辞書の読み (helloworld → 登録した語) か子音の略入力の読み (ast → 明日。issue #62) なら、
+        // 打った英字全体がユーザー辞書の読み (helloworld → 登録した語) なら、
         // 区間に分けずに 1 つの文節にして、その語を候補の先頭にする。ローマ字として読めれば、その読みの漢字も出す (go → 後・語・碁)
         if (HasRegisteredReading(text, env))
         {
             var typedRaw = typed.Raw;
-            var lower = typedRaw.ToLowerInvariant();
-            List<string> registered = [.. env.Sources.UserDictionary?.Lookup(lower) ?? [], .. env.Settings.ConsonantAbbreviations ? env.Sources.Candidates?.Lookup(lower) ?? [] : []];
+            IReadOnlyList<string> registered = env.Sources.UserDictionary?.Lookup(typedRaw.ToLowerInvariant()) ?? [];
             var reading = ClauseCandidates.RomajiReading(env, typedRaw);
             List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, ""), ConversionUse.Sentence);
             var english = ClauseCandidates.EnglishCandidates(env, RewriteRules.Word(typedRaw, env.Rewriting));
@@ -176,7 +177,8 @@ internal static class Sentences
 
     /// <summary>
     /// 読み全体を 1 つの文節にして、普通の変換の候補のかなの後ろ (絵文字・打ったままの英字より前) に、ユーティリティ変換の候補を足す
-    /// (Prepend なら普通の変換の候補の前に足して、最初の候補にする)。
+    /// (Prepend なら普通の変換の候補の前に足して、最初の候補にする。AfterFirst なら最初の候補と辞書の語の後ろ、かなの前に足す)。
+    /// Prepend・AfterFirst は、後で足す変換エンジンの候補 (<see cref="ClauseCandidates.WithEngineCandidates"/>) を Leading で前に割り込ませない。
     /// 変換エンジンが文節を分けたら (じこうの|あいさつ)、読み全体をその文節だけで変換し直す。
     /// </summary>
     private static Clause WithUtility(CompositionTextState text, ConversionEnv env, List<Clause> clauses, UtilityCandidates utility, string reading)
@@ -186,9 +188,14 @@ internal static class Sentences
         var rankingKeys = clause.UtilityRankingKeys;
         var leading = clause.Leading;
         var katakana = KanaChars.ToKatakana(reading);
-        var at = utility.Placement == UtilityPlacement.Prepend ? 0
-            : new[] { reading, katakana, KanaChars.ToHalfWidthKatakana(katakana) }.Max(built.IndexOf) + 1;
-        if (at == 0 && utility.Placement != UtilityPlacement.Prepend) at = built.Count;
+        var kana = new[] { reading, katakana, KanaChars.ToHalfWidthKatakana(katakana) };
+        var at = utility.Placement switch
+        {
+            UtilityPlacement.Prepend => 0,
+            // 最初の候補がかな (いう) でも、その後ろに足す
+            UtilityPlacement.AfterFirst => kana.Select(c => built.Count > 1 ? built.IndexOf(c, 1) : -1).Where(i => i >= 0).DefaultIfEmpty(built.Count).Min(),
+            _ => kana.Max(built.IndexOf) + 1 is var after && after > 0 ? after : built.Count,
+        };
         foreach (var candidate in utility.Candidates)
         {
             if (built.Contains(candidate)) continue;
@@ -204,7 +211,7 @@ internal static class Sentences
             built.Insert(1, ranked);
             leading = 2;
         }
-        if (utility.Placement == UtilityPlacement.Prepend) leading = at;
+        if (utility.Placement is UtilityPlacement.Prepend or UtilityPlacement.AfterFirst) leading = Math.Max(leading, at);
         return clause with { Built = built, UtilityRankingKeys = rankingKeys, Leading = leading, NotLearned = clause.NotLearned.Union(utility.NotLearned) };
     }
 

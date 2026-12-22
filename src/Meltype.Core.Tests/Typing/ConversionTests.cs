@@ -309,15 +309,15 @@ public static class ConversionTests
         var k = new Keyboard(history: history);
         k.Type("toutennwo ");
         var candidates = k.Host.View!.Candidates;
-        var index = candidates.ToList().IndexOf("読点を");
+        var index = candidates.ToList().IndexOf("、を");
         Assert.True(index > 0, string.Join(",", candidates));
         for (var i = 0; i < index; i++) k.Type(" ");
         k.Type("\n");
-        Assert.Equal("読点を", k.Host.Output.Single());
+        Assert.Equal("、を", k.Host.Output.Single());
 
         k = new Keyboard(history: history);
         k.Type("toutennwo ");
-        Assert.Equal("読点を", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
+        Assert.Equal("、を", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
     }
     [Fact]
     public static void LearningOff_RemembersNothing()
@@ -327,10 +327,10 @@ public static class ConversionTests
         var languages = new LanguageMemory(null);
         var k = new Keyboard(history: history, languages: languages) { Learning = false };
         k.Type("toutennwo ");
-        var index = k.Host.View!.Candidates.ToList().IndexOf("読点を");
+        var index = k.Host.View!.Candidates.ToList().IndexOf("、を");
         for (var i = 0; i < index; i++) k.Type(" ");
         k.Type("\n");
-        Assert.Equal("読点を", k.Host.Output.Single());
+        Assert.Equal("、を", k.Host.Output.Single());
         k.Type("api");
         k.Press(VirtualKeys.F10);
         k.Type("\n");
@@ -407,6 +407,37 @@ public static class ConversionTests
         Assert.Equal("←", k.Host.View!.Clauses![0], "ライブ変換でも使う");
     }
     [Fact]
+    public static void LetterKanaReading_ReachesEngineAsTyped()
+    {
+        // 語の辞書の英字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英字を打ったまま読みに入れて変換エンジンに頼む
+        // (Mozc のデータに読みがある。この FakeMozc は読みをそのまま返す)。英字は読みのとおりか、すべて小文字で打ったときだけ
+        foreach (var (typed, reading) in new[]
+        {
+            ("mitoujr", "みとうjr"), ("kyouhamitoujr", "きょうはみとうjr"),
+            ("iggsogaiyaku", "iggそがいやく"), ("IgGsogaiyaku", "IgGそがいやく"),
+        })
+        {
+            var k = new Keyboard();
+            k.Type(typed + " ");
+            Assert.Equal(reading, string.Concat(k.Host.View!.Clauses!), typed);
+        }
+
+        // ライブ変換の確定 (Enter) も、Space と同じ読み (入力途中の子音 r を含む みとうjr) で変換する
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading + '\x1f' + (reading == "みとうjr" ? "未踏ジュニア" : reading)));
+        var live = new Keyboard(live: true, converter: mozc);
+        live.Type("mitoujr");
+        live.Press(VirtualKeys.Return);
+        Assert.Equal("未踏ジュニア", live.Host.Document);
+
+        // 読みと大文字・小文字が違う英字 (IGG) と、1 音の途中 (jr|a の ra) では語にしない
+        foreach (var (typed, shown) in new[] { ("IGGsogaiyaku", "IGGそがいやく"), ("mitoujra", "みとうjら") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(shown, k.Showing, typed);
+        }
+    }
+    [Fact]
     public static void UserDictionary_WholeAsciiReading_IsOneClause()
     {
         // 打った英字全体を読みに登録した語は、英字が区間 (hello|world) に分かれても候補に出す
@@ -430,6 +461,40 @@ public static class ConversionTests
             var candidates = k.Host.View!.Candidates;
             Assert.Equal("登録候補", candidates[0], $"{key}");
             Assert.True(candidates.Contains("go") && candidates.Contains("碁"), $"{key}: " + string.Join(",", candidates));
+        }
+    }
+    [Fact]
+    public static void UserDictionary_ReadingWithSymbols_IsOneClause()
+    {
+        // 記号の入った半角の読み (;ty・pr-template) を登録したら、その読みだけを打って Space で変換したときに出す。Esc で打ったものに戻る
+        var dictionary = new UserDictionary(null, builtIn: false);
+        dictionary.Add(";ty", "ありがとうございます。");
+        dictionary.Add("pr-template", "レビューお願いします");
+        foreach (var (typed, expected) in new[] { (";ty", "ありがとうございます。"), ("pr-template", "レビューお願いします") })
+        {
+            var k = new Keyboard(userDictionary: dictionary);
+            k.Type(typed + " ");
+            Assert.Equal(expected, string.Join("|", k.Host.View!.Clauses!), typed);
+            k.Type("\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+            var esc = new Keyboard(userDictionary: dictionary);
+            esc.Type(typed + " ");
+            esc.Press(VirtualKeys.Escape);
+            Assert.Equal(typed, esc.Showing, "Esc で変換をやめる: " + typed);
+            // 予測変換は登録した語も出す
+            var predicted = new Keyboard(userDictionary: dictionary, predictor: new Predictor(null, () => dictionary.Words.Select(w => (w.Reading, w.Word)), null));
+            predicted.Type(typed + " \n");
+            Assert.Equal(expected, predicted.Host.Document, "予測変換を出していても Space で変換する: " + typed);
+        }
+
+        // 登録していない記号入りの打鍵は、登録が無いときと同じ
+        foreach (var typed in new[] { "a;b", "for(;i<n;i++)", ";", ";t", "ty", "x;ty" })
+        {
+            var plain = new Keyboard(userDictionary: new UserDictionary(null, builtIn: false));
+            plain.Type(typed + " \n");
+            var registered = new Keyboard(userDictionary: dictionary);
+            registered.Type(typed + " \n");
+            Assert.Equal(plain.Host.Document, registered.Host.Document, typed);
         }
     }
     [Fact]

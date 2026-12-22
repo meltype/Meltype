@@ -63,34 +63,29 @@ public static class BackgroundConversionTests
             started.Set();
             first.Wait();
             lock (processed) processed.Add(n);
-        }, TimeSpan.Zero, new FakeTimeProvider());
+        });
         worker.Submit(1);
         Assert.True(started.Wait(5000), "1 は処理中");
         worker.Submit(2);
         worker.Submit(3);
         first.Set();
-        Assert.True(worker.Wait(3, Deadline.Unbounded), "最後の要求が終わる");
+        // SubmitAndWait(3) で待つと、3 の処理が先に終わっていたときに 3 をもう一度頼むので、処理した要求を見て待つ
+        Assert.True(SpinWait.SpinUntil(() => { lock (processed) return processed.Contains(3); }, 5000), "最後の要求が終わる");
         lock (processed) Assert.Equal("1,3", string.Join(",", processed));
     }
 
     [Fact]
-    public static void Worker_WaitGivesUpAtTimeout_AndSkipsSettling()
+    public static void Worker_WaitGivesUpAtTimeout()
     {
         var time = new FakeTimeProvider();
         using var release = new ManualResetEventSlim();
-        using var worker = new LatestRequestWorker<int>(_ => release.Wait(), TimeSpan.Zero, time);
-        worker.Submit(1);
+        using var worker = new LatestRequestWorker<int>(_ => release.Wait());
         var deadline = Deadline.After(time, TimeSpan.FromMilliseconds(50));
-        var waiting = Task.Run(() => worker.Wait(1, deadline));
+        var waiting = Task.Run(() => worker.SubmitAndWait(1, deadline));
         time.Advance(TimeSpan.FromMilliseconds(50));
         Assert.True(!waiting.Result, "終わらないまま時刻を過ぎたら false");
         release.Set();
-        Assert.True(worker.Wait(1, Deadline.Unbounded), "終われば true");
-
-        // 時計を進めないので、settle を待てば終わらない
-        using var settling = new LatestRequestWorker<int>(_ => { }, TimeSpan.FromSeconds(5), time);
-        settling.Submit(1);
-        Assert.True(settling.Wait(1, Deadline.Unbounded), "Wait で待たれている要求は settle を待たない");
+        Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded), "終われば true");
     }
 
     [Fact]
@@ -101,11 +96,9 @@ public static class BackgroundConversionTests
         {
             Interlocked.Increment(ref calls);
             if (n == 1) throw new InvalidOperationException("試し");
-        }, TimeSpan.Zero, new FakeTimeProvider());
-        worker.Submit(1);
-        Assert.True(worker.Wait(1, Deadline.Unbounded), "例外でも終わる");
-        worker.Submit(2);
-        Assert.True(worker.Wait(2, Deadline.Unbounded), "次の要求も処理する");
+        });
+        Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded), "例外でも終わる");
+        Assert.True(worker.SubmitAndWait(2, Deadline.Unbounded), "次の要求も処理する");
         Assert.Equal(2, Volatile.Read(ref calls));
     }
 

@@ -5,7 +5,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
@@ -13,24 +12,16 @@ using Meltype.Config;
 
 namespace Meltype.SettingsApp;
 
-/// <summary>Windows だけのカード: 動いている Meltype.exe の画面を開くもの (<see cref="AppWindow"/>) と、起動・アンインストール。</summary>
+/// <summary>Windows だけのカード: 起動・終了・アンインストール。</summary>
 [SupportedOSPlatform("windows")]
 internal static class WindowsCards
 {
-    /// <summary>ホーム (<see cref="AboutPage"/>) の設定の下に並べるカード: 使い方・報告。</summary>
-    public static IEnumerable<Control> Home()
-    {
-        yield return WindowCard("使い方", AppWindow.Guide);
-        yield return WindowCard("不具合の報告・提案", AppWindow.Report);
-        yield return WindowCard("直した誤判定を報告", AppWindow.Corrections);
-    }
-
     /// <summary>ホームのいちばん下に並べるカード: 終了と、インストール版ならアンインストール (うっかり押さないように、よく使うものから離す)。</summary>
     public static IEnumerable<Control> Bottom()
     {
         var message = Pages.Message();
-        yield return Row("Meltype を終了",
-            SettingEditors.Button("終了", () => Exit(message)), message);
+        yield return Pages.Item("Meltype を終了",
+            message, SettingEditors.Button("終了", () => Exit(message)));
         if (!AppPaths.IsPortable) yield return Uninstall();
     }
 
@@ -54,12 +45,12 @@ internal static class WindowsCards
 
     private static string MeltypeExe => Path.Combine(AppContext.BaseDirectory, "Meltype.exe");
 
-    // Meltype.exe --exit・--open の終了コード 3 (AppSignal): このフォルダーの Meltype.exe は動いておらず、ほかのフォルダーの Meltype.exe が動いている
+    // Meltype.exe --exit の終了コード 3 (AppSignal): このフォルダーの Meltype.exe は動いておらず、ほかのフォルダーの Meltype.exe が動いている
     private static string OtherFolderRunning =>
         $"ほかのフォルダーの Meltype (インストール版か、ほかのポータブル版) が動いています。そちらの「Meltype」で終了してから、この画面を閉じて {AppContext.BaseDirectory} の Meltype を開き直してください。";
 
     /// <summary>
-    /// このフォルダーの Meltype.exe が終わったら、設定アプリも閉じる。終了はどの設定アプリ (スタートメニューから 2 つ開いたとき・単語の登録の窓)
+    /// このフォルダーの Meltype.exe が終わったら、設定アプリも閉じる。終了はどの設定アプリ (スタートメニューから 2 つ開いたとき)
     /// からも、インストーラーからも届くので、合図を送った設定アプリだけでなく、全部の設定アプリがそれぞれ閉じる。
     /// Meltype.exe が動いていなければ (ほかのフォルダーの Meltype.exe が動いている・起動できなかった) 閉じない。画面を開くカードが知らせる。
     /// 管理者として動いている Meltype.exe はプロセスを開いて待てないので、合図の窓が無くなるのを見る。
@@ -97,14 +88,11 @@ internal static class WindowsCards
         }
     }
 
-    /// <summary>設定の項目のすぐ後ろに並べるカード。ポータブル版は起動の登録・更新を扱わない。</summary>
+    /// <summary>設定の項目のすぐ後ろに並べるカード。ポータブル版は起動の登録を扱わない。</summary>
     public static IEnumerable<Control> After(SettingItem item) => item.Property.Name switch
     {
-        nameof(Settings.FileLog) => [WindowCard("ログ / 判定理由", AppWindow.Log)],
         _ when AppPaths.IsPortable => [],
         nameof(Settings.Enabled) => [StartupCard()],
-        nameof(Settings.AutoUpdate) => [WindowCard("今すぐ更新を確認", AppWindow.CheckForUpdate, "確認")],
-        nameof(Settings.ShowReleaseNotesAfterUpdate) => [WindowCard("リリースノート", AppWindow.ReleaseNotes)],
         _ => [],
     };
 
@@ -123,7 +111,7 @@ internal static class WindowsCards
                 Pages.Show(message, $"アンインストールを始められませんでした: {ex.Message}\nWindows の「設定」→「アプリ」→「インストールされているアプリ」からアンインストールしてください。", error: true);
             }
         });
-        return Row("アンインストール", start, message);
+        return Pages.Item("アンインストール", message, start);
     }
 
     private static Border StartupCard()
@@ -132,7 +120,7 @@ internal static class WindowsCards
         // 今の登録を調べ終えるまで押せない
         var toggle = new ToggleSwitch { OnContent = null, OffContent = null, IsEnabled = false, VerticalAlignment = VerticalAlignment.Center };
         Load();
-        return Row("Windows の起動時に起動", toggle, message);
+        return Pages.Item("Windows の起動時に起動", message, toggle);
 
         async void Load()
         {
@@ -165,48 +153,6 @@ internal static class WindowsCards
             // schtasks.exe が失敗しても Set は例外を出さないので、実際の登録を読み直して出す
             toggle.IsCheckedChanged -= Save;
             Load();
-        }
-    }
-
-    /// <summary>動いている Meltype.exe の画面を開くカード。Meltype が動いていなければ、カードにそう出す。</summary>
-    private static Border WindowCard(string title, AppWindow window, string action = "開く…")
-    {
-        var message = Pages.Message();
-        return Row(title, SettingEditors.Button(action, () => Open(window, message)), message);
-    }
-
-    private static Border Row(string title, Control control, TextBlock message)
-    {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 24 };
-        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Pages.Heading(title), message } };
-        AutomationProperties.SetName(control, title);
-        Grid.SetColumn(control, 1);
-        grid.Children.Add(text);
-        grid.Children.Add(control);
-        return new Border { Classes = { "card" }, Child = grid };
-    }
-
-    /// <summary>このフォルダーの Meltype.exe に画面を開いてもらう (Meltype.exe --open)。動いていなければ message に出す。</summary>
-    private static async void Open(AppWindow window, TextBlock message)
-    {
-        Pages.Show(message, "");
-        try
-        {
-            var start = new ProcessStartInfo(MeltypeExe, ["--open", window.ToString()]) { UseShellExecute = false };
-            using var process = Process.Start(start)!;
-            await process.WaitForExitAsync();
-            switch (process.ExitCode)
-            {
-                case 0: break;
-                case 1: Pages.Show(message, "Meltype が動いていません。この画面を閉じて、スタートメニューの「Meltype」を開き直してください。", error: true); break;
-                case 3: Pages.Show(message, OtherFolderRunning, error: true); break;
-                // Meltype.exe と設定アプリの版が違う (Meltype.exe がこの画面を知らない)
-                default: Pages.Show(message, $"Meltype.exe がこの画面を開けませんでした (終了コード {process.ExitCode})。Meltype を入れ直してください。", error: true); break;
-            }
-        }
-        catch (Win32Exception ex)
-        {
-            Pages.Show(message, $"Meltype.exe を実行できませんでした: {ex.Message}", error: true);
         }
     }
 }

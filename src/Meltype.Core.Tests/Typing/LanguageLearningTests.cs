@@ -124,10 +124,9 @@ public static class LanguageLearningTests
     [Fact]
     public static void TesterNames_AreCandidates()
     {
-        // 協力してくださった方々の名前を変換しやすくする (issue #156)
+        // 協力してくださった方々の名前を変換しやすくする (issue #156)。かなで書く名前は Mozc のデータに入れ、英字の名前は補助辞書が足す
         var candidates = CandidateDictionary.Load(null);
-        foreach (var (reading, name) in new[] { ("くらいど", "くらいど！"), ("ことね", "琴音"), ("ことねりんく", "琴音Link"), ("れい", "Ray") })
-            Assert.True(candidates.Lookup(reading).Contains(name), reading + ": " + string.Join(" ", candidates.Lookup(reading)));
+        Assert.True(candidates.Lookup("れい").Contains("Ray"), string.Join(" ", candidates.Lookup("れい")));
     }
 
     [Fact]
@@ -408,18 +407,14 @@ public static class LanguageLearningTests
     }
 
     [Fact]
-    public static void AllowInjectedInput_IsSharedAndOffByDefault()
+    public static void AllowInjectedInput_IsOffByDefaultAndPersists()
     {
-        // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残り、全プロファイル共通
+        // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残る
         using var directory = new TempDirectory();
         var path = directory.Write("config.json", "{}");
         Assert.True(!Settings.Load(path).AllowInjectedInput, "既存の設定ファイルでは OFF");
-        var settings = new Settings { AllowInjectedInput = true };
-        settings.Clone().Normalize().Save(path);
+        new Settings { AllowInjectedInput = true }.Clone().Normalize().Save(path);
         Assert.True(Settings.Load(path).AllowInjectedInput, "保存・複製・読み込みで設定が残る");
-        var profile = settings.Normalize().AddProfile("仕事用")!;
-        profile.AllowInjectedInput = false;
-        Assert.True(!profile.SwitchProfile(Settings.DefaultProfileName).AllowInjectedInput, "全プロファイル共通の設定");
     }
 
     [Fact]
@@ -490,7 +485,7 @@ public static class LanguageLearningTests
             ("let's go!", "let's go!"), ("I said no?", "I said no?"), ("sorena!", "それな！"), ("nande?", "なんで？"),
             // 記号の前・確定時の笑いの w (きたw！ の w が確定で消えていた)
             ("kitaw!", "きたw！"), ("hontow?w", "ほんとw？w"),
-            // readings.txt に手で足した読み (dictionaries/tables/readings-extra.txt)
+            // 語の辞書の話し言葉 (general.txt の りょかい・ほんとに)
             ("ryokai", "りょかい"), ("hontonisugoi", "ほんとにすごい"),
             // Issue #1216: not|とっている になっていた。Issue #1193: えんv になっていた
             ("nottotteiru", "のっとっている"), ("env", "env"),
@@ -523,9 +518,6 @@ public static class LanguageLearningTests
         Assert.True(!memory.Entries().Single().Active, "一覧では「2 回目を待っている」");
         memory.Remember("go", english: true);
         Assert.Equal(true, memory.Get("go"), "2 回目で英語として覚える");
-        memory.Remember("no", english: true, context: true);
-        Assert.Equal(null, memory.Get("no", context: true), "文脈ごとに分けても、1 回目はまだ覚えない");
-        Assert.True(!memory.Entries().Single(e => e.Word == "no").Active, "文脈ごとに分けても、一覧では「2 回目を待っている」");
         memory.Remember("to", english: true, explicitChoice: true);
         Assert.Equal(true, memory.Get("to"), "F10 ではっきり直したら 1 回で覚える");
         memory.Remember("api", english: true);

@@ -4,7 +4,6 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
-using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Input;
 
@@ -110,14 +109,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     /// <summary>入力モードが変わった (UI スレッドで呼ぶ)。</summary>
     public event Action? ModeChanged;
 
-    /// <summary>前面のアプリの Windows の IME の状態 (ログの画面に出す)。</summary>
-    public WindowsIme.ImeState? SystemImeState { get; private set; }
-
     // ---- IImeEnvironment ----
 
     public InputMode? InputMethod => InputMode.Keyboard;
-
-    public SnippetStore Snippets => _composition.Snippets;
 
     public string? ClipboardText => CompositionService.ClipboardText;
 
@@ -604,7 +598,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             if (ForegroundTracker.IsOwnWindow(Native.GetForegroundWindow()) || WindowsIme.ImeTarget.FromForeground() is not { } target) return;
             var state = WindowsIme.Imm32ImeController.GetState(target);
-            SystemImeState = state;
             // 外れているのを見たウィンドウだけ、結び付いたことを知らせる。入力欄の外でも外さないアプリ・ゲーム (Minecraft 26.3 の SDL3 や Unreal など) は、
             // 常に結び付いているので、知らせると、ゲームではずっとチャット欄が開いているとみなして移動のキーまで取ってしまう
             // 読めなかった (相手が忙しくて時間内に答えない) ときは、外れたのか分からないので、何も判断しない
@@ -631,7 +624,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             _lastForcedClose = now;
             var closed = WindowsIme.Imm32ImeController.TrySetOpen(target, false, null, ImeTimeoutMs);
             Log.Warn($"Meltype キーボードの使用中に Windows の IME が ON になっていました ({state}) → {(closed ? "OFF にしました" : "OFF にできませんでした")}。" +
-                     (_forcedCloses == 3 ? " (続けて ON になるため、しばらく自動で OFF にしません。IME を使うときは Ctrl+半角/全角 で Meltype を一時停止してください)" : ""));
+                     (_forcedCloses == 3 ? " (続けて ON になるため、しばらく自動で OFF にしません。IME を使うときは「Meltype」の最初のページで Meltype を一時停止してください)" : ""));
         }
         catch (Exception ex)
         {

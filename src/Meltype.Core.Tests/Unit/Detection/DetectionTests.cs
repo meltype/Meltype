@@ -3,6 +3,7 @@
 
 using Meltype.Config;
 using Meltype.Detection;
+using Meltype.Input;
 using static Meltype.DevTools.TestSupport;
 
 namespace Meltype.Tests;
@@ -27,6 +28,24 @@ public static class DetectionTests
             var result = Classify(Engine, word);
             Assert.True(result.Verdict != Verdict.Japanese, $"「{word}」を日本語と誤判定した: {result.Describe(recordText: true)}");
         }
+    }
+
+    [Fact]
+    public static void ProperNouns_KeepRareSpellingsOutOfWordsButCanonical()
+    {
+        // 綴りが RARE の固有名詞 (web-services.txt の DeNA) は、語として判定せず、正しい形だけを返す
+        var builtIn = ProperNouns.Load(null);
+        Assert.False(builtIn.Contains("dena"));
+        Assert.True(builtIn.IsRare("dena"));
+        Assert.Equal("DeNA", builtIn.Canonical("dena"));
+        Assert.True(builtIn.Contains("mercari"));
+        Assert.False(builtIn.IsRare("mercari"));
+        // ユーザーの propernouns.txt に書いた語は、組み込みで RARE でも普通の固有名詞にする
+        using var userDir = new DevTools.TempDirectory();
+        userDir.Write("propernouns.txt", "DeNA");
+        var user = ProperNouns.Load(userDir.Path);
+        Assert.True(user.Contains("dena"));
+        Assert.False(user.IsRare("dena"));
     }
 
     [Fact] public static void Design_Japanese() => ExpectJapanese("konnichiwa", "arigatou", "ohayou", "watashi", "ashita");
@@ -119,7 +138,7 @@ public static class DetectionTests
             var letter = char.ToLowerInvariant((char)key).ToString();
             var result = engine.Evaluate(new DetectionInput(letter, [key], true));
             Assert.True(result.Verdict != Verdict.English, $"{letter.ToUpperInvariant()} は JIS かな入力の {kana} として扱う: {result.Describe(recordText: true)}");
-            Assert.Equal(kana, KanaDetector.ToKana([key]));
+            Assert.Equal(kana, KanaLayoutEngine.Read(KanaLayout.Jis, [key]));
         }
     }
 
@@ -164,8 +183,21 @@ public static class DetectionTests
             if (result.Verdict != Verdict.Undecided) break;
         }
         Assert.Equal(Verdict.Japanese, result!.Verdict, result.Describe(recordText: true));
-        Assert.Equal("こんにちは", KanaDetector.ToKana(keys));
-        Assert.Equal("が", KanaDetector.ToKana([0x54, 0xC0]));
+        Assert.Equal("こんにちは", KanaLayoutEngine.Read(KanaLayout.Jis, keys));
+        Assert.Equal("が", KanaLayoutEngine.Read(KanaLayout.Jis, [0x54, 0xC0]));
+    }
+
+    [Fact]
+    public static void KanaInputStyle_ReadsInConfiguredLayout()
+    {
+        // #3081: かな入力の判定は、設定のかな配列で読む (JIS かなで こんにちは と読めるキーも、NICOLA では日本語にならない)
+        var settings = DefaultSettings();
+        settings.InputStyle = InputStyle.Kana;
+        settings.KanaLayout = KanaLayout.Nicola;
+        var result = CreateEngine(settings).Evaluate(new DetectionInput("byiaf", [0x42, 0x59, 0x49, 0x41, 0x46], true));
+        Assert.DoesNotContain(result.Contributions, c => c.Reason.Contains("こんにちは", StringComparison.Ordinal));
+        // 前置シフトの並び (月配列の D L → そ)
+        Assert.Equal("そさ", KanaLayoutEngine.Read(KanaLayout.Tsuki, [0x44, 0x4C, 0x42]));
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public static class PackedDictionaryTests
     [Fact]
     public static void PackedWordSet_FirstFieldTakesTheTextBeforeTheTab()
     {
-        // readings.txt の形 (読み [TAB] 活用の種類、行末の \r)
+        // readings.generated.txt の形 (読み [TAB] 活用の種類、行末の \r)
         var set = PackedWordSet.FromLines("# 読み\r\nかく\tv5k\r\nたべる\tv1\r\nきょう\r\n", firstField: true);
         Assert.Equal(3, set.Count);
         foreach (var word in (string[])["かく", "たべる", "きょう"]) Assert.True(set.Contains(word), word);
@@ -180,8 +180,8 @@ public static class PackedDictionaryTests
         var first = CandidateDictionary.Load(null);
         var second = CandidateDictionary.Load(null);
         var baseCount = first.Count;
-        // 組み込みの分野辞書・カタカナ表記がパック表から引け、インスタンス間の追加が共有データへ漏れない
-        Assert.Contains("会沢線", first.LookupDomain("あいざわせん"));
+        // 組み込みの英字の語・カタカナ表記がパック表から引け、インスタンス間の追加が共有データへ漏れない
+        Assert.Contains("Xiaomi", first.LookupWords("しゃおみ"));
         Assert.Contains("エクスポート", first.KatakanaSpellings("export"));
         first.Add("てすとどくじ", ["独自候補"]);
         Assert.Equal(baseCount + 1, first.Count);

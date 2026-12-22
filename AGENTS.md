@@ -47,6 +47,7 @@
 - Meltype IME の DLL (`native/tip/`) は、読み込んだアプリのプロセスで、そのアプリと同じ権限で動く。管理者として動くアプリに読み込まれた場合も同じ。DLL からはプロセス・シェル・ファイルダイアログ・URL を開かず、言語バーと候補ウィンドウには、その権限で動いても外へ抜けられない操作 (入力モードの切り替え・候補の選択など) だけを置く。設定画面などを開く操作は Meltype.exe 側で行う。
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/impl/src/tip/candidates/` が描画するので、見た目を変更するときは両方を修正する。
+- 短縮読み (`SHORTENED`) の語と、カタカナを英語にする候補 (りなっくす → Linux) は、ライブ変換で出さず、Space の候補にだけ出す。Mozc に渡す語から `SHORTENED` の読みと英字の語を除き (`native/mozc/make-meltype-dictionary.py`・`UserDictionary.cs`)、ライブ変換はかなで打った文節の英字の候補を除く (`LiveConversion.cs`)。
 - ほかの PR に依存する変更は、依存先の PR のブランチに向けた PR にする。依存先をマージすると、GitHub がそのブランチを削除し、base を main に付け替える。
 - 変換・判定のエッジケース
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した
@@ -56,10 +57,11 @@
   - 大分 → だいぶ / だいぶん / おおいた
   - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い / `genteigachakiterujan` → 限定ガチャ来てるじゃん
   - Zenzai のハルシネーション: `suiikirokujou` → 水域測定値上 (#3007)
-- `tools/make-*` の出力は手で編集せず、スクリプトを実行して再生成する。辞書は先頭のコメントに生成元のスクリプトが書いてある。
+- 辞書の `*.generated.txt` は手で編集せず、先頭のコメントに書いてある生成元のスクリプトを実行して作り直す。
 
 ## Issue に取り組むとき
 
+- 実装する前に、Issue の困りごとが今の main で残っているかを確かめる。解決済み・既存の機能で足りる・追加する価値が無いときは、実装せず、理由をコメントして Issue を閉じる。
 - 機能・設定を追加する要望は、たいてい追加せずに解決できる。
 - 新しい仕組み (bot・設定など) を作る前に、既存の仕組みで解決できないか検討する。
 
@@ -67,6 +69,7 @@
 
 - シンプルさを何よりも優先する。
 - 分岐・状態・ルールは追加せず、既存のものを削減して解決する。追加するのは削減で解決できないときだけにする。ルールを追加するなら、リンター (`.editorconfig` の `dotnet_diagnostic`) で強制できるものはリンターで設定する。
+- 挙動を変えるために、症状の出た入力の形 (英字だけ・読みがすべてひらがな・文節が 2 つ以上) を並べた条件の `if` を足さない。その入力で誤った結果を出している処理を直す。
 - 同じ機能に複数の経路を作らない。
 - 不具合の原因のある構造の整理は、1 つの機能の中ならそのまま PR にしてよい。
 - 新しいソースファイルの先頭にライセンスと著作権を入れる。著作権の名前は、誰が書いても `Meltype Contributors` にする。
@@ -96,7 +99,7 @@ OS 間の差分はできるだけ作らない。
 - 機能の判定と処理は、1 つの OS でしか使わない機能も `src/Meltype.Core` に書く。プラットフォーム層からは呼ぶだけにする
 - OS の API を呼ぶ機能は、Core でビルドできれば (P/Invoke・COM の関数表を直接呼ぶ。NativeAOT で動作する) Core に置く。機能のフォルダーに OS の名前を付けて並べ (`NowPlaying/WindowsMediaSession.cs`)、`OperatingSystem.IsWindows()` などで選択する。Windows の API には `[SupportedOSPlatform("windows")]` を付ける
 - WinForms・組み込みの COM (`[ComImport]`) を使うものは、プラットフォーム層に置く
-- 英単語の判定は全 OS で同梱の一覧 (`english-words.txt`) だけ (#1508)
+- 英単語の判定は全 OS で同梱の一覧 (`english-words.generated.txt`) だけ (#1508)
 - 設定・辞書・学習データと変換エンジンは、どの OS も `MeltypeRuntime` で生成する
 - 変換エンジンは全 OS で Mozc と Zenzai だけ (#1740)
 
@@ -121,7 +124,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単�
 dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
 dotnet run --project src/Meltype.Core.DevTools -- --version
 
-# 辞書を変更したとき (dictionaries/tables/ は check-dictionaries.ts、dictionaries/words/ は WordDictionaryTests が検査する)
+# 辞書を変更したとき (dictionaries/words/ と dictionaries/special/ の語の辞書の形式のファイルは WordDictionaryTests、dictionaries/special/ のほかのファイルは check-dictionaries.ts が検査する)
 node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
@@ -175,9 +178,11 @@ cd native/tip/impl && cargo fmt && cargo clippy --all-targets --target x86_64-pc
 
 ## テストと CI
 
-過去のバグはテストに書く。
+仕様と過去のバグはテストに書く。仕様のテストは、実装の前に設計の段階で書く。実装した後に、実装の結果をそのまま期待値にしたテスト (change-detector test) を書かない。
 
 CI は、前提 (署名の鍵などのシークレット) が無くて手順を実行できないときも、手順をスキップせずに失敗にする。
+
+`mac` のワークフローは、macOS のランナーが足りずに Timeout で失敗することがよくある。
 
 PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core 等を変更した PR とマージキューで、精度の例 (`--accuracy`) を統合結果のベースと比較し、期待のある例が新しく外れたら失敗にする。変更調査や必要な辞書検査の失敗も必須チェックを失敗にする。結果が変わった例は Summary に出力し、全件は Artifacts の `accuracy` の `changes.tsv` にある。
 
@@ -199,7 +204,7 @@ Windows の必須チェック `test` はダミー配布物でのインストー�
 
 報告された例は `src/Meltype.Core.DevTools/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
-今の実装で満たせない期待はテストにしない。残すならコメントに書く。
+PR の実装で満たせない期待はテストにしない。残すならコメントに書く。
 
 テストを通すために実装を曲げない。既存のテストのケースが仕様として説明できないなら、実装を合わせずにテストを修正し、PR にそう書く。
 
@@ -243,7 +248,7 @@ Windows の必須チェック `test` はダミー配布物でのインストー�
 画面・Web サイト・画像の色を変更するときは、先に [docs/dev/VISUAL_DESIGN.md](docs/dev/VISUAL_DESIGN.md) を読み、変更した色を同じ PR で更新する。
 `native/tip/`・`src/Meltype.Windows/Tip/` を変更するときは、先に [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) を読む。
 コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`src/Meltype.Core/Libraries/CodeText/`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
-テキスト入力の開始・終了で入力モードを変える処理 (ゲームのチャット欄の判定・入力欄ごとのモード・アプリに通した Esc で英数に戻す処理) を変更するときは、先に [docs/dev/TEXT_ENTRY.md](docs/dev/TEXT_ENTRY.md) を読み、変更した仕様を同じ PR で更新する。
+テキスト入力の開始・終了で入力モードを変える処理 (ゲームのチャット欄の判定・アプリに通した Esc で英数に戻す処理) を変更するときは、先に [docs/dev/TEXT_ENTRY.md](docs/dev/TEXT_ENTRY.md) を読み、変更した仕様を同じ PR で更新する。
 
 ## AGENTS.md の書き方
 

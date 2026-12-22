@@ -108,6 +108,24 @@ public static unsafe class Exports
     }
 
     /// <summary>
+    /// 起動したときに設定アプリで出す画面 (<see cref="Config.StartupScreen"/>: 0 なし・1 使い方・2 リリースノート)。出したことにして state.json に残す。
+    /// フロント (Mac・IBus・fcitx5) は 1 なら設定アプリを --welcome、2 なら --release-notes で開く。meltype_init の後に 1 回呼ぶ。失敗なら 0。
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_take_startup_screen")]
+    public static int TakeStartupScreen()
+    {
+        try
+        {
+            return (int)Config.AppState.TakeStartupScreenOf(Runtime.DataDirectory, Config.ProjectInfo.CoreVersion, Runtime.Settings.Current.ShowReleaseNotesAfterUpdate);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"起動したときに出す画面を決められませんでした: {ex}");
+            return 0;
+        }
+    }
+
+    /// <summary>
     /// 終了するときに 1 回呼ぶ。変換エンジンを止め (Zenzai の llama-server を含む)、打鍵数を保存する。
     /// 呼ばずに終わると llama-server が残り、次に起動した Meltype が終わらせるまで動き続ける。
     /// </summary>
@@ -150,7 +168,7 @@ public static unsafe class Exports
         try
         {
             if (handle == IntPtr.Zero || GCHandle.FromIntPtr(handle).Target is not ImeHost host) return null;
-            return ToUtf8(host.Handle(FromUtf8(json) ?? ""));
+            return ToUtf8(host.Handle(FromUtf8(json) ?? "", OperatingSystem.IsLinux() ? LinuxGameWindow.WithFacts : null));
         }
         catch (Exception ex)
         {
@@ -176,8 +194,6 @@ public static unsafe class Exports
     private sealed class NativeEnvironment : IImeEnvironment
     {
         public Config.InputMode? InputMethod => null;
-
-        public SnippetStore Snippets => Runtime.Snippets;
 
         public string? ClipboardText => null;
 
