@@ -216,7 +216,8 @@ internal static class ClauseCandidates
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
     internal static string? RomajiReading(ConversionEnv env, string raw)
     {
-        // 大文字だけで打った語 (TEN) は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の英文の中の語 (pen) は日本語にしない
+        // 大文字だけで打った語 (TEN) は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の語 (pen) は、語だけでは最後の n を ん と読まない
+        // (英文の中の pen を日本語にしない)。文の中・入力の最後で決まる読みは EnglishReading が使う
         return env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant(), final: raw.All(char.IsAsciiLetterUpper)) is { IsValid: true, Partial: "", Kana: { Length: > 0 } kana } ? kana : null;
     }
 
