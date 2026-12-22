@@ -1,0 +1,3 @@
+# Issue #1633: 行の始めの技術用語の後ろの助詞が英字のままだった
+const no	const の
+enum to	enum と
