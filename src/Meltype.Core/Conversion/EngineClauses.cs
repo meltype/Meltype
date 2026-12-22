@@ -153,7 +153,7 @@ internal static class EngineClauses
     {
         Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(run) ?? [], run, .. env.Sources.Candidates?.Lookup(run) ?? [], ToFullWidth(run)]));
         // 記号だけを打って変換したときは、覚えた候補 (? → ⁉)。英数字と一緒に打った記号は打ったまま (#519)
-        return !TypedLetterOrDigit(text) && env.LearnedConversion(run) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
+        return !TypedLetterOrDigit(text) && env.LearnedConversion(run, text) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
     }
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
@@ -163,7 +163,7 @@ internal static class EngineClauses
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
         var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", TypedLetterOrDigit(text),
             ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
-            Learned: env.LearnedConversion,
+            Learned: reading => env.LearnedConversion(reading, text),
             IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
             Convert: (reading, text) => Convert(env, reading, text, use));
         return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])

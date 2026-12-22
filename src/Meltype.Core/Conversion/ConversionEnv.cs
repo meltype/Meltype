@@ -42,8 +42,13 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (Ime の IImeEnvironment.OtherTipVersion。「ばーじょん」の候補に出す)。</summary>
     public Func<string?> OtherTipVersion { get; init; } = () => null;
 
-    /// <summary>ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。</summary>
-    public string? LearnedConversion(string reading) => History?.Get(reading);
+    /// <summary>
+    /// ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。
+    /// 数字だけの読み (1 → ①、12 → 十二) は、数字だけを打ったときだけ使う。かなと一緒に打った数字は語の一部 (第1位・1日・中1) で、
+    /// 数字だけを変換して選んだ候補を当てると 第①位 になる (issue #3005)。
+    /// </summary>
+    public string? LearnedConversion(string reading, CompositionTextState text) =>
+        reading.All(char.IsAsciiDigit) && text.TypedRaw != reading ? null : History?.Get(reading);
 }
 
 /// <summary>文節を作る処理が使う辞書・学習データと、設定でない外の入力。Composition の CompositionServices がこれを継ぐ。</summary>

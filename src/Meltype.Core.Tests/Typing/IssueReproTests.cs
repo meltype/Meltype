@@ -984,6 +984,55 @@ public static class IssueReproTests
         Assert.Equal(chosen, k.Host.View!.Candidates[k.Host.View.SelectedIndex], "次に同じ数字を変換したら、選んだ候補が先に出る");
     }
     [Fact]
+    public static void Issue3005_LearnedDigitIsOnlyForDigitsTypedAlone()
+    {
+        // 数字だけを変換して選んだ候補 (1 → ①) は、数字だけを打ったときだけ使う。かなと一緒に打った数字 (第1位・中1) は語の一部
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        history.Remember("12", "十二");
+        var converter = new SplitConverter(new()
+        {
+            ["だい1い"] = [new("だい", "第"), new("1", "1"), new("い", "位")],
+            ["ちゅう1"] = [new("ちゅう", "中"), new("1", "1")],
+            ["だい12い"] = [new("だい", "第"), new("12", "12"), new("い", "位")],
+        });
+        foreach (var (typed, expected) in new[] { ("dai1i", "第1位"), ("tyuu1", "中1"), ("dai12i", "第12位") })
+        {
+            var space = new Keyboard(history: history, converter: converter);
+            space.Type(typed + " ");
+            Assert.Equal(expected, space.Showing, typed + ": Space で変換");
+            var live = new Keyboard(live: true, history: history, converter: converter);
+            live.Type(typed);
+            Assert.Equal(expected, live.Showing, typed + ": ライブ変換");
+        }
+        foreach (var (typed, expected) in new[] { ("1", "①"), ("12", "十二") })
+        {
+            var alone = new Keyboard(history: history);
+            alone.Type(typed + " ");
+            Assert.Equal(expected, alone.Showing, typed + ": 数字だけを変換すると覚えた候補");
+        }
+    }
+    [Fact]
+    public static void Issue3005_ChoosingTypedDigitIsLearned()
+    {
+        // 覚えた 1 → ① から、打ったままの 1 に選び直したら、次から 1 にする
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        var k = new Keyboard(history: history);
+        k.Type("1 ");
+        Assert.Equal("①", k.Showing);
+        k.Press(VirtualKeys.Space);
+        var index = k.Host.View!.Candidates.ToList().IndexOf("1");
+        Assert.True(index >= 0, "候補に 1: " + string.Join(",", k.Host.View.Candidates));
+        k.SelectCandidate(index);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("1", k.Host.Document);
+        Assert.Equal("1", history.Get("1"), "打ったままの数字を選んだら覚える");
+        var again = new Keyboard(history: history);
+        again.Type("1 ");
+        Assert.Equal("1", again.Showing, "次に 1 を変換すると 1");
+    }
+    [Fact]
     public static void Issue259_SpaceCanBeFullWidthByDefault()
     {
         var k = new Keyboard { SpaceWidth = Meltype.Config.SpaceWidth.FullWidth };

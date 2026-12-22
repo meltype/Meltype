@@ -116,7 +116,8 @@ internal sealed class ConversionHistory
 
     /// <summary>
     /// 覚える読みか。1 文字のかな・英字 (き → 記) を覚えると、関係ない変換 (き + ごうとう) まで巻き込むので 2 文字以上だけ。
-    /// ただし数字・記号の 1 文字 (1 → ①、( → （) は、かなの途中に巻き込まれないので覚える (issue #672)。
+    /// ただし数字・記号の 1 文字 (1 → ①、( → （) は覚える (issue #672)。かなと一緒に打った数字・記号には、変換する側が当てない
+    /// (ConversionEnv.LearnedConversion・AnswerFixes.KeepTypedSymbols)。
     /// 読み込むときも同じ条件で選ぶ (違うと、覚えた 1 → ① が再起動で消える: issue #2267)。
     /// </summary>
     internal static bool IsLearnableReading(string reading) =>
