@@ -39,6 +39,18 @@ public static class SnippetMigrationTests
     }
 
     [Fact]
+    public static void SnippetsWithBom_AreMoved()
+    {
+        using var directory = new TempDirectory();
+        var snippets = directory.File("snippets.json");
+        File.WriteAllText(snippets, "{\"ty\": \"ありがとうございます。\"}", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        var dictionary = new UserDictionary(directory.File("userdict.txt"), builtIn: false);
+        SnippetMigration.Run(snippets, dictionary);
+        Assert.Equal("ありがとうございます。", dictionary.Lookup(";ty").Single());
+        Assert.True(!File.Exists(snippets), "移したら名前を変える");
+    }
+
+    [Fact]
     public static void UnreadableFiles_LeaveSnippetsForTheNextStartup()
     {
         using var directory = new TempDirectory();
