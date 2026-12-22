@@ -490,8 +490,9 @@ public static class SegmentationTests
         k.Type("sushiga");
         Assert.Equal("すしが", k.Showing, "英語の後でも、後ろに日本語が続けば日本語");
     }
+    // #3390
     [Fact]
-    public static void Issue3390_EnglishWordAlsoProperNoun_FollowsEnglishContext()
+    public static void EnglishWordAlsoProperNoun_FollowsEnglishContext()
     {
         // 報告: exit の後で node と打つと ので になる。node は日本語の語 (ので) と同じ綴りの固有名詞 (Node) でもあり、英単語としても読まなかった。
         var k = new Keyboard();
