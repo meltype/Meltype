@@ -273,8 +273,6 @@ fn traits(list: &[InputScope]) -> Traits {
             matches!(
                 s,
                 IS_DIGITS
-                    | IS_FORMULA
-                    | IS_FORMULA_NUMBER
                     | IS_NUMBER
                     | IS_NUMBER_FULLWIDTH
                     | IS_TELEPHONE_FULLTELEPHONENUMBER
@@ -285,16 +283,24 @@ fn traits(list: &[InputScope]) -> Traits {
         }),
         email: list.iter().any(|&s| matches!(s, IS_EMAIL_SMTPEMAILADDRESS | IS_EMAIL_USERNAME)),
         ime_context: false,
+        // 数字の欄と違い、受け持ったまま英数で始める (数式の中にも日本語を入れられるように。判断は Core)
+        formula: list.iter().any(|&s| matches!(s, IS_FORMULA | IS_FORMULA_NUMBER)),
     }
 }
 
-#[test]
-fn formula_fields_pass_function_names_and_variables_through() {
-    use windows::Win32::UI::TextServices::IS_DEFAULT;
-    assert!(traits(&[IS_FORMULA]).numeric);
-    assert!(traits(&[IS_DEFAULT, IS_FORMULA_NUMBER]).numeric);
-    assert!(!traits(&[IS_DEFAULT]).numeric);
-    assert!(!traits(&[]).numeric);
+#[cfg(test)]
+mod tests {
+    use super::traits;
+    use windows::Win32::UI::TextServices::{IS_DEFAULT, IS_FORMULA, IS_FORMULA_NUMBER};
+
+    #[test]
+    fn formula_fields_are_told_apart_from_numeric_fields() {
+        assert!(traits(&[IS_FORMULA]).formula);
+        assert!(traits(&[IS_DEFAULT, IS_FORMULA_NUMBER]).formula);
+        assert!(!traits(&[IS_FORMULA]).numeric);
+        assert!(!traits(&[IS_DEFAULT]).formula);
+        assert!(!traits(&[]).formula);
+    }
 }
 
 /// 入力欄の種類 (InputScope) のプロパティ。{1713DD5A-68E7-4A5B-9AF6-592A595C778D}

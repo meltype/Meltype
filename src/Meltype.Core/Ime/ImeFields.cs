@@ -58,6 +58,9 @@ internal static class ImeFields
 
     internal static bool IsGameApp(ImeField? field) => field?.Traits.Contains(ImeTrait.Game) == true;
 
+    /// <summary>数式の入力欄か (ImeTrait.Formula)。受け持ったまま英数で始める (<see cref="Features.FormulaFields"/>)。</summary>
+    internal static bool IsFormula(ImeField? field) => field?.Traits.Contains(ImeTrait.Formula) == true;
+
     /// <summary>
     /// 入力欄に入ったことを、入力モードの表示で知らせるか。OS のシェルの画面 (GNOME のアプリ一覧の検索欄など) は、
     /// 開くアニメーションの途中のキャレットの位置しか知らせてこないので、入ったときは出さない。
