@@ -39,6 +39,8 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 目検	CLASS SURU_NOUN	READING めけん
 # Issue #3373 (週刊少年ジャンプの作品名)
 マッシュル	CLASS PROPER_NOUN	READING まっしゅる
+# Issue #3252 (Mozc と Zenzai は さいせいせいを を 再生|性を と分ける)
+再生成	CLASS SURU_NOUN	READING さいせいせい
 # 英字とかなが混ざる読みの語。英字の部分は、当てる大文字・小文字で書く (IgG は igg・IgG で打つと当たり、IGG では当たらない)
 IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 未踏ジュニア	CLASS PROPER_NOUN	READING みとうjr
