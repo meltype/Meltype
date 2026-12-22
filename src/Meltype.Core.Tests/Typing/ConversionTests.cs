@@ -653,7 +653,7 @@ public static class ConversionTests
             }
     }
     [Fact]
-    public static void Issue3005_LearnedDigitIsOnlyForDigitsTypedAlone()
+    public static void LearnedDigitIsOnlyForDigitsTypedAlone()
     {
         // 数字だけを変換して選んだ候補 (1 → ①) は、数字だけを打ったときだけ使う。かなと一緒に打った数字 (第1位・中1) は語の一部
         var history = new ConversionHistory(null);
@@ -683,7 +683,7 @@ public static class ConversionTests
     }
 
     [Fact]
-    public static void Issue3005_ChoosingTypedDigitIsLearned()
+    public static void ChoosingTypedDigitIsLearned()
     {
         // 覚えた 1 → ① から、打ったままの 1 に選び直したら、次から 1 にする
         var history = new ConversionHistory(null);
