@@ -37,8 +37,14 @@ internal sealed class SymbolStyle : IEquatable<SymbolStyle>
             if (typed is [var quote, var same] && quote == same) forms[quote] = (form[0], form[1]);
             else for (var i = 0; i < typed.Length; i++) forms[typed[i]] = (form[i], form[i]);
         }
-        return new(forms.ToFrozenDictionary(), string.Concat(forms.Select(p => $"{p.Key}{p.Value.Open}{p.Value.Close}")));
+        return Of(forms);
     }
+
+    private static SymbolStyle Of(Dictionary<char, (char Open, char Close)> forms) =>
+        new(forms.ToFrozenDictionary(), string.Concat(forms.OrderBy(p => p.Key).Select(p => $"{p.Key}{p.Value.Open}{p.Value.Close}")));
+
+    /// <summary>打った記号 typed の形を設定で決めていなければ、form に決めたもの。</summary>
+    public SymbolStyle OrDefault(char typed, char form) => IsFixed(typed) ? this : Of(new Dictionary<char, (char Open, char Close)>(_fixed) { [typed] = (form, form) });
 
     /// <summary>打った記号 c に決めた形。closing は引用符を閉じる位置か (ほかの記号は開きと閉じが同じ形)。Meltype が決める記号なら null。</summary>
     public char? Fixed(char c, bool closing) => _fixed.TryGetValue(c, out var form) ? closing ? form.Close : form.Open : null;
