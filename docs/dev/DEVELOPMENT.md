@@ -104,7 +104,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello   #
 dotnet run --project src/Meltype.Core.DevTools -- --version     # 版 (Meltype.Core)
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
-dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json  # 報告された誤変換
+dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases out.json  # 報告された誤変換
 dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語が決め手になる変換の、種類ごとの正解率
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
@@ -132,7 +132,7 @@ Pull Request とマージキューの必須チェック「精度の比較」は�
 期待の無い例 (よく使う語) を含めて、正解・不正解は同じで結果が変わった例は、Summary に 200 個まで一覧にします (失敗にはしません。全件はログと、成果物 `accuracy` の `changes.tsv` にあります)。
 
 - **品質テスト** の例 ([品質テスト](#品質テスト))
-- **報告の例** (`src/Meltype.Core.DevTools/data/issue-cases.tsv`): GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。Mozc で変換し、[期待する打鍵と変換](../../AGENTS.md#pr-の期待する打鍵と変換) と同じ比べ方で確かめます
+- **報告の例** (`src/Meltype.Core.DevTools/data/issue-cases/` と `issue-cases.tsv`): GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。Issue ごとに `issue-1234.tsv` を追加できます。Mozc で変換し、[期待する打鍵と変換](../../AGENTS.md#pr-の期待する打鍵と変換) と同じ比べ方で確かめます。旧ファイルも引き続き読み込みます。
 - **よく使う語** ([下の説明](#よく使う語の判定の変化)): 期待は無く、判定だけで確定した見え方を比べます
 
 `--accuracy 出力 [相手の版の結果 …]` に相手の版の結果を渡すと、その報告の例とよく使う語もこの版で確かめます。チェックでは、main の側に Pull Request の結果を、Pull Request の側に main の結果を渡すので、まだ直していない報告を足しても、辞書から語を足した・消しても、同じ例どうしを比べます。

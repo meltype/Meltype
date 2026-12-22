@@ -121,7 +121,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter # �
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
 dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello # 1文字ずつの判定理由
 dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単位と英日区間分け
-dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
+dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases out.json # 報告された誤変換
 dotnet run --project src/Meltype.Core.DevTools -- --version
 
 # 辞書を変更したとき (dictionaries/words/ と dictionaries/special/ の語の辞書の形式のファイルは WordDictionaryTests、dictionaries/special/ のほかのファイルは check-dictionaries.ts が検査する)
@@ -202,7 +202,7 @@ Windows の必須チェック `test` はダミー配布物でのインストー�
 - 報告された例
 - 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
-報告された例は `src/Meltype.Core.DevTools/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
+報告された例は `src/Meltype.Core.DevTools/data/issue-cases/issue-1234.tsv` のように Issue ごとに分け、`打ったもの<Tab>期待する結果` の形で追加する。既存の `issue-cases.tsv` も読み込まれるので、移動や重複削除は不要。
 
 PR の実装で満たせない期待はテストにしない。残すならコメントに書く。
 

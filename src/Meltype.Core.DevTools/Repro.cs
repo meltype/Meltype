@@ -191,6 +191,7 @@ internal static class Checks
 {
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
     private const string ReportCases = "src/Meltype.Core.DevTools/data/issue-cases.tsv";
+    private const string SplitReportCases = "src/Meltype.Core.DevTools/data/issue-cases";
 
     /// <summary>
     /// 精度の例ごとの結果を JSON で出す (チェック「精度の比較」が main と Pull Request の結果を比べる)。kind は例の種類で、種類ごとに打ち方が決まっている。
@@ -203,7 +204,7 @@ internal static class Checks
     {
         var other = others.SelectMany(file => JsonNode.Parse(File.ReadAllText(file))!["cases"]!.AsArray()).Select(n => n!).ToList();
         string Field(JsonNode n, string name) => n[name]!.GetValue<string>();
-        var reports = ReadCases(ReportCases)
+        var reports = ReadCases(ReportCases).Concat(ReadCases(SplitReportCases))
             .Concat(other.Where(n => Field(n, "kind") == "report").Select(n => (Field(n, "typed"), Field(n, "expected"))))
             .Distinct().ToList();
         var detector = Detection.CompositionDetector.CreateDefault();
@@ -220,13 +221,22 @@ internal static class Checks
     public static void Expect(Henkan henkan, string input, string output) =>
         File.WriteAllText(output, JsonSerializer.Serialize(Expectations(henkan, ReadCases(input)).Select(e => new { typed = e.Typed, expected = e.Expected, kind = e.Kind, actual = e.Actual, ok = e.Ok }), Json));
 
-    /// <summary>1 行に「入力&lt;Tab&gt;期待」の一覧。</summary>
-    private static List<(string Typed, string Expected)> ReadCases(string file) => File.ReadAllLines(file).Select(line =>
+    /// <summary>
+    /// 1 行に「入力&lt;Tab&gt;期待」の一覧。ディレクトリなら TSV をパス順に連結する。
+    /// ファイル順を固定し、重複の除去は呼び出し側で行うことで、--expect の入力順は保つ。
+    /// </summary>
+    internal static List<(string Typed, string Expected)> ReadCases(string file)
     {
-        var parts = line.Split('\t');
-        if (parts.Length != 2) throw new FormatException($"Expected exactly two tab-separated columns in {file}: {line}");
-        return (parts[0].Trim(), parts[1].Trim());
-    }).Where(c => c.Item1.Length > 0 && c.Item2.Length > 0).ToList();
+        var files = Directory.Exists(file)
+            ? Directory.GetFiles(file, "*.tsv", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToArray()
+            : [file];
+        return files.SelectMany(path => File.ReadAllLines(path).Select(line =>
+        {
+            var parts = line.Split('\t');
+            if (parts.Length != 2) throw new FormatException($"Expected exactly two tab-separated columns in {path}: {line}");
+            return (parts[0].Trim(), parts[1].Trim());
+        })).Where(c => c.Item1.Length > 0 && c.Item2.Length > 0).ToList();
+    }
 
     /// <summary>例の入力。かなだけなら読み、ほかは打つキー。</summary>
     private abstract record Input
