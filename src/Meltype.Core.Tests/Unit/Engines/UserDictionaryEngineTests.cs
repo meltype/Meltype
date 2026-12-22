@@ -3,7 +3,7 @@
 
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 
 namespace Meltype.Tests;

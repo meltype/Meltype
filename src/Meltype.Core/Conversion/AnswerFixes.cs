@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Frozen;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion;

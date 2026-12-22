@@ -66,7 +66,7 @@ if ! command -v "$python" >/dev/null 2>&1; then
     exit 1
 fi
 
-# Core (src/Meltype.Core) が使う Mozc の命令と品詞の表の写し (native/mozc/src) が、この版の Mozc と同じか確かめる。
+# src/Meltype.Engines が使う Mozc の命令と品詞の表の写し (native/mozc/src) が、この版の Mozc と同じか確かめる。
 # 違えば Core が Mozc と違う形でやり取りするので止める。
 (cd "$here/src" && find . -type f) | while read -r copy; do
     if ! cmp -s "$here/src/$copy" "$src/$copy"; then

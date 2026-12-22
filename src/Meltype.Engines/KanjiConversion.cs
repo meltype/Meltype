@@ -3,13 +3,13 @@
 
 using Meltype.Libraries.Chars;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Engines;
 
 /// <summary>
 /// 文節 1 つ分の変換結果。Reading はその文節の読み (ひらがな)。
 /// Zenzai は、この文字列が Zenzai の答えか (変換ボックスに「Zenzai」と出す。issue #1152)。
 /// </summary>
-internal sealed record ConversionClause(string Reading, string Text, bool Zenzai = false)
+public sealed record ConversionClause(string Reading, string Text, bool Zenzai = false)
 {
     /// <summary>Mozc がユーザー辞書の語を含む候補にした文節 (活用した形も含む)。</summary>
     public bool UserWord { get; init; }
@@ -20,9 +20,9 @@ internal sealed record ConversionClause(string Reading, string Text, bool Zenzai
 /// <summary>
 /// ひらがな → 漢字かな混じりの変換。Meltype 自身は変換の辞書を持たず、全 OS で Mozc と Zenzai を使う (<see cref="HybridConverter"/>)。
 /// 答えるまでの時間の上限は変換エンジンが決める (間に合わない Zenzai はあきらめて Mozc の答えにする)。呼ぶ側は待つか、終わったかを見るだけ。
-/// 入力スレッドからは Conversion の ConversionService が呼び、答えを控える。
+/// 入力スレッドからは Meltype.Core の ConversionService が呼び、答えを控える。
 /// </summary>
-internal interface IKanjiConverter
+public interface IKanjiConverter
 {
     /// <summary>
     /// 文の変換: 文節に区切った、いちばん良い答え。before はキャレットの前の確定済みの文字列そのまま (文脈にするだけで、結果には含めない)。変換できなければ null。
@@ -44,7 +44,7 @@ internal interface IKanjiConverter
 }
 
 /// <summary>キャレットの前の確定済みの文字列から、変換エンジンが文脈に使う部分を取り出す。</summary>
-internal static class EngineContext
+public static class EngineContext
 {
     /// <summary>
     /// Zenzai の文脈: 改行を除いた、文をまたぐ文章 (最大 100 文字)。英語もそのまま渡す (GitHub + にわたるこうじ → に渡る工事)。無ければ null。

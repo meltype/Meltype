@@ -7,7 +7,7 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 

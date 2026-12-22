@@ -6,7 +6,7 @@ namespace Meltype.Libraries.Chars;
 /// <summary>
 /// メンション (Discord・X の @kuraido) の文字。保護区間・記号の入った語・ラティスのユーザー名は、語の頭の @ をこの定義でそろえて見分ける。
 /// </summary>
-internal static class MentionChars
+public static class MentionChars
 {
     /// <summary>メンションの名前に使う文字 (英数字・_ ・-)。</summary>
     public static bool IsNameChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '_' or '-';

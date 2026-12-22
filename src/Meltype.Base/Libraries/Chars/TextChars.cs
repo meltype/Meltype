@@ -7,7 +7,7 @@ using System.Text;
 namespace Meltype.Libraries.Chars;
 
 /// <summary>文字列の言語 (英語か日本語か)、半角・全角の文字の扱いと、確定してよい文字。</summary>
-internal static class TextChars
+public static class TextChars
 {
     /// <summary>
     /// 制御文字 (C0・C1。タブ・改行・ESC など) と行・段落の区切り (U+2028・U+2029) が無いか。

@@ -8,7 +8,7 @@ using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 
 namespace Meltype.Composition;
 

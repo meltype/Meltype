@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Engines;
 
 /// <summary>
 /// 1 行の要求を送り、1 行の答えを受け取る Mozc (UTF-8)。Android のアプリのプロセスの Mozc (Meltype.Core.CApi・CoreMozcCallbacks.kt) と、テストの Mozc の代わりが使う。

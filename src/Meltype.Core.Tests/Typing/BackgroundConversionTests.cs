@@ -4,7 +4,7 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Input;
 using Meltype.Ime;
 using Meltype.Learning;
@@ -533,7 +533,7 @@ public static class BackgroundConversionTests
     {
         using var hold = new ManualResetEventSlim();
         using var mozc = FakeMozc.Holding("おそくきた", hold);
-        var hybrid = new HybridConverter(mozc);
+        var hybrid = new HybridConverter(mozc, Detection.KnownEnglish.Contains);
         var session = Session(hybrid);
         Assert.Equal("おそくきた", SessionFacadeTests.Type(session, "osokukita")[^1].View?.Text);
         hold.Set();

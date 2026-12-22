@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Frozen;
 using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,9 +10,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Meltype.Libraries.Lexicon;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Engines;
 
 /// <summary>
 /// Zenzai (azooKey のニューラルかな漢字変換モデル zenz) で変換する。モデルは llama.cpp の llama-server を別のプロセスで動かして使う。
@@ -22,7 +20,7 @@ namespace Meltype.Conversion.Engines;
 /// 貪欲に生成した文字列を答えにする。サーバーが無い・起動できない・応答しないときは null を返すので、呼び出し側で別の変換エンジンを使う。
 /// 起動はバックグラウンドで行い、準備できるまでは待たずに null を返す。答えを文節に分けて確かめるのは <see cref="HybridConverter"/>。
 /// </summary>
-internal sealed partial class ZenzaiConverter : IDisposable
+public sealed partial class ZenzaiConverter : IDisposable
 {
     private const char InputMark = '';
     private const char OutputMark = '';
@@ -97,7 +95,7 @@ internal sealed partial class ZenzaiConverter : IDisposable
     }
 
     /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, TimeProvider? time = null) : this("", "", "", time)
+    public ZenzaiConverter(Uri endpoint, TimeProvider? time = null) : this("", "", "", time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -254,10 +252,10 @@ internal sealed partial class ZenzaiConverter : IDisposable
 
     /// <summary>
     /// 答えが読みと合っているか。答えのかな (カタカナはひらがなとして) と記号は、読みのその位置の文字と同じでないといけない。
-    /// 漢字 1 文字と数字の並び 1 つは、読みの 1 文字以上に当たるとみなす (今日 → きょう)。英字の並び 1 つは、読みの同じ英字か、知っている英単語なら読みの 1 文字以上に当たる (Microsoft → まいくろそふと)。
+    /// 漢字 1 文字と数字の並び 1 つは、読みの 1 文字以上に当たるとみなす (今日 → きょう)。英字の並び 1 つは、読みの同じ英字か、知っている英単語 (isEnglishWord) なら読みの 1 文字以上に当たる (Microsoft → まいくろそふと)。
     /// モデルが読みに無いものを続けた答え (はーどうぇ → ハードウェアウェア: issue #1675、きょうはで → 今日はでで・直前の文節の混入: issue #1511) は合わない。
     /// </summary>
-    internal static bool IsPlausible(string hiragana, string answer)
+    internal static bool IsPlausible(string hiragana, string answer, Func<string, bool> isEnglishWord)
     {
         var tokens = Tokens(answer);
         var reading = hiragana.Select(Normalize).ToArray();
@@ -283,15 +281,12 @@ internal sealed partial class ZenzaiConverter : IDisposable
         bool MatchLetters(int t, int r, string text)
         {
             if (r + text.Length <= reading.Length && text.Select(Normalize).SequenceEqual(reading[r..(r + text.Length)]) && Match(t + 1, r + text.Length)) return true;
-            if (!KnownEnglish.Value.Contains(text.ToLowerInvariant()) && !DictionarySource.EnglishWords.Contains(text.ToLowerInvariant())) return false;
+            if (!isEnglishWord(text)) return false;
             for (var end = r + 1; end <= reading.Length && !char.IsAsciiLetterOrDigit(reading[end - 1]); end++)
                 if (Match(t + 1, end)) return true;
             return false;
         }
     }
-
-    // 英字の答えをかなの読みに当ててよい語: 知っている英単語 (DictionarySource.LoadEnglish) と英語の固有名詞 (ProperNouns)。english-words.generated.txt は MatchLetters で引く
-    private static readonly Lazy<FrozenSet<string>> KnownEnglish = new(() => [.. DictionarySource.LoadEnglish(null), .. Detection.ProperNouns.Load(null).LowercaseWords]);
 
     private static bool IsSymbol(char c) => char.IsPunctuation(c) || char.IsSymbol(c) || char.IsWhiteSpace(c);
 
@@ -451,7 +446,7 @@ internal sealed partial class ZenzaiConverter : IDisposable
     // 起動した llama-server 1 つにつき 1 ファイル。同じ PC で Meltype が複数動く (IME と自己診断など) ので、持ち主の Meltype も書く。
     // 置き場所はユーザーのデータフォルダー。一時フォルダーは Linux ではすべてのユーザーが書ける /tmp なので、ほかのユーザーが置いた記録を読まないように使わない。
     // 前の版が一時フォルダー (meltype-zenzai) に書いた記録は読まない
-    internal static string ServerRecords(string dataDirectory) => Path.Combine(dataDirectory, "zenzai-servers");
+    public static string ServerRecords(string dataDirectory) => Path.Combine(dataDirectory, "zenzai-servers");
 
     private readonly string _serverRecords;
     private string? _pidFile;

@@ -4,13 +4,13 @@
 using System.Diagnostics;
 using Meltype.Libraries.Chars;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Engines;
 
 /// <summary>
 /// Mozc (Google 日本語入力のオープンソース版、BSD-3-Clause) の変換エンジン。<see cref="IMozcEngine"/> に 1 つずつ変換を頼む。
 /// Mozc が無い・起動できない・応答しないときは null を返す (呼び出し側はかなのまま見せる)。
 /// </summary>
-internal sealed class MozcConverter : IKanjiConverter, IDisposable
+public sealed class MozcConverter : IKanjiConverter, IDisposable
 {
     private readonly IMozcEngine _engine;
     // Mozc とのやり取りの順番を守る。応答を待つ間も持つ
@@ -53,7 +53,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// 文節に区切った変換と、文節ごとの候補。Mozc は文の変換も辞書を引くだけなので、<see cref="IKanjiConverter.LookupAsync"/> と同じ答え。
     /// Mozc の応答 (起動していなければ起動) を待つ。
     /// 前の文脈 (before) は Mozc に渡さない (Mozc の文脈はいつも空)。Mozc は前の文字列のうち最後の英数字の語しか文脈にせず、
-    /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Conversion の EngineClauses.EngineRequest)。
+    /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Meltype.Core の EngineClauses.EngineRequest)。
     /// </summary>
     public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Segments(hiragana)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
 
@@ -321,4 +321,4 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
 /// MozcConverter の計測値 (起動してからの合計)。Requests は変換、
 /// HelperCalls / HelperTime は Mozc とのやり取り (変換・逆変換)、HelperWorkingSet は Mozc の使っているメモリ (起動していなければ 0)。
 /// </summary>
-internal readonly record struct MozcStatistics(long Requests, long HelperCalls, TimeSpan HelperTime, long HelperWorkingSet);
+public readonly record struct MozcStatistics(long Requests, long HelperCalls, TimeSpan HelperTime, long HelperWorkingSet);

@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Engines;
 
 /// <summary>
 /// Windows の mozc_server の起動。mozc_server は、最初のスレッドに impersonation token が付いていないと起動を断る

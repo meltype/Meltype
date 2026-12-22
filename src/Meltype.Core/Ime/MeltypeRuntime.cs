@@ -8,7 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
@@ -207,7 +207,7 @@ public sealed class MeltypeRuntime : IDisposable
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
-        var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
+        var converter = new HybridConverter(mozc, Detection.KnownEnglish.Contains, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""), _time);
         ConnectUserDictionary(converter);

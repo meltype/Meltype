@@ -4,7 +4,7 @@
 using System.Collections.Frozen;
 using Mozc.UserDictionary;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Engines;
 
 /// <summary>
 /// ユーザー辞書の品詞名 → Mozc の品詞。Mozc の品詞名 (user_pos.def) と、ほかの日本語入力 (Microsoft IME・ATOK など) の品詞名

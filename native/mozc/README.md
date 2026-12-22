@@ -4,7 +4,7 @@ Meltype はデスクトップ・TTY で、[Mozc](https://github.com/google/mozc)
 (Google 日本語入力のオープンソース版、BSD-3-Clause) の変換サーバー `mozc_server` を別のプロセスで動かし、Mozc の IPC で Mozc の命令 (`src/protocol/commands.proto`) を送って変換します。
 `mozc_server` は Mozc に小さなパッチ (`mozc.patch`) を当ててビルドしたもので、利用者が別に入れた Mozc とはプロファイルと IPC の名前を共有しません。
 
-Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の要求形式 (`src/Meltype.Core/Conversion/Engines/LineMozcEngine.cs`) をコールバックで受け渡します ([Android の構成](../../android/README.md#リポジトリ構成))。
+Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の要求形式 (`src/Meltype.Engines/LineMozcEngine.cs`) をコールバックで受け渡します ([Android の構成](../../android/README.md#リポジトリ構成))。
 
 | ファイル | 中身 |
 | --- | --- |
@@ -38,7 +38,7 @@ Mozc のユーザー辞書は、語が 100 語ほど増えるとほかの語が�
 
 ## パッチ
 
-`mozc.patch` は、利用者が別に入れた Mozc (OSS 版) とプロファイル・IPC を共有しないためのものです。変換の手順は Core (`src/Meltype.Core/Conversion/Engines/MozcServer.cs`) が Mozc の命令で組み立て、パッチには入れません。
+`mozc.patch` は、利用者が別に入れた Mozc (OSS 版) とプロファイル・IPC を共有しないためのものです。変換の手順は `src/Meltype.Engines/MozcServer.cs` が Mozc の命令で組み立て、パッチには入れません。
 
 | 箇所 | 消すとどうなるか | パッチを使わない方法 |
 | --- | --- | --- |

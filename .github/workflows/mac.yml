@@ -18,7 +18,9 @@ on:
     branches: [main]
     paths:
       - 'mac/**'
+      - 'src/Meltype.Base/**'
       - 'src/Meltype.Core/**'
+      - 'src/Meltype.Engines/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
       - 'dictionaries/**'

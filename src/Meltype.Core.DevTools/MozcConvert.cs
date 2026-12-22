@@ -19,7 +19,7 @@ internal static class MozcConvert
     {
         var server = MozcServerPath.Find();
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-convert-{Environment.ProcessId}");
-        var mozc = new Conversion.Engines.MozcServer(server, profile);
+        var mozc = new Engines.MozcServer(server, profile);
         try
         {
             if (!mozc.Start()) throw new InvalidOperationException("mozc_server が起動しませんでした");

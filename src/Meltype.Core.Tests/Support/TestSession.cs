@@ -5,7 +5,7 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 
 namespace Meltype.Tests;

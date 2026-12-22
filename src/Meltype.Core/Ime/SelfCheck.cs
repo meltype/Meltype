@@ -8,7 +8,7 @@ using Meltype.Composition;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Learning;
 
 namespace Meltype.Ime;

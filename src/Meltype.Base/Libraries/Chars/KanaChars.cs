@@ -6,7 +6,7 @@ using System.Text;
 namespace Meltype.Libraries.Chars;
 
 /// <summary>かな・カタカナ・漢字の文字種の判定と、ひらがな ⇔ カタカナ・半角カタカナへの変換。複数の場所に同じ式を書かないためにまとめた。</summary>
-internal static class KanaChars
+public static class KanaChars
 {
     private const int KatakanaOffset = 0x60;
 

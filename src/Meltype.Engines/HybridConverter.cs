@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Engines;
 
 /// <summary>
 /// Mozc と Zenzai を組み合わせた、全 OS で使う変換エンジン (#1740)。
 /// 文の変換は、Zenzai が使えればその答えを Mozc の文節ごとの候補で作って返し、使えない・作れなければ Mozc の答えを返す。Mozc が使えなければ変換しない (かなのまま)。
-/// 組み立ては Ime の MeltypeRuntime.CreateConverter。
+/// 組み立ては Meltype.Core の MeltypeRuntime.CreateConverter。
 /// </summary>
+/// <param name="isEnglishWord">Zenzai の答えの英字の並びが知っている英単語か (<see cref="ZenzaiConverter.IsPlausible"/>)。英単語の知識は Meltype.Core が持つ。</param>
 /// <param name="budget">1 回の変換で Mozc・Zenzai の答えを待つ上限 (<see cref="DefaultBudget"/>)。</param>
-internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>? zenzai = null, TimeProvider? time = null, TimeSpan? budget = null) : IKanjiConverter
+public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEnglishWord, Func<ZenzaiConverter?>? zenzai = null, TimeProvider? time = null, TimeSpan? budget = null) : IKanjiConverter
 {
     /// <summary>
     /// 1 回の変換で答えを待つ上限。Space はこの長さまで待つ。TSF の DLL の応答期限 (800ms) より短くする。
@@ -75,7 +76,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         if (z is null || cancel.IsCancellationRequested) return mozcOnly;
         if (await z.AnswerAsync(hiragana, before, late.Token, cancel).ConfigureAwait(false) is not { } answer) return mozcOnly;
         var built = Build(mozc, hiragana, answer, segments);
-        if (built is null && DropUntypedReading(mozc, hiragana, answer) is { } dropped) built = Build(mozc, hiragana, dropped, segments);
+        if (built is null && DropUntypedReading(mozc, hiragana, answer, isEnglishWord) is { } dropped) built = Build(mozc, hiragana, dropped, segments);
         return built?.Select(c => c with { Zenzai = true }).ToList() ?? mozcOnly;
     }
 
@@ -119,10 +120,10 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     /// 漢字は読みの何文字にも当たるので、<see cref="ZenzaiConverter.IsPlausible"/> では分からない。
     /// Mozc の候補で作れる答えは、逆変換の読みが打った読みより長くても正しい (ぶんぴ → 分泌 の逆変換は ぶんぴつ) ので、作れなかった答えにだけ使う。
     /// </summary>
-    internal static string? DropUntypedReading(MozcConverter mozc, string hiragana, string answer)
+    internal static string? DropUntypedReading(MozcConverter mozc, string hiragana, string answer, Func<string, bool> isEnglishWord)
     {
         // かなが読みと合わない答えは、ここでは直さない (Mozc の候補で作れなければ使わない)
-        if (!ZenzaiConverter.IsPlausible(hiragana, answer) || mozc.Reading(answer) is not { } reading
+        if (!ZenzaiConverter.IsPlausible(hiragana, answer, isEnglishWord) || mozc.Reading(answer) is not { } reading
             || reading.Length <= hiragana.Length || !reading.StartsWith(hiragana, StringComparison.Ordinal)) return null;
         var head = answer[..(answer.AsSpan().LastIndexOfAnyInRange('ぁ', 'ヿ') + 1)];
         return mozc.Reading(head) is { } typed && hiragana.StartsWith(typed, StringComparison.Ordinal) ? head + hiragana[typed.Length..] : hiragana;
