@@ -668,6 +668,12 @@ public static class IssueReproTests
         ShiftArrow(k, VirtualKeys.Left);
         k.Press(VirtualKeys.F10);
         Assert.Equal("t|しゃつ", string.Join("|", k.Host.View!.Clauses!), "選んだ文節のかなキーだけ英字になる");
+
+        // かなのキーの英字は読みの綴りではないので、変換の候補 (打ったままの英字) には出さない
+        var candidates = new Keyboard { Kana = true };
+        candidates.TypeKanaKeys("td");
+        candidates.Press(VirtualKeys.Space);
+        Assert.False(candidates.Host.View!.Candidates.Any(c => c is "td" or "ｔｄ"), string.Join(" ", candidates.Host.View.Candidates));
     }
 
     [Fact]

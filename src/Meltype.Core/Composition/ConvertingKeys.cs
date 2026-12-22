@@ -53,9 +53,9 @@ internal static class ConvertingKeys
                 CompositionCommit.ThroughSelectedClause(state, scene, env);
                 return true;
             },
-            ClauseForm = form => conversion.Clauses.Count > 1 && FunctionKey(state, scene, form.Mode),
+            ClauseForm = form => conversion.Clauses.Count > 1 && FunctionKey(state, scene, env, form.Mode),
             ClauseHalfWidth = _ => conversion.Clauses.Count > 1 &&
-                FunctionKey(state, scene, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
+                FunctionKey(state, scene, env, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
             BackToTyping = _ =>
             {
                 CompositionLifecycle.StopConverting(state, input);
@@ -74,9 +74,9 @@ internal static class ConvertingKeys
     }
 
     /// <summary>設定「変換中の F6〜F10 は選んだ文節だけに効かせる」。書き換えた文節 (敬語) は、候補で元の文字に戻すか書き換えたまま確定するだけで、形を変えない。</summary>
-    private static bool FunctionKey(CompositionState state, CompositionScene.Converting scene, DisplayMode mode)
+    private static bool FunctionKey(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, DisplayMode mode)
     {
-        if (scene.Conversion.SelectedClause.Clause is not Clause.Rewritten && ApplyFunctionKeyToClause(scene.Conversion, mode) is { } applied) CompositionLifecycle.Update(state, scene, applied);
+        if (scene.Conversion.SelectedClause.Clause is not Clause.Rewritten && ApplyFunctionKeyToClause(scene, env, mode) is { } applied) CompositionLifecycle.Update(state, scene, applied);
         return true;
     }
 
@@ -165,5 +165,19 @@ internal static class ConvertingKeys
     /// 設定「変換中の F6〜F10 は選んだ文節だけに効かせる」: 選んでいる文節だけを、ひらがな / カタカナ / 半角カタカナ / 全角英数 / 半角英数にする。
     /// 打った英字や読みが分からない文節 (<see cref="ClauseCandidates.Form"/> が null) では、文全体に効かせずに何もしない (null)。issue #678
     /// </summary>
-    private static Conversion? ApplyFunctionKeyToClause(Conversion conversion, DisplayMode mode) => ClauseCandidates.Form(conversion.SelectedClause.Clause, mode) is { } text ? ChooseForm(conversion, text) : null;
+    private static Conversion? ApplyFunctionKeyToClause(CompositionScene.Converting scene, CompositionEnv env, DisplayMode mode) =>
+        (ClauseCandidates.Form(scene.Conversion.SelectedClause.Clause, mode) ?? KanaKeysForm(scene, env, mode)) is { } text ? ChooseForm(scene.Conversion, text) : null;
+
+    /// <summary>
+    /// かな入力の日本語の文節を F9・F10 で英字にした文字: 選んだ文節を打ったキーの刻印の英字 (か → t)。
+    /// かな入力の文節は打ったキーを Raw に持たない (Raw はローマ字の綴りで、打ったままの英字の候補と英語の学習に使う) ので、ここで取る。
+    /// </summary>
+    private static string? KanaKeysForm(CompositionScene.Converting scene, CompositionEnv env, DisplayMode mode)
+    {
+        var (input, conversion) = (scene.Input, scene.Conversion);
+        var clauses = conversion.Clauses;
+        if (!input.Text.Options.KanaInput || mode.IsKana() || conversion.SelectedClause.IsEnglish || clauses.Any(c => c.IsEnglish && c.Kana is null)) return null;
+        var keys = TypedText.Of(input.Text, env).KeysForKanas([.. clauses.Select(c => c.IsEnglish ? c.Kana! : c.Reading)]);
+        return keys[conversion.Selected] is { } typed ? TextComposer.Form(mode, typed) : null;
+    }
 }
