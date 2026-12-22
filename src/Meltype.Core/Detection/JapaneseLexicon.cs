@@ -109,6 +109,12 @@ internal sealed class JapaneseLexicon
     /// <summary>kana が、活用した形の後ろにしか付かない付属語か。</summary>
     internal static bool IsInflectionAuxiliary(string kana) => InflectionAuxiliaries.Contains(kana);
 
+    /// <summary>
+    /// 英単語の後ろにしか付かない付属語。った は、英単語を動詞にした語 (typo|った・logo|った) の過去形。
+    /// 和語の動詞の過去形 (かえった・もった) は活用した形で 1 語になるので、日本語の語の後ろの った (きかえ|った) は切り間違い。
+    /// </summary>
+    internal static bool IsEnglishVerbAuxiliary(string kana) => kana == "った";
+
     /// <summary>kana が、活用する語の未然形 (あたら・うれ) か。</summary>
     internal static bool IsIrrealisForm(string kana) =>
         CommonConjugation.Value.Irrealis.Contains(kana) || RareConjugation.Value.Irrealis.Contains(kana);
@@ -162,13 +168,15 @@ internal sealed class JapaneseLexicon
     internal static bool IsFunctionWord(ReadOnlySpan<char> kana) => Function.Contains(kana);
 
     // 助詞・助動詞・よく付く語。1 文字でも語として数える。
+    // った は英単語の後ろの過去形 (IsEnglishVerbAuxiliary)。語でないと typo|っ|た の っ|た を語にならないかなとして読み、
+    // 英単語を最後の子音の手前で切った道 (typ|おった) より重くなる (#3170)
     private static readonly ImmutableArray<string> FunctionWords =
     [
         "は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "ね", "よ", "な", "わ", "さ", "ぞ", "ぜ",
         "だ", "です", "でし", "でしょ", "ます", "まし", "ませ", "ましょ", "た", "て", "で", "だっ", "ない", "なかっ", "なく", "なけれ",
         "たい", "たく", "たかっ", "れる", "れ", "られ", "られる", "せる", "せ", "させ", "させる", "ば", "う", "よう", "ん",
         "し", "する", "さ", "しろ", "すれ", "して", "した", "しない", "こと", "もの", "ので", "から", "まで", "より", "けど", "けれど",
-        "ながら", "って", "という", "では", "でも", "ください", "くださ", "ちゃ", "じゃ", "じゃない", "ちゃう", "いる", "い", "いた", "いて",
+        "ながら", "って", "った", "という", "では", "でも", "ください", "くださ", "ちゃ", "じゃ", "じゃない", "ちゃう", "いる", "い", "いた", "いて",
         "ある", "あり", "あっ", "おり", "おる", "ござい", "ございます", "だけ", "しか", "ほど", "くらい", "ぐらい", "など", "なら",
         "たら", "だら", "たり", "だり", "ずつ", "そう", "らしい", "みたい", "ほう", "とき", "ところ", "ため", "はず", "わけ",
         "ました", "ません", "ましょう", "ませんでした", "でした", "でしょう", "ている", "ていた", "てい", "てる", "てた", "ちゃった", "なかった", "たかった",

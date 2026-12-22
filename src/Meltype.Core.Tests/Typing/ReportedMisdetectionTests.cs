@@ -92,6 +92,16 @@ public static class ReportedMisdetectionTests
     }
 
     [Fact]
+    public static void PastTense_AfterEnglishWordEndingInVowel()
+    {
+        // 母音で終わる英単語 + った は 英単語 + った: typ + おった にしない (#3170)。って・ったら・ったので と揃える
+        Check(("typotta", "typoった"), ("logotta", "logoった"), ("typottanode", "typoったので"), ("typotteta", "typoってた"), ("typottara", "typoったら"),
+            // 逆向き: かなの語の音便 (かった・もった・おった・きかえった) と、かなで打つ外来語 + った (めもった・とまとった) は日本語。英単語 gotta は英字
+            // 和語の過去形は活用した形で 1 語なので、日本語の語の後ろの った (ぼち|きかえ|った) にしない
+            ("katta", "かった"), ("kikaetta", "きかえった"), ("botikikaetta", "botいきかえった"), ("motta", "もった"), ("otta", "おった"), ("batta", "ばった"), ("memotta", "めもった"), ("tomatotta", "とまとった"), ("gotta", "gotta"));
+    }
+
+    [Fact]
     public static void Sokuon_BeforeVoicedKanaIsEnglishConsonant()
     {
         // 語の境目の っ の後ろに濁音は来ないので、bug + が (ぶっ + が にしない: issue #1791)。1 語の外来語 (ばっぐ) は今までどおり

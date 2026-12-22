@@ -389,8 +389,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // 付属語だけを打った入力 (re) は、前に確定した語の続きなので付属語のまま。
             // 接続助詞の し も、未然形の後ろ (あたら|し・うれ|し) では語にならないかなとして読む。助詞の重みのままだと、形容詞の終わりの い を英単語に取った道 (あたら|し|iOS) が形容詞 + 切り替え (あたらしい|OS) より軽くなる。
             // 既知の制限: 未然形の綴りが英単語でもある語 (ため = tame) では、英単語 + し の道が語 + 切り替えより軽くなり、tameshiiOS が tame|し|iOS になる
+            // 英単語の後ろにしか付かない付属語 (った) は、英単語の後ろ以外では語にならないかなとして読む (ぼち|きかえ|った にしない)
             if (!edge.English && !edge.Neutral &&
-                (JapaneseLexicon.IsInflectionAuxiliary(edge.Kana) &&
+                (JapaneseLexicon.IsEnglishVerbAuxiliary(edge.Kana) && !state.IsEnglish ||
+                 JapaneseLexicon.IsInflectionAuxiliary(edge.Kana) &&
                  (state.IsEnglish || state.Side == Side.None && edge.End < length ||
                   from.Previous is not null && from.Edge is { English: false, Neutral: false } && !JapaneseLexicon.CanFollow(from.Edge.Kana, edge.Kana)) ||
                  edge is { Kana: "し", Particle: true } && from.Edge is { English: false, Neutral: false } && JapaneseLexicon.IsIrrealisForm(from.Edge.Kana)))
