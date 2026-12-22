@@ -46,6 +46,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     // 辞書に無いカタカナ語の 1 音 (小書きのかなは前のかなと 1 音)。最低でも語にならないかな 1 音の重みにして、
     // 知っている英単語 (deli = 1・日本語の中の deli = 1 + 切り替え) を譲らない
     private const double LoanwordMoraCost = 1;
+    // 外来語の音を含まない、辞書に無いカタカナ語 (べすぷら・ぽてち) に足す。かなの並びは前後の日本語の語も含めて 1 語にできるので、
+    // 足さないと 語 + 英単語 + 切り替え (この|cube|ください・これ|sha|する) と同じ重さになり、打った英単語をかなに読んでいた。
+    // 0.5 より重くすると、1 音の語 + 英単語 (ほ|rage = 3.5) に負ける略語 (ほらげ) が増える
+    private const double PlainLoanwordCost = 0.5;
     // 内閣告示「外来語の表記」の第 1 表・第 2 表で、外来語を書くためだけに使う音。
     // ゔ の行は除く: v は英単語の綴りに多く、ローマ字として読むと ゔ になる (revanced・onvif)
     private static readonly ImmutableArray<string> LoanwordSounds =
@@ -790,8 +794,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary>
-    /// 辞書に無いカタカナ語 (ゲームのキャラクターの名前 ぶれっでぃ #2740)。外来語の音を含むかなの並びを 1 つの語として読む。
-    /// かな 1 音ずつ (3) では、名前の途中の英単語 (ぶ|red|deli) より重くなる。
+    /// 辞書に無いカタカナ語 (ゲームのキャラクターの名前 ぶれっでぃ #2740・略語 べすぷら #2999)。かなの並びを 1 つの語として読む。
+    /// かな 1 音ずつ (3) では、語の途中の英単語 (ぶ|red|deli・be|sup|うら・pot|あいち) より重くなる。
+    /// 外来語の音を含まない並びは <see cref="PlainLoanwordCost"/> を足し、外来語の表記に無い小書きの母音を含む並びは語にしない。
     /// </summary>
     private static void AddLoanwords(JapaneseEdgeList list, Prepared prepared, IReadOnlyList<CompositionUnit> units, int start, int u)
     {
@@ -802,11 +807,14 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             reading += units[k].Kana;
             if (!hasLoanwordSound)
                 hasLoanwordSound = LoanwordSounds.Any(sound => reading.Contains(sound, StringComparison.Ordinal));
-            if (hasLoanwordSound)
-                list.Edges.Add((new LatticeEdge(start, prepared.RawOffsets[k + 1], false, reading, true, false),
-                    Math.Max(UnknownKanaCost, LoanwordMoraCost * reading.Count(c => !KanaChars.IsSmallKana(c)))));
+            // 外来語の表記に無い小書きの母音 (nebula の ぶぁ・swap の すぁ・log の ぉ) は、英単語の綴りをローマ字で読んだもの
+            if (!hasLoanwordSound && reading.AsSpan().IndexOfAny(SmallVowels) >= 0) continue;
+            list.Edges.Add((new LatticeEdge(start, prepared.RawOffsets[k + 1], false, reading, true, false),
+                Math.Max(UnknownKanaCost, LoanwordMoraCost * reading.Count(c => !KanaChars.IsSmallKana(c))) + (hasLoanwordSound ? 0 : PlainLoanwordCost)));
         }
     }
+
+    private static readonly SearchValues<char> SmallVowels = SearchValues.Create("ぁぃぅぇぉ");
 
     /// <summary><see cref="JapaneseEdges"/> が集める、start から始まる日本語の候補。</summary>
     private sealed class JapaneseEdgeList(ReadingLattice lattice, string text, int start, List<(LatticeEdge, double)> edges)
