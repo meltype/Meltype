@@ -243,6 +243,7 @@
 かぷろんさんへぷちる	カプロン酸ヘプチル	CH3(CH2)4COOCH2(CH2)5CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/81464
 かぷろんさんぺんちる	カプロン酸ペンチル	CH3(CH2)4COOCH2(CH2)3CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/10886
 かぷろんさんめちる	カプロン酸メチル	CH3(CH2)4COOCH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/7824
+かまんがんさんいおん	過マンガン酸イオン	MnO₄⁻	-	https://pubchem.ncbi.nlm.nih.gov/compound/24401
 かまんがんさんかりうむ	過マンガン酸カリウム	KMnO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/516875
 かようそさん	過ヨウ素酸	HIO4	MW	https://pubchem.ncbi.nlm.nih.gov/compound/65185
 かりうむいおん	カリウムイオン	K⁺	-	https://pubchem.ncbi.nlm.nih.gov/compound/813
@@ -930,7 +931,6 @@
 まんがん	マンガン	Mn	-	https://pubchem.ncbi.nlm.nih.gov/compound/23930
 まんがん2いおん	マンガン(II)イオン	Mn²⁺	-	https://pubchem.ncbi.nlm.nih.gov/compound/27854
 まんがん4いおん	マンガン(IV)イオン	Mn⁴⁺	-	https://pubchem.ncbi.nlm.nih.gov/compound/23930
-まんがんさんいおん	過マンガン酸イオン	MnO₄⁻	-	https://pubchem.ncbi.nlm.nih.gov/compound/24401
 まんがんさんかりうむ	マンガン酸カリウム	K2MnO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/160931
 まんのーす	マンノース	C6H12O6	MW	https://pubchem.ncbi.nlm.nih.gov/compound/18950
 みず	水	H2O	MW	https://pubchem.ncbi.nlm.nih.gov/compound/22247451

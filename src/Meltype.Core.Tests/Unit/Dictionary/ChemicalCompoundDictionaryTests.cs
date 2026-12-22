@@ -44,6 +44,8 @@ public static class ChemicalCompoundDictionaryTests
         Assert.True(ChemicalNameCatalog.Lookup("しくろぺんてん").Contains("C₅H₈"), "シクロペンテン");
         Assert.True(ChemicalNameCatalog.Lookup("1へきてん").IsEmpty, "1-ヘキテンは実在しない名前");
         Assert.True(ChemicalNameCatalog.Lookup("しくろおくたんせん").IsEmpty, "シクロオクタンエンは実在しない名前");
+        Assert.True(ChemicalNameCatalog.Lookup("かまんがんさんいおん").Contains("MnO₄⁻"), "過マンガン酸イオン");
+        Assert.True(ChemicalNameCatalog.Lookup("まんがんさんいおん").IsEmpty, "マンガン酸イオンは MnO₄⁻ ではない");
     }
 
     [Fact]
