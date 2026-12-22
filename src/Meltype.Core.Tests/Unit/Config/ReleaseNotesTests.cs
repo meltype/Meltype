@@ -5,36 +5,26 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-/// <summary>更新したあとの初めての起動で、リリースノートを一度だけ見せる (issue #1207)。</summary>
+/// <summary>初めての起動で使い方を、更新したあとの初めての起動でリリースノートを一度だけ見せる (issue #1207)。</summary>
 public static class ReleaseNotesTests
 {
     [Fact]
-    public static void ReleaseNotes_AreShownOnceAfterAnUpdate()
+    public static void StartupScreen_ShowsTheWelcomeOnceAndThenTheReleaseNotesOncePerVersion()
     {
-        Assert.True(new AppState { ReleaseNotesShown = "1.3.0" }.TakeReleaseNotes("1.3.1", firstRun: false, autoShow: true), "更新したら見せる");
-        Assert.True(new AppState().TakeReleaseNotes("1.3.1", firstRun: false, autoShow: true), "この仕組みが無い版からの更新でも見せる");
-        Assert.True(!new AppState().TakeReleaseNotes("1.3.1", firstRun: true, autoShow: true), "新しく入れたときは見せない");
-        Assert.True(!new AppState().TakeReleaseNotes("?", firstRun: false, autoShow: true), "版が分からなければ見せない");
-
-        var state = new AppState { ReleaseNotesShown = "1.3.0" };
-        Assert.True(!state.TakeReleaseNotes("1.3.1", firstRun: false, autoShow: false), "設定で自動表示を OFF にしたら見せない");
-        Assert.Equal("1.3.1", state.ReleaseNotesShown, "見せなくても、その版は見せたことにする");
-        Assert.True(!state.TakeReleaseNotes("1.3.1", firstRun: false, autoShow: true), "見せた版では、次からは見せない");
+        using var directory = new TempDirectory();
+        Assert.Equal(StartupScreen.Welcome, Take(directory, "1.3.0"), "初めての起動では使い方を見せる");
+        Assert.Equal(StartupScreen.None, Take(directory, "1.3.0"), "同じ版で起動し直したら何も見せない");
+        Assert.Equal(StartupScreen.ReleaseNotes, Take(directory, "1.3.1"), "更新したあとの初めての起動でリリースノートを見せる");
+        Assert.Equal(StartupScreen.None, Take(directory, "1.3.1"), "リリースノートは一度だけ見せる");
+        Assert.Equal(StartupScreen.None, Take(directory, "1.3.2", autoShow: false), "設定で自動表示を OFF にしたら見せない");
+        Assert.Equal(StartupScreen.None, Take(directory, "1.3.2"), "見せなくても、その版は見せたことにする");
+        Assert.Equal(StartupScreen.None, Take(directory, "?"), "版が分からなければ見せない");
 
         Assert.True(new Settings().ShowReleaseNotesAfterUpdate, "標準では更新後に見せる");
-        Assert.True(!new Settings().ProfileValues().ContainsKey(nameof(Settings.ShowReleaseNotesAfterUpdate)), "プロファイルでは変えない");
     }
 
-    [Fact]
-    public static void ReleaseNotesAtStartup_AreNotShownBeforeTheFirstShownVersionIsKept()
-    {
-        // Mac・Linux には初めての起動の印が無いので、リリースノートを一度も見せていなければ初めての起動とする
-        using var directory = new TempDirectory();
-        Assert.True(!AppState.TakeReleaseNotesAtStartup(directory.Path, "1.3.0", autoShow: true), "初めての起動では見せない");
-        Assert.True(!AppState.TakeReleaseNotesAtStartup(directory.Path, "1.3.0", autoShow: true), "同じ版で起動し直しても見せない");
-        Assert.True(AppState.TakeReleaseNotesAtStartup(directory.Path, "1.3.1", autoShow: true), "更新したあとの初めての起動で見せる");
-        Assert.True(!AppState.TakeReleaseNotesAtStartup(directory.Path, "1.3.1", autoShow: true), "一度だけ見せる");
-    }
+    static StartupScreen Take(TempDirectory directory, string version, bool autoShow = true) =>
+        AppState.TakeStartupScreenOf(directory.Path, version, autoShow);
 
     [Fact]
     public static void ReleaseNotes_AreSplitIntoDecoratedLines()
@@ -50,7 +40,7 @@ public static class ReleaseNotesTests
 
             - **項目** です (#1749)。
               - 入れ子です。
-            - <img src="https://example.com/linux.svg" alt="Linux:" height="24"> **タグ** です。
+            - <img src="https://example.com/docs/images/tags/linux.svg" alt="Linux:" height="24"> **タグ** です。
             - [報告フォーム](https://example.com/report) から送れます。
 
             **Full Changelog**: https://example.com/compare
@@ -82,7 +72,10 @@ public static class ReleaseNotesTests
         Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, nested.Kind);
         Assert.Equal(2, nested.Indent, "入れ子の字下げは残す");
 
-        Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, Find(lines, "Linux: タグ です。").Kind);
+        var tagged = Find(lines, "Linux タグ です。");
+        Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, tagged.Kind);
+        Assert.Equal(new ReleaseNotesMarkdown.Span("Linux", Tag: ReleaseNotesMarkdown.OsTag.Linux), tagged.Spans[0], "OS のタグの画像は、: を外した名前のタグにする");
+        Assert.True(tagged.Spans.Skip(1).All(span => span.Tag is null), "タグの後ろの文字はタグにしない");
 
         var link = Find(lines, "報告フォーム から送れます。");
         Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, link.Kind);
@@ -95,11 +88,31 @@ public static class ReleaseNotesTests
         static string Plain(ReleaseNotesMarkdown.Line line) => string.Concat(line.Spans.Select(s => s.Text));
     }
 
+    /// <summary>タグの画像を足して <see cref="ReleaseNotesMarkdown.OsTag"/> に足し忘れると、設定アプリではタグにならず文字のまま出る。</summary>
+    [Fact]
+    public static void EveryTagImage_IsAnOsTag()
+    {
+        var images = Directory.GetFiles(Path.Combine(RepositoryRoot(), "docs", "images", "tags"), "*.svg");
+        Assert.NotEmpty(images);
+        foreach (var name in images.Select(Path.GetFileName))
+        {
+            var line = ReleaseNotesMarkdown.Parse($"""- <img src="https://example.com/docs/images/tags/{name}" alt="OS:" height="24"> 項目""").Single();
+            Assert.True(line.Spans[0].Tag is not null, $"{name} に合う OsTag が無い");
+        }
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Meltype.sln"))) return directory.FullName;
+        throw new InvalidOperationException("Meltype.sln のあるフォルダーが見つからない");
+    }
+
     [Fact]
     public static void ReleaseUrls_PointToTheTagAndTheList()
     {
         Assert.Equal("https://github.com/meltype/Meltype/releases/tag/v1.3.1-pre.3", ProjectInfo.ReleaseUrl("1.3.1-pre.3"));
         Assert.Equal("https://github.com/meltype/Meltype/releases", ProjectInfo.ReleasesUrl);
-        Assert.True(!new Settings().ToJson().Contains(nameof(AppState.ReleaseNotesShown)), "config.json (プロファイル) には入れない");
+        Assert.True(!new Settings().ToJson().Contains(nameof(AppState.ReleaseNotesShown)), "config.json には入れない");
     }
 }

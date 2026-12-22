@@ -2,14 +2,13 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
-using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Input;
 
 namespace Meltype;
 
 /// <summary>
-/// Meltype.exe のアプリの部分: 設定、キーボードフック (登録画面のキーの取り込み・Ctrl + 半角/全角 の一時停止・打鍵数)。
+/// Meltype.exe のアプリの部分: 設定、キーボードフック (登録画面のキーの取り込み・打鍵数)。
 /// 入力の判断はしない。フックのキーは、動作モードが Meltype キーボードのときだけ <see cref="Keyboard.KeyboardFront"/> に渡す
 /// (Meltype IME は TSF の DLL が受け取る)。
 /// </summary>
@@ -31,11 +30,6 @@ internal sealed class MeltypeEngine : IDisposable
 
     /// <summary>動作モードに Meltype IME を選んだが、使えないので Meltype キーボードで動かしている。どのスレッドからも呼ばれる。</summary>
     public event Action? TsfUnavailable;
-
-    /// <summary>Ctrl + 半角/全角 が押された (フックのスレッドから呼ばれる。受け取った側で UI スレッドに移して切り替える)。</summary>
-    public event Action? ToggleRequested;
-
-    private readonly HashSet<int> _toggleKeyDown = [];
 
     private readonly KeyCounter _keyCounter;
 
@@ -109,9 +103,6 @@ internal sealed class MeltypeEngine : IDisposable
         EditSettings(settings => settings.Mode = InputMode.Keyboard);
     }
 
-    /// <summary>前面のアプリの独自の種類 (自動判定・ライブ変換) を反映した設定。</summary>
-    public Settings AppSettings => _running.ForApp(_foreground.Current.ProcessName);
-
     /// <summary>Meltype キーボード (UI スレッドで作ったもの)。</summary>
     public Keyboard.KeyboardFront? Keyboard { get; set; }
 
@@ -125,15 +116,6 @@ internal sealed class MeltypeEngine : IDisposable
     {
         _monitor.Start();
         Log.Info($"Meltype を開始しました (モード: {_running.Mode}, 有効: {(_running.Enabled ? "ON" : "OFF")})。");
-    }
-
-    public bool Enabled
-    {
-        get => _settings.Enabled;
-        set
-        {
-            EditSettings(settings => settings.Enabled = value);
-        }
     }
 
     private bool OnKey(KeyEvent e)
@@ -153,14 +135,6 @@ internal sealed class MeltypeEngine : IDisposable
         }
         if (e.Injected) return false;
         _keyCounter.Count(e, DateTime.Now, KeyCountAllowed(settings));
-        if (e.IsUp && _toggleKeyDown.Remove(e.Vk)) return true;
-        // Ctrl + 半角/全角: Meltype 全体の有効/無効 (どちらのモードでも)。変換ボックスの後始末が要るので切り替え自体は UI スレッドで行う。
-        if (VirtualKeys.IsHankakuZenkaku(e.Vk) && e.IsDown && IsDown(VirtualKeys.Control))
-        {
-            _toggleKeyDown.Add(e.Vk);
-            ToggleRequested?.Invoke();
-            return true;
-        }
         return settings.Mode == InputMode.Keyboard ? Keyboard?.OnKey(e) == true : ImeServer?.OnKey(e, _foreground.Current) == true;
     }
 
@@ -200,7 +174,7 @@ internal sealed class MeltypeEngine : IDisposable
 
     /// <summary>
     /// config.json を読み直してから change で 1 項目を変えて保存する (設定アプリが直前に書いた値を戻さない)。
-    /// 保存できなくても、このプロセスでは変えた設定を使う (一時停止などが効かなくならないように)。
+    /// 保存できなくても、このプロセスでは変えた設定を使う (動作モードを Meltype IME にしたのが効かなくならないように)。
     /// </summary>
     public void EditSettings(Action<Settings> change) => Runtime.Settings.Edit(settings =>
     {
@@ -223,8 +197,6 @@ internal sealed class MeltypeEngine : IDisposable
 
     /// <summary>動かす動作モードを Meltype IME に変えたか (選んでも使えなければ Meltype キーボードのまま)。</summary>
     internal static bool SwitchesToTsf(InputMode previous, InputMode next) => previous != InputMode.Tsf && next == InputMode.Tsf;
-
-    public DetectionResult Evaluate(string letters) => Runtime.Evaluate(letters, final: false, _settings);
 
     private static bool IsDown(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
 

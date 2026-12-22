@@ -158,6 +158,24 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void EnglishAnswers_MustBeCandidatesForTheReading()
+    {
+        // #2563: one は英単語としては正しい。読みと合うかは Mozc の候補で確かめる。
+        using var server = new FakeServer { Answer = p => ReadingIn(p) == "えいすう" ? "assuesu" : "one" };
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "わん" => "わん\x1fワン\x1fone",
+            "えいすう" => "えいすう\x1f英数",
+            _ => "おん\x1f音",
+        }));
+        using var zenzai = Zenzai(server, mozc);
+        var hybrid = new HybridConverter(mozc, () => zenzai);
+        Assert.Equal("音", hybrid.ConvertClauses("おん", null)!.Single().Text, "辞書にない読みで one にしない");
+        Assert.Equal("英数", hybrid.ConvertClauses("えいすう", null)!.Single().Text, "未知の綴りで上書きしない");
+        Assert.Equal("one", hybrid.ConvertClauses("わん", null)!.Single().Text, "辞書にある英単語は使える");
+    }
+
+    [Fact]
     public static void Answers_ThatMozcCandidatesCannotBuild_AreNotUsed()
     {
         // 辞書 (Mozc の候補) で作れない答えは使わない。モデルが読みを英字に書き換えた (#3007 のほか、ざい → Zei)・打った記号を落とした・読みに無いものを続けた答え
@@ -248,10 +266,9 @@ public static class ZenzaiConverterTests
         using var mozc = FakeMozc.Converter();
         var hybrid = new HybridConverter(mozc);
 
-        // 裏のスレッドで Mozc に聞き終えると、全部まとめて消す (予測変換の語句は最後に消す)
-        runtime.ForgetZenzaiHallucinations(hybrid);
-        // (時間の上限は、壊れて終わらないときに止めるため)
-        Assert.True(SpinWait.SpinUntil(() => !runtime.Phrases.Entries().Any(e => e is ("なまえは", "名前は魚のは") or ("おせわに", "お世話になっております")), 15000), "消し終えない");
+        // 裏のスレッドで Mozc に聞いて消し終えるのを待つ (待たずに終えると、裏のスレッドが書いている間に一時フォルダーを消す。
+        // 時間の上限は、壊れて終わらないときに止めるため)
+        Assert.True(runtime.ForgetZenzaiHallucinations(hybrid).Wait(15000), "消し終えない");
         foreach (var e in conversions.Take(2)) Assert.True(runtime.History.Get(e[0]) is null, $"{e[0]} → {e[1]} は消す");
         foreach (var e in conversions.Skip(2)) Assert.Equal(e[1], runtime.History.Get(e[0]), $"{e[0]} → {e[1]} は残す");
         Assert.Equal("名前は", string.Join(",", runtime.Phrases.StartingWith("なま")), "予測変換の語句も消す");
@@ -769,6 +786,7 @@ public static class ZenzaiConverterTests
     {
         var arguments = ZenzaiConverter.ServerArguments("model.gguf");
         Assert.Equal("0", arguments[arguments.IndexOf("--port") + 1], "ポートは llama-server が選ぶ");
+        Assert.Equal("0", arguments[arguments.IndexOf("--cache-ram") + 1], "過去のプロンプトの KV キャッシュを RAM に溜めない");
         Assert.True(arguments.Contains("--no-slots") && arguments.Contains("--no-webui"), "使わない機能は出さない: " + string.Join(" ", arguments));
         Assert.True(!arguments.Contains("--api-key"), "API キーは引数で渡さない");
         Assert.True(arguments[arguments.IndexOf("-ngl") + 1] == "0" && !arguments.Contains("--device"), "CPU だけで計算する: " + string.Join(" ", arguments));

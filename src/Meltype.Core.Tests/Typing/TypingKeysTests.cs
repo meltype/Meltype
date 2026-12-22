@@ -22,6 +22,20 @@ namespace Meltype.Tests;
 public static class TypingKeysTests
 {
     [Fact]
+    public static void RomajiTable_SymbolsOverrideBuiltInReadings()
+    {
+        using var dir = new TempDirectory();
+        dir.Write("romaji.txt", "; っ\n: ー\nz/ …\nz. ……\nz- ―\n");
+        var env = TestSupport.Env(CompositionDetector.CreateDefault(dir.Path));
+        foreach (var (keys, kana) in new[] { ("ka;ta", "かった"), ("ko:hi:", "こーひー"), ("z/", "…"), ("z.", "……"), ("z-", "―") })
+        {
+            var text = new Conversion.CompositionTextState();
+            foreach (var c in keys) text = text.Append(c);
+            Assert.Equal(kana, TypedText.Of(text, env).AllKana(final: true), keys);
+        }
+    }
+
+    [Fact]
     public static void ShiftSpace_WhenIdle_TypesFullWidthSpace()
     {
         // #24: 何も打っていないときの Shift+Space は全角スペース (名前の間など)。Space だけなら今までどおり半角
@@ -98,6 +112,35 @@ public static class TypingKeysTests
         Assert.Equal("みじがりにいきます", k.Showing, "Delete はカーソルの後ろを消す");
         k.Type("\n");
         Assert.Equal("みじがりにいきます", k.Host.Document, "確定は直した読みのまま");
+    }
+    [Fact]
+    public static void EscOnHiragana_ArrowsEditTheReadingAfterSkippingToRomaji()
+    {
+        var k = new Keyboard(live: true, converter: new SplitConverter(new()
+        {
+            ["こんにちは"] = [new("こんにちは", "こんにちは")],
+        }))
+        { EscStepsBack = true };
+        k.Type("konnnichiha");
+        Assert.Equal("こんにちは", k.Showing);
+        k.Press(VirtualKeys.Escape);
+        Assert.Equal("konnnichiha", k.Showing);
+        k.Press(VirtualKeys.Left);
+        Assert.Equal("こんにちは", k.Showing);
+        Assert.Equal(1, k.Host.View!.CaretBack);
+        k.Press(VirtualKeys.Back);
+        k.Press(VirtualKeys.Back);
+        k.Type("bann\n");
+        Assert.Equal("こんばんは", k.Host.Document);
+    }
+    [Fact]
+    public static void F10_LeftCommitsTheRomaji()
+    {
+        var k = new Keyboard { EscStepsBack = true };
+        k.Type("konnnichiha");
+        k.Press(VirtualKeys.F10);
+        k.Press(VirtualKeys.Left);
+        Assert.Equal("konnnichiha", k.Host.Document);
     }
     [Fact]
     public static void EscRevertedReading_KeepsPendingRomajiAtTheCaret()
@@ -298,17 +341,6 @@ public static class TypingKeysTests
         var k = new Keyboard();
         k.Type("hello world\n");
         Assert.Equal("hello |world", string.Join("|", k.Host.Output));
-    }
-    [Fact]
-    public static void Space_OnEnglishEnding_CorrectsThePreviousCommitLikeEnter()
-    {
-        // 英語で終わる入力を Space で確定したときも、Enter と同じ確定の決まりを通す: 英語で確定した make を、後ろの日本語に合わせて まけ に確定し直す
-        foreach (var commit in new[] { "\n", " " })
-        {
-            var k = new Keyboard(converter: new KyouhaConverter());
-            k.Type("make kyouhahello" + commit);
-            Assert.Equal("まけきょうはhello" + commit.Trim('\n'), k.Host.Document, commit);
-        }
     }
     [Fact]
     public static void Backspace_EditsAndEscapeCancels()

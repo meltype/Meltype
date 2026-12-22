@@ -154,6 +154,22 @@ public static class UtilityConversionTests
     }
 
     [Fact]
+    public static void StockCodes_OfferCompanyNames()
+    {
+        var history = new ConversionHistory(null);
+        var k = new Keyboard(history: history);
+        k.Type("5253 ");
+        var candidates = k.Host.View!.Candidates;
+        Assert.Equal("5253", candidates[0], "ふつうの数が先");
+        Assert.True(candidates.Contains("カバー(株)"), string.Join(",", candidates));
+        Choose(new Keyboard(history: history), "7203", "トヨタ自動車(株)");
+        Assert.Equal("トヨタ自動車(株)", history.Get("7203"), "選んだ社名は覚える");
+        var sentence = new Keyboard();
+        sentence.Type("5253kabu ");
+        Assert.True(!sentence.Host.View!.Candidates.Contains("カバー(株)"), "文の途中のコードには出さない");
+    }
+
+    [Fact]
     public static void StaleLearning_IsDroppedWhenLoaded()
     {
         // 前の版が覚えてしまった日時・版・時候の挨拶・クリップボードの文字は、読み込むときに捨てる。普通の語は残す
@@ -242,8 +258,8 @@ public static class UtilityConversionTests
         foreach (var phrase in new[] { "ひとくち", "ひとつき", "ひととき", "ひとめ", "かねとひと", "いしとき", "にほんにいく", "きのうにいった",
             "きにかける", "ひにかける", "めにみる", "てにいれる", "みみにいれる", "こころにきめる", "かいにいく", "やまにのぼる", "かわにいく", "いしにかく" })
             Assert.True(Kanji(phrase).Count == 0, phrase);
-        // よく使う語 (readings.txt と語の辞書の読み) とカタカナ語は、どれも呼び名の並びにならない。なれば、普通の変換が漢字の候補に置き換わる
-        foreach (var (name, text) in new[] { ("よく使う語", Detection.CommonReadings.ReadText()), ("katakana.txt", Libraries.Lexicon.DictionarySource.ReadEmbedded("katakana.txt")) })
+        // よく使う語 (readings.generated.txt と語の辞書の読み) とカタカナ語は、どれも呼び名の並びにならない。なれば、普通の変換が漢字の候補に置き換わる
+        foreach (var (name, text) in new[] { ("よく使う語", Detection.CommonReadings.ReadText()), ("katakana.generated.txt", Libraries.Lexicon.DictionarySource.ReadEmbedded("katakana.generated.txt")) })
         {
             var words = Libraries.Lexicon.DictionarySource.DataLines(text).Select(l => l.Split('\t')[0]);
             Assert.Equal("", string.Join(",", words.Where(w => Kanji(w).Count > 0).Take(10)), name);

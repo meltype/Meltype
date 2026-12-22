@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// JMdict (EDRDG、CC BY-SA 4.0) から、英単語とそのカタカナ表記の表 dictionaries/tables/katakana-spellings.txt を作る。
+// JMdict (EDRDG、CC BY-SA 4.0) から、英単語とそのカタカナ表記の表 dictionaries/special/katakana-spellings.generated.txt を作る。
 // 英語と判定した語 (export) を変換したとき、候補にカタカナ表記 (エクスポート) を出すのに使う。
-//   node tools/make-katakana-spellings.ts JMdict_e.xml dictionaries/tables/english-words.txt cmudict.dict > dictionaries/tables/katakana-spellings.txt
+//   node tools/make-katakana-spellings.ts JMdict_e.xml dictionaries/special/english-words.generated.txt cmudict.dict > dictionaries/special/katakana-spellings.generated.txt
 // cmudict.dict は https://github.com/cmusphinx/cmudict の発音辞書 (BSD-2-Clause)。生成時の照合にだけ使う。
 // 形式は「英単語 カタカナ カタカナ …」。
 // 入れるのは、漢字の書き方の無いカタカナ語で、英訳が英単語 1 語のもの (エクスポート = export)。括弧の説明は外す。
 // 英訳は綴りとは限らない (ビスケット = cookie)。CMUdict の発音とカタカナの子音の並びが一致する組だけを残す。
 // 母音・長音・促音の違いは許す。厳密な音訳ではないので同音の別語までは区別できず、未収録語・読みの違いの大きい語は入らない。
 // 英語以外から来た語 (アルバイト)・和製英語 (ナイター)・擬音語や俗語 (ブツブツ = grunt) は、英語の綴りの読みでないので入れない。
-// 英単語は、よく使う英単語の一覧 (english-words.txt) にある語だけ。まれな英訳まで入れると、ふつうの英語の文で出る候補が増える。
+// 英単語は、よく使う英単語の一覧 (english-words.generated.txt) にある語だけ。まれな英訳まで入れると、ふつうの英語の文で出る候補が増える。
 import fs from "node:fs";
 
 const xml = fs.readFileSync(process.argv[2]!, "utf8");

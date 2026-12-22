@@ -32,7 +32,7 @@ public static class PackedDictionaryTests
     [Fact]
     public static void PackedWordSet_FirstFieldTakesTheTextBeforeTheTab()
     {
-        // readings.txt の形 (読み [TAB] 活用の種類、行末の \r)
+        // readings.generated.txt の形 (読み [TAB] 活用の種類、行末の \r)
         var set = PackedWordSet.FromLines("# 読み\r\nかく\tv5k\r\nたべる\tv1\r\nきょう\r\n", firstField: true);
         Assert.Equal(3, set.Count);
         foreach (var word in (string[])["かく", "たべる", "きょう"]) Assert.True(set.Contains(word), word);

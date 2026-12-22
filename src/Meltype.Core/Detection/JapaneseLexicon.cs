@@ -84,7 +84,7 @@ internal sealed class JapaneseLexicon
     // 同梱の読み (CommonReadings) から作った付属語・活用した形。Load で作る一覧と、日英の区切り (ReadingLattice) で共有する
     private static readonly Lazy<Conjugation> CommonConjugation = new(() => ParseWithFunctionWords(CommonReadings.ReadText(), CommonReadings.Words));
 
-    // readings-rare.txt の語の活用した形 (かんれんづけ)
+    // readings-rare.generated.txt の語の活用した形 (かんれんづけ)
     private static readonly Lazy<Conjugation> RareConjugation = new(() =>
         // 短い読みを足しても、そこから 2 文字以下の活用形 (くべる → くべ = cube) は作らない。
         Conjugation.Parse(CommonReadings.RareText(), form => form.Length >= 3 && !CommonReadings.Rare.Contains(form), []));
@@ -142,7 +142,7 @@ internal sealed class JapaneseLexicon
     /// <summary>kana が、同梱の読み・付属語・活用した形のどれかの頭か。</summary>
     internal static bool CommonHasPrefix(ReadOnlySpan<char> kana) => CommonReadings.Words.HasPrefix(kana) || CommonConjugation.Value.Forms.HasPrefix(kana);
 
-    /// <summary>kana が、よく使う語でない語の読み (readings-rare.txt) かその活用した形か。</summary>
+    /// <summary>kana が、よく使う語でない語の読み (readings-rare.generated.txt) かその活用した形か。</summary>
     internal static bool IsRareWord(ReadOnlySpan<char> kana) => CommonReadings.Rare.Contains(kana) || RareConjugation.Value.Forms.Contains(kana);
 
     /// <summary>kana が、よく使う語でない語の読みかその活用した形の頭か。</summary>

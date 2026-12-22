@@ -1,7 +1,7 @@
 # Meltype 語の辞書: ジャンルの無い語 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # Mozc (変換エンジン) が出せない語・文節を間違える語のうち、ほかの語の辞書のジャンルに入らない語。
-# Mozc が知っているけど、スコアリングを間違える語句は入れない (dictionaries/special/cheap-zenzai-clone.txt)。
+# Mozc が知っているけど、スコアリングを間違える語句は入れない (Zenzai が出せる語句は dictionaries/special/cheap-zenzai-clone.txt。Zenzai も出せない語句はどの辞書にも入れない)。
 # 報告された例は src/Meltype.Core.DevTools/data/issue-cases.tsv にも書く。Mozc を更新して例が辞書なしで通るようになった語句は消す。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)。動詞・形容詞は終止形を CLASS と一緒に書く
 # Mozc の辞書に無い読みの語
@@ -34,6 +34,14 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 長周期	CLASS NOUN	READING ちょうしゅうき
 # チャットで使う略語
 隙自語	CLASS NOUN	READING すきじご	READING すきじがたり	READING すきじかたり	READING すきじがた
+# Issue #3026・#2971 (Mozc は いち|い・め|けん と分ける)
+一意	CLASS NOUN	READING いちい
+目検	CLASS SURU_NOUN	READING めけん
+# Issue #3373 (週刊少年ジャンプの作品名)
+マッシュル	CLASS PROPER_NOUN	READING まっしゅる
+# 英字とかなが混ざる読みの語。英字の部分は、当てる大文字・小文字で書く (IgG は igg・IgG で打つと当たり、IGG では当たらない)
+IgG阻害薬	CLASS NOUN	READING IgGそがいやく
+未踏ジュニア	CLASS PROPER_NOUN	READING みとうjr
 # 辞書追加リクエストのメモの語
 蛍石	CLASS NOUN	READING けいせき
 珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん
@@ -123,7 +131,7 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 通る	CLASS VERB_GODAN_R	READING とうる
 通す	CLASS VERB_GODAN_S	READING とうす
 通り	CLASS NOUN	READING とうり
-# 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.txt に無い読み)。
+# 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.generated.txt に無い読み)。
 # Mozc が出せる語も書く。判定は RARE の読みを、よく使う語でない語として扱う (WordDictionary.JudgingTexts)
 ほんと	CLASS NOUN	READING ほんと
 ほんとに	CLASS NOUN	READING ほんとに
@@ -156,6 +164,10 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 ブッダ	CLASS PROPER_NOUN	READING ぶっだ
 ウィリアム	CLASS PROPER_NOUN	READING うぃりあむ
 パルマ	CLASS PROPER_NOUN	READING ぱるま
+# getto が get + と (#3022)、pityon が pit + よん (#2965)、IPAminchou が IPAm + いんちょう (#2966) になっていた
+ゲット	CLASS SURU_NOUN	READING げっと
+ぴちょん	CLASS INTERJECTION	READING ぴちょん
+明朝	CLASS NOUN	READING みんちょう
 # kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、shitee が しtee、yabee が やbee になっていた (辞書追加リクエストのメモ)。
 # ちじめる・みょん・りぐれ はこのファイルの上の語、してえ・やべ は dictionaries/special/cheap-zenzai-clone.txt の語の読みで日本語の語になる
 ケバブ	CLASS NOUN	READING けばぶ
@@ -178,3 +190,7 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 あそびてえ	CLASS INTERJECTION	READING あそびてえ
 やすみてえ	CLASS INTERJECTION	READING やすみてえ
 やべえ	CLASS INTERJECTION	READING やべえ
+# 辞書追加リクエストのメモの語。きちぃ (きつい のくだけた言い方) が 基地ぃ、ぴんどめ (pindome) が ピンdome、すぺしゃりて (supesyarite) が スペシャrite になっていた
+きちぃ	CLASS INTERJECTION	READING きちぃ
+ピン留め	CLASS NOUN	READING ぴんどめ
+スペシャリテ	CLASS NOUN	READING すぺしゃりて

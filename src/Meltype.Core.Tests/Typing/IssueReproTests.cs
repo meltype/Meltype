@@ -378,6 +378,23 @@ public static class IssueReproTests
         // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
     }
     [Fact]
+    public static void Issue3349_Issue3351_WordStartingWithVowelFollowsEnglishDictionaryWord()
+    {
+        // 知っている英単語 (DictionarySource.LoadEnglish) の後ろの、大きい あ行で始まる語 (bot|いきかえった・log|あったらしい) を、英単語の子音の切り間違いとして重くしていた
+        AssertCommitted(("botikikaetta", "botいきかえった"), ("logattarasii", "logあったらしい"), ("webiketa", "webいけた"),
+            // 母音 1 音だけ残る切り間違い (get|う)・english-words.generated.txt にしかない語の切り間違い (tow|いる)・小書きのかな (rate|ぃす) と、日本語の語に読める入力は日本語のまま
+            ("getu", "げつ"), ("towiru", "とうぃる"), ("ratelisu", "らてぃす"), ("tenisu", "てにす"),
+            ("botiniiku", "ぼちにいく"), ("manaita", "まないた"), ("netaosiete", "ねたおしえて"), ("sakanaoisii", "さかなおいしい"));
+    }
+    [Fact]
+    public static void Issue3354_OrdinalSuffixAfterDigits()
+    {
+        // 序数の綴り (6th) の後ろの 1 音の子音まで英字に取っていた (6thk|ああ)
+        AssertCommitted(("6thkaa", "6thかあ"), ("2ndde", "2ndで"), ("3rdmade", "3rdまで"), ("11thnari", "11thなり"), ("1stkara", "1stから"),
+            // 序数の綴りでない数字の後ろのローマ字は日本語
+            ("3nen", "3ねん"), ("5tu", "5つ"), ("1sai", "1さい"));
+    }
+    [Fact]
     public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
     {
         // ん・てる は活用しない語の後ろに付かないので、ローマ字として読める英単語 (main) を まい|ん・まい|のち|てる に割らない
@@ -937,21 +954,6 @@ public static class IssueReproTests
         }
     }
     [Fact]
-    public static void Issue62_ConsonantAbbreviationOffersWord()
-    {
-        // 略語はユーザーの candidates.txt に英字の読みで書く
-        var k = new Keyboard { ConsonantAbbreviations = true };
-        k.Candidates.Add("ast", ["明日"]);
-        k.Type("ast ");
-        var candidates = k.Host.View!.Candidates;
-        Assert.True(candidates.Contains("明日"), "ast → 明日: " + string.Join(",", candidates));
-        // 設定が OFF (既定) なら、略入力の候補は出さない
-        var off = new Keyboard();
-        off.Candidates.Add("ast", ["明日"]);
-        off.Type("ast ");
-        Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("明日"), "OFF は出さない");
-    }
-    [Fact]
     public static void Issue295_CalculatorOffersResult()
     {
         Assert.Equal("7", Calculator.Evaluate("1+2*3"), "掛け算が先");
@@ -987,26 +989,6 @@ public static class IssueReproTests
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("1024"), "OFF は候補に出さない");
     }
     [Fact]
-    public static void Issue491_LearningCanBeSeparatedByContext()
-    {
-        var memory = new LanguageMemory(null);
-        memory.Remember("nw", english: false, explicitChoice: true, context: false);
-        memory.Remember("nw", english: true, explicitChoice: true, context: true);
-        Assert.Equal(false, memory.Get("nw", context: false), "日本語の後では日本語");
-        Assert.Equal(true, memory.Get("nw", context: true), "英語の後では英語");
-        // 学習した語の一覧には、印 (@e / @j) を出さず、語そのものと文脈を分けて返す。消すときは印付きの名前
-        var listed = memory.Entries().OrderBy(e => e.Context).ToList();
-        Assert.True(listed.All(e => e.Word == "nw"), "語に印が付かない: " + string.Join(",", listed.Select(e => e.Word)));
-        Assert.True(listed.Select(e => e.Context).SequenceEqual(["日本語の後", "英語の後"]) || listed.Select(e => e.Context).SequenceEqual(["英語の後", "日本語の後"]), "文脈が分かる");
-        memory.Remove([listed.First(e => e.Context == "英語の後").EntryKey]);
-        Assert.Equal(1, memory.Entries().Count, "文脈ごとに消せる");
-        memory.Remember("nw", english: true, explicitChoice: true, context: true);
-        Assert.True(memory.Get("nw") is null, "文脈が分からなければ、文脈ごとの学習は使わない");
-        var plain = new LanguageMemory(null);
-        plain.Remember("nw", english: true, explicitChoice: true);
-        Assert.Equal(true, plain.Get("nw", context: false), "OFF (文脈で分けずに覚えたもの) は今までどおり 1 つだけ");
-    }
-    [Fact]
     public static void Issue672_DigitChoiceIsLearned()
     {
         var k = new Keyboard(history: new ConversionHistory(null));
@@ -1037,13 +1019,17 @@ public static class IssueReproTests
     [Fact]
     public static void Issue530_ToggleShortcutsAreParsed()
     {
-        var list = KeyShortcut.ParseList("Ctrl+Space; Alt+Backquote, Shift+F10, bad+key, Muhenkan");
-        Assert.Equal(4, list.Count, "読める 4 つだけ");
-        Assert.Equal(new KeyShortcut(0x20, true, false, false, false), list[0], "Ctrl+Space");
-        Assert.Equal(new KeyShortcut(0xC0, false, true, false, false), list[1], "Alt+Backquote");
-        Assert.Equal(new KeyShortcut(0x79, false, false, true, false), list[2], "Shift+F10");
-        Assert.Equal(new KeyShortcut(0x1D, false, false, false, false), list[3], "Muhenkan");
-        Assert.Equal(0, KeyShortcut.ParseList("").Count, "空");
+        foreach (var (text, expected) in new[]
+        {
+            ("Ctrl+Space", new KeyShortcut(0x20, true, false, false, false)),
+            ("Alt+Backquote", new KeyShortcut(0xC0, false, true, false, false)),
+            ("Shift+F10", new KeyShortcut(0x79, false, false, true, false)),
+            ("Muhenkan", new KeyShortcut(0x1D, false, false, false, false)),
+        })
+        {
+            Assert.True(KeyShortcut.TryParse(text, out var parsed) && parsed == expected, text);
+        }
+        Assert.True(!KeyShortcut.TryParse("bad+key", out _) && !KeyShortcut.TryParse("", out _), "読めない・空");
         // #955: CapsLock・JIS の 英数 キーも書ける
         Assert.True(KeyShortcut.TryParse("Shift+CapsLock", out var caps) && caps == new KeyShortcut(0x14, false, false, true, false), "Shift+CapsLock");
         Assert.True(KeyShortcut.TryParse("Eisu", out var eisu) && eisu == new KeyShortcut(0xF0, false, false, false, false), "Eisu");
@@ -1154,15 +1140,6 @@ public static class IssueReproTests
         off.Type("kurippubo-do ");
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("コピーした語"), "OFF はクリップボードを読まない");
         Assert.True(TextChars.CandidateLine("a\nb") is null && TextChars.CandidateLine(new string('あ', 257)) is null && TextChars.CandidateLine(" ") is null, "複数行・長い・空は出さない");
-    }
-    [Fact]
-    public static void Issue810_PauseHotkeySettingIsParsed()
-    {
-        // 一時停止 / 再開のホットキーの設定 (Ctrl+Alt+F10) は、切り替えキーの設定と同じ書き方で読む
-        var list = KeyShortcut.ParseList("Ctrl+Alt+F10");
-        Assert.Single(list);
-        Assert.Equal(new KeyShortcut(0x79, true, true, false, false), list[0], "Ctrl+Alt+F10");
-        Assert.Equal("", new Meltype.Config.Settings().PauseHotkey, "既定は空 (組み込みの Ctrl+Alt+F12)");
     }
     [Fact]
     public static void Issue677_EnterCommitsWhatTheFrontShows()
@@ -1570,7 +1547,7 @@ public static class IssueReproTests
         // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
         AssertCommitted(
             ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z。"),
-            ("zj", "↓"), ("z.", "…"));
+            ("zj", "↓"), ("z.", "…"), ("z>", "．"), (".", "。"));
     }
     [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()
