@@ -6,6 +6,9 @@ Make sure you have time	Make sure you have time
 PR no review	PR のreview
 Python no repo	Python のrepo
 Taro ha	Taro は
+# 技術用語の後ろも同じ (#1633)。よく使う英単語の一覧にもある語 (Make sure) は英文の始まり
+const no	const の
+enum to	enum と
 # 英文の始まりでも、空白を入れずに続けた日本語は日本語のまま
 meeting nojikan	meeting のじかん
 deploy ga owatta	deploy がおわった

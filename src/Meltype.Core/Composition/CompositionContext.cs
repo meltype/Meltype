@@ -90,13 +90,15 @@ internal static class CompositionContext
     /// <summary>
     /// 行の始めの 1 語で英文が始まるか: 小文字か大文字 1 文字で始まる英単語 (Nice・make・hey)。英単語のすぐ後ろの短い語 (to・sure) を、
     /// 付属語 (と・すれ) にせず英文の続きとして判定する。
-    /// 固有名詞 (GitHub no repo・Google to Apple)・略語 (PR)・日本語由来の語 (Sushi) は、日本語の文の中に書いて付属語を続けることが多いので除く。
+    /// 固有名詞 (GitHub no repo・Google to Apple)・略語 (PR)・日本語由来の語 (Sushi)・技術用語 (const no。#1633) は、
+    /// 日本語の文の中に書いて付属語を続けることが多いので除く。技術用語 (english-before-suru.txt) のうち、よく使う英単語の一覧にもある語 (make・check) は英文の始まりにもなるので除かない。
     /// </summary>
     private static bool StartsSentence(string word, WordJudge judge)
     {
         if (word.Length == 0 || !char.IsAsciiLetter(word[0]) || word.AsSpan(1).ContainsAnyExceptInRange('a', 'z')) return false;
         var lower = word.ToLowerInvariant();
-        return (judge.IsDictionaryWord(lower) || WordJudge.IsCommonEnglishWord(lower)) && !judge.ProperNouns.Contains(lower) && !WordJudge.IsJapaneseOriginWord(lower);
+        return (WordJudge.IsCommonEnglishWord(lower) || judge.IsDictionaryWord(lower) && !WordJudge.IsTechnicalEnglishWord(lower)) &&
+            !judge.ProperNouns.Contains(lower) && !WordJudge.IsJapaneseOriginWord(lower);
     }
 
     internal static bool IsEnglishNameContext(string? text, WordJudge judge) => IsEnglishNameContext(text, IsEnglishSentence(text, judge));
