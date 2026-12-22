@@ -173,7 +173,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             ImeOpen = !Direct,
             LanguageMode = active && japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && indicate && result.View is null ? ImeStates.ModeIndicatorMs : 0,
-            Capture = ImeStates.Capture(active, Direct, japanese, DirectEnglishWord, settings, ImeFields.IsGame(State.Field), ComposingControlKeys()),
+            Capture = ImeStates.Capture(active, Direct, japanese, DirectEnglishWord, settings, ImeFields.DetectsInDirect(State.Field), ComposingControlKeys()),
             Revision = rev,
         };
     }
@@ -192,7 +192,8 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         var settings = Settings;
         LeaveEnglishWordAt(ch);
         var now = Env.NowMs;
-        if (Direct && (!settings.DirectModeAutoDetect || DirectEnglishWord) || !settings.Enabled)
+        // 英数でも判定しない入力欄 (ImeFields.DetectsInDirect) では、フロントが横取りしないはずのキーが届いても、判定せずにアプリに通す
+        if (Direct && (!settings.DirectModeAutoDetect || !ImeFields.DetectsInDirect(State.Field) || DirectEnglishWord) || !settings.Enabled)
             return Call(CompositionEnvFor(), c => CompositionController.Pass(State.Composition, c, now));
         RefreshUserDictionary(now);
         var result = Call(CompositionEnvFor(keyField) with { SlashAtStart = slashAtStart }, c => CompositionController.Press(State.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now) { PassedChar = passedChar }, releaseFollows));

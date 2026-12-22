@@ -27,12 +27,13 @@ internal static class ImeStates
             ImeOpen = open,
             LanguageMode = japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && entered && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus ? ModeIndicatorMs : 0,
-            Capture = Capture(active, !open, japanese, false, settings, game, []),
+            Capture = Capture(active, !open, japanese, false, settings, ImeFields.DetectsInDirect(field), []),
             Revision = rev,
         };
     }
 
-    internal static ImeCapture Capture(bool active, bool direct, bool japanese, bool directEnglishWord, Settings settings, bool game,
+    /// <param name="detectsInDirect">入力欄が、英数で打った英字を判定するか (<see cref="ImeFields.DetectsInDirect"/>)。</param>
+    internal static ImeCapture Capture(bool active, bool direct, bool japanese, bool directEnglishWord, Settings settings, bool detectsInDirect,
         IEnumerable<int> composingControlKeys)
     {
         if (!active) return new ImeCapture();
@@ -41,9 +42,8 @@ internal static class ImeStates
             .Select(shortcut => new ImeShortcut(shortcut.Key, (int)shortcut.Modifiers))
             .Concat(InputModes.ModeKeys.Select(key => new ImeShortcut(key, 0)))
             .ToList();
-        // 英数でもローマ字を見分ける (英語の語を打っている途中は、続きの英字をそのまま通す)
-        // ゲームの英数では判定しない: 英字を受け取って送り直すと、移動のキーが一回目に反応しない・離しても押したままになる (#1447)
-        var detects = settings.DirectModeAutoDetect && settings.AutoDetection && !game;
+        // 英数でもローマ字を見分ける (英語の語を打っている途中は、続きの英字をそのまま通す)。ゲームなどの判定しない入力欄では見分けない
+        var detects = settings.DirectModeAutoDetect && settings.AutoDetection && detectsInDirect;
         // 使わない Shift+Space を受け取ると、TSF では送り直しも PreserveKey で受け取り、アプリに届かない (#1883)。
         // 英数でも、コードの行でも、全角スペースにしないので受け取らない
         if (japanese)
