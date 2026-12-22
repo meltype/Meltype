@@ -152,6 +152,9 @@ public static class ZenzaiConverterTests
         Assert.True(!ZenzaiConverter.IsPlausible("なー", "ner"), "知らない綴り (長音)");
         Assert.True(!ZenzaiConverter.IsPlausible("かじゅある", "cageal"), "知らない綴り (語)");
         Assert.True(!ZenzaiConverter.IsPlausible("みれびゅー", "mileview"), "知らない綴り (2 語をつないだ形)");
+        // #2970: やはばす を、知らない綴りの英字を繰り返し続けた形にした答え
+        Assert.True(!ZenzaiConverter.IsPlausible("やはばす", "JHBASABASABASABASA"), "知らない綴りの繰り返し");
+        Assert.True(ZenzaiConverter.IsPlausible("やはばす", "屋はバス"), "同じ読みの漢字とかなの答え");
         Assert.True(ZenzaiConverter.IsPlausible("ゆーちゅーぶのみるかー", "YouTubeのミルカー"), "固有名詞");
         Assert.True(ZenzaiConverter.IsPlausible("かじゅある", "casual"), "英単語");
         Assert.True(ZenzaiConverter.IsPlausible("macOSなー", "macOSなー"), "読みの英字はそのまま");
