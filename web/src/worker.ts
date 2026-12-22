@@ -12,6 +12,7 @@ import { cleanup } from "./cleanup.ts";
 import type { Env } from "./env.ts";
 import { githubSummary } from "./github.ts";
 import { error } from "./http.ts";
+import { collectPackageDownloads } from "./packages.ts";
 import {
   createReport,
   getFile,
@@ -20,6 +21,7 @@ import {
   stats,
   uploadFile,
 } from "./reports.ts";
+import { siteNav } from "./site-nav.ts";
 import { archive, createIssue, unarchive } from "./triage.ts";
 import {
   addTrial,
@@ -149,6 +151,18 @@ class SetAttribute implements HTMLRewriterElementContentHandlers {
   }
 }
 
+class SetContent implements HTMLRewriterElementContentHandlers {
+  readonly html: string;
+
+  constructor(html: string) {
+    this.html = html;
+  }
+
+  element(element: Element) {
+    element.setInnerContent(this.html, { html: true });
+  }
+}
+
 class Hide implements HTMLRewriterElementContentHandlers {
   element(element: Element) {
     element.setAttribute("hidden", "");
@@ -183,6 +197,7 @@ async function page(request: Request, env: Env, url: URL): Promise<Response> {
       .on("[data-attachments]", new Hide())
       .on("[data-report]", new SetAttribute("data-no-attachments", ""));
   return rewriter
+    .on("[data-site-nav]", new SetContent(siteNav(url.pathname)))
     .on('meta[property="og:image"]', new AbsoluteUrl("content", origin))
     .on('meta[property="og:url"]', new AbsoluteUrl("content", origin))
     .on('link[rel="canonical"]', new AbsoluteUrl("href", origin))
@@ -256,6 +271,18 @@ export default {
       cleanup(env)
         .then((result) => console.log("掃除しました", JSON.stringify(result)))
         .catch((e) => console.error("掃除に失敗しました", e)),
+    );
+    ctx.waitUntil(
+      collectPackageDownloads(env)
+        .then((days) =>
+          console.log(
+            "パッケージの取得回数を集計しました",
+            JSON.stringify(days),
+          ),
+        )
+        .catch((e) =>
+          console.error("パッケージの取得回数を集計できませんでした", e),
+        ),
     );
   },
 };

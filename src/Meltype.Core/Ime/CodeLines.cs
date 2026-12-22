@@ -38,7 +38,7 @@ internal static class CodeLines
 
     /// <summary>
     /// コードの行の判断と変換の文脈に使うキャレットの前。コードの入力欄でキャレットの前が届かない (ターミナルで空のときも) ときだけ、
-    /// <see cref="ImeSessionState.Line"/> を使う (ワークアラウンド)。定型文・確定し直しは本物の文字が要るので、入力欄の文字 (ImeField.Before) を使う。
+    /// <see cref="ImeSessionState.Line"/> を使う (ワークアラウンド)。確定し直しは本物の文字が要るので、入力欄の文字 (ImeField.Before) を使う。
     /// </summary>
     internal static string? LineBefore(ImeSessionState state, ImeField? field) =>
         CodeInput(state) && field is { } f && (f.Before is null || f.Before.Length == 0 && CodeTerminal(state)) ? state.Line.ToString() : field?.Before;
@@ -81,6 +81,10 @@ internal static class CodeLines
 
     /// <summary>コードの入力欄がターミナルか。</summary>
     public static bool CodeTerminal(ImeSessionState state) => state.Code?.Terminal == true;
+
+    internal static bool StartsInCode(ImeField field, Settings settings) =>
+        CodeFocusOf(field, settings) is { } focus && focus != CodeFocus.None &&
+        Classify(field.Before, settings, focus == CodeFocus.Terminal) == LineKind.Code;
 
     /// <summary>
     /// コードの入力欄で、コードの行を日本語にする (japanese) / 英数に戻す。半角/全角 を押したとき。
@@ -140,5 +144,8 @@ internal static class CodeLines
         CodeInput(state) && !CompositionController.IsComposing(state.Composition) ? CodeLineKind(state, before, settings) : null;
 
     /// <summary>キャレットの位置の種類。キャレットの前が分からない入力欄 (周辺文字列を返さないターミナル) はコードの行とする (日本語にするには SetCodeLine)。</summary>
-    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => before is null ? LineKind.Code : CodeText.Classify(before, settings, CodeTerminal(state));
+    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => Classify(before, settings, CodeTerminal(state));
+
+    private static LineKind Classify(string? before, Settings settings, bool terminal) =>
+        before is null ? LineKind.Code : CodeText.Classify(before, settings, terminal);
 }

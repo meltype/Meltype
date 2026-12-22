@@ -210,9 +210,6 @@ internal static class TypingHarness
         /// <summary>入力欄のアプリの設定。下の設定のプロパティはこれを読み書きする。</summary>
         public Meltype.Config.Settings Settings { get; }
 
-        /// <summary>ユーザーが判定を直した記録 (設定アプリの「直した誤判定を報告」)。</summary>
-        public CorrectionLog Corrections { get; } = new();
-
         // 英数の状態で打ち始めた語の判定。作るのに時間がかかるので、英数の状態で打つまで作らない
         private readonly Lazy<Detection.ScoreEngine> _directEngine = new(() => TestSupport.CreateEngine());
 
@@ -241,7 +238,6 @@ internal static class TypingHarness
         public bool CursorIntoBrackets { get => Settings.CursorIntoBrackets; set => Settings.CursorIntoBrackets = value; }
         public string ControlKeyBindings { get => Settings.ControlKeyBindings; set => Settings.ControlKeyBindings = value; }
         public bool CalculatorCandidates { get => Settings.CalculatorCandidates; set => Settings.CalculatorCandidates = value; }
-        public bool ContextualLearning { get => Settings.ContextualLearning; set => Settings.ContextualLearning = value; }
         public string GitHubRepository { get => Settings.GitHubRepository; set => Settings.GitHubRepository = value; }
         public GitHubIssueTitles? GitHubTitles { get; set; }
         public bool ClipboardCandidates { get => Settings.ClipboardCandidates; set => Settings.ClipboardCandidates = value; }
@@ -254,7 +250,6 @@ internal static class TypingHarness
         public bool SeparateKeyRoles { get => Settings.SeparateKeyRoles; set => Settings.SeparateKeyRoles = value; }
         public bool NonConvertCyclesKana { get => Settings.NonConvertCyclesKana; set => Settings.NonConvertCyclesKana = value; }
         public bool EnglishFirstInput { get => Settings.EnglishFirstInput; set => Settings.EnglishFirstInput = value; }
-        public bool ConsonantAbbreviations { get => Settings.ConsonantAbbreviations; set => Settings.ConsonantAbbreviations = value; }
         public bool KeigoMode { get => Settings.KeigoMode; set => Settings.KeigoMode = value; }
 
         /// <summary>句読点の組み合わせ (設定)。</summary>
@@ -338,14 +333,11 @@ internal static class TypingHarness
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
                 NowPlaying = () => Host.NowPlaying,
                 Time = _time,
-                Corrected = Corrections.Add,
             }, () => Settings);
             if (direct) Direct = true;
         }
 
         InputMode? IImeEnvironment.InputMethod => InputMode.Keyboard;
-
-        public SnippetStore Snippets { get; } = new(null);
 
         string? IImeEnvironment.ClipboardText => Host.ClipboardText;
 

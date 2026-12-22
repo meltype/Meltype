@@ -651,7 +651,7 @@ public static class NotationTypingTests
         sub.Type("google.github ");
         Assert.Equal("github", sub.Host.View!.Clauses![2], "ドメインの後ろも小文字が第1候補");
 
-        // ユーザー辞書に登録した読み (HasRegisteredReading) でも、登録語の次の英語候補は iPhone → iphone の順
+        // ユーザー辞書に登録した読み (RegisteredReadingConversion) でも、登録語の次の英語候補は iPhone → iphone の順
         var userDict = new UserDictionary(null);
         userDict.Add("iphone", "アイフォーン");
         var reg = new Keyboard(userDictionary: userDict);
@@ -741,7 +741,7 @@ public static class NotationTypingTests
         // 報告: かぎかっこが入力できない。
         var cases = new Dictionary<string, string>
         {
-            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = ",,,", ["\\"] = "￥", [","] = "、",
+            ["[kagi]"] = "「かぎ」", ["-"] = "-", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = ",,,", ["\\"] = "￥", [","] = "、",
             // 報告: Shift で打つ記号が全角で打てない、/ が打てない。英語の中では半角のまま。
             ["$%&"] = "＄％＆", ["kyouha(tenki)"] = "きょうは(てんき)", ["hello@example"] = "hello@example",
             ["tetr.io"] = "tetr.io", ["Wakatte.TV"] = "Wakatte.TV", ["J-core"] = "J-core", ["p-hub"] = "p-hub", ["talk-admin"] = "talk-admin",
@@ -787,8 +787,9 @@ public static class NotationTypingTests
             Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Space");
         }
     }
+    // #2224
     [Fact]
-    public static void Issue2224_StarAndPlusBeforeEnglishAreHalfWidth()
+    public static void StarAndPlusBeforeEnglishAreHalfWidth()
     {
         foreach (var (typed, committed) in new Dictionary<string, string>
         {
@@ -812,6 +813,18 @@ public static class NotationTypingTests
         server.Host.PrecedingText = "サーバ";
         server.Type("-\n");
         Assert.Equal("ー", server.Host.Output.Single());
+    }
+    [Fact]
+    public static void Hyphen_AtStart_IsLongMarkOnlyAfterKanaBeforeCaret()
+    {
+        // 打ち始めの - の前の文字は、キャレットの前の文字
+        foreach (var (before, expected) in new[] { ("サーバ", "ー"), ("10", "-") })
+        {
+            var k = new Keyboard();
+            k.Host.PrecedingText = before;
+            k.Type("-\n");
+            Assert.Equal(expected, k.Host.Output.Single(), $"「{before}」の後ろ");
+        }
     }
     [Fact]
     public static void ExclamationBeforeEnglishAtWordStartIsHalfWidth()
@@ -878,7 +891,7 @@ public static class NotationTypingTests
             ["--- "] = "---",
             // 条件に当たらないものは、最初の候補が今までどおり
             ["*chuui "] = "＊ちゅうい",
-            ["-- "] = "ーー",
+            ["-- "] = "--",
         })
         {
             var k = new Keyboard();
@@ -1077,5 +1090,68 @@ public static class NotationTypingTests
         k = new Keyboard { Code = true };
         k.Type("/help");
         Assert.True(!k.Captured && k.InSigilWord, "コードの /help はアプリへ");
+    }
+
+    // #443
+    [Fact]
+    public static void ParenthesesCanBeFullWidth()
+    {
+        var k = new Keyboard { Symbols = { ["()"] = "（）" } };
+        k.Type("kyouha(nihongo)\n");
+        Assert.Equal("きょうは（にほんご）", k.Host.Document, "日本語の中");
+        var after = new Keyboard { Symbols = { ["()"] = "（）" } };
+        after.Type("Google(kensaku)\n");
+        Assert.Equal("Google（けんさく）", after.Host.Document, "英字の直後でも全角");
+        var normal = new Keyboard();
+        normal.Type("kyouha(nihongo)\n");
+        Assert.Equal("きょうは(にほんご)", normal.Host.Document, "OFF は今までどおり");
+    }
+
+    // #502
+    [Fact]
+    public static void SymbolStyleCanBeChosen()
+    {
+        var k = new Keyboard { Symbols = { ["[]"] = "［］", ["/"] = "／" } };
+        k.Type("[nihongo]aiueo/kakikukeko\n");
+        Assert.Equal("［にほんご］あいうえお／かきくけこ", k.Host.Document);
+        var normal = new Keyboard();
+        normal.Type("[nihongo]\n");
+        Assert.Equal("「にほんご」", normal.Host.Document, "OFF は今までどおり");
+    }
+
+    // #495
+    [Fact]
+    public static void MoreThanThreeSlashesExtendTheEllipsis()
+    {
+        var expected = new[] { (3, "…"), (4, "……"), (6, "……"), (7, "………") };
+        foreach (var (count, ellipsis) in expected)
+        {
+            var k = new Keyboard();
+            k.Type("naruhodo" + new string('/', count) + "\n");
+            Assert.Equal("なるほど" + ellipsis, k.Host.Document, $"/ を {count} 個");
+        }
+    }
+
+    [Fact]
+    public static void SpaceAroundNumbers()
+    {
+        // #958: 設定 Settings.SpaceAroundNumbers。英単語の設定とは別に切り替える
+        foreach (var (text, before, after, english, expected) in new (string, string?, string?, bool, string)[]
+        {
+            ("この処理を3回実行します", null, null, false, "この処理を 3 回実行します"),
+            ("ファイルを5個選択します", null, null, false, "ファイルを 5 個選択します"),
+            ("3,000円です", null, null, false, "3,000 円です"),
+            ("３回", null, null, false, "３回"),                         // 全角数字には入れない
+            ("GitHubに3回push", null, null, false, "GitHubに 3 回push"), // 英単語の設定が OFF なら英単語には入れない
+            ("GitHubに3回push", null, null, true, "GitHub に 3 回 push"),
+            ("回", "3", null, false, " 回"),                             // 前に確定した数字に続ける
+            ("3", "今日は", "回", false, " 3 "),
+            ("を", "iPhone15", null, false, "を"),                     // 前の語に英字があれば英単語の設定に従う (5 だけを見ない: #1072 のレビュー)
+            ("を", "iPhone15", null, true, " を"),
+            ("買う", null, "15Pro", false, "買う"),                     // キャレットの後ろの語も同じ
+        })
+        {
+            Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english, numbers: true).Text, text);
+        }
     }
 }

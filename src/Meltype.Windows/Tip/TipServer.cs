@@ -9,7 +9,6 @@ using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
-using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Ime;
@@ -694,7 +693,7 @@ internal sealed class TipServer : IDisposable
 
     /// <summary>
     /// 設定が変わったことを、前面の入力スレッドの DLL に知らせる。DLL は、フォーカスが移るまで前の状態のまま使う
-    /// (Ctrl + 半角/全角 で一時停止を解いても、同じ入力欄では打てないままだった: #2675)。ほかのスレッドは、フォーカスが移ったときに状態を受け取り直す。
+    /// (一時停止を解いても、同じ入力欄では打てないままだった: #2675)。ほかのスレッドは、フォーカスが移ったときに状態を受け取り直す。
     /// </summary>
     public static void NotifySettingsChanged()
     {
@@ -834,8 +833,6 @@ internal sealed class TipServer : IDisposable
         }
 
         public InputMode? InputMethod => InputMode.Tsf;
-
-        public SnippetStore Snippets => _server._composition.Snippets;
 
         /// <summary>
         /// クリップボードは、キーボードのフォーカスがこのつながりのプロセスにあるときだけ渡す。

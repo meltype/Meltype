@@ -11,6 +11,20 @@ namespace Meltype.Tests;
 public static class MemoryPersistenceTests
 {
     [Fact]
+    public static void Histories_RejectVolatileWordsBeforeSaving()
+    {
+        var conversions = new ConversionHistory(null);
+        var phrases = new PhraseHistory(null);
+        conversions.Remember("きょう", "今日");
+        conversions.Remember("きょう", "月曜日");
+        phrases.Remember("ばーじょん", "バージョン");
+        phrases.Remember("ver", "Meltype-1.8.0");
+        Assert.Equal("今日", conversions.Get("きょう"), "曜日で通常の変換を上書きしない");
+        Assert.Equal(1, phrases.Count, "版は確定直後も予測に残らない");
+        Assert.Equal("バージョン", phrases.Entries().Single().Text, "通常の語は覚える");
+    }
+
+    [Fact]
     public static void MemoryFiles_ReadLegacySchemasAndPreserveEntriesAfterSaving()
     {
         using var directory = new TempDirectory();
@@ -55,26 +69,22 @@ public static class MemoryPersistenceTests
         // 読めないファイルは .broken に残す。読めないまま空で動き、次の保存で上書きしても元の中身は .broken に残る。
         using var directory = new TempDirectory();
         const string broken = "{\"sig\":\"--\\n雪代\",";
-        var snippetsPath = directory.Write("snippets.json", broken);
         var languagesPath = directory.Write("languages.json", broken);
         var conversionsPath = directory.Write("conversions.json", broken);
         var translationsPath = directory.Write("translations.json", broken);
 
-        var snippets = new SnippetStore(snippetsPath);
         var languages = new LanguageMemory(languagesPath);
         var conversions = new ConversionHistory(conversionsPath);
         var translations = new ChoiceCounts(translationsPath, "英訳の学習データ");
-        snippets.Set("ty", "ありがとうございます。");
         languages.Remember("cafe", english: false, explicitChoice: true);
         conversions.Remember("くらいど", "クラウド");
         translations.Remember("すし", "sushi");
 
-        foreach (var path in new[] { snippetsPath, languagesPath, conversionsPath, translationsPath })
+        foreach (var path in new[] { languagesPath, conversionsPath, translationsPath })
         {
             Assert.True(File.Exists(path + ".broken"), $"{Path.GetFileName(path)} を .broken に残す");
             Assert.Equal(broken, File.ReadAllText(path + ".broken"));
         }
-        Assert.Equal("ありがとうございます。", new SnippetStore(snippetsPath).Get("ty"));
     }
 
     [Fact]
@@ -129,16 +139,16 @@ public static class MemoryPersistenceTests
         directory.Write("phrases.txt", $"きょうは\t今日は\t1\t{new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc).Ticks}\n");
         directory.Write("translations.json", "{\"すし\":{\"sushi\":2,\"鮨\":1}}");
         directory.Write("utility-formats.json", "{\"date\":{\"yyyy/MM/dd\":1}}");
+        // 前の版が覚えた入力欄ごとの入力モード。読まないので件数に入らず、Reset で消す
         directory.Write("fieldmodes.json", "{\"アプリ\\tクラス\":true}");
         var data = new LearningData(directory.Path);
         var since = DateTime.UtcNow.AddMinutes(-1);
-        // 今覚えたもの (英訳・ユーティリティ変換の書式・入力欄ごとのモードは時刻を持たないので、件数にだけ入る)
+        // 今覚えたもの (英訳・ユーティリティ変換の書式は時刻を持たないので、件数にだけ入る)
         data.LanguageMemory.Remember("ok", english: true, explicitChoice: true);
         data.History.Remember("かみ", "紙");
         data.Phrases.Remember("あしたは", "明日は");
         data.Translations.Remember("あめ", "雨");
         data.UtilityFormats.Remember("time", "HH:mm");
-        data.FieldModes.Remember("アプリ2\tクラス2", japanese: false);
 
         Assert.Equal(1, data.LanguageMemory.CountSince(since));
         Assert.Equal(1, data.History.CountSince(since));
@@ -147,12 +157,13 @@ public static class MemoryPersistenceTests
         // 英訳は読み×選んだ語の組で数える (すしの sushi・鮨と、あめの雨で 3 件)
         Assert.Equal(3, data.Translations.Count);
         Assert.Equal(2, data.UtilityFormats.Count);
-        Assert.Equal(13, data.Count, "Reset で消えるすべての記録の数");
+        Assert.Equal(11, data.Count, "Reset で消えるすべての記録の数");
 
         Assert.Equal(3, data.ForgetSince(since));
         Assert.Equal(0, data.CountSince(since));
-        Assert.Equal(10, data.Reset(), "残りのすべての記録を消す");
+        Assert.Equal(8, data.Reset(), "残りのすべての記録を消す");
         Assert.Equal(0, data.Count);
+        Assert.False(File.Exists(Path.Combine(directory.Path, "fieldmodes.json")), "前の版の入力欄ごとの入力モードも消す");
         Assert.Equal(0, data.Reset(), "2 回目は何も無い");
         Assert.Equal(0, new LearningData(directory.Path).Count, "読み込み直しても戻らない");
     }

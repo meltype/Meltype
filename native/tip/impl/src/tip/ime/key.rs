@@ -126,14 +126,13 @@ impl Ime {
         };
         let param = KeyParam(LPARAM((scan as isize) << 16));
         let vk = keyboard::shortcut_key(key.vk, param);
-        let slot = usize::from(vk);
         if key.edge == Edge::Up {
-            return std::mem::take(&mut self.eaten.borrow_mut()[slot]);
+            return std::mem::take(&mut self.eaten.borrow_mut()[usize::from(vk)]);
         }
         if self.secure || context.is_none_or(tsf::disabled) || keyboard::down(VK_LWIN) || keyboard::down(VK_RWIN) || !self.captures(key.vk, param) {
             return false;
         }
-        let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[slot], true);
+        let repeat = keys::record_key_down(&mut self.eaten.borrow_mut(), vk);
         self.handle_key(context, Press { vk, param, ch: None, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
         keyboard::mask_system_modifier();
         true
@@ -152,7 +151,7 @@ impl Ime {
         // アプリが確定した打ちかけの文字があれば、このキーの前に、変換中に戻すか確定したことにする
         self.resume_or_commit(context);
         // VK_PACKET: ほかのソフト (パスワード管理・AutoHotkey など) が送り込んだ文字。送り直せないので受け取らずに通す。
-        // 変換中なら、変換中の文字の中に入って食い違わないように、先に確定する (キャレットは動かさず、前の語も確定し直さない)
+        // 変換中なら、変換中の文字の中に入って食い違わないように、先に確定する (キャレットは動かさない)
         if vk == VK_PACKET.0 as u8 || vk == VK_PROCESSKEY.0 as u8 {
             if vk == VK_PACKET.0 as u8 && self.composing().is_some() && !self.commit_now(Trigger::CaretMoved) {
                 self.commit_async(Trigger::CaretMoved);
@@ -266,7 +265,7 @@ impl Ime {
             return false;
         }
         let shortcut = keyboard::shortcut_key(vk, param);
-        let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[usize::from(shortcut)], true);
+        let repeat = keys::record_key_down(&mut self.eaten.borrow_mut(), shortcut);
         if self.captures(vk, param) {
             let ch = (vk == VK_SPACE).then_some(u16::from(b' '));
             self.handle_key(context, Press { vk: shortcut, param, ch, repeat, kind: PressKind::Shortcut, held: keyboard::held() });

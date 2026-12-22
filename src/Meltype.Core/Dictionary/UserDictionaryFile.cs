@@ -38,9 +38,9 @@ public static class UserDictionaryFile
                 continue;
             }
             var reading = KanaChars.ToHiragana(fields[0].Trim());
-            var word = fields[1].Trim();
+            var word = fields[1];
             // 語の途中の CR・ESC などは確定するとアプリにキー操作として届くので、制御文字を含む語は取り込まない
-            if (reading.Length < UserDictionary.MinRegisteredReadingLength || word.Length == 0 || !reading.All(IsReadingChar) || !TextChars.IsOneLine(word))
+            if (reading.Length < UserDictionary.MinRegisteredReadingLength || string.IsNullOrWhiteSpace(word) || !reading.All(UserDictionary.IsReadingChar) || !TextChars.IsOneLine(word))
             {
                 skipped++;
                 continue;
@@ -91,10 +91,10 @@ public static class UserDictionaryFile
                 if (children[i].InnerText == "shortcut") reading = children[i + 1].InnerText;
                 else if (children[i].InnerText == "phrase") word = children[i + 1].InnerText;
             }
-            // 複数行の定型文は userdict.txt (1 行に 1 語) に入らないので飛ばす。ESC などほかの制御文字を含む語も飛ばす
+            // 複数行の語は userdict.txt (1 行に 1 語) に入らないので飛ばす。ESC などほかの制御文字を含む語も飛ばす
             reading = KanaChars.ToHiragana(reading?.Trim() ?? "");
-            word = word?.Trim() ?? "";
-            if (reading.Length < UserDictionary.MinRegisteredReadingLength || word.Length == 0 || !reading.All(IsReadingChar) || !TextChars.IsOneLine(word))
+            word = word ?? "";
+            if (reading.Length < UserDictionary.MinRegisteredReadingLength || string.IsNullOrWhiteSpace(word) || !reading.All(UserDictionary.IsReadingChar) || !TextChars.IsOneLine(word))
             {
                 skipped++;
                 continue;
@@ -139,5 +139,4 @@ public static class UserDictionaryFile
         }
     }
 
-    private static bool IsReadingChar(char c) => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '・' or >= '0' and <= '9' or >= 'a' and <= 'z' or >= 'A' and <= 'Z';
 }

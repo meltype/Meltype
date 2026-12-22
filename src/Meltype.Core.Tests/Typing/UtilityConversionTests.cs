@@ -7,6 +7,14 @@ using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using static Meltype.DevTools.TypingHarness;
+using Meltype.Composition;
+using Meltype.Config;
+using Meltype.Detection;
+using Meltype.Diagnostics;
+using Meltype.Dictionary;
+using Meltype.Ime;
+using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Tests;
 
@@ -49,7 +57,7 @@ public static class UtilityConversionTests
     private static IEnumerable<string> FunctionCandidates(string raw)
     {
         var settings = new Meltype.Config.Settings();
-        return UtilityConversions.Parse(raw, settings)?.Invoke(new UtilityContext(settings, Tuesday, () => null, () => null, null, () => null, null)).Select(c => c.Text) ?? [];
+        return UtilityConversions.Parse(raw, settings)?.Invoke(new UtilityContext(settings, Tuesday, () => null, () => null, null, () => null, null, null)).Select(c => c.Text) ?? [];
     }
 
     [Fact]
@@ -154,6 +162,22 @@ public static class UtilityConversionTests
     }
 
     [Fact]
+    public static void StockCodes_OfferCompanyNames()
+    {
+        var history = new ConversionHistory(null);
+        var k = new Keyboard(history: history);
+        k.Type("5253 ");
+        var candidates = k.Host.View!.Candidates;
+        Assert.Equal("5253", candidates[0], "ふつうの数が先");
+        Assert.True(candidates.Contains("カバー(株)"), string.Join(",", candidates));
+        Choose(new Keyboard(history: history), "7203", "トヨタ自動車(株)");
+        Assert.Equal("トヨタ自動車(株)", history.Get("7203"), "選んだ社名は覚える");
+        var sentence = new Keyboard();
+        sentence.Type("5253kabu ");
+        Assert.True(!sentence.Host.View!.Candidates.Contains("カバー(株)"), "文の途中のコードには出さない");
+    }
+
+    [Fact]
     public static void StaleLearning_IsDroppedWhenLoaded()
     {
         // 前の版が覚えてしまった日時・版・時候の挨拶・クリップボードの文字は、読み込むときに捨てる。普通の語は残す
@@ -190,7 +214,7 @@ public static class UtilityConversionTests
     }
 
     [Fact]
-    public static void Issue345_KanjiFromRadicalNames()
+    public static void KanjiFromRadicalNames()
     {
         // #345: 部首の呼び名を「に」でつなぐと、それらを含む漢字を、説明どおりの字から最初の候補に出す。
         // 後ろに変換エンジンの候補 (言偏にふるとり。字の書き方を説明するときに打つ) も残す
@@ -232,8 +256,9 @@ public static class UtilityConversionTests
         Assert.Equal("齊藤", k.Host.Document);
     }
 
+    // #345
     [Fact]
-    public static void Issue345_EverydayWordsAreNotRadicalNames()
+    public static void EverydayWordsAreNotRadicalNames()
     {
         // 逆向き: 呼び名 1 つだけ・「と」でつないだもの・呼び名でない語は出さない
         Assert.True(Kanji("ごんべん").Count == 0, "1 つだけ");
@@ -242,8 +267,8 @@ public static class UtilityConversionTests
         foreach (var phrase in new[] { "ひとくち", "ひとつき", "ひととき", "ひとめ", "かねとひと", "いしとき", "にほんにいく", "きのうにいった",
             "きにかける", "ひにかける", "めにみる", "てにいれる", "みみにいれる", "こころにきめる", "かいにいく", "やまにのぼる", "かわにいく", "いしにかく" })
             Assert.True(Kanji(phrase).Count == 0, phrase);
-        // よく使う語 (readings.txt と語の辞書の読み) とカタカナ語は、どれも呼び名の並びにならない。なれば、普通の変換が漢字の候補に置き換わる
-        foreach (var (name, text) in new[] { ("よく使う語", Detection.CommonReadings.ReadText()), ("katakana.txt", Libraries.Lexicon.DictionarySource.ReadEmbedded("katakana.txt")) })
+        // よく使う語 (readings.generated.txt と語の辞書の読み) とカタカナ語は、どれも呼び名の並びにならない。なれば、普通の変換が漢字の候補に置き換わる
+        foreach (var (name, text) in new[] { ("よく使う語", Detection.CommonReadings.ReadText()), ("katakana.generated.txt", Libraries.Lexicon.DictionarySource.ReadEmbedded("katakana.generated.txt")) })
         {
             var words = Libraries.Lexicon.DictionarySource.DataLines(text).Select(l => l.Split('\t')[0]);
             Assert.Equal("", string.Join(",", words.Where(w => Kanji(w).Count > 0).Take(10)), name);
@@ -315,5 +340,70 @@ public static class UtilityConversionTests
         learnCheck.Press(VirtualKeys.Return);
         Assert.Equal("#dadada", learnCheck.Host.Document);
         Assert.True(issueHistory.Get("hex(dadada)") is null && !issuePhrases.StartingWith("hex(").Any(), "カラーコード変換は学習しない");
+    }
+
+    // #339
+    [Fact]
+    public static void JikouOffersSeasonalGreetings()
+    {
+        var k = new Keyboard(now: () => new DateTime(2026, 10, 9));
+        k.Type("jikou ");
+        var candidates = k.Host.View!.Candidates;
+        Assert.True(candidates.Contains("秋冷の候") && candidates.Contains("拝啓　秋冷の候、"), "10 月の時候の挨拶: " + string.Join(",", candidates));
+        var spring = new Keyboard(now: () => new DateTime(2026, 4, 3));
+        spring.Type("jikou ");
+        Assert.True(spring.Host.View!.Candidates.Contains("陽春の候"), "4 月");
+    }
+
+    // #340
+    [Fact]
+    public static void TraditionalUnitsOfferMetricSize()
+    {
+        Assert.Equal("3尺|約90.91cm", string.Join("|", TraditionalUnitConversion.Candidates("3しゃく")!), "3 尺");
+        Assert.Equal("1坪|約3.31㎡", string.Join("|", TraditionalUnitConversion.Candidates("1つぼ")!), "1 坪");
+        Assert.Equal("2貫|約7.5kg", string.Join("|", TraditionalUnitConversion.Candidates("2かん")!), "2 貫");
+        Assert.True(TraditionalUnitConversion.Candidates("かん") is null, "数字が無ければ対象外");
+        var k = new Keyboard();
+        k.Type("3syaku ");
+        Assert.True(k.Host.View!.Candidates.Contains("3尺") && k.Host.View.Candidates.Contains("約90.91cm"), string.Join(",", k.Host.View.Candidates));
+    }
+
+    // #295
+    [Fact]
+    public static void CalculatorOffersResult()
+    {
+        Assert.Equal("7", Calculator.Evaluate("1+2*3"), "掛け算が先");
+        Assert.Equal("9", Calculator.Evaluate("(1+2)*3="), "括弧と末尾の =");
+        Assert.Equal("0.5", Calculator.Evaluate("1/2"), "小数");
+        Assert.True(Calculator.Evaluate("1/0") is null && Calculator.Evaluate("123") is null && Calculator.Evaluate("1+") is null, "割れない・式でない・途中は null");
+        var k = new Keyboard { CalculatorCandidates = true };
+        k.Type("1+2*3 ");
+        Assert.True(k.Host.View!.Candidates.Contains("7") && k.Host.View.Candidates.Contains("1+2*3=7"), string.Join(",", k.Host.View.Candidates));
+        var off = new Keyboard();
+        off.Type("1+2*3 ");
+        Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("7"), "OFF は候補に出さない");
+    }
+
+    // #1403
+    [Fact]
+    public static void CalculatorOffersPower()
+    {
+        Assert.Equal("1024", Calculator.Evaluate("2^10"), "べき乗");
+        Assert.Equal("1024", Calculator.Evaluate("2＾10"), "全角の＾");
+        Assert.Equal("512", Calculator.Evaluate("2^3^2"), "右結合");
+        Assert.Equal("27", Calculator.Evaluate("3*6^2/4"), "べき乗は乗除より優先");
+        Assert.Equal("-1024", Calculator.Evaluate("-2^10"), "符号より累乗優先");
+        Assert.Equal("1024", Calculator.Evaluate("(-2)^10"), "括弧で括った場合");
+        Assert.Equal("0.5", Calculator.Evaluate("2^-1"), "負の指数");
+        Assert.Equal("1", Calculator.Evaluate("0^0"), "0^0 は 1");
+        Assert.Equal("95367431640625", Calculator.Evaluate("5^20"), "10^15 未満は出す");
+        Assert.True(Calculator.Evaluate("10^15") is null, "大きすぎる結果は出さない");
+        Assert.True(Calculator.Evaluate("2^") is null && Calculator.Evaluate("^2") is null && Calculator.Evaluate("(-2)^0.5") is null, "途中・虚数は null");
+        var k = new Keyboard { CalculatorCandidates = true };
+        k.Type("2^10 ");
+        Assert.True(k.Host.View!.Candidates.Contains("1024") && k.Host.View.Candidates.Contains("2^10=1024"), string.Join(",", k.Host.View.Candidates));
+        var off = new Keyboard();
+        off.Type("2^10 ");
+        Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("1024"), "OFF は候補に出さない");
     }
 }

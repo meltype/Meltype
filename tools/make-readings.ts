@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// JMdict (EDRDG、CC BY-SA 4.0) から、よく使う語の読みの一覧 dictionaries/tables/readings.txt を作る。
+// JMdict (EDRDG、CC BY-SA 4.0) から、よく使う語の読みの一覧 dictionaries/special/readings.generated.txt を作る。
 // 英語と日本語の区切りで、ローマ字の読みが日本語らしいかを調べるのに使う。
-//   node tools/make-readings.ts JMdict_e.xml > dictionaries/tables/readings.txt
-//   node tools/make-readings.ts JMdict_e.xml rare > dictionaries/tables/readings-rare.txt
+//   node tools/make-readings.ts JMdict_e.xml > dictionaries/special/readings.generated.txt
+//   node tools/make-readings.ts JMdict_e.xml rare > dictionaries/special/readings-rare.generated.txt
 // rare では、よく使う語の印が無い語のうち、ひらがなで 3 文字以上の読み (ろんぱ・うちどめ・かんれんづける) を出す (よく使う語と同じ読みは除く)。
 // 2 文字以下の読みは英単語の綴りとぶつかり (pa = ぱ)、カタカナの読み (ヴィタミン) は外来語で英単語と同じ綴りになるので入れない。
 // 古語・廃語・まれな語と、検索用・古い・不規則なかなの書き方は、3〜4 文字の読みだけ除く。
@@ -73,7 +73,7 @@ const out = [
   ...(rare
     ? [
         "# Meltype よく使う語でない語の読みの一覧 (読み [TAB] 活用の種類)",
-        "# 日英の区切りで、readings.txt の語より重い日本語の語として読む (かんれんづけ・くるまどめ)。",
+        "# 日英の区切りで、readings.generated.txt の語より重い日本語の語として読む (かんれんづけ・くるまどめ)。",
         "# JMdict (Electronic Dictionary Research and Development Group) のよく使う語の印が無い語の、ひらがなで 3 文字以上の読みから tools/make-readings.ts で作成 (3〜4 文字は古語・廃語などを除く)。",
       ]
     : [

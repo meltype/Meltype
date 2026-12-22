@@ -358,15 +358,6 @@ public static class WindowsTests
     }
 
     [StaFact]
-    public static void OpenArgument_AcceptsOnlyWindowNames()
-    {
-        // 設定アプリが渡す名前だけを受け取り、ほかは終了コード 2 にする (Meltype.exe --open)
-        Assert.Equal(AppWindow.Log, AppSignal.ParseWindow("Log"));
-        foreach (var name in new[] { null, "", "log", "3", " 3", "Nope" })
-            Assert.True(AppSignal.ParseWindow(name) is null, $"「{name}」");
-    }
-
-    [StaFact]
     public static void StartupTask_IsLogonTriggerWithoutDelayAndAdmin()
     {
         // #283: サインインしたらすぐ起動するタスク。& などを含むユーザー名・パスでも XML として読める
@@ -564,28 +555,6 @@ public static class WindowsTests
         }
     }
     [StaFact]
-    public static void Updater_StopsScriptThatDoesNotFinish()
-    {
-        static Process Start(string command)
-        {
-            var start = new ProcessStartInfo(Updater.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-            foreach (var arg in new[] { "-NoProfile", "-Command", command }) start.ArgumentList.Add(arg);
-            return Process.Start(start)!;
-        }
-        using (var process = Start("Write-Output 'ready 9.9.9'"))
-            Assert.Equal("ready 9.9.9", Updater.ReadOutput(process, 30_000)?.Trim(), "終わったら出力を返す");
-
-        // 出力の途中で止まった PowerShell を、ReadToEnd で待ち続けずに時間で終了させる
-        using (var process = Start("Write-Output 'start'; Start-Sleep 30; Write-Output 'none'"))
-        {
-            var watch = Stopwatch.StartNew();
-            Assert.Equal(null, Updater.ReadOutput(process, 2_000), "時間切れなら null");
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"時間で区切る: {watch.Elapsed}");
-            Assert.True(process.WaitForExit(5_000), "PowerShell を終了させる");
-        }
-    }
-
-    [StaFact]
     public static void UpdateReadyMessage_FollowsAutoUpdateSetting()
     {
         // 自動更新が OFF だと次のサインインでは更新しない (Updater.ApplyStagedAtStartup) ので、そう案内しない
@@ -623,6 +592,39 @@ public static class WindowsTests
                     if (p.R == r && p.G == g && p.B == b) return true;
                 }
             return false;
+        }
+    }
+
+    [StaFact]
+    public static void Meaning_IsPlacedAtSelectedCandidateRow()
+    {
+        // 打ったキーの行を出していると、意味の枠だけがその行の分だけ上にずれていた (#2351)
+        using var window = new CompositionWindow();
+        foreach (var (typed, suggestion) in new (string?, string?)[] { (null, null), ("kawa", null), ("kawa", "かわ") })
+        {
+            var view = new CompositionView("川", ["川", "河", "皮", "革"], 2, true, "", ["川"], 0, Meaning: "皮膚", Suggestion: suggestion, Typed: typed);
+            window.ShowView(view, new Point(100, 100));
+            var popup = WaitForMeaning();
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(0, 0, window.Width, window.Height));
+            // 選んでいる候補の背景は左の端 (x = 4 から) まで塗る。x = 5 の列にはほかに何も描かない
+            var background = image.GetPixel(5, 2);
+            var highlightTop = Enumerable.Range(3, image.Height - 6).First(y => image.GetPixel(5, y) != background);
+            var popupTop = popup.Top - window.Top;
+            Assert.True(Math.Abs(popupTop - highlightTop) <= 4, $"打ったキー {typed ?? "なし"}・もしかして {suggestion ?? "なし"}: 意味の枠 {popupTop} と選んでいる候補 {highlightTop}");
+            window.Hide();
+        }
+
+        static Form WaitForMeaning()
+        {
+            var deadline = DateTime.UtcNow.AddMilliseconds(SessionResult.MeaningDelayMs + 3000);
+            while (DateTime.UtcNow < deadline)
+            {
+                Application.DoEvents();
+                if (Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.GetType().Name == "MeaningPopup" && f.Visible) is { } popup) return popup;
+                Thread.Sleep(20);
+            }
+            throw new TimeoutException("意味の枠が出ない");
         }
     }
 

@@ -231,7 +231,7 @@ pub struct Ime {
     setting_open: Cell<bool>,
     /// 応答の開閉を、編集セッションを終えてからコンパートメントに入れる
     pending_open: Cell<Option<bool>>,
-    /// 受け取って、まだ離していないキー (離したことも受け取る。押したままなら自動の繰り返し)
+    /// 押下を受け取り、解放の通知をまだ受け取っていないキー。解放もアプリに渡さない。
     eaten: RefCell<[bool; 256]>,
     passed: Cell<Option<Passed>>,
     /// OnTestKeyDown で素通しにしたキー (アプリによっては、このあと OnKeyDown も呼ぶ)
@@ -241,6 +241,8 @@ pub struct Ime {
     stale_state: Cell<bool>,
     reinjector: RefCell<Reinjector>,
     preserved: RefCell<Vec<(keys::PreservedKey, GUID)>>,
+    /// アプリが入力コンテキストを外した (ImmAssociateContext(hwnd, NULL)) のを見た、トップレベルのウィンドウ
+    detached_window: Cell<Option<HWND>>,
 }
 
 /// 下線の種類の GUID の番号 (TfGuidAtom)。登録できなかった種類は None (下線を付けない)
@@ -339,6 +341,7 @@ impl Ime {
                 stale_state: Cell::new(false),
                 reinjector: RefCell::new(Reinjector::default()),
                 preserved: RefCell::new(Vec::new()),
+                detached_window: Cell::new(None),
             }
         })
     }

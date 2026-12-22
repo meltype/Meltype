@@ -4,13 +4,14 @@
 import type { ExecutionContext } from "@cloudflare/workers-types/index.ts";
 import type { Env } from "./env.ts";
 import { error, now } from "./http.ts";
+import { packageDownloads } from "./packages.ts";
 
 const FRESH = 60 * 60;
 const KEEP = 24 * 60 * 60;
 const RETRY = 60;
 const CACHE_KEY = "github";
-// 更新情報は通常版とプレビュー版を別のタブで出すので、それぞれ 3 件ずつ (#2618)
-const RELEASES_SHOWN = 3;
+// トップの更新情報は、通常版とプレビュー版の最新を 1 つずつ別のタブで出す (前の版は GitHub の Releases で見る)
+const RELEASES_SHOWN = 1;
 const NOTES_LIMIT = 8000;
 const AI_ACCOUNTS = new Set([
   "claude",
@@ -47,7 +48,6 @@ type Contributor = {
   login: string;
   avatar_url: string;
   html_url: string;
-  contributions: number;
 };
 
 async function api<T>(path: string, env: Env): Promise<T> {
@@ -87,18 +87,22 @@ export function parseSponsors(markdown: string): string[] {
 
 async function fetchSummary(env: Env) {
   const repo = env.GITHUB_REPO || "meltype/Meltype";
-  const [info, releases, contributors, text] = await Promise.all([
+  const [info, releases, contributors, text, packages] = await Promise.all([
     api<Repo>(`/repos/${repo}`, env),
     api<Release[]>(`/repos/${repo}/releases?per_page=100`, env),
     api<Contributor[]>(`/repos/${repo}/contributors?per_page=100`, env),
     readme(repo).catch(() => ""),
+    packageDownloads(env),
   ]);
   const published = releases.filter((release) => !release.draft);
-  const totalDownloads = published.reduce(
-    (sum, release) =>
-      sum + release.assets.reduce((s, asset) => s + asset.download_count, 0),
-    0,
-  );
+  // GitHub のリリースと、apt・dnf・pacman のリポジトリ (pkg.meltype.moe) から取られた回数の合計
+  const totalDownloads =
+    packages +
+    published.reduce(
+      (sum, release) =>
+        sum + release.assets.reduce((s, asset) => s + asset.download_count, 0),
+      0,
+    );
   return {
     repo,
     url: info.html_url,
@@ -123,7 +127,6 @@ async function fetchSummary(env: Env) {
       assets: release.assets.map((asset) => ({
         name: asset.name,
         size: asset.size,
-        downloads: asset.download_count,
         url: asset.browser_download_url,
         digest: asset.digest || null,
       })),
@@ -139,7 +142,6 @@ async function fetchSummary(env: Env) {
         login: person.login,
         avatar: person.avatar_url,
         url: person.html_url,
-        contributions: person.contributions,
       })),
     sponsors: parseSponsors(text),
     fetchedAt: new Date().toISOString(),

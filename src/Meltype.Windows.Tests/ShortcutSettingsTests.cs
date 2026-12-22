@@ -39,10 +39,10 @@ public static class ShortcutSettingsTests
     [StaFact]
     public static void Shortcut_ExclusionNotificationShowsKeysAndRemainingCount()
     {
-        var item = new Meltype.Diagnostics.ShortcutExclusion(new() { Key = 28 }, ShortcutValidationError.UnmodifiedKey, "仕事");
+        var item = new Meltype.Diagnostics.ShortcutExclusion(new() { Key = 28 }, ShortcutValidationError.UnmodifiedKey);
         var message = TrayApplicationContext.ShortcutExclusionMessage([item, item with { Shortcut = new() { Key = 29 } }, item with { Shortcut = null }, item]);
         Assert.True(message.Contains("変換") && message.Contains("無変換") && message.Contains("null"), "除外キーの名前を表示");
-        Assert.True(message.Contains("ほか 1 件") && message.Contains("ログ / 判定理由"), "残り件数とログへの案内");
+        Assert.True(message.Contains("ほか 1 件") && message.Contains("「ログ」"), "残り件数とログへの案内");
     }
 
     /// <summary>重複・修飾キー単独・既存操作との衝突を拒否し、Ctrl+Space や Alt+Tab は登録できること。</summary>
@@ -52,12 +52,12 @@ public static class ShortcutSettingsTests
         var settings = new Settings { AltKeysSwitchKeyboard = true };
         foreach (var binding in new ToggleShortcut[]
         {
-            new() { Key = 0x19, Modifiers = ShortcutModifiers.Control },
             new() { Key = 0x55, Modifiers = ShortcutModifiers.Control },
             new() { Key = 0x76 },
             new() { Key = 0x41 }, new() { Key = 0xA4 },
         }) Assert.True(ToggleShortcutValidator.Validate(binding, settings, []) != ShortcutValidationError.None, "既存操作との衝突");
         Assert.True(ToggleShortcutValidator.Validate(new ToggleShortcut { Key = 0x09, Modifiers = ShortcutModifiers.Alt }, settings, []) == ShortcutValidationError.None, "Alt+Tab の登録を拒否しない");
+        Assert.True(ToggleShortcutValidator.Validate(new ToggleShortcut { Key = 0x19, Modifiers = ShortcutModifiers.Control }, settings, []) == ShortcutValidationError.None, "Ctrl+半角/全角 の登録を拒否しない");
         var valid = new ToggleShortcut { Key = 0x20, Modifiers = ShortcutModifiers.Control };
         Assert.True(ToggleShortcutValidator.Validate(valid, settings, []) == ShortcutValidationError.None, "Ctrl+Space は登録可能");
         Assert.True(ToggleShortcutValidator.Validate(valid, settings, [valid]) != ShortcutValidationError.None, "重複を拒否");

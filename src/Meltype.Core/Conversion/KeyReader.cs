@@ -142,12 +142,18 @@ internal static class KeyReader
 
     private static void ReadSymbolOrDigit(TextReading state, TextEnv env, char c)
     {
-        if (state.Pending.Length > 0 && state.Pending[^1] == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } z)
+        if (!state.KanaInput && c is ';' or ':' && env.Detector.Romaji.CustomSymbol(c.ToString()) is { } mapped)
+        {
+            ReadKept(state, env, c, mapped);
+            return;
+        }
+        if (state.Pending.Length > 0 && state.Pending[^1] == 'z' &&
+            (env.Detector.Romaji.CustomSymbol("z" + c) ?? (env.Settings.ZSymbols ? ZSymbol(c)?.ToString() : null)) is { } z)
         {
             var raw = state.Pending[^1].ToString() + c;
             state.Pending.Length--;
             Normalize(state, env, final: true);
-            state.Units.Add(new CompositionUnit(z.ToString(), raw));
+            state.Units.Add(new CompositionUnit(z, raw));
             return;
         }
         // 記号・数字の前で、途中の n は ん に、読めない子音は英字のまま確定させる。
@@ -158,15 +164,16 @@ internal static class KeyReader
             state.Units.Add(new CompositionUnit("・", "/"));
             return;
         }
-        // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は長音、, . は TypedMarks が句読点にする。
-        state.Units.Add(new CompositionUnit(c == '-' ? "ー" : c.ToString(), c.ToString()));
+        // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は JoinHyphens、, . は TypedMarks が決める。
+        state.Units.Add(new CompositionUnit(c == '-' ? HyphenKana(state, env, state.Units.Count, joins: false) : c.ToString(), c.ToString()));
     }
 
-    /// <summary>z + 記号 (Microsoft IME と同じ): z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』。zh zj zk zl → ← ↓ ↑ →。</summary>
+    /// <summary>z + 記号: z&gt; → ．、 z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』。zh zj zk zl → ← ↓ ↑ →。</summary>
     private static char? ZSymbol(char c) => char.ToLowerInvariant(c) switch
     {
         '/' => '・',
         '.' => '…',
+        '>' => '．',
         ',' => '‥',
         '-' => '～',
         '[' => '『',
@@ -179,24 +186,27 @@ internal static class KeyReader
     };
 
     /// <summary>
-    /// 英数字の間に打った - (J-core・p-hub) を、長音ではなく半角の - にする。打った時点では後ろが分からないので、読みを作った後に決める。
-    /// かなにならずに残った英字 (p-hub の p、kyouhapt-query-digest の t) の後の - は長音ではない。かなになった ん (n-to) の後は長音
+    /// 打った - を、かなの後ろ (入力の始めならキャレットの前のかなの後ろ) だけ長音 (さーばー・らーめん・n-to の ん の後) にし、ほかは半角の - (箇条書き・-v・-10・10-20) にする。
+    /// かなの後ろでも、英数字の間で名前・略語をつなぐ - (J-core・e-mail) は半角。打った時点では後ろが分からないので、読みを作った後に決める。
     /// </summary>
     public static void JoinHyphens(TextReading state, TextEnv env)
     {
-        for (var i = 1; i < state.Units.Count; i++)
+        for (var i = 0; i < state.Units.Count; i++)
         {
             if (state.Units[i] is not { Raw: "-", Kana: "ー" or "-" } hyphen) continue;
-            var previous = state.Units[i - 1];
             // すぐ後ろに打ったのが英数字 (かな入力のかなのキーは除く)
             var next = i + 1 < state.Units.Count
                 ? state.Units[i + 1] is { Raw: [var c, ..] } unit && (!state.KanaInput || unit.Kana == unit.Raw) ? c : (char?)null
                 : state.Pending.Length > 0 ? state.Pending[0] : null;
-            var joins = previous.Raw is [.., var before] && char.IsAsciiLetterOrDigit(before) && next is { } after && char.IsAsciiLetterOrDigit(after) &&
-                (previous.Kana == previous.Raw && previous.Raw.All(char.IsAsciiLetterLower) || TypedMarks.JoinsName(state.Units, i, env));
-            state.Units[i] = hyphen with { Kana = joins ? "-" : "ー" };
+            var joins = i > 0 && state.Units[i - 1].Raw is [.., var before] && char.IsAsciiLetterOrDigit(before) &&
+                next is { } after && char.IsAsciiLetterOrDigit(after) && TypedMarks.JoinsName(state.Units, i, env);
+            state.Units[i] = hyphen with { Kana = HyphenKana(state, env, i, joins) };
         }
     }
+
+    // 読みのキャッシュ (TextReadings) は env.Context() を鍵に含むので、キャレットの前の文字が変われば読み直す
+    private static string HyphenKana(TextReading state, TextEnv env, int i, bool joins) =>
+        !joins && (i == 0 ? env.Context().PrecedingText : state.Units[i - 1].Kana) is [.., var last] && KanaChars.IsKana(last) ? "ー" : "-";
 
     /// <summary>
     /// 打ったものを読んだだけの単位に、確定・変換に使う読みの仕上げをかける: 数字の後ろの単位を英字のままにし (5min を 5みん にしない)、
@@ -246,7 +256,7 @@ internal static class KeyReader
         // 1 つだけの w は、日本語のかなの後ろ (きた + w) のときだけ笑いとみなす
         if (count == 1 && !(start > 0 && state.Units[start - 1].Kana is [var kana, ..] && kana is >= 'ぁ' and <= 'ヺ')) return end;
         // 前から続く英単語の終わり (aww・new・show) なら笑いではない。英単語とみなすのは、英字の並びの頭から始まる語か、同梱の辞書の語だけ
-        // (english-words.txt の短い語が音の途中から見つかる kiyagat|taw の taw で、笑いの w を英字にしていた)
+        // (english-words.generated.txt の短い語が音の途中から見つかる kiyagat|taw の taw で、笑いの w を英字にしていた)
         var letters = string.Concat(state.Units.Skip(start).Take(end - start).Select(u => u.Raw)) + pending;
         var laugh = letters;
         for (var i = start - 1; i >= 0 && IsLetters(state.Units[i]); i--)

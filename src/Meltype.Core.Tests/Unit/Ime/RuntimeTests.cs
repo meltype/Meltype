@@ -54,8 +54,9 @@ public static class RuntimeTests
         Assert.True(!File.Exists(record), "終わらせた llama-server の記録を消す");
     }
 
+    // #2014
     [Fact]
-    public static void Issue2014_MozcLearningOfOlderVersions_IsDiscarded()
+    public static void MozcLearningOfOlderVersions_IsDiscarded()
     {
         // 前の版が Mozc に覚えさせた区切り (boundary.db・segment.db) は、読みを誤った位置で区切る変換 (しょうひ → ショウ日) を固定する。変換エンジンを作るときに捨てる
         using var directory = new TempDirectory();
@@ -72,8 +73,9 @@ public static class RuntimeTests
         Assert.Equal("installed server", File.ReadAllText(server), "アプリの配置先と同じデータフォルダーでも、mozc_server を残す");
     }
 
+    // #2014
     [Fact]
-    public static void Issue2014_UnremovableMozcLearningDoesNotPreventStartup()
+    public static void UnremovableMozcLearningDoesNotPreventStartup()
     {
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
@@ -274,7 +276,7 @@ public static class RuntimeTests
         using var runtime = new MeltypeRuntime(directory.Path);
         runtime.StartConverter(directory.Path);
         var counter = runtime.StartKeyCount();
-        var host = runtime.CreateHost(new FakeEnvironment(runtime), () => runtime.Settings.Current, () => true, countKeys: true);
+        var host = runtime.CreateHost(new FakeEnvironment(), () => runtime.Settings.Current, () => true, countKeys: true);
         long Press(string key, string traits = "")
         {
             host.Handle($"{{\"version\":{ImeHost.Version},\"type\":\"KeyPressed\",\"instance\":\"t\",\"field\":{{\"traits\":[{traits}]}},\"key\":{{{key}}}}}");
@@ -289,10 +291,9 @@ public static class RuntimeTests
         Assert.Equal(2L, Press("\"ch\":98"));
     }
 
-    private sealed class FakeEnvironment(MeltypeRuntime runtime) : IImeEnvironment
+    private sealed class FakeEnvironment : IImeEnvironment
     {
         public InputMode? InputMethod => null;
-        public SnippetStore Snippets => runtime.Snippets;
         public string? ClipboardText => null;
         public string? OtherTipVersion => null;
     }

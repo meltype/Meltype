@@ -249,6 +249,63 @@ sudo dnf upgrade --refresh
 2. fcitx5 の設定 (`fcitx5-configtool`) →「入力メソッド」で Meltype を追加する
 3. <kbd>Ctrl</kbd> + <kbd>Space</kbd> などで Meltype に切り替える
 
+<a name="更新"></a>
+
+## 更新
+
+「Meltype」の設定の「更新」→「今すぐ更新を確認」で、新しい版が出ているか確かめられます。新しい版は、入れたときのパッケージマネージャーで入れます (「今すぐ更新を確認」も、入れ方に合ったコマンドを出します)。
+
+| 入れ方 | 更新のコマンド |
+| --- | --- |
+| apt | `sudo apt update && sudo apt upgrade` |
+| dnf | `sudo dnf upgrade` |
+| pacman | `sudo pacman -Syu` |
+| Flatpak | `flatpak update` |
+| NixOS / home-manager | flake.nix のあるフォルダーで `nix flake update meltype` を実行し、NixOS (home-manager) の設定を作り直す |
+
+リポジトリを登録せずにファイルから入れたときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から新しいファイルをダウンロードして、入れたときと同じコマンドで入れます。
+
+<a name="プレリリース版"></a>
+
+### プレリリース版
+
+プレリリース版は、正式版の前に試してもらうための版で、不具合や動作の不安定さが含まれることがあります。プレリリース版のリポジトリ (`https://pkg.meltype.moe/pre/`) に切り替えると、上の更新のコマンドで、プレリリース版と正式版のうち新しいほうに更新されます。公開鍵は正式版のリポジトリと同じです。
+
+```bash
+# Ubuntu / Debian
+sudo sed -i 's#pkg.meltype.moe/apt#pkg.meltype.moe/pre/apt#' /etc/apt/sources.list.d/meltype.sources
+sudo apt update && sudo apt upgrade
+
+# Fedora (RHEL 9 系は sudo dnf config-manager --add-repo https://pkg.meltype.moe/pre/rpm/meltype-pre.repo)
+sudo dnf config-manager addrepo --from-repofile=https://pkg.meltype.moe/pre/rpm/meltype-pre.repo
+sudo dnf upgrade
+
+# Arch Linux
+sudo sed -i 's#^\[meltype\]$#[meltype-pre]#; s#pkg.meltype.moe/arch/#pkg.meltype.moe/pre/arch/#' /etc/pacman.conf
+sudo pacman -Syu
+
+# fcitx5 の Flatpak
+flatpak remote-add --if-not-exists meltype-pre https://pkg.meltype.moe/pre/flatpak/meltype.flatpakrepo
+flatpak install --reinstall meltype-pre org.fcitx.Fcitx5.Addon.Meltype
+```
+
+正式版のリポジトリに戻すときは、次のコマンドを実行します。apt・dnf・pacman は、今のプレリリース版より新しい正式版が出たときに、正式版に更新されます。
+
+```bash
+# Ubuntu / Debian
+sudo sed -i 's#pkg.meltype.moe/pre/apt#pkg.meltype.moe/apt#' /etc/apt/sources.list.d/meltype.sources
+
+# Fedora・RHEL 9 系
+sudo rm /etc/yum.repos.d/meltype-pre.repo
+
+# Arch Linux
+sudo sed -i 's#^\[meltype-pre\]$#[meltype]#; s#pkg.meltype.moe/pre/arch/#pkg.meltype.moe/arch/#' /etc/pacman.conf
+
+# fcitx5 の Flatpak (すぐに正式版に入れ直す)
+flatpak install --reinstall meltype org.fcitx.Fcitx5.Addon.Meltype
+flatpak remote-delete meltype-pre
+```
+
 <a name="使い方"></a>
 
 ## 使い方
@@ -261,13 +318,17 @@ sudo dnf upgrade --refresh
 
 設定「カッコを打ったら中にカーソルを移動」が ON のとき、`「」`・`（）`・`()`・`“”`・`''` などの空の括弧・引用符を <kbd>Enter</kbd> で確定すると、改行せず括弧の中へ移ります。
 
-ユーザー辞書・定型文・学習データも「Meltype」で扱います。更新したあとに Meltype が最初に起動したときは、その版のリリースノートを一度だけ出します。あとから見るときは、「Meltype」の最初のページの「リリースノート…」から開けます。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます。設定と学習データは `~/.local/share/Meltype` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype`) にあります。
+ユーザー辞書・学習データも「Meltype」で扱います。Meltype を初めて起動したときは、使い方を出します (「Meltype」の最初のページの「使い方…」でまた開けます)。更新したあとに Meltype が最初に起動したときは、その版のリリースノートを一度だけ出します。あとから見るときは、「Meltype」の最初のページの「リリースノート…」から開けます。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます。設定と学習データは `~/.local/share/Meltype` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype`) にあります。
 
 <a name="困ったとき"></a>
 
 ## 困ったとき
 
+IBus でパスワード欄や PIN 欄として通知された欄は、パスワードを表示してもフォーカスが外れるまで変換しません。最初から通常の欄として通知される場合は判別できません。
+
 不具合は、「Meltype」の最初のページの「不具合の報告・提案」から報告できます (Meltype の版と実行環境が入ります)。どのアプリで・何と打って・どうなったか (できればスクリーンショットも) を教えてください。
+
+設定「ファイルにログを書く」を ON にしてから操作し、「Meltype」の「打鍵数・ログ」→「ログ」→「コピー」で、ログも貼り付けてもらえるとさらに助かります。入力した文字は設定「ログに入力した文字を残す」が ON のときだけ残ります。アプリ名なども含まれるので、中身を確認し、見られて困る部分を消してから送ってください。
 
 IBus で動かないときは、端末で次を実行してから操作すると、エラーが表示されます。表示された内容を送ってください (終わるときは <kbd>Ctrl</kbd> + <kbd>C</kbd>)。
 

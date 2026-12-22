@@ -4,7 +4,7 @@
 #
 # WSL / Linux (Ubuntu・Debian・Fedora) の CLI から Meltype をビルドするための入口。
 #   linux/build-cli.sh --setup --test --package
-#   linux/build-cli.sh --install
+#   linux/build-cli.sh --install   # ビルドして apt・dnf で入れる
 # From any directory in Ubuntu/WSL:
 #   bash "$HOME/Meltype/linux/build-cli.sh" --setup --all
 # Subsequent builds:
@@ -33,8 +33,8 @@ Options:
   --test                  Run Meltype.Core.Tests.
   --mozc                  Build the Linux mozc_server.
   --build                 Build mozc_server and the Linux package.
-  --package               Build linux/build/Meltype-linux.
-  --install               Build a .deb (apt) or .rpm (dnf) from linux/build/Meltype-linux and install it.
+  --package               Build linux/build/Meltype-linux (mozc_server and llama-server only when missing).
+  --install               Run --package, then build a .deb (apt) or .rpm (dnf) from it and install it.
   --all                   Run --test --mozc --package. This is the default.
   --mozc-source DIR       Mozc checkout directory. Default: ~/mozc.
   --bazel-cache DIR       Optional Bazel disk cache directory.
@@ -62,7 +62,7 @@ while [[ $# -gt 0 ]]; do
         --mozc) build_mozc=1; all=0 ;;
         --build) build_mozc=1; package=1; all=0 ;;
         --package) package=1; all=0 ;;
-        --install) install=1; all=0 ;;
+        --install) package=1; install=1; all=0 ;;
         --all) all=1 ;;
         --mozc-source)
             [[ $# -ge 2 ]] || { echo "--mozc-source needs a directory" >&2; exit 1; }
@@ -84,6 +84,10 @@ if [[ $all -eq 1 ]]; then
     test_core=1
     build_mozc=1
     package=1
+fi
+# mozc_server は、無いときだけビルドする (--mozc・--build は作り直す)
+if [[ $package -eq 1 && ( ! -x "$root/native/mozc/bin/linux/mozc_server" || ! -f "$root/native/mozc/bin/linux/mozc.data" ) ]]; then
+    build_mozc=1
 fi
 
 if [[ "$(uname -s)" != Linux ]]; then
@@ -195,10 +199,6 @@ if [[ $package -eq 1 ]]; then
 fi
 
 if [[ $install -eq 1 ]]; then
-    if [[ ! -f "$root/linux/build/Meltype-linux/libMeltypeNative.so" ]]; then
-        echo "Build output is missing. Run linux/build-cli.sh --package first." >&2
-        exit 1
-    fi
     # 同じ版のまま入れ直しても更新として入るように、+dev.<日時> を付ける (同じ版のリリース版よりも新しい扱いになる)
     version="$(sed -n 's|.*<version>\(.*\)</version>.*|\1|p' "$root/linux/build/Meltype-linux/meltype.xml" | head -n 1)+dev.$(date +%Y%m%d%H%M%S)"
     case "$distro" in

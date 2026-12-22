@@ -20,4 +20,4 @@ $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -Pas
 $null = $process.Handle # Windows PowerShell 5.1 では、取っておかないと終了後に ExitCode が $null になる
 $process.WaitForExit()
 if ($process.ExitCode -ne 0) { throw "インストールに失敗しました (exit code $($process.ExitCode))。記録: $env:TEMP\Meltype-setup.log" }
-Write-Host 'Meltype をインストールして起動しました。タスクトレイのアイコンから設定・ログ・一時停止 (Ctrl+半角/全角) ができます。'
+Write-Host 'Meltype をインストールして起動しました。タスクトレイのアイコンから設定・ログ・一時停止ができます。'

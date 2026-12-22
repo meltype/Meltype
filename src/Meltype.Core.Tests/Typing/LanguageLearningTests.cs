@@ -50,8 +50,9 @@ public static class LanguageLearningTests
 
 
 
+    // #1015
     [Fact]
-    public static void Issue1015_LearnedEnglishWord_ConvertKeyOffersKanji()
+    public static void LearnedEnglishWord_ConvertKeyOffersKanji()
     {
         var memory = new LanguageMemory(null);
         // きょう はよく使う日本語の語なので、2 回直して覚える
@@ -129,8 +130,9 @@ public static class LanguageLearningTests
         Assert.True(candidates.Lookup("れい").Contains("Ray"), string.Join(" ", candidates.Lookup("れい")));
     }
 
+    // #1512
     [Fact]
-    public static void Issue1512_LearnedNoteDoesNotSplitJapaneseWord()
+    public static void LearnedNoteDoesNotSplitJapaneseWord()
     {
         var memory = new LanguageMemory(null);
         // 環境によって未学習の note 自体が英語と判定されるため、学習時は日本語に見える状態から F10 で直す。
@@ -168,8 +170,9 @@ public static class LanguageLearningTests
         Assert.Equal("このてんも", enter.Commits.Single().Text, "IME の入力セッションでも日本語のまま");
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_CanBeSelectedAndCommitted()
+    public static void VersionCandidate_CanBeSelectedAndCommitted()
     {
         foreach (var live in new[] { false, true })
         {
@@ -192,8 +195,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_LiveConversionCommitsKatakana()
+    public static void VersionCandidate_LiveConversionCommitsKatakana()
     {
         // ライブ変換では、カタカナの「バージョン」を版の候補より前に出し、そのまま確定しても版にしない (Meltype の版を打ちたいことはまれ)
         foreach (var typed in new[] { "ba-jon", "ba-jonn", "ba-zyonn" })
@@ -209,8 +213,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_DoesNotChangeOtherInput()
+    public static void VersionCandidate_DoesNotChangeOtherInput()
     {
         foreach (var typed in new[] { "version", "ba-jonappu", "ba-" })
         {
@@ -242,8 +247,9 @@ public static class LanguageLearningTests
         };
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_OldVersionInHistoryDoesNotOverrideNormalConversion()
+    public static void OldVersionInHistoryDoesNotOverrideNormalConversion()
     {
         // 前の版で Meltype や Mozc の版を選んだ履歴が残っていても (conversions.json)、通常の「バージョン」にする
         using var directory = new TempDirectory();
@@ -267,8 +273,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_SelectingVersionIsNotRemembered()
+    public static void SelectingVersionIsNotRemembered()
     {
         var history = new ConversionHistory(null);
         var phrases = new PhraseHistory(null);
@@ -290,8 +297,9 @@ public static class LanguageLearningTests
         Assert.True(phrases.StartingWith("むかしの").Contains("昔のバージョン"), "通常の語句は覚える");
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_OldVersionIsNotPredicted()
+    public static void OldVersionIsNotPredicted()
     {
         // 前の版で覚えた版番号は、予測の候補に出さない (更新後は古い版になる)
         var history = new ConversionHistory(null);
@@ -407,18 +415,14 @@ public static class LanguageLearningTests
     }
 
     [Fact]
-    public static void AllowInjectedInput_IsSharedAndOffByDefault()
+    public static void AllowInjectedInput_IsOffByDefaultAndPersists()
     {
-        // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残り、全プロファイル共通
+        // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残る
         using var directory = new TempDirectory();
         var path = directory.Write("config.json", "{}");
         Assert.True(!Settings.Load(path).AllowInjectedInput, "既存の設定ファイルでは OFF");
-        var settings = new Settings { AllowInjectedInput = true };
-        settings.Clone().Normalize().Save(path);
+        new Settings { AllowInjectedInput = true }.Clone().Normalize().Save(path);
         Assert.True(Settings.Load(path).AllowInjectedInput, "保存・複製・読み込みで設定が残る");
-        var profile = settings.Normalize().AddProfile("仕事用")!;
-        profile.AllowInjectedInput = false;
-        Assert.True(!profile.SwitchProfile(Settings.DefaultProfileName).AllowInjectedInput, "全プロファイル共通の設定");
     }
 
     [Fact]
@@ -522,9 +526,6 @@ public static class LanguageLearningTests
         Assert.True(!memory.Entries().Single().Active, "一覧では「2 回目を待っている」");
         memory.Remember("go", english: true);
         Assert.Equal(true, memory.Get("go"), "2 回目で英語として覚える");
-        memory.Remember("no", english: true, context: true);
-        Assert.Equal(null, memory.Get("no", context: true), "文脈ごとに分けても、1 回目はまだ覚えない");
-        Assert.True(!memory.Entries().Single(e => e.Word == "no").Active, "文脈ごとに分けても、一覧では「2 回目を待っている」");
         memory.Remember("to", english: true, explicitChoice: true);
         Assert.Equal(true, memory.Get("to"), "F10 ではっきり直したら 1 回で覚える");
         memory.Remember("api", english: true);

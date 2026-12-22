@@ -10,6 +10,7 @@ flowchart TD
     web --> publish["GitHub Release に配布物を公開"]
     passed -->|失敗| stop["公開を止める"]
     publish -->|正式版| managers["winget・Homebrew 更新 PR / apt・dnf・pacman・Flatpak 公開"]
+    publish -->|プレリリース| pre["Homebrew の meltype@pre 更新 PR / apt・dnf・pacman・Flatpak の pre に公開"]
     android["Android: main で手動実行"] --> apk["APK のテスト・署名・検証"]
     apk --> preview["android-v タグのプレリリース"]
 ```
@@ -19,12 +20,57 @@ flowchart TD
 1. 版を上げる
    - `src/Directory.Build.props` の `<Version>`
    - `mac/Resources/Info.plist` の `CFBundleShortVersionString` (プレリリースの接尾辞を除いた `X.Y.Z`。bot が照合する) と `CFBundleVersion` (バンドルのビルド番号)。ビルドしたアプリの表示用 `CFBundleShortVersionString` は `mac/build.sh` が Core と同じ版で書き換える
-   - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/tables/exchange-rates.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
-   - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。先頭のロゴと版・見出し・OS のタグの画像は、前の版のノートと同じ形で書く (アプリと Web サイトでは、`<p …>` の行を捨て、画像を alt の文字やタグにする)。版の画像 (`title-<版>.svg`) と、増やした見出しの画像は、`docs/images/make-headings.py` にそのファイルを渡して作る。設定アプリに埋め込み、どの OS でも設定の「Meltype」のページから見られる。更新したあとの初めての起動では、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が設定アプリで見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ設定アプリのビルド (すべての OS) が止まる
+   - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/special/exchange-rates.generated.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
+   - 上場会社の証券コードの表を作り直す: `node tools/make-stock-codes.ts` (金融庁 EDINET のコードリストから `dictionaries/special/stock-codes.generated.txt` を書く。証券コード (5253) から社名 (カバー(株)) を出す候補で使う)
+   - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。書き方と画像の作り方は下の「リリースノートの形式」。設定アプリに埋め込み、どの OS でも設定の「Meltype」のページから見られる。更新したあとの初めての起動では (初めて入れたときは、使い方を出すので出さない)、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が設定アプリで見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ設定アプリのビルド (すべての OS) が止まる
 2. コミットして main に入れ、タグを付けて push する (例: `git tag v1.7.2 && git push origin v1.7.2`。準備した版に置き換える)
 3. 配布物は下の表のとおりです。タグの push で `.github/workflows/release.yml` が動き、Windows (windows.yml)・Mac (mac.yml)・Linux (linux.yml)・端末版 (tui.yml) の配布物を作って、全部できたらリリースに付ける。どれかが失敗したら、どの配布物も付けず、下の Homebrew・apt・dnf・pacman・Flatpak にも出さない。公開の前に、main の Web サイトのデプロイ (web.yml の最新の実行) が終わるのを待つ。デプロイに失敗していたら公開しないので、直してから release.yml の失敗したジョブを再実行する
 4. リリースのページの本文が `docs/release-notes/<版>.md` と同じか確かめる (bot を使うと、そのファイルを本文にした下書きまで自動で作ります。下の「bot でリリースする」)。リリースのページだけ書き直すと、アプリで見せる本文と食い違うので、直すときはファイルも直す
 5. 使っている人の Meltype (Windows) は、自動で新しい版に更新されます (`Meltype-<版>-setup.exe` をダウンロードし、次のサインインのときに実行する)
+
+### リリースノートの形式
+
+`docs/release-notes/<版>.md` は次の形で書きます (例: [1.9.0-pre.1](../release-notes/1.9.0-pre.1.md))。
+
+```markdown
+<p align="center"><img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/logo.png" alt="Meltype" width="480"></p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/title-<版>.svg" alt="Meltype v<版>" width="520"></p>
+
+v1.9.0 をひとあし先に試せるプレビュー版です。**この版でいちばん伝えたいこと**。
+
+## <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/important.svg" alt="先に読んでほしいこと" width="480">
+
+- **更新すると困る人がいる変更**。どうすればよいかも書く (#1234)。
+
+## <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/new.svg" alt="新しい機能" width="480">
+
+### 入力・変換
+
+- <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/tags/windows.svg" alt="Windows:" height="24" align="top"> できるようになったこと (#1234, #1235)。
+
+## <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/changed.svg" alt="変わったこと" width="480">
+
+## <img src="https://raw.githubusercontent.com/meltype/Meltype/main/docs/images/headings/release-notes/fixed.svg" alt="不具合の修正" width="480">
+```
+
+- **範囲**: プレリリースには直前の版からの変更だけを書き、2 回目からは、どの版からの変更かを冒頭に書く。
+- **節**: 上の 4 つをこの順に置き、書くことの無い節は省く。「新しい機能」が多いときは `###` で分ける (見た目・入力・変換・OS ごとなど)。
+- **項目**: 1 項目に 1 つの変更を、利用者から見て何が変わるかで書き、末尾に PR か Issue の番号を `(#1234)` で付ける。大事な変更だけを太字にし、節の上のほうに置く。
+- **載せないもの**: 利用者から見て変わらない変更 (内部の整理・テスト・CI・開発者向けの文書など) と、前の版のあとに足して、出す前に無くしたもの。
+- **OS のタグ**: 一部の OS だけの変更には、項目の頭にタグの画像を 1 つ置く。すべての OS で変わるものには付けない。`alt` は末尾に `:` を付ける。
+
+| 画像 (`docs/images/tags/`) | `alt` |
+| --- | --- |
+| `windows.svg` | `Windows:` |
+| `windows-ime.svg` (Meltype キーボードでは変わらないとき) | `Windows (Meltype IME):` |
+| `mac.svg` | `Mac:` |
+| `mac-linux.svg` | `Mac・Linux:` |
+| `linux.svg` | `Linux:` |
+| `android.svg` | `Android:` |
+| `tty.svg` | `端末版:` |
+
+書いたら、リポジトリのいちばん上のフォルダーで `python3 docs/images/make-headings.py docs/release-notes/<版>.md` を実行し、版の画像と、まだ無い見出し・タグの画像を作ります (フォントの用意はスクリプトの先頭のコメントを参照)。画像は main の URL で書くので、main に入るまで GitHub では表示されません。設定アプリでは、`<p …>` の行を捨て、見出しの画像は文字に、タグの画像は色の付いたタグにして出します。Web サイトのトップには、見出し・一覧・`<p …>` の行を除いた最初の段落だけを版の要約として出すので、最初の段落には版の要点を書きます。タグの種類を足すときは、色を [Meltype カラーパレット](VISUAL_DESIGN.md#meltype-カラーパレット) から選び、`make-headings.py` の `TAG_COLORS`、設定アプリの `ReleaseNotesMarkdown.OsTag` と `ReleaseNotesWindow.Tag` に足します。
 
 ### 配布物
 
@@ -45,7 +91,7 @@ flowchart TD
 | fcitx5 の Flatpak x86_64 / aarch64 | `meltype-<版>-x86_64.flatpak` / `meltype-<版>-aarch64.flatpak` | Flathub の fcitx5 (`org.fcitx.Fcitx5`) の extension の bundle |
 | TTY x86_64 / ARM64 | `Meltype-<版>-tty-linux.zip` / `Meltype-<版>-tty-linux-arm64.zip` | pty で使う端末版 |
 
-正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe へ公開します。署名鍵か、environment `packages` の R2 の secret が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは GitHub Releases にだけ出します (正式版を使っている人の `apt upgrade`・`dnf upgrade`・`pacman -Syu`・`flatpak update`・`brew upgrade` に入れないため)。
+正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb`・`Casks/meltype@pre.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe へ公開します。署名鍵か、environment `packages` の R2 の secret が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは、プレリリースのチャンネル (Homebrew の `meltype@pre` と https://pkg.meltype.moe/pre/) にだけ公開します (正式版を使う人の `apt upgrade`・`dnf upgrade`・`pacman -Syu`・`flatpak update`・`brew upgrade` に入れないため)。プレリリースのチャンネルには正式版も公開するので、プレリリースのチャンネルを登録した人は、正式版とプレリリースのうち新しいほうに更新されます。リポジトリと cask は版を 1 つしか持たないので、公開先の版より古い版 (`1.9.0` の後の `1.8.1` や、プレリリースのチャンネルの `1.9.0-pre.1` の後の `1.8.1`) では置き換えません (`packaging/should-publish.sh`)。winget にはプレリリースを公開しません。
 
 Windows の [コード署名](../CODE-SIGNING.md) と [SignPath テスト署名の設定手順](../SIGNPATH-SETUP.md)。テスト署名は独立した手動ワークフローで、現在の配布手順は変更しません。
 
@@ -103,7 +149,7 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
 - **winget**: `winget/manifests/...` を [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) に Pull Request で出す (`winget validate` で確かめてから)。審査があり、署名の無い実行ファイルは止められることがあります
   - インストーラー (このユーザーだけに入れる・管理者権限なし) のマニフェストです。Meltype の自動更新と同じインストーラーなので、Meltype IME・起動時の起動が入ります。`winget upgrade` (サイレント実行) でも、Meltype IME の DLL が変わっていれば管理者権限の確認が出ます
   - **2 つ目の版からは自動**: 最初の版が取り込まれたら、`microsoft/winget-pkgs` をフォークし、`public_repo` の権限のトークンを秘密 `WINGET_TOKEN` に登録します。以後は正式版のリリースのたびに、release.yml が配布物を付けたあと `.github/workflows/winget.yml` が新しい版の Pull Request を出します (`WINGET_TOKEN` が無ければ失敗します)。使う人は `winget install Yukishiro.Meltype` / `winget upgrade Yukishiro.Meltype`
-- **Homebrew Cask**: 正式版のリリース時に `Casks/meltype.rb` の更新 PR が自動で作られます。PR を main に入れると、新しい版をこのリポジトリからインストールできます。このリポジトリを tap として登録します:
+- **Homebrew Cask**: リリース時に `Casks/meltype.rb` (正式版だけ) と `Casks/meltype@pre.rb` (プレリリースも) の更新 PR (ブランチ `homebrew-cask`) が自動で作られます。PR が開いている間のリリースは、同じ PR に commit を足します。PR を main に入れると、新しい版をこのリポジトリからインストールできます。このリポジトリを tap として登録します:
   ```bash
   brew tap meltype/Meltype https://github.com/meltype/Meltype.git
   brew install --cask meltype/Meltype/meltype
@@ -123,7 +169,7 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
     fingerprint="$(gpg --batch --with-colons --list-secret-keys "Meltype APT repository" | awk -F: '$1 == "fpr" { print $10; exit }')"
     gpg --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys "$fingerprint" | base64 -w0 > meltype-apt-signing-key.b64
     ```
-  - 公開に失敗したときは、`gh workflow run packages.yml -f tag=v<版>` で、そのタグのリリースから作り直せます。apt・dnf・pacman・Flatpak は別のジョブなので、どれかが失敗しても、ほかは更新されます
+  - 公開に失敗したときは、そのタグの release.yml の実行で、失敗したジョブを再実行します (packages.yml は同じ実行の artifact から作るので、linux.yml の artifact の保存期間 (14 日) の間だけ)。apt・dnf・pacman・Flatpak は別のジョブなので、どれかが失敗しても、ほかは更新されます
   - 使う人の登録手順は [LINUX.md](../LINUX.md#ubuntu--debian) にあります
 - **dnf (.rpm)**: linux.yml が x86_64 / aarch64 の `meltype` と `meltype-fcitx5` の `.rpm` を Fedora 44 で作り、AlmaLinux 9 で `meltype` を入れて確かめて、release.yml がリリースに付けます。packages.yml が、apt と同じ署名鍵で署名した dnf リポジトリを、同じ bucket の `/rpm` (https://pkg.meltype.moe/rpm) に公開します。使う人の登録手順は [LINUX.md](../LINUX.md#fedora) にあります
 - **pacman (.pkg.tar.zst)**: linux.yml が x86_64 のパッケージを Arch Linux のコンテナで作り (fcitx5 のアドオンはそのときの Arch の fcitx5 に対してビルドする)、入れて確かめて、release.yml がリリースに付けます。packages.yml が、apt と同じ署名鍵でパッケージとデータベースに署名した pacman リポジトリを、同じ bucket の `/arch` (https://pkg.meltype.moe/arch) に公開します。使う人の登録手順は [LINUX.md](../LINUX.md#arch-linux) にあります。署名鍵を替えたら、LINUX.md のフィンガープリントも直します (`build-pacman-repository.sh` が、違えば失敗します)。fcitx5 のアドオンはリリースした時点の Arch の fcitx5 に対してビルドするので、Arch の fcitx5 が ABI を変えたら、次のリリースまで fcitx5 では動きません。linux.yml の `pacman` ジョブはリリースの配布物の作成に入っているので、Arch の更新やミラーの失敗で落ちると、ほかの OS を含むリリースも止まります。aarch64 は、Arch Linux ARM の公式のコンテナが無いので作りません
