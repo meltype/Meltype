@@ -39,6 +39,11 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     // readings-rare.generated.txt の 4 文字以下の読み (活用形も含む) は、英単語の一部に重なりやすい (ぜん|ぶち|めにする)。
     // 日本語の前後に打った英単語 (ぜんぶ|time|にする) より軽くせず、未知音 + 英語 (うち|dome = 3) よりは軽くする。
     private const double ShortRareWordCost = 2.9;
+    // names.generated.txt の 4 文字以上の読み (ゆきひで・まさひで)。よく使う語でない語 (RareWordCost) と同じ重さにする。
+    // 名前の頭の語 + 切り替え + 英単語 (ゆき|hide = 1 + 1 + 1) より軽く、よく使う語どうしの区切り (1 + 1) は割らない。
+    // 3 文字以下の読み (あんな・まりあ) は英語の綴り (anna・maria) と重なりやすいので入れない
+    private const double NameWordCost = RareWordCost;
+    private const int MinNameLength = 4;
     // 語にならないかな 1 音、日本語の中に残る読めない英字 1 文字
     internal const double UnknownKanaCost = 3;
     // 語にならない っ・ー、x で打った小書きの母音が語の 1 音目 (だめ|ぇ)
@@ -704,6 +709,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         if (JapaneseLexicon.CommonWordCost(kana) is { } cost) return (new LatticeEdge(start, end, false, kana, true, particle), cost);
         if (Words.UserJapanese.Contains(kana)) return (new LatticeEdge(start, end, false, kana, true, false), JapaneseWordCost);
         if (CommonReadings.Katakana.Contains(kana) || CommonReadings.Brands.Contains(kana)) return (new LatticeEdge(start, end, false, kana, true, false), KatakanaWordCost);
+        if (kana.Length >= MinNameLength && CommonReadings.NameReadings.Contains(kana)) return (new LatticeEdge(start, end, false, kana, true, false), NameWordCost);
         // readings-rare.generated.txt の読みは katakana.generated.txt とも重なる (おねしゃす) ので、ほかの一覧の軽い重みを先に使う
         if (JapaneseLexicon.IsRareWord(kana)) return (new LatticeEdge(start, end, false, kana, true, false), kana.Length < 5 ? ShortRareWordCost : RareWordCost);
         return (new LatticeEdge(start, end, false, kana, true, false), double.NaN);
@@ -887,7 +893,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
     private bool IsWordPrefix(string kana) =>
         JapaneseLexicon.CommonHasPrefix(kana) || JapaneseLexicon.RareHasPrefix(kana) || CommonReadings.Katakana.HasPrefix(kana) || CommonReadings.Brands.HasPrefix(kana) ||
-        Words.UserJapanesePrefixes.Contains(kana);
+        CommonReadings.NameReadings.HasPrefix(kana) || Words.UserJapanesePrefixes.Contains(kana);
 
     // 入力の最後まで: 後ろの入力途中の子音 (pending) と、する の活用を打っている途中 (commit|す・test|す|r。名詞に付く付属語)
     private void AddPending(JapaneseEdgeList list, string kana, int length, int unitsEnd, string pending)
