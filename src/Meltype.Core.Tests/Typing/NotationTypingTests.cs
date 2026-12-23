@@ -15,6 +15,7 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
@@ -51,6 +52,12 @@ public static class NotationTypingTests
             ("nihongo*bold*", "*", "＊", "にほんご*bold*"), ("nihongo*", "*", "＊", "にほんご＊"),
             ("kore`code`desu", "`", "｀", "これ`code`です"), ("nihongo`", "`", "｀", "にほんご｀"),
             ("## midasi", "#", "＃", "## みだし"), ("nihongo#", "#", "＃", "にほんご＃"),
+            // Wiki リンク ([[) と Markdown の画像 (![]()) の記号も、全角を選んでいても半角
+            ("[[", null, null, "[["), ("[[nihongo]]", "[]", "［］", "[[にほんご]]"),
+            ("![]()", "()", "（）", "![]()"),
+            // ! の無い [本文]( は、作品名の後ろの補足 (「タイトル」(2024)) と同じ打ち方なので半角にしない
+            ("[taitoru](2024)", null, null, "「たいとる」(2024)"),
+            ("[nihongo]", null, null, "「にほんご」"), ("nihongo!", null, null, "にほんご！"),
             // 英語の中の記号は打ったまま
             ("Hello!", "!", "！", "Hello!"),
         })
@@ -732,9 +739,48 @@ public static class NotationTypingTests
         using var userDir = new TempDirectory();
         userDir.Write("propernouns.txt", "github MyApp");
         var nouns = ProperNouns.Load(userDir.Path);
-        Assert.Equal(null, nouns.AutoCanonical("github"), "ユーザーの propernouns.txt で小文字に上書きできる");
-        Assert.Equal("MyApp", nouns.AutoCanonical("myapp"), "ユーザーの propernouns.txt で追加した語も自動で直す");
+        var context = new TypedContext(word => nouns.Canonical(word));
+        Assert.Equal("github", RewriteRules.Word("github", context).Text, "ユーザーの propernouns.txt で小文字に上書きできる");
+        Assert.Equal("MyApp", RewriteRules.Word("myapp", context).Text, "ユーザーの propernouns.txt で追加した語も直す");
     }
+
+    [Fact]
+    public static void ProperNouns_AreNotRecasedByF10()
+    {
+        // 変換中の文節の F10 は打ったまま
+        var conv = new Keyboard { FunctionKeysAffectSelectedClause = true };
+        conv.Type("nihongowogithubto ");
+        conv.Press(VirtualKeys.Right);
+        Assert.Equal("にほんごを|GitHub|と", string.Join("|", conv.Host.View!.Clauses!));
+        conv.Press(VirtualKeys.F10);
+        Assert.Equal("にほんごを|github|と", string.Join("|", conv.Host.View!.Clauses!));
+    }
+
+    [Fact]
+    public static void ProperNouns_AreSentToTheEngineAsTyped()
+    {
+        // 変換エンジンの読み・文脈は打った英字 (github) で、書き換えた表記 (GitHub) にしない
+        var engine = new RecordingConverter();
+        var k = new Keyboard(converter: engine);
+        k.Type("githubnohanasi");
+        Assert.Equal("GitHubのはなし", k.Showing);
+        k.Type(" ");
+        Assert.Contains(engine.Requests, r => r.Contains("github", StringComparison.Ordinal));
+        Assert.DoesNotContain(engine.Requests, r => r.Contains("GitHub", StringComparison.Ordinal));
+    }
+
+    /// <summary>頼まれた読みと前の文脈を残し、何も答えない変換エンジン。</summary>
+    private sealed class RecordingConverter : TestConverter
+    {
+        public List<string> Requests { get; } = [];
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before)
+        {
+            Requests.Add($"{before}|{hiragana}");
+            return null;
+        }
+    }
+
     [Fact]
     public static void Symbols_StartComposition()
     {

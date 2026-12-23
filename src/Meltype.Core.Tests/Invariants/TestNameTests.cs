@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Meltype.Tests;
 
 /// <summary>
-/// テストは仕様として読めるように、メソッドと Typing/Cases/ の TSV を確かめる挙動の名前にする。
+/// テストは仕様として読めるように、メソッドと Typing/Cases/・Typing/ConversionCases/ の TSV を確かめる挙動の名前にする。
 /// 報告の Issue 番号は名前に入れず、メソッドの上のコメント・TSV の # の行に書く。
 /// </summary>
 public static partial class TestNameTests
@@ -25,12 +25,12 @@ public static partial class TestNameTests
         Assert.Empty(named);
     }
 
-    [Fact]
-    public static void TypingCaseFiles_AreNotNamedAfterIssues()
+    [Theory]
+    [InlineData("Cases")]
+    [InlineData("ConversionCases")]
+    public static void CaseFiles_AreNotNamedAfterIssues(string folder)
     {
-        var root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "Meltype.sln"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("リポジトリ (Meltype.sln) が見つからない");
-        var cases = Path.Combine(root, "src", "Meltype.Core.Tests", "Typing", "Cases");
+        var cases = CaseFiles.Folder(folder);
         var named = Directory.GetFiles(cases, "*.tsv", SearchOption.AllDirectories)
             .Where(f => IssueNumber().IsMatch(Path.GetFileName(f)))
             .Select(f => Path.GetRelativePath(cases, f));

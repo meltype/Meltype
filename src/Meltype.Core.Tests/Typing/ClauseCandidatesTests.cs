@@ -426,6 +426,7 @@ public static class ClauseCandidatesTests
         foreach (var (reading, word) in new[]
         {
             ("いちい", "一意"), ("めけん", "目検"), // #3026・#2971
+            ("じゅう", "従"), // #3145
             ("げんのみんちょう", "源ノ明朝"), ("つくしみんちょう", "筑紫明朝"), // #2966
         })
             Assert.True(candidates.Lookup(reading).Contains(word), reading + " → " + word);

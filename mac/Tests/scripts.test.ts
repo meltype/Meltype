@@ -180,9 +180,18 @@ function prepareBuildCli(work: Work): void {
     fakeTool(work, name, `echo ${name} >> "$MELTYPE_TEST_LOG"`);
 }
 
+/** 今の mozc.patch・MOZC_COMMIT からビルドした Mozc を置く (build-mozc.sh と同じく、写しを mozc_server の隣に置く)。 */
+function placeMozc(work: Work): void {
+  fakeTool(work, "native/mozc/bin/mac/mozc_server", "exit 0");
+  for (const name of ["mozc.patch", "MOZC_COMMIT"]) {
+    writeFile(path.join(work, "native/mozc", name), `${name}\n`);
+    writeFile(path.join(work, "native/mozc/bin/mac", name), `${name}\n`);
+  }
+}
+
 scenario("build-cli: --build はビルドだけをする", (work) => {
   prepareBuildCli(work);
-  fakeTool(work, "native/mozc/bin/mac/mozc_server", "exit 0");
+  placeMozc(work);
   runScript(work, "mac/build-cli.sh", "--build");
   assert.deepEqual(calls(work), ["build:--no-install"]);
 });
@@ -219,6 +228,29 @@ scenario(
 );
 
 scenario(
+  "build-cli: Mozc (mozc_server) が今の mozc.patch・MOZC_COMMIT からビルドしたものでなければ、テストやビルドの前に止める",
+  (work) => {
+    prepareBuildCli(work);
+    for (const name of ["mozc.patch", "MOZC_COMMIT"]) {
+      for (const copy of ["changed", undefined]) {
+        placeMozc(work);
+        const built = path.join(work, "native/mozc/bin/mac", name);
+        if (copy === undefined) fs.rmSync(built);
+        else writeFile(built, copy);
+        const { status, output } = attemptScript(
+          work,
+          "mac/build-cli.sh",
+          "--all",
+        );
+        assert.equal(status, 1, output);
+        assert.ok(output.includes("mac/README.md"), output);
+        assert.ok(!fs.existsSync(path.join(work, "calls")));
+      }
+    }
+  },
+);
+
+scenario(
   "build-cli: --test・--help に Mozc (mozc_server) は要らない",
   (work) => {
     prepareBuildCli(work);
@@ -234,7 +266,7 @@ scenario(
   "build-cli: Mozc (mozc_server) があれば、既定・--all・--install の振り分けは変わらない",
   (work) => {
     prepareBuildCli(work);
-    fakeTool(work, "native/mozc/bin/mac/mozc_server", "exit 0");
+    placeMozc(work);
     for (const args of [
       [],
       ["--all"],

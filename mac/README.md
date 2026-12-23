@@ -16,7 +16,7 @@
 
 - Swift 6.1 以降を含む Xcode、またはコマンドライン ツール (`xcode-select --install`)
 - .NET 11 SDK (<https://dotnet.microsoft.com/download>。または `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 11.0`)
-- Mozc (mozc_server) とライセンスの 3 ファイル (`native/mozc/bin/mac/`)。以下の手順で用意します
+- Mozc (mozc_server)、ライセンスの 3 ファイル、ビルドした `mozc.patch`・`MOZC_COMMIT` の写し (`native/mozc/bin/mac/`)。以下の手順で用意します
 
 Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から取得します。ソースから Mozc をビルドする必要はありません。
 [GitHub CLI](https://cli.github.com/) を入れて `gh auth login` で GitHub にログインした後、リポジトリのルートで次を実行してください。
@@ -34,13 +34,13 @@ Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から�
     gh run download "$run_id" --repo meltype/Meltype --name meltype-mac --dir "$mozc_tmp"
     unzip -q "$mozc_tmp"/Meltype-*.zip -d "$mozc_tmp"
     mkdir -p native/mozc/bin/mac
-    cp "$mozc_tmp"/Meltype-mac/Meltype.app/Contents/Resources/mozc/{mozc_server,mozc.data,MOZC-LICENSE.txt,MOZC-CREDITS.html,MOZC-UT-NOTICE.txt} native/mozc/bin/mac/
+    cp "$mozc_tmp"/Meltype-mac/Meltype.app/Contents/Resources/mozc/{mozc_server,mozc.data,MOZC-LICENSE.txt,MOZC-CREDITS.html,MOZC-UT-NOTICE.txt,mozc.patch,MOZC_COMMIT} native/mozc/bin/mac/
     chmod +x native/mozc/bin/mac/mozc_server
 )
 ```
 
 ブラウザーで取得する場合も GitHub へのログインが必要です。[Actions の mac](https://github.com/meltype/Meltype/actions/workflows/mac.yml) で、main の成功した実行を開き、Artifacts の `meltype-mac` をダウンロードします。
-ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/mozc/` の `mozc_server`・`mozc.data`・`MOZC-LICENSE.txt`・`MOZC-CREDITS.html`・`MOZC-UT-NOTICE.txt` を、リポジトリの `native/mozc/bin/mac/` に置いてください。
+ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/mozc/` の `mozc_server`・`mozc.data`・`MOZC-LICENSE.txt`・`MOZC-CREDITS.html`・`MOZC-UT-NOTICE.txt`・`mozc.patch`・`MOZC_COMMIT` を、リポジトリの `native/mozc/bin/mac/` に置いてください。
 `mozc_server` に実行権限がなければ、`chmod +x native/mozc/bin/mac/mozc_server` を実行します。成果物の保存期間は 14 日です。期限切れの場合は、成果物が残っている main の成功した実行を選んでください。
 
 成果物は Apple シリコン用だけです。Intel Mac と、`native/mozc/mozc.patch` や `native/mozc/MOZC_COMMIT` を変えた場合は、[Bazelisk](https://github.com/bazelbuild/bazelisk) を用意して、次のように手元でビルドします。`BAZEL` で Bazelisk の場所を指定します。
