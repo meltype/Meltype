@@ -512,6 +512,15 @@ public static class SegmentationTests
         k.Type("hello ");
         k.Type("wakatte\n");
         Assert.Equal("hello わかって", k.Host.Document, "英単語でない固有名詞の小文字 (Wakatte) は、英語の後でも日本語");
+
+        // 同じ語の中で英字に続く node は、英語の後の ので (CLIので・Releaseので)
+        k = new Keyboard();
+        k.Type("CLInode\n");
+        Assert.Equal("CLIので", k.Host.Document, "英字に続けて打った node は ので");
+
+        k = new Keyboard();
+        k.Type("Releasenode\n");
+        Assert.Equal("Releaseので", k.Host.Document, "英字に続けて打った node は ので");
     }
     [Fact]
     public static void JapaneseSentences_StayJapanese()

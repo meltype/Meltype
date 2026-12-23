@@ -938,7 +938,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         var lower = lowerText.AsSpan(start, end - start);
         if (Words.IsWordCasing(span, lower) && Words.IsLatticeEnglishWord(learning, lower) &&
             (span.Length > 1 || Standalone(text, start, end, afterEnglish)) &&
-            !Words.IsLowercaseJapaneseProperNoun(learning, span))
+            !Words.IsLowercaseJapaneseProperNoun(learning, span, standaloneAfterEnglish: start == 0 && Standalone(text, start, end, afterEnglish)))
             AddKnownWord(edges, learning, span, lower, start, end, kanaInput);
         else if (learning?.Get(lower) == false)
             // かなに直して覚えた語 (google を ごおgぇ に) は、日本語の語として読む
