@@ -126,8 +126,10 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
         }
         catch (OperationCanceledException) when (late.IsCancellationRequested)
         {
-            Volatile.Write(ref _mozcStarting, task.ContinueWith(answered => { if (answered.Result is not null) Changed?.Invoke(); },
-                CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default));
+            // 起動中かは要求そのもので見る。知らせる継続を入れると、知らせを受けて頼み直した変換が、継続が終わる前なので起動中と見て null を返す
+            Volatile.Write(ref _mozcStarting, task);
+            _ = task.ContinueWith(answered => { if (answered.Result is not null) Changed?.Invoke(); },
+                CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
             return null;
         }
     }

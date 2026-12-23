@@ -44,6 +44,23 @@ public static class MozcConverterTests
     }
 
     [Fact]
+    public static void Hybrid_AnswersTheRequestMadeWhenItReportsThatMozcStarted()
+    {
+        // 起動を待っていた要求が上限の後に答えたら Changed で知らせる。知らせを受けて頼み直した変換が「起動中」で null を返すと、次の打鍵までかなのまま残る
+        using var starting = new ManualResetEventSlim();
+        using var mozc = FakeMozc.Converter(starting);
+        var hybrid = new HybridConverter(mozc, Detection.KnownEnglish.Contains, budget: TimeSpan.FromMilliseconds(50));
+        var redrawn = new TaskCompletionSource<IReadOnlyList<ConversionClause>?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        hybrid.Changed += () => redrawn.TrySetResult(hybrid.Convert("い", null));
+
+        mozc.WarmUp();
+        Assert.True(hybrid.Convert("あ", null) is null, "起動を待たない (Mozc は起動の途中で止まっている)");
+        starting.Set();
+        Assert.True(redrawn.Task.Wait(10000), "起動して答えたら知らせる");
+        Assert.Equal("い", redrawn.Task.Result?[0].Text);
+    }
+
+    [Fact]
     public static void Mozc_Reading_AsksTheHelper()
     {
         using var mozc = FakeMozc.Converter();
