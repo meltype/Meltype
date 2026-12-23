@@ -78,7 +78,8 @@ bool manualProposal(Instance *instance, AddonInstance *frontend) {
     if (!expect(ic->inputPanel().clientPreedit().toString() == "Google", "提案どおり英字になる")) return false;
     const auto acceptedHint = ic->inputPanel().auxDown().toString();
     if (!expect(acceptedHint.find("Tab → Google") == std::string::npos, "採用した提案は残さない")) return false;
-    if (!expect(acceptedHint.empty(), "固定ガイドを表示しない")) return false;
+    // 採用して見えている Google は打ったキー google と大文字小文字が違うので、打ったキーだけが残る
+    if (!expect(acceptedHint == "google", "固定ガイドを表示せず、打ったキーだけを表示する: " + acceptedHint)) return false;
     frontend->call<ITestFrontend::pushCommitExpectation>("Google");
     press(frontend, uuid, "Return");
     if (!expect(ic->inputPanel().clientPreedit().empty() && ic->inputPanel().auxDown().empty(), "確定後に表示を閉じる")) return false;
