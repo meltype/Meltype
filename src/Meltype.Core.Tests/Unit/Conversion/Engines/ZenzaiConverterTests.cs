@@ -1008,9 +1008,7 @@ public static class ZenzaiConverterTests
     [Fact]
     public static void RealZenz_KeepsTypedSymbols()
     {
-        if (Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is not { Length: > 0 } server ||
-            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is not { Length: > 0 } model ||
-            Environment.GetEnvironmentVariable("MELTYPE_MOZC") is not { Length: > 0 } mozcServer) return;
+        var (server, model, mozcServer) = RealEngines();
         using var records = new TempDirectory();
         using var mozc = new MozcConverter(new MozcServer(mozcServer, records.File("mozc")));
         using var zenzai = new ZenzaiConverter(server, model, records.Path, mozc, timeoutMs: 5000);
@@ -1023,7 +1021,8 @@ public static class ZenzaiConverterTests
         {
             ("*nihongo*", "*日本語*"),
             ("toshokan***", "図書館***"),
-            ("100%nihongo", "100%日本語"),
+            // 数字とかなの間に打った % は、表示の規則で ％ にする
+            ("100%nihongo", "100％日本語"),
             ("#hasshuha", "#ハッシュは"),
             ("c++nyuumon", "c++入門"),
             // かなのすぐ後ろの ? ! は、全角の ？ ！ を付けて変換エンジンに渡す (打った記号で Zenzai に届くのはこの 2 つだけ)
