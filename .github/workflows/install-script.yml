@@ -4,7 +4,7 @@
 # web/public/install.sh (https://meltype.moe/install.sh) を、本番のリポジトリ (https://pkg.meltype.moe) に向けて実行して確かめる。
 #   lint    … shellcheck と dash の構文の検査
 #   distro  … ディストリビューションごとに、入る・実行し直しても登録が変わらない・--pre に切り替えて戻せる
-#   flatpak … --flatpak で fcitx5 の Flatpak の extension が入る・--pre に切り替えて戻せる
+#   flatpak … --manager flatpak で fcitx5 の Flatpak の extension が入る・--pre に切り替えて戻せる
 # install.sh は変えなくても、リポジトリの公開 (packages.yml) やディストリビューションの更新で壊れるので、週に 1 回も実行する。
 name: install-script
 
@@ -122,10 +122,10 @@ jobs:
       - name: Install, switch to the prerelease channel and back
         run: |
           origin() { flatpak info --show-origin org.fcitx.Fcitx5.Addon.Meltype; }
-          sudo sh web/public/install.sh --flatpak
+          sudo sh web/public/install.sh --manager flatpak
           test "$(origin)" = meltype
-          sudo sh web/public/install.sh --flatpak --pre
+          sudo sh web/public/install.sh --manager flatpak --pre
           test "$(origin)" = meltype-pre
-          sudo sh web/public/install.sh --flatpak
+          sudo sh web/public/install.sh --manager flatpak
           test "$(origin)" = meltype
           ! grep -qx meltype-pre <<< "$(flatpak remotes --columns=name)"

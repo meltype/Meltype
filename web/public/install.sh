@@ -5,7 +5,8 @@
 # Meltype の Linux 版を、パッケージマネージャーにリポジトリ (https://pkg.meltype.moe) を登録して入れる。
 #   curl -fsSL https://meltype.moe/install.sh | sh              正式版
 #   curl -fsSL https://meltype.moe/install.sh | sh -s -- --pre   プレリリースのチャンネル (正式版とプレリリースのうち新しいほう)
-#   --flatpak を付けると、ディストリビューションによらず fcitx5 の Flatpak (org.fcitx.Fcitx5) の extension を入れる
+#   --manager <apt|dnf|pacman|flatpak> で、/etc/os-release で選ばずに、指定したパッケージマネージャーで入れる
+#   (知らないディストリビューションで、apt などが使えるとき。flatpak は fcitx5 の Flatpak (org.fcitx.Fcitx5) の extension を入れる)
 # 実行し直すと、指定したチャンネルに切り替える (--pre が無ければ正式版のチャンネル)。
 # 書くファイルの名前と pacman.conf の段落の名前は、設定アプリ (src/Meltype.Core/Config/InstallSource.cs) が読むので変えない。
 # curl | sh では stdin がこのスクリプトなので、パッケージマネージャーには確認を聞かせない (-y・--noconfirm)。
@@ -48,7 +49,7 @@ detect() {
       nixos) fail "NixOS は flake で入れます: $GUIDE" ;;
     esac
   done
-  fail "このディストリビューション向けのリポジトリはありません: $GUIDE"
+  fail "このディストリビューションは自動で選べません。apt・dnf・pacman・flatpak が使えるなら、--manager で指定してください: $GUIDE"
 }
 
 install_apt() {
@@ -108,7 +109,6 @@ install_pacman() {
 
 # Flatpak の extension のブランチは fcitx5 の Flatpak の拡張点の版なので、チャンネルは remote で分ける
 install_flatpak() {
-  command -v flatpak > /dev/null || fail "flatpak がありません"
   if ! flatpak info org.fcitx.Fcitx5 > /dev/null 2>&1; then
     flatpak install -y flathub org.fcitx.Fcitx5
   fi
@@ -125,14 +125,26 @@ install_flatpak() {
 # 途中までしか届かなかったスクリプトを実行しないように、最後の行でまとめて呼ぶ
 main() {
   pre=false
-  use_flatpak=false
-  for arg in "$@"; do
-    case "$arg" in
+  manager=
+  while [ $# -gt 0 ]; do
+    case "$1" in
       --pre) pre=true ;;
-      --flatpak) use_flatpak=true ;;
-      *) fail "知らないオプションです: $arg (使えるのは --pre と --flatpak)" ;;
+      --manager)
+        [ $# -ge 2 ] || fail "--manager には apt・dnf・pacman・flatpak のどれかを指定してください"
+        manager="$2"
+        shift
+        ;;
+      --manager=*) manager="${1#--manager=}" ;;
+      *) fail "知らないオプションです: $1 (使えるのは --pre と --manager)" ;;
     esac
+    shift
   done
+  case "$manager" in
+    '') manager="$(detect)" ;;
+    apt | dnf | pacman | flatpak) ;;
+    *) fail "--manager には apt・dnf・pacman・flatpak のどれかを指定してください: $manager" ;;
+  esac
+  command -v "$manager" > /dev/null || fail "$manager がありません"
   if $pre; then
     path=pre/
     name=meltype-pre
@@ -141,7 +153,6 @@ main() {
     name=meltype
   fi
   command -v curl > /dev/null || fail "curl がありません"
-  if $use_flatpak; then manager=flatpak; else manager="$(detect)"; fi
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   "install_$manager"

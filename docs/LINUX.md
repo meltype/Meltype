@@ -53,7 +53,7 @@ GUI の無いコンソールでは、端末版 `meltype-tty` を使います。[
 curl -fsSL https://meltype.moe/install.sh | sh
 ```
 
-- ほかのディストリビューションで fcitx5 の Flatpak (`org.fcitx.Fcitx5`) を使うときは、`sh -s -- --flatpak` で実行します
+- 使うパッケージマネージャーは `/etc/os-release` で選びます。ほかのディストリビューションで apt・dnf・pacman が使えるときや、fcitx5 の Flatpak (`org.fcitx.Fcitx5`) を使うときは、`sh -s -- --manager apt` (`dnf`・`pacman`・`flatpak`) のように指定します
 - プレリリース版を使うときは、`sh -s -- --pre` で実行します ([プレリリース版](#プレリリース版))
 - 実行するコマンドは [install.sh](https://meltype.moe/install.sh) で見られます。root の権限が要るところは `sudo` で実行します
 - 以前の URL (`https://yksr-melt.github.io/Meltype/`) でリポジトリを登録した人も、実行し直すと新しい URL に書き換わります
@@ -155,7 +155,7 @@ NixOS 以外では、home-manager が入れる nixpkgs の fcitx5 で動きま�
 
 ### fcitx5 の Flatpak (SteamOS など)
 
-Flathub の fcitx5 (`org.fcitx.Fcitx5`) を使う環境では、install.sh が fcitx5 の Flatpak の extension `org.fcitx.Fcitx5.Addon.Meltype` を入れます (fcitx5 の Flatpak が無ければ、それも入れます)。以後 `flatpak update` で更新できます。SteamOS 以外では `--flatpak` を付けて実行します。
+Flathub の fcitx5 (`org.fcitx.Fcitx5`) を使う環境では、install.sh が fcitx5 の Flatpak の extension `org.fcitx.Fcitx5.Addon.Meltype` を入れます (fcitx5 の Flatpak が無ければ、それも入れます)。以後 `flatpak update` で更新できます。SteamOS 以外では `--manager flatpak` を付けて実行します。
 
 リポジトリを登録せずに入れるときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から CPU に合う `.flatpak` (x86_64 は `meltype-<version>-x86_64.flatpak`、ARM64 は `meltype-<version>-aarch64.flatpak`) をダウンロードして、次のコマンドでインストールします。この入れ方では `flatpak update` で更新されません。
 
@@ -212,7 +212,7 @@ Meltype は fcitx5 の Flatpak のサンドボックスの中で動きます。�
 
 ### プレリリース版
 
-プレリリース版は、正式版の前に試してもらうための版で、不具合や動作の不安定さが含まれることがあります。`--pre` を付けて install.sh を実行すると、プレリリース版のリポジトリ (`https://pkg.meltype.moe/pre/`) に切り替わり、上の更新のコマンドで、プレリリース版と正式版のうち新しいほうに更新されます (Flatpak は `--flatpak --pre`)。
+プレリリース版は、正式版の前に試してもらうための版で、不具合や動作の不安定さが含まれることがあります。`--pre` を付けて install.sh を実行すると、プレリリース版のリポジトリ (`https://pkg.meltype.moe/pre/`) に切り替わり、上の更新のコマンドで、プレリリース版と正式版のうち新しいほうに更新されます (SteamOS 以外の Flatpak は `--manager flatpak --pre`)。
 
 ```bash
 curl -fsSL https://meltype.moe/install.sh | sh -s -- --pre
