@@ -250,7 +250,7 @@ Wiki リンクの `[[本文]]` と Markdown の画像 `![]()` の記号は半角
 Meltype は OS から届いた文字を読み、キーの位置は読みません。キーの配列は Meltype の設定では変えられないので、OS のキー配列や、キー配列を変えるツールを使います。
 
 - **Dvorak・Workman などの英字配列**: OS のキー配列で選びます。
-- **SKY 配列・JIS かな (Windows)**: やまぶきR に配列の定義を読ませます。Meltype の前の版の SKY 配列と同じ綴りの定義と、JIS かなの定義は [#3544](https://github.com/meltype/Meltype/pull/3544) にあります。JIS かなは、Meltype IME で打てることだけを確かめています。
+- **SKY 配列・JIS かな (Windows)**: やまぶきR に配列の定義を読ませます。Meltype の前の版の SKY 配列と同じ綴りの定義と、JIS かなの定義は [#3544](https://github.com/meltype/Meltype/pull/3544) にあります。JIS かなで濁音・半濁音を続けて打つと英字が混ざる (だぢづでど → だdidうでど) ので、設定「自動で判定する」を OFF にします。
 
 ツールは、打った文字をローマ字のキーとして送る設定にします。かなで送る設定は、Meltype にかな入力が無いので使えません。Unicode の文字を直接送る設定では、文字が IME を通らずにアプリに入るので、変換できません。
 
