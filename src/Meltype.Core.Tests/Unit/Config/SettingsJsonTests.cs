@@ -287,6 +287,17 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_ReadsRemovedRomajiLayout()
+    {
+        // 消した「ローマ字の配列」(RomajiLayout) が書いてあっても、ほかの設定を既定値に戻さずに読む
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"RomajiLayout\": \"Sky\", \"SpaceAroundEnglish\": false }");
+        var loaded = Settings.Load(path);
+        Assert.True(!loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
     public static void SettingsJson_RemovedSnippetMarkIsIgnored()
     {
         // 前の版の定型文の記号。定型文はユーザー辞書に移したので読まない (ほかの設定は読む)

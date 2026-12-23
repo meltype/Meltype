@@ -26,7 +26,6 @@ enum Decision {
 struct Press {
     /// 正規化した仮想キー
     vk: u8,
-    param: KeyParam,
     ch: Option<u16>,
     /// 押したままの自動の繰り返し
     repeat: bool,
@@ -127,7 +126,7 @@ impl Ime {
             return false;
         }
         let repeat = keys::record_key_down(&mut self.eaten.borrow_mut(), vk);
-        self.handle_key(context, Press { vk, param, ch: None, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
+        self.handle_key(context, Press { vk, ch: None, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
         keyboard::mask_system_modifier();
         true
     }
@@ -257,10 +256,10 @@ impl Ime {
         let repeat = keys::record_key_down(&mut self.eaten.borrow_mut(), shortcut);
         if self.captures(vk, param) {
             let ch = (vk == VK_SPACE).then_some(u16::from(b' '));
-            self.handle_key(context, Press { vk: shortcut, param, ch, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
+            self.handle_key(context, Press { vk: shortcut, ch, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
             keyboard::mask_system_modifier();
         } else {
-            self.handle_key(context, Press { vk, param, ch: keyboard::char_of(vk, param), repeat, kind: PressKind::Text, held: keyboard::held() });
+            self.handle_key(context, Press { vk, ch: keyboard::char_of(vk, param), repeat, kind: PressKind::Text, held: keyboard::held() });
         }
         true
     }
@@ -282,7 +281,7 @@ impl Ime {
 
     /// 受け取ったキーを Meltype.exe に送り、応答を入力欄に反映する
     fn handle_key(&self, context: Option<&ITfContext>, press: Press) {
-        let Press { vk, param, ch, repeat, kind, held } = press;
+        let Press { vk, ch, repeat, kind, held } = press;
         let shortcut = matches!(kind, PressKind::Shortcut);
         let handled = context
             .and_then(|context| {
@@ -310,7 +309,6 @@ impl Ime {
                     let key = Key {
                         vk: u32::from(vk),
                         ch: ch.map_or(0, u32::from),
-                        physical: Physical::windows(param.scan()),
                         shift: held.shift,
                         ctrl: held.ctrl,
                         alt: held.alt,
@@ -396,9 +394,7 @@ impl Ime {
             self.commit_on_focus_loss();
         }
         self.resume_or_commit(context.as_ref());
-        let scan = unsafe { MapVirtualKeyExW(u32::from(VK_CAPS_LOCK), MAPVK_VK_TO_VSC, Some(GetKeyboardLayout(0))) };
-        let param = KeyParam(LPARAM((scan as isize) << 16));
-        self.handle_key(context.as_ref(), Press { vk: VK_CAPS_LOCK, param, ch: None, repeat: false, kind: PressKind::Shortcut, held });
+        self.handle_key(context.as_ref(), Press { vk: VK_CAPS_LOCK, ch: None, repeat: false, kind: PressKind::Shortcut, held });
     }
 
     /// 左右の Alt (VK_LMENU / VK_RMENU) の押下・解放を本体に送る (ImeCapture.AltKeys)。キーのシンクには Alt (WM_SYSKEYDOWN) が届かないので、

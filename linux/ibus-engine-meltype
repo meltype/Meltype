@@ -262,14 +262,12 @@ class MeltypeEngine(IBus.Engine):
             self._alt_interrupted = True
         if vk is None:
             return False
-        output = self.send("KeyPressed", key={**self._key(vk, character, keycode, state), "repeat": repeat})
+        output = self.send("KeyPressed", key={**self._key(vk, character, state), "repeat": repeat})
         return bool(output and output["result"]["consumed"])
 
     @staticmethod
-    def _key(vk, character, keycode, state):
-        # IBus の keycode は evdev のキーコード (XKB のキーコードから 8 を引いた値)
-        physical = {"physical": {"type": "Evdev", "code": keycode}} if keycode else {}
-        return {"vk": vk, "ch": character, **physical,
+    def _key(vk, character, state):
+        return {"vk": vk, "ch": character,
                 "shift": bool(state & IBus.ModifierType.SHIFT_MASK), "ctrl": bool(state & IBus.ModifierType.CONTROL_MASK),
                 "alt": bool(state & IBus.ModifierType.MOD1_MASK),
                 "command": bool(state & (IBus.ModifierType.SUPER_MASK | IBus.ModifierType.MOD4_MASK)),
@@ -289,7 +287,7 @@ class MeltypeEngine(IBus.Engine):
             if self._alt_down != vk:
                 self._alt_interrupted = self._alt_down != 0
                 self._alt_down = vk
-                self.send("KeyPressed", key=self._key(vk, 0, keycode, state))
+                self.send("KeyPressed", key=self._key(vk, 0, state))
             return True
         if self._alt_down != vk:
             return False

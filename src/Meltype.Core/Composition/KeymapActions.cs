@@ -289,7 +289,7 @@ internal abstract record ConvertingAction
     }
 }
 
-/// <summary>変換中に文字を打ったとき (ローマ字・SKY 配列のどちらでも)。</summary>
+/// <summary>変換中に文字を打ったとき。</summary>
 internal abstract record TypedAction
 {
     private TypedAction() { }

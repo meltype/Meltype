@@ -36,7 +36,6 @@ internal sealed interface HardwareKeyAction {
     data class CoreKey(
         val vk: Int,
         val ch: Int,
-        val scanCode: Int,
         val shift: Boolean,
         val ctrl: Boolean,
         val alt: Boolean,
@@ -99,7 +98,6 @@ internal object HardwareKeyMapper {
             keyCode = event.keyCode,
             unicodeChar = event.unicodeChar,
             unmodifiedUnicodeChar = event.getUnicodeChar(0),
-            scanCode = event.scanCode,
             metaState = event.metaState,
             repeatCount = event.repeatCount,
             flags = event.flags,
@@ -113,7 +111,6 @@ internal object HardwareKeyMapper {
         metaState: Int,
         repeatCount: Int,
         flags: Int,
-        scanCode: Int = 0,
         unmodifiedUnicodeChar: Int = unicodeChar,
     ): HardwareKeyAction {
         // ソフトキーボード自身が sendDownUpKeyEvents 等で生成したキーイベントは物理入力として扱わない。
@@ -164,7 +161,6 @@ internal object HardwareKeyMapper {
             return HardwareKeyAction.CoreKey(
                 vk = special,
                 ch = ch,
-                scanCode = scanCode,
                 shift = shift,
                 ctrl = ctrl,
                 alt = alt,
@@ -182,7 +178,6 @@ internal object HardwareKeyMapper {
             return HardwareKeyAction.CoreKey(
                 vk = keypad,
                 ch = ch,
-                scanCode = scanCode,
                 shift = shift,
                 ctrl = ctrl,
                 alt = alt,
@@ -197,7 +192,6 @@ internal object HardwareKeyMapper {
             return HardwareKeyAction.CoreKey(
                 vk = 0,
                 ch = unicodeChar,
-                scanCode = scanCode,
                 shift = shift,
                 ctrl = false,
                 alt = false,
@@ -215,7 +209,6 @@ internal object HardwareKeyMapper {
             return HardwareKeyAction.CoreKey(
                 vk = shortcutVk,
                 ch = fallbackCh,
-                scanCode = scanCode,
                 shift = shift,
                 ctrl = ctrl,
                 alt = alt,
@@ -225,12 +218,11 @@ internal object HardwareKeyMapper {
             )
         }
 
-        // 通常の文字入力キー: 文字コードと物理位置 (scanCode) を渡し、仮想キーコードは 0 (Core が文字から決める)。
+        // 通常の文字入力キー: 文字コードを渡し、仮想キーコードは 0 (Core が文字から決める)。
         if (unicodeChar >= 0x20) {
             return HardwareKeyAction.CoreKey(
                 vk = 0,
                 ch = unicodeChar,
-                scanCode = scanCode,
                 shift = shift,
                 ctrl = false,
                 alt = false,

@@ -242,28 +242,25 @@ class HardwareKeyMapperTest {
             metaState = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_RIGHT_ON,
             repeatCount = 0,
             flags = 0,
-            scanCode = 16,
             unmodifiedUnicodeChar = 'q'.code,
         ) as HardwareKeyAction.CoreKey
         assertEquals(0, altGrAt.vk)
         assertEquals('@'.code, altGrAt.ch)
-        assertEquals(16, altGrAt.scanCode)
         assertFalse(altGrAt.alt)
     }
 
     @Test
-    fun printableCharactersPassUnicodeScanCodeAndModifiers() {
+    fun printableCharactersPassUnicodeAndModifiers() {
         val lower = HardwareKeyMapper.mapRaw(
-            KeyEvent.KEYCODE_A, 'a'.code, 0, 0, 0, scanCode = 30,
+            KeyEvent.KEYCODE_A, 'a'.code, 0, 0, 0,
         ) as HardwareKeyAction.CoreKey
         assertEquals(0, lower.vk)
         assertEquals('a'.code, lower.ch)
-        assertEquals(30, lower.scanCode)
         assertFalse(lower.shift)
         assertFalse(lower.capsLock)
 
         val caps = HardwareKeyMapper.mapRaw(
-            KeyEvent.KEYCODE_A, 'A'.code, KeyEvent.META_CAPS_LOCK_ON, 0, 0, scanCode = 30,
+            KeyEvent.KEYCODE_A, 'A'.code, KeyEvent.META_CAPS_LOCK_ON, 0, 0,
         ) as HardwareKeyAction.CoreKey
         assertEquals(0, caps.vk)
         assertEquals('A'.code, caps.ch)

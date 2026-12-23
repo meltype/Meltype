@@ -7,7 +7,7 @@ using Meltype.Notation;
 
 namespace Meltype.Composition;
 
-/// <summary>キーを場面ごとの処理に振り分ける。変換ボックスを開く最初の打鍵、SKY 配列。</summary>
+/// <summary>キーを場面ごとの処理に振り分ける。変換ボックスを開く最初の打鍵。</summary>
 internal static class CompositionKeys
 {
     /// <summary>キーを 1 つ処理する。アプリに通さないなら true。</summary>
@@ -69,8 +69,6 @@ internal static class CompositionKeys
             CompositionOutput.PassCurrent(env);
             return;
         }
-        if (HandleSkyLayout(state, env, key)) return;
-
         if (state.Scene is CompositionScene.WithInput scene) TypingKeys.Handle(state, scene, env, key);
         else StartWith(state, env, key);
     }
@@ -123,15 +121,5 @@ internal static class CompositionKeys
             return;
         }
         CompositionOutput.PassCurrent(env);
-    }
-
-    /// <summary>SKY 配列の打鍵 (issue #1415)。キーをローマ字の綴りにして足す。英語の判定はしない (ひらがなで見せる)。配列のキーとして扱ったら true。</summary>
-    private static bool HandleSkyLayout(CompositionState state, CompositionEnv env, KeyPress key)
-    {
-        if (CompositionLifecycle.IsDirect(state) || env.Settings.RomajiLayout != RomajiLayout.Sky || key.Shift || SkyLayout.Romaji(key.Position) is not { } romaji) return false;
-        var input = state.Scene is CompositionScene.WithInput scene ? TypingKeys.CommitBeforeTyping(state, scene, env) : CompositionLifecycle.Begin(state, env);
-        var text = input.Text.Mode == DisplayMode.Auto ? input.Text with { Mode = DisplayMode.Hiragana } : input.Text;
-        CompositionLifecycle.UpdateInput(state, input, input with { Text = romaji.Aggregate(text, (s, c) => s.Append(c)) });
-        return true;
     }
 }

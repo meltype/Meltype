@@ -210,10 +210,6 @@ public sealed class Settings
     [JsonConverter(typeof(InputModeJsonConverter))]
     public InputMode Mode { get; set; } = InputMode.Tsf;
 
-    [Category("入力方式"), DisplayName("ローマ字の配列"), Platforms(Platform.Windows),
-     Description("Meltype キーボードのみ。")]
-    public RomajiLayout RomajiLayout { get; set; } = RomajiLayout.Qwerty;
-
     [Category("入力方式"), DisplayName("ローマ字の表"),
      Description("変更は再起動後に反映します。")]
     public RomajiTable RomajiTable { get; set; } = RomajiTable.Standard;
@@ -692,7 +688,6 @@ public sealed class Settings
         ShortcutExclusions = excluded;
         // 数値で書いた config.json の、今は無い番号 (消した IME 自動切替) は初期値にする
         if (!Enum.IsDefined(Mode)) Mode = InputMode.Tsf;
-        if (!Enum.IsDefined(RomajiLayout)) RomajiLayout = RomajiLayout.Qwerty;
         if (!Enum.IsDefined(RomajiTable)) RomajiTable = RomajiTable.Standard;
         if (!Enum.IsDefined(KeyCount)) KeyCount = KeyCountMode.Off;
         AppRules ??= [];

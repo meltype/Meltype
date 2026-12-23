@@ -8,7 +8,7 @@ use std::ops::BitOr;
 use serde::Serialize;
 
 use super::Rect;
-use crate::keys::ScanCode;
+
 /// ImeHost.Version
 const PROTOCOL_VERSION: u32 = 1;
 
@@ -240,8 +240,6 @@ impl Serialize for Field {
 pub struct Key {
     pub vk: u32,
     pub ch: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub physical: Option<Physical>,
     pub shift: bool,
     pub ctrl: bool,
     pub alt: bool,
@@ -250,22 +248,6 @@ pub struct Key {
     pub caps_lock: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub repeat: bool,
-}
-
-/// PhysicalKey (Windows のスキャンコード)。
-#[derive(Serialize)]
-pub struct Physical {
-    #[serde(rename = "type")]
-    kind: &'static str,
-    scan: u32,
-    extended: bool,
-}
-
-impl Physical {
-    /// スキャンコードの無いキー (ほかのソフトが送り込んだキーなど) は None
-    pub fn windows(scan: ScanCode) -> Option<Self> {
-        (scan.code != 0).then_some(Physical { kind: "Windows", scan: scan.code, extended: scan.extended })
-    }
 }
 
 /// ImeKeyRelease。

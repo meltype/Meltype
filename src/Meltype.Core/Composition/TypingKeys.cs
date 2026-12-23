@@ -263,7 +263,7 @@ internal static class TypingKeys
     /// F6〜F10 でかな・英字にしたあとなら、見えているとおりに確定して新しい入力を始める (続けて打った文字までカタカナ・大文字にしない)。
     /// 打った文字を入れる入力を返す。
     /// </summary>
-    internal static CompositionInput CommitBeforeTyping(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
+    private static CompositionInput CommitBeforeTyping(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
     {
         var input = scene.Input;
         if (scene is CompositionScene.Converting converting) return CommitOrKeepConversion(state, converting, env);

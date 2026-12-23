@@ -47,7 +47,7 @@ internal sealed class ModeKeys : StatelessMiddleware<SessionCore>
     private static TurnOutput? ToggleKey(SessionCore core)
     {
         if (!core.IsComposing) return core.Switch(!core.ShowsJapanese(), toggle: true);
-        if (!core.IsConverting) return core.ComposeKey(VirtualKeys.Kanji, VirtualKeys.Kanji, null, false, false, false, false);
+        if (!core.IsConverting) return core.ComposeKey(VirtualKeys.Kanji, null, false, false, false, false);
         return null;
     }
 

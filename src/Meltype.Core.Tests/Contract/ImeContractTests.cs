@@ -1592,14 +1592,14 @@ public static class ImeContractTests
         }
     }
 
-    /// <summary>文字を入力するキーを、仮想キーコードを付けずに evdev のキーコードと文字で送る (Linux のフロント)。</summary>
+    /// <summary>前の版の Linux のフロントの形: 文字を入力するキーを、仮想キーコードを付けずに evdev のキーコードと文字で送る。</summary>
     private static JsonElement EvdevKey(Front front, int code, char ch) =>
         front.Event("KeyPressed", extra: $",\"key\":{{\"vk\":0,\"ch\":{(int)ch},\"physical\":{{\"type\":\"Evdev\",\"code\":{code}}}}}");
 
     [Fact]
-    public static void PhysicalKey_RomajiFollowsTheCharacter()
+    public static void PhysicalKey_FromOldFrontIsIgnored()
     {
-        // Dvorak の配列: V・S の位置のキーで k・o が入る
+        // 前の版のフロントが送る physical は読み捨て、文字で読む (Dvorak の配列: V・S の位置のキーで k・o が入る)
         var romaji = new Front();
         EvdevKey(romaji, 47, 'k');
         EvdevKey(romaji, 31, 'o');

@@ -177,8 +177,9 @@ public sealed record ImeKey
 {
     public int Vk { get; init; }
     public int Ch { get; init; }
-    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、SKY 配列は Vk の位置のキーとみなす。</summary>
-    public PhysicalKey? Physical { get; init; }
+    /// <summary>前の版のフロントが送る物理キー (消した SKY 配列が使っていた)。未知の項目は読めない出来事にするので、この項目だけ読み捨てる。</summary>
+    [JsonInclude, JsonPropertyName("physical")]
+    private JsonElement? RemovedPhysical { get; init; }
     public bool Shift { get; init; }
     public bool Ctrl { get; init; }
     public bool Alt { get; init; }

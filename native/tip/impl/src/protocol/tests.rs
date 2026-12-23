@@ -54,13 +54,13 @@ fn writes_key_event_with_anchor() {
         selection: None,
         traits: Traits { private: true, ..Traits::default() },
     });
-    let key = Key { vk: 0x41, ch: 'a' as u32, physical: Physical::windows(crate::keys::ScanCode { code: 0x1E, extended: false }), ..Key::default() };
+    let key = Key { vk: 0x41, ch: 'a' as u32, ..Key::default() };
     let event = Event::new("1-2-3", true, Some(&field), EventKind::KeyPressed { key });
     let anchor = Rect { left: 10, top: 20, right: 11, bottom: 40 };
     let json = Request::Event { thread: 7, anchor: Some(anchor), event }.to_json("ABC");
     assert_eq!(
         json,
-        r#"{"impl":"ABC","thread":7,"x":10,"y":44,"event":{"version":1,"instance":"1-2-3","imeOpen":true,"field":{"before":"前","after":"後","composing":false,"traits":["Private"]},"type":"KeyPressed","key":{"vk":65,"ch":97,"physical":{"type":"Windows","scan":30,"extended":false},"shift":false,"ctrl":false,"alt":false,"command":false}}}"#
+        r#"{"impl":"ABC","thread":7,"x":10,"y":44,"event":{"version":1,"instance":"1-2-3","imeOpen":true,"field":{"before":"前","after":"後","composing":false,"traits":["Private"]},"type":"KeyPressed","key":{"vk":65,"ch":97,"shift":false,"ctrl":false,"alt":false,"command":false}}}"#
     );
 }
 

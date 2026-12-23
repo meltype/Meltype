@@ -51,8 +51,8 @@ use windows_core::ComObject;
 
 use crate::keys::{self, Composing as ComposingKey, Document, Edge, Idle, Modifiers, VK_CAPS_LOCK, VK_EISU, VK_GRAVE, VK_HANKAKU, VK_KANA, VK_SPACE};
 use crate::protocol::{
-    Capture, Caret, Event, EventKind, Field, FieldText, Key, KeyRelease, LanguageMode, Outcome, Output, Physical, Rect, Request, Response, State,
-    Traits, View, parse_generation,
+    Capture, Caret, Event, EventKind, Field, FieldText, Key, KeyRelease, LanguageMode, Outcome, Output, Rect, Request, Response, State, Traits, View,
+    parse_generation,
 };
 use crate::text::Wide;
 

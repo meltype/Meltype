@@ -201,7 +201,6 @@ class KeyboardService : InputMethodService(), KeyListener {
         val event = ImeJson.hardwareKey(
             vk = action.vk,
             ch = action.ch,
-            scanCode = action.scanCode,
             shift = action.shift,
             ctrl = action.ctrl,
             alt = action.alt,
@@ -1106,7 +1105,6 @@ class KeyboardService : InputMethodService(), KeyListener {
                         ImeJson.hardwareKey(
                             vk = action.vk,
                             ch = 0,
-                            scanCode = event.scanCode,
                             shift = action.shift,
                             ctrl = action.ctrl,
                             alt = action.alt,
