@@ -33,7 +33,7 @@ Options:
   --test                  Run Meltype.Core.Tests.
   --mozc                  Build the Linux mozc_server.
   --build                 Build mozc_server and the Linux package.
-  --package               Build linux/build/Meltype-linux (mozc_server and llama-server only when missing).
+  --package               Build linux/build/Meltype-linux (rebuild Mozc when its source inputs changed; llama-server only when missing).
   --install               Run --package, then build a .deb (apt) or .rpm (dnf) from it and install it.
   --all                   Run --test --mozc --package. This is the default.
   --mozc-source DIR       Mozc checkout directory. Default: ~/mozc.
@@ -85,9 +85,16 @@ if [[ $all -eq 1 ]]; then
     build_mozc=1
     package=1
 fi
-# mozc_server は、無いときだけビルドする (--mozc・--build は作り直す)
-if [[ $package -eq 1 && ( ! -x "$root/native/mozc/bin/linux/mozc_server" || ! -f "$root/native/mozc/bin/linux/mozc.data" ) ]]; then
-    build_mozc=1
+# Mozc のパッチか版が変わった場合も、古い成果物をパッケージに入れず作り直す。
+if [[ $package -eq 1 ]]; then
+    inputs="$root/native/mozc/bin/linux/.meltype-mozc-build-inputs"
+    expected_inputs="$(git -C "$root/native/mozc" hash-object MOZC_COMMIT mozc.patch)"
+    if [[ ! -x "$root/native/mozc/bin/linux/mozc_server" ||
+          ! -f "$root/native/mozc/bin/linux/mozc.data" ||
+          ! -f "$inputs" ||
+          "$(cat "$inputs")" != "$expected_inputs" ]]; then
+        build_mozc=1
+    fi
 fi
 
 if [[ "$(uname -s)" != Linux ]]; then

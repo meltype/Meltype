@@ -30,8 +30,8 @@ bash linux/build-cli.sh --setup --all
 ```bash
 linux/build-cli.sh --test            # テストだけ
 bash linux/build-cli.sh --build      # ビルドだけ
-linux/build-cli.sh --package         # パッケージを作るだけ (Mozc (mozc_server) と llama-server は無いときだけビルドする)
-linux/build-cli.sh --mozc --package  # Mozc (mozc_server) も作り直してパッケージにする
+linux/build-cli.sh --package         # パッケージを作る (Mozc の版・パッチが前回のビルドから変わっていれば再ビルド)
+linux/build-cli.sh --mozc --package  # Mozc (mozc_server) も必ず作り直してパッケージにする
 ```
 
 ## インストールする

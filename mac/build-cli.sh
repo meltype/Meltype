@@ -73,8 +73,13 @@ fi
 
 # テストや SDK のセットアップを始める前に、ビルドに必要な mozc_server を確かめる (#1918)。
 if [[ $build_only -eq 1 || $install -eq 1 ]]; then
-    if [[ ! -x "$root/native/mozc/bin/mac/mozc_server" ]]; then
-        echo 'Mozc (mozc_server) がありません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置いてください。' >&2
+    inputs="$root/native/mozc/bin/mac/.meltype-mozc-build-inputs"
+    expected_inputs="$(git -C "$root/native/mozc" hash-object MOZC_COMMIT mozc.patch)"
+    if [[ ! -x "$root/native/mozc/bin/mac/mozc_server" ||
+          ! -f "$root/native/mozc/bin/mac/mozc.data" ||
+          ! -f "$inputs" ||
+          "$(cat "$inputs")" != "$expected_inputs" ]]; then
+        echo 'Mozc がありません、または mozc.patch・MOZC_COMMIT と一致しません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ を更新してください。' >&2
         exit 1
     fi
 fi

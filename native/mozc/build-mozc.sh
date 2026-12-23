@@ -119,4 +119,7 @@ chmod u+w "$out/mozc.data"
 cp -f data/installer/credits_en.html "$out/MOZC-CREDITS.html"
 cp -f "$mozc/LICENSE" "$out/MOZC-LICENSE.txt"
 cp -f "$here/MOZC-UT-NOTICE.txt" "$out/"
+# --package が Mozc のソース入力を変えた後の古いバイナリを再利用しないよう、
+# バイナリとデータを両方置いた後に、ビルド入力の Git blob ID を記録する。
+git -C "$here" hash-object MOZC_COMMIT mozc.patch > "$out/.meltype-mozc-build-inputs"
 echo "作成しました: $out/mozc_server・$out/mozc.data"
