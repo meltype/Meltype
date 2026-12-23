@@ -226,9 +226,9 @@ public static class ClauseResizeTests
         Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
     }
     [Fact]
-    public static void Issue2679_EnglishClauseOfWholeSentenceOffersJapaneseCandidates()
+    public static void EnglishClauseOfWholeSentence_OffersJapaneseCandidates()
     {
-        // 報告: 文全体の候補で ken の案 (今日のkenでした) を選んでから区切りを動かして文節に分けると、ken の文節に英字の候補しか出ない。
+        // 報告 (issue #2679): 文全体の候補で ken の案 (今日のkenでした) を選んでから区切りを動かして文節に分けると、ken の文節に英字の候補しか出ない。
         // ken の文節の区切りを動かして読み直すまで、日本語の候補 (件) が出なかった。語だけでは最後の n が ん か決まらないが、続けて打った d で けん に決まる
         var fake = new FakeMozc((_, reading) => reading switch
         {
