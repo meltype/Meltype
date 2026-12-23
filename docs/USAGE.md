@@ -250,7 +250,7 @@ Wiki リンクの `[[本文]]` と Markdown の画像 `![]()` の記号は半角
 Meltype は OS から届いた文字を読み、キーの位置は読みません。キーの配列は Meltype の設定では変えられないので、OS のキー配列や、キー配列を変えるツールを使います。
 
 - **Dvorak・Workman などの英字配列**: OS のキー配列で選びます。
-- **SKY 配列・JIS かな・NICOLA (Windows)**: やまぶきR に配列の定義を読ませます。NICOLA の定義はやまぶきR に付いています。Meltype の前の版の SKY 配列と同じ綴りの定義は [yamabuki-sky.yab](yamabuki-sky.yab)、JIS かなの定義は [yamabuki-jis-kana.yab](yamabuki-jis-kana.yab) で、UTF-16 で保存し直してから読ませます。かなの配列で打った英単語は、英字になりません。JIS かなで濁音・半濁音を続けて打つと英字が混ざる (だぢづでど → だdidうでど) ので、設定「自動で判定する」を OFF にします。
+- **SKY 配列・JIS かな・NICOLA (Windows)**: やまぶきR に配列の定義を読ませます。SKY 配列 (`SKY++.yab`) と NICOLA の定義はやまぶきR に付いています。JIS かなの定義は [yamabuki-jis-kana.yab](yamabuki-jis-kana.yab) で、UTF-16 で保存し直してから読ませます。かなの配列で打った英単語は、英字になりません。JIS かなで濁音・半濁音を続けて打つと英字が混ざる (だぢづでど → だdidうでど) ので、設定「自動で判定する」を OFF にします。
 
 ツールは、打った文字をローマ字のキーとして送る設定にします。かなで送る設定は、Meltype にかな入力が無いので使えません。Unicode の文字を直接送る設定では、文字が IME を通らずにアプリに入るので、変換できません。
 
