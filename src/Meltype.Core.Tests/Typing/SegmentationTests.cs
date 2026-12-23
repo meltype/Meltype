@@ -508,6 +508,38 @@ public static class SegmentationTests
         k.Type("sushiga");
         Assert.Equal("すしが", k.Showing, "英語の後でも、後ろに日本語が続けば日本語");
     }
+    // #3390
+    [Fact]
+    public static void EnglishWordAlsoProperNoun_FollowsEnglishContext()
+    {
+        // 報告: exit の後で node と打つと ので になる。node は日本語の語 (ので) と同じ綴りの固有名詞 (Node) でもあり、英単語としても読まなかった。
+        var k = new Keyboard();
+        k.Type("exit ");
+        k.Type("node\n");
+        Assert.Equal("exit node", k.Host.Document, "英語の後なら node は英語");
+
+        k = new Keyboard();
+        k.Type("node\n");
+        Assert.Equal("ので", k.Host.Document, "前に何も無ければ ので");
+
+        k = new Keyboard();
+        k.Type("ikunode\n");
+        Assert.Equal("いくので", k.Host.Document, "日本語に続く node は ので");
+
+        k = new Keyboard();
+        k.Type("hello ");
+        k.Type("wakatte\n");
+        Assert.Equal("hello わかって", k.Host.Document, "英単語でない固有名詞の小文字 (Wakatte) は、英語の後でも日本語");
+
+        // 同じ語の中で英字に続く node は、英語の後の ので (CLIので・Releaseので)
+        k = new Keyboard();
+        k.Type("CLInode\n");
+        Assert.Equal("CLIので", k.Host.Document, "英字に続けて打った node は ので");
+
+        k = new Keyboard();
+        k.Type("Releasenode\n");
+        Assert.Equal("Releaseので", k.Host.Document, "英字に続けて打った node は ので");
+    }
     [Fact]
     public static void JapaneseSentences_StayJapanese()
     {
