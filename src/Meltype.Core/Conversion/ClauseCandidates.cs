@@ -226,11 +226,11 @@ internal static class ClauseCandidates
     /// (<see cref="Clause.English.RomajiKana"/>) を使う。区切りを動かしたときも kana で読み直すので、どちらでも同じ読みになる (issue #2679)。
     /// 語だけでは最後の n が ん か決まらない (ken) が、文の中では続けて打った字で決まる (kendesita の ken → けん)。
     /// 打ち終えた最後の n は、日本語の区間の読みと同じく ん と読む (<see cref="TextComposer.KanaForSegment"/>)。
-    /// kana にかな以外が残るとき (ローマ字で読み切れない英字) は、日本語の候補を出さない。
-    /// kana の無い文節 (文の中のかなを持たずに作った文節) だけ、語だけの読み (<see cref="RomajiReading"/>) にする。
+    /// kana がかなで読み切れないとき (大文字だけで打った TEN は、文の中では英字のまま) と、kana の無い文節だけ、
+    /// 語だけの読み (<see cref="RomajiReading"/>。TEN → てん: issue #833) にする。
     /// </summary>
     internal static string? EnglishReading(ConversionEnv env, string raw, string? kana) =>
-        kana is null ? RomajiReading(env, raw) : kana.Length > 0 && kana.All(KanaChars.IsKana) ? kana : null;
+        kana is { Length: > 0 } && kana.All(KanaChars.IsKana) ? kana : RomajiReading(env, raw);
 
     /// <summary>日本語の候補 (かな・漢字) か。英語の文節で選ばれたら、その語を日本語として覚える。</summary>
     internal static List<string> Distinct(params string?[] candidates)
