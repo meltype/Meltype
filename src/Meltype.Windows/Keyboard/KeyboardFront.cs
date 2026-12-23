@@ -14,7 +14,8 @@ namespace Meltype.Keyboard;
 ///   フックのスレッド: 受け取るキー (state.capture。変換中はすべて) を握りつぶして順番どおりに並べ、UI スレッドで ImeHost に送る。
 ///   並んでいる間・処理している間・変換中は、後のキーとクリックも並べる (確定した文字を追い越さない)。本体が使わなかった入力は送り直す。
 ///   アプリに通したキー・クリック・フォーカスの移動は caret で知らせる。入力欄の文字は UI Automation で読めたときだけ送る。
-///   確定は SendInput (アプリ別設定によっては貼り付け)、変換中の文字は変換ボックス (CompositionWindow) に出す。
+///   確定は SendInput (アプリ別設定によっては貼り付け)、変換中の文字は変換ボックス (CompositionWindow) に出す
+///   (チャットのアプリでは入力欄にも入れておく: CompositionPreview)。
 /// Windows の IME (Microsoft IME など) は、二重に変換しないように閉じておく。
 /// </summary>
 internal sealed class KeyboardFront : IImeEnvironment, IDisposable
@@ -279,6 +280,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
                 Log.Error($"Meltype キーボードで例外が起きたので入力をリセットしました: {ex}");
                 _host.CloseAll();
                 _composing = false;
+                _composition.ForgetPreview();
                 _composition.Hide();
                 ReplayQueued();
             }
@@ -361,6 +363,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             if (output.Result.View is { } view) _composition.Show(view);
             else _composition.Hide();
             _composing = output.Result.View is not null;
+            Preview(output.Result.View?.Text ?? "");
         }
         if (output.State.ModeIndicatorMs > 0) _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs);
         if (output.State.LanguageMode != wasMode) ModeChanged?.Invoke();
@@ -372,14 +375,31 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     /// 貼り付けが Ctrl+Shift+V に、キャレットを戻す ← が範囲選択になり、ブラウザーは Ctrl 付きの文字を入れない。
     /// 確定はキーの処理の中で入れ、その間に離した物理キーはフックが並べて後から送るので、押し直したまま残らない。
     /// </summary>
-    private void Commit(TextEdit edit)
+    private void Commit(TextEdit edit) => WithoutModifiers(() =>
+    {
+        _composition.Insert(edit.Text, edit.Paste);
+        _composition.MoveCaretBackward(edit.CaretBack);
+    });
+
+    /// <summary>
+    /// チャットのアプリでは、変換中の文字を入力欄にも入れておく (<see cref="CompositionPreview"/>)。変換ボックスを出した後に呼ぶ
+    /// (変換ボックスは、変換中の文字を入れる前のキャレットの位置に出す)。
+    /// </summary>
+    private void Preview(string composing)
+    {
+        var text = _fieldAtComposition is { } field ? CompositionPreview.For(_composition.Settings, field, composing) : "";
+        if (text == _composition.Previewed) return;
+        // Ctrl を押したままの Backspace は、単語ごと消す
+        WithoutModifiers(() => _composition.Preview(text));
+    }
+
+    private void WithoutModifiers(Action send)
     {
         var held = LiftedModifiers.Where(key => (Native.GetAsyncKeyState(key.Vk) & 0x8000) != 0).ToList();
         _injector.Inject(ModifierRelease(held));
         try
         {
-            _composition.Insert(edit.Text, edit.Paste);
-            _composition.MoveCaretBackward(edit.CaretBack);
+            send();
         }
         finally
         {
@@ -411,7 +431,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     /// </summary>
     private ImeField Field()
     {
-        // 変換中の文字は Meltype の変換ボックスにあり、アプリの入力欄の文字は変わらないので、変換を始めたときに読んだものを使う
+        // 変換中は、入力欄の確定した文字は変わらないので、変換を始めたときに読んだものを使う
         if (_composing && _fieldAtComposition is { } atComposition) return atComposition with { Composing = true };
         _fieldAtComposition = ReadFacts();
         return _fieldAtComposition;
@@ -433,6 +453,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         var text = inspector.CanCaptureWaiting(out var focus);
         if (focus is null) return Unconfirmed();
         var (before, after, selection) = inspector.ReadField(50);
+        // Before は変換中の文字を含まない (ImeField の契約)
+        if (_composition.Previewed is { Length: > 0 } previewed && before?.EndsWith(previewed, StringComparison.Ordinal) == true) before = before[..^previewed.Length];
         var title = KeyText.WindowTitle(app.Window);
         var windowClass = WindowClass(app.Window);
         // 周辺の文字を読んでいる間に別の欄へ移ったら、元の欄の判定も読んだ文字も使わない。
@@ -460,6 +482,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing) Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }), apply: false);
         _composing = false;
+        // 離れた入力欄の文字は消せない (Backspace は移った先に届く)
+        _composition.ForgetPreview();
         _composition.Hide();
         ReplayQueued();
     });

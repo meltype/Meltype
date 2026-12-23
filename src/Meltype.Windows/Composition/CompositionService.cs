@@ -51,6 +51,8 @@ internal sealed class CompositionService : IDisposable
 
     public MeltypeRuntime Runtime { get; }
 
+    public Config.Settings Settings => _settings();
+
     /// <summary>
     /// 2 つのフロントの入力欄の本体を作る。辞書・学習データ・変換エンジンは、ほかの入力欄・変換ボックスと共有する (UI スレッドからだけ使うので排他は要らない)。
     /// </summary>
@@ -75,11 +77,9 @@ internal sealed class CompositionService : IDisposable
         // 変換ボックスを出したまま確定して、続けて打っている (kyouha Space iitenki): 次に見せるときに、確定した分だけ右へずらす
         if (_window.Visible) _committedWhileVisible += text;
         EnsureSystemImeClosed();
-        if (!paste)
-        {
-            SendText(text);
-            return;
-        }
+        ReplacePreview(paste ? "" : text);
+        ForgetPreview();
+        if (!paste) return;
         if (TryPaste(text.ReplaceLineEndings("\r\n")))
         {
             Diagnostics.Log.Info($"確定した文字を貼り付けで入力しました ({text.Length} 文字)。");
@@ -91,6 +91,43 @@ internal sealed class CompositionService : IDisposable
             if (i > 0) KeyInjector.SendShortcut(VirtualKeys.Shift, VirtualKeys.Return);
             SendText(line);
         }
+    }
+
+    /// <summary>入力欄に入れてある変換中の文字 (<see cref="CompositionPreview"/>)。</summary>
+    public string Previewed { get; private set; } = "";
+
+    /// <summary><see cref="Previewed"/> を入れたウィンドウ。</summary>
+    private IntPtr _previewWindow;
+
+    /// <summary>入力欄に入れてある変換中の文字を text に変える。空文字列なら消す。</summary>
+    public void Preview(string text)
+    {
+        // 打鍵ごとに問い合わせると、忙しいアプリでは打つたびに待つ
+        if (Previewed.Length == 0) EnsureSystemImeClosed();
+        ReplacePreview(text);
+    }
+
+    /// <summary>入力欄に入れてある変換中の文字を、そのまま入力欄に残す (確定した・入力欄を離れて消せない)。</summary>
+    public void ForgetPreview() => Previewed = "";
+
+    private void ReplacePreview(string text)
+    {
+        // 前面のウィンドウが変わった知らせより先に変換の答えが届くことがある。移った先の文字を消さない
+        var window = Native.GetForegroundWindow();
+        if (Previewed.Length > 0 && window != _previewWindow) return;
+        _previewWindow = window;
+        var (backspaces, added) = CompositionPreview.Change(Previewed, text);
+        Previewed = text;
+        if (backspaces == 0 && added.Length == 0) return;
+        // 消すキーと入れる文字を 1 回で送る (間に物理キーが割り込むと、別の文字を消す)
+        var inputs = new List<Native.INPUT>((backspaces + added.Length) * 2);
+        for (var i = 0; i < backspaces; i++)
+        {
+            inputs.Add(BackspaceInput(up: false));
+            inputs.Add(BackspaceInput(up: true));
+        }
+        AddUnicodeText(inputs, added);
+        Native.SendAll(inputs.ToArray(), "変換中の文字の入力");
     }
 
     private static void SendText(string text)
@@ -541,6 +578,22 @@ internal sealed class CompositionService : IDisposable
             inputs.Add(UnicodeInput(c, up: true));
         }
     }
+
+    // スキャンコード (0x0E) も付ける: キーをスキャンコードで読むゲームがある
+    private static Native.INPUT BackspaceInput(bool up) => new()
+    {
+        type = Native.INPUT_KEYBOARD,
+        u = new Native.InputUnion
+        {
+            ki = new Native.KEYBDINPUT
+            {
+                wVk = VirtualKeys.Back,
+                wScan = 0x0E,
+                dwFlags = up ? Native.KEYEVENTF_KEYUP : 0,
+                dwExtraInfo = KeyboardMonitor.InjectedMarker,
+            },
+        },
+    };
 
     private static Native.INPUT UnicodeInput(char c, bool up) => new()
     {
