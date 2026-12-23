@@ -15,7 +15,7 @@ namespace Meltype.Detection;
 internal sealed class JapaneseLexicon
 {
     private readonly RomajiDetector _romaji;
-    // よく使う語の読み (Load で作ったときは、かな入力の判定と同じ CommonReadings を共有する) と、付属語・活用した形
+    // よく使う語の読み (Load で作ったときは CommonReadings.Words を共有する) と、付属語・活用した形
     private readonly PackedWordSet _readings;
     private readonly PackedWordSet _forms;
     private readonly int _maxLength;
@@ -162,12 +162,13 @@ internal sealed class JapaneseLexicon
     internal static bool IsFunctionWord(ReadOnlySpan<char> kana) => Function.Contains(kana);
 
     // 助詞・助動詞・よく付く語。1 文字でも語として数える。
+    // する の て形 + る (してる) も 1 語にする: 一段・五段の動詞の て形 + る (おちてる・まってる) と同じ理由で、し|てる|ね の 3 語だと して + 英単語 (して|rune) に負ける (#3370)
     private static readonly ImmutableArray<string> FunctionWords =
     [
         "は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "ね", "よ", "な", "わ", "さ", "ぞ", "ぜ",
         "だ", "です", "でし", "でしょ", "ます", "まし", "ませ", "ましょ", "た", "て", "で", "だっ", "ない", "なかっ", "なく", "なけれ",
         "たい", "たく", "たかっ", "れる", "れ", "られ", "られる", "せる", "せ", "させ", "させる", "ば", "う", "よう", "ん",
-        "し", "する", "さ", "しろ", "すれ", "して", "した", "しない", "こと", "もの", "ので", "から", "まで", "より", "けど", "けれど",
+        "し", "する", "さ", "しろ", "すれ", "して", "した", "してる", "しない", "こと", "もの", "ので", "から", "まで", "より", "けど", "けれど",
         "ながら", "って", "という", "では", "でも", "ください", "くださ", "ちゃ", "じゃ", "じゃない", "ちゃう", "いる", "い", "いた", "いて",
         "ある", "あり", "あっ", "おり", "おる", "ござい", "ございます", "だけ", "しか", "ほど", "くらい", "ぐらい", "など", "なら",
         "たら", "だら", "たり", "だり", "ずつ", "そう", "らしい", "みたい", "ほう", "とき", "ところ", "ため", "はず", "わけ",

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as v from "valibot";
 import { codeCell } from "./markdown.ts";
+import { labelFromTitle } from "./title-label.ts";
 
 const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
 const repo = process.env.GITHUB_REPOSITORY;
@@ -25,6 +26,7 @@ const Comment = v.object({
 });
 const Issue = v.object({
   number: v.number(),
+  title: v.string(),
   body: v.optional(v.nullable(v.string())),
   state: v.string(),
   pull_request: v.optional(v.unknown()),
@@ -312,8 +314,12 @@ async function parse() {
   if (!event.comment) {
     if (event.action !== "opened" && event.action !== "edited")
       return output({ action: "none" });
-    if (event.action === "opened")
-      await gh("POST", `/issues/${issue}/labels`, { labels: [Untriaged] });
+    if (event.action === "opened") {
+      const titleLabel = labelFromTitle(event.issue.title);
+      await gh("POST", `/issues/${issue}/labels`, {
+        labels: [Untriaged, ...(titleLabel ? [titleLabel] : [])],
+      });
+    }
 
     const form = parseForm(event.issue.body);
     const misdetection =

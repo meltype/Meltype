@@ -230,6 +230,7 @@ internal static class WordDictionary
 
     private static readonly System.Buffers.SearchValues<char> LowerLetters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> AsciiLetters = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+    private static readonly System.Buffers.SearchValues<char> AsciiLettersOrDigits = System.Buffers.SearchValues.Create("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> Hiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖー");
     // make-meltype-dictionary.py の HIRAGANA ([ぁ-ゖゝゞー])
     private static readonly System.Buffers.SearchValues<char> MozcHiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー");
@@ -239,7 +240,17 @@ internal static class WordDictionary
         string.Concat(Enumerable.Range('!', '~' - '!' + 1).Select(c => (char)c)));
 
     /// <summary>語の辞書の、英字とかなが混ざる読み (<see cref="IsLetterKana"/>)。日本語の語の読み (<see cref="JudgingTexts"/>) には入らない。</summary>
-    public static ImmutableArray<string> LetterKanaReadings()
+    public static ImmutableArray<string> LetterKanaReadings() => ReadingsWhere(IsLetterKana);
+
+    /// <summary>
+    /// 語の辞書の、記号とかなが混ざり英数字の無い読み (→ の ー>)。記号の語は Mozc に渡さないので、変換では Meltype がこの読みを 1 つの文節にして候補を引く (Conversion の EngineClauses)。
+    /// </summary>
+    public static ImmutableArray<string> SymbolKanaReadings() => ReadingsWhere(reading =>
+        reading.ContainsAny(Hiragana) && reading.ContainsAnyExcept(MozcHiragana) && !reading.ContainsAnyExcept(MozcHiraganaOrAscii) && !reading.ContainsAny(AsciiLettersOrDigits));
+
+    private delegate bool ReadingFilter(ReadOnlySpan<char> reading);
+
+    private static ImmutableArray<string> ReadingsWhere(ReadingFilter filter)
     {
         var readings = ImmutableArray.CreateBuilder<string>();
         foreach (var name in EmbeddedNames)
@@ -248,7 +259,7 @@ internal static class WordDictionary
             {
                 foreach (var reading in found)
                 {
-                    if (IsLetterKana(line[reading.Text])) readings.Add(line[reading.Text].ToString());
+                    if (filter(line[reading.Text])) readings.Add(line[reading.Text].ToString());
                 }
             });
         }

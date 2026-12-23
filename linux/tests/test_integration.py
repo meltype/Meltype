@@ -43,6 +43,8 @@ class IntegrationTests(unittest.TestCase):
         spec = importlib.util.spec_from_loader(loader.name, loader)
         cls.product = importlib.util.module_from_spec(spec)
         loader.exec_module(cls.product)
+        # 読み込んだ時点で変換の結果の通知 (ワーカーのスレッドから Python を呼ぶ) が登録される。Python の終了処理の後に呼ばれると落ちるので、エンジンと同じく止めてから終わる
+        cls.addClassCleanup(cls.product._lib.meltype_shutdown)
         IBus.init()
 
         class ClientEngine(cls.product.MeltypeEngine):

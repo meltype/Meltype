@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -111,6 +112,12 @@ internal sealed class MainWindow : Window
             if (_view is View.Searching or View.Group or View.Browsing { Page.ShowsSettings: true }) Show(keepOffset: true);
         };
         _store.Failed += message => _ = Dialogs.Inform(this, "設定を保存できませんでした", $"{AppPaths.ConfigFile}\n\n{message}");
+        // マウスの戻るボタンで、まとまりのページから分類のページに戻る (ブラウザー・エクスプローラーと同じ操作)
+        // Tunnel・handledEventsToo: ページの部品 (ボタン・入力欄など) の上で押しても戻るように、部品より先に受け取る
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.XButton1Pressed) Back();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         // 一覧の幅は、いちばん長い「英語 / 日本語の判定」が 1 行に入る幅。広げると、最小の窓 (640) でページの幅が足りなくなる
         var sidebar = new DockPanel { Width = 204, Margin = new Thickness(10, 12, 10, 8) };
@@ -154,6 +161,12 @@ internal sealed class MainWindow : Window
     private void OpenGroup(string title)
     {
         if (_view is View.Browsing browsing) Go(new View.Group(title, browsing.Page));
+    }
+
+    /// <summary>まとまりのページから分類のページに戻る (「← 分類」とマウスの戻るボタン)。ほかのページでは何もしない。</summary>
+    private void Back()
+    {
+        if (_view is View.Group group) Go(new View.Browsing(group.Back));
     }
 
     private void Go(View next)
@@ -264,7 +277,7 @@ internal sealed class MainWindow : Window
             case View.Group group:
                 _search.Text = "";
                 _navigation.SelectedIndex = Array.IndexOf(_pages, group.Back);
-                _content.Content = SettingsPage.GroupPage(group.Title, group.Back.Title, _catalog.SelectMany(g => g.Items), _store, this, () => Go(new View.Browsing(group.Back)));
+                _content.Content = SettingsPage.GroupPage(group.Title, group.Back.Title, _catalog.SelectMany(g => g.Items), _store, this, Back);
                 break;
             case View.Searching searching:
                 // 選択を外す: 外さないと、検索の前に開いていたページを選び直せない (選択が変わらない)

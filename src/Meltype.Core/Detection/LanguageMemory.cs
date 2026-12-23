@@ -123,7 +123,7 @@ internal sealed class LanguageMemory
 
     /// <summary>
     /// ユーザーが英字 / かなに直した語を覚える (2 文字以上の英字だけ)。
-    /// explicitChoice は F10 / F6 / Tab ではっきり直したとき (変換の候補から選んだだけなら false)。
+    /// explicitChoice は F10 / F6 / Tab ではっきり直したとき (変換の候補から選んだだけなら false)。覚えた向きと逆にはっきり直したら、忘れる。
     /// </summary>
     /// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
     public void Remember(string word, bool english, bool explicitChoice = false, bool recordText = false)
@@ -137,6 +137,15 @@ internal sealed class LanguageMemory
     private void RememberLocked(string word, bool english, bool explicitChoice, bool recordText)
     {
         Version++;
+        // 覚えて効いている向きと逆にはっきり直したら、逆を覚えずに忘れて自動の判定に戻す (#2549)。
+        // F10 で英字として覚えた文 (kyouhagoogle) を F6 で直すと、すべてかなとして覚えて、自動の判定 (きょうはgoogle) に戻せなかった。
+        // はっきり直して覚えるのは自動の判定と違う方を選んだときだけなので、忘れると覚える前の自動の判定に戻る。
+        if (explicitChoice && _entries.TryGetValue(word, out var learned) && learned.English != english && !NeedsTwice(word, learned))
+        {
+            _entries.Remove(word);
+            Diagnostics.Log.Decision($"{Diagnostics.Log.Text(word, recordText)}は逆に直したので、学習を忘れて自動で判定します。");
+            return;
+        }
         if (_entries.TryGetValue(word, out var old) && old.English == english)
         {
             old.Used = DateTime.UtcNow;

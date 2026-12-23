@@ -28,6 +28,8 @@ export const PAGES: Page[] = [
   { file: "WINDOWS.md", slug: "windows", title: "Windows" },
   { file: "MACOS.md", slug: "macos", title: "Mac" },
   { file: "LINUX.md", slug: "linux", title: "Linux" },
+  { file: "TTY.md", slug: "tty", title: "端末版" },
+  { file: "ANDROID.md", slug: "android", title: "Android" },
 ];
 
 const pageUrl = (slug: string) => (slug ? `/guide/${slug}/` : "/guide/");
@@ -116,7 +118,7 @@ function page({ file: source, title, slug }: Page, body: string): string {
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
   <link rel="stylesheet" href="/assets/css/site.css">
   <link rel="stylesheet" href="/assets/css/guide.css">
-  <script type="module" src="/assets/js/guide.js"></script>
+  <script type="module" src="/assets/js/header.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
@@ -129,16 +131,7 @@ function page({ file: source, title, slug }: Page, body: string): string {
         <svg class="ic"><use href="/assets/img/icons.svg#i-menu"/></svg>
         <span class="sr-only">メニュー</span>
       </button>
-      <nav class="site-nav" id="site-nav" aria-label="サイト内の移動" data-nav>
-        <a href="/#features">できること</a>
-        <a href="/#install">インストール</a>
-        <a class="is-current" href="/guide/">使い方ガイド</a>
-        <a href="/typing/">タイピング</a>
-        <a class="nav-report" href="/report/">問題を報告する</a>
-        <a class="btn btn-small" href="https://github.com/meltype/Meltype/releases/latest">
-          <svg class="ic"><use href="/assets/img/icons.svg#i-download"/></svg>ダウンロード
-        </a>
-      </nav>
+      <nav class="site-nav" id="site-nav" aria-label="サイト内の移動" data-nav data-site-nav></nav>
     </div>
   </header>
   <main id="main" class="guide">
@@ -150,11 +143,7 @@ ${body}
     </article>
     <p class="guide-source">この内容は <a href="${repo}docs/${source}">docs/${source}</a> から作っています。間違いを見つけたら <a href="/report/">問題を報告する</a> から教えてください。</p>
   </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p class="footer-copy">Copyright (C) 2026 雪代 / Yukishiro・GPL-3.0</p>
-    </div>
-  </footer>
+  <footer class="site-footer" data-site-footer></footer>
 </body>
 </html>
 `;

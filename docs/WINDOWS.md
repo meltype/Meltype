@@ -52,6 +52,8 @@ Windows 版のインストール・設定・困ったときの説明です。キ
 
 新しい版は自動で入ります。すぐに更新するときは、設定の「更新」→「今すぐ更新を確認」を押します。ポータブル版は自動では更新しません。「今すぐ更新を確認」で新しい版が出ていたら、リリースのページから新しい zip を展開し、前の版の `data` フォルダーを新しい `Meltype.exe` の隣に移します。
 
+前の版に戻すときは、設定の「更新」で自動更新を OFF にしてから、戻したい版のインストーラーを実行します。ON のままだと、また新しい版に更新されます。
+
 - 「Windows によって PC が保護されました」と出たら、公式リリースから取得したことを確認し、「詳細情報」で発行元・ファイル名を確かめてから実行します。SmartScreen の表示は署名の有無だけでは決まりません。署名の扱いは [コード署名](CODE-SIGNING.md) にあります
 - インストールせずに使うときは、ポータブル版 `Meltype-<version>-windows-portable.zip` をフォルダーごと展開して `Meltype.exe` を実行します。設定と学習データは `Meltype.exe` の隣の `data` に入ります。Meltype IME・自動起動・自動更新は使えず、Meltype キーボードで動きます
 - 「Meltype を終了できませんでした」と出たら、「Meltype」の最初のページの「Meltype を終了」を押してから、もう一度インストールしてください
@@ -136,6 +138,21 @@ Meltype キーボードのときは、Windows の IME (Microsoft IME・Google �
 
 Notepad++ で Meltype キーボードがキャレットの直前の文字を読めないときは、キャレットを移したあとに打った文字で判定します。たとえば `//` から続けて打つとコメントとして判定できます。既存のコメントや文字列の途中にキャレットを移した場合は英数のままになることがあるので、<kbd>半角/全角</kbd> を押して日本語を入力してください。
 
+**VSCodeVim で挿入モードを抜けたときに英数にする**
+
+Meltype IME は、ほかのプログラムが日本語 IME を開閉したとき (Microsoft IME でも使う、IME の開閉を切り替えるツールの操作) も、その開閉に従います。[VSCodeVim の入力方式の自動切り替え](https://github.com/VSCodeVim/Vim#input-method) に、日本語 IME の開閉を読み書きするツール (zenhan など) を設定してください。zenhan の場合は、VS Code の `settings.json` に次の項目を追加し、`C:/Tools/zenhan.exe` を実際の場所に置き換えます。Meltype キーボードには使えません。
+
+```json
+{
+  "vim.autoSwitchInputMethod.enable": true,
+  "vim.autoSwitchInputMethod.defaultIM": "0",
+  "vim.autoSwitchInputMethod.obtainIMCmd": "C:/Tools/zenhan.exe",
+  "vim.autoSwitchInputMethod.switchIMCmd": "C:/Tools/zenhan.exe {im}"
+}
+```
+
+VSCodeVim が挿入モードを出るときに IME の状態を記録して英数にし、挿入モードに戻ると直前の状態を復元します。
+
 どこで日本語を判定するか、コメントの記号の設定、コードの行で日本語を打つ方法は、[共通の使い方](USAGE.md#コードエディターとターミナル) にあります。
 
 <a name="変換ボックス"></a>
@@ -167,6 +184,7 @@ Meltype キーボードで入力するときの変換ボックスの設定と、
 
 - 文字入力欄以外 (Gmail の `j`/`k` のようなショートカット、エクスプローラー、ゲーム)
 - パスワード欄
+- 入力先を移った直後、まだ新しい欄を確認できていない間に打った最初のキー
 - 管理者権限のアプリ、アプリ別設定で OFF にしたアプリ (既定でリモートデスクトップと VM は OFF)
 - ほかのソフトが送ったキー (Windows のタッチキーボード、AnyDesk・VNC などの遠隔操作、ULE4JIS などキー配列を変えるソフト)。設定「ほかのソフトが送ったキーも処理する」を ON にすると処理します。Meltype より整合性レベルの低いソフトが送ったキーは、この設定にかかわらず変換せずに通します。ULE4JIS は Meltype より後に起動してください
 

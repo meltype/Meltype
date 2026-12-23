@@ -82,7 +82,14 @@ public static unsafe class Exports
         try
         {
             s_lateResults = true;
-            Runtime.ConversionReady += () => notify();
+            // meltype_shutdown の後は notify を呼ばない。フロントは meltype_shutdown の後に notify の先を解放する (Python のフロントは終了処理に入り、ctypes のコールバックを呼ぶと落ちる)
+            Runtime.ConversionReady += () =>
+            {
+                lock (s_notifyGate)
+                {
+                    if (s_shutDown == 0) notify();
+                }
+            };
         }
         catch (Exception ex)
         {
@@ -134,6 +141,8 @@ public static unsafe class Exports
     {
         // ログアウトでは、終了の通知と SIGTERM の両方から呼ばれることがある
         if (Interlocked.Exchange(ref s_shutDown, 1) == 1) return;
+        // 呼んでいる途中の notify が終わるのを待つ
+        lock (s_notifyGate) { }
         try
         {
             s_runtime?.Dispose();
@@ -145,6 +154,8 @@ public static unsafe class Exports
     }
 
     private static int s_shutDown;
+
+    private static readonly Lock s_notifyGate = new();
 
     /// <summary>フロント 1 つ (IBus・fcitx5 のエンジン、Input Method Kit のコントローラー) の <see cref="ImeHost"/> を作る。meltype_ime_destroy で解放する。作れなければ NULL (meltype_ime_handle は NULL に何も返さない)。</summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_ime_create")]

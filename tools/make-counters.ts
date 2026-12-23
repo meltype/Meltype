@@ -6,8 +6,9 @@
 //   node tools/make-counters.ts <mozc>/src/data/dictionary_oss > dictionaries/special/counters.generated.txt
 // <mozc> は native/mozc/MOZC_COMMIT の版の Mozc。
 // 数字の後ろで連濁・半濁音化した読み (3ぷん・1ぽん・1ぴき) は、JMdict にも readings.generated.txt にも無い。
-// 1 文字の読み (ぱ = 羽・ぴ = 匹) は英字の綴りとぶつかる (2pa・1pi) ので入れない。
-// 表記に漢字を含む語だけを入れる。カタカナで書く単位 (ビット・ドル) は英字で打つと英単語 (8bit・100dollar) なので入れない。
+// 表記に漢字を含む語は、2 文字以上の読みだけを入れる。1 文字の読み (ぱ = 羽・ぴ = 匹) は英字の綴りとぶつかる (2pa・1pi) ので入れない。
+// 表記がひらがなだけの語 (1つ・2つ の つ) は、数字の後ろに読みのまま書くので、1 文字の読みも入れる (#2865)。
+// カタカナで書く単位 (ビット・ドル) は英字で打つと英単語 (8bit・100dollar) なので入れない。
 import fs from "node:fs";
 import path from "node:path";
 
@@ -32,8 +33,8 @@ for (const file of fs
       reading &&
       surface &&
       ids.has(left!) &&
-      /^[ぁ-ゖー]{2,}$/.test(reading) &&
-      /\p{Script=Han}/u.test(surface)
+      ((/^[ぁ-ゖー]{2,}$/.test(reading) && /\p{Script=Han}/u.test(surface)) ||
+        (/^[ぁ-ゖ]+$/.test(reading) && surface === reading))
     )
       readings.add(reading);
   }
@@ -42,7 +43,7 @@ for (const file of fs
 const out = [
   "# Meltype 助数詞の読みの一覧",
   "# 日英の区切りで、数字の直後の読みを日本語の語にする (30pungo の ぷん・1ponn の ぽん)。",
-  "# Mozc の辞書 (src/data/dictionary_oss) の、品詞が助数詞で表記に漢字を含む語から tools/make-counters.ts で作成。",
+  "# Mozc の辞書 (src/data/dictionary_oss) の、品詞が助数詞で表記に漢字を含むかひらがなだけの語から tools/make-counters.ts で作成。",
   "# Mozc の辞書は IPAdic (mecab-ipadic-2.7.0-20070801) を含む。ライセンスは Mozc の src/data/dictionary_oss/README.txt にある。",
   ...[...readings].sort(),
 ];

@@ -63,6 +63,14 @@ pub fn normalize(vk: u8) -> u8 {
     }
 }
 
+/// 受け取ったキーの解放も受け取れるよう記録し、押したままの繰り返しかを返す。
+pub fn record_key_down(eaten: &mut [bool; 256], vk: u8) -> bool {
+    let was_down = std::mem::replace(&mut eaten[usize::from(vk)], true);
+    // JIS 配列の英数 (CapsLock の位置) は解放の通知が来ず、押し直しても
+    // lParam の bit 30 が立ったままになることがある。押下ごとに別の打鍵として送る (#2995)。
+    was_down && vk != VK_EISU
+}
+
 /// キーボードの物理キー
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScanCode {
@@ -95,7 +103,6 @@ pub fn fallback_capture() -> Capture {
     Capture {
         printable_ascii: true,
         printable_ascii_except: String::new(),
-        kana_keys: Vec::new(),
         shortcuts: vec![
             shortcut(VK_HANKAKU, Modifiers::NONE),
             shortcut(VK_GRAVE, Modifiers::ALT),
@@ -270,9 +277,8 @@ pub fn idle(capture: &Capture, server: Server, key: &KeyFacts, document: Documen
     if (0x60..=0x6F).contains(&key.vk) {
         return Idle::Pass(Pass::Numpad);
     }
-    let kana = capture.kana_keys.contains(&key.vk);
     let text = capture.printable_ascii && key.ch.is_some_and(|c| c.is_ascii_graphic() && !capture.printable_ascii_except.contains(c));
-    if kana || text { Idle::Text } else { Idle::Pass(Pass::NotCaptured) }
+    if text { Idle::Text } else { Idle::Pass(Pass::NotCaptured) }
 }
 
 /// held: 実際に押している修飾キー (lParam の context code を含まない)
@@ -300,7 +306,6 @@ mod tests {
         Capture {
             printable_ascii: true,
             printable_ascii_except: "l".into(),
-            kana_keys: vec![0xBF],
             shortcuts: vec![Shortcut { vk: VK_SPACE, modifiers: Modifiers::NONE }, Shortcut { vk: VK_SPACE, modifiers: CTRL }],
             ctrl_keys_while_composing: vec![Shortcut { vk: 0x48, modifiers: CTRL }],
         }
@@ -311,16 +316,26 @@ mod tests {
     }
 
     #[test]
+    fn eisu_presses_without_key_up_are_distinct() {
+        let mut eaten = [false; 256];
+        assert!(!record_key_down(&mut eaten, VK_EISU));
+        assert!(!record_key_down(&mut eaten, VK_EISU));
+        // 遅れて解放が届いたら、アプリに渡さず受け取る。
+        assert!(eaten[usize::from(VK_EISU)]);
+    }
+
+    #[test]
+    fn holding_space_is_reported_as_a_repeat() {
+        let mut eaten = [false; 256];
+        assert!(!record_key_down(&mut eaten, VK_SPACE));
+        assert!(record_key_down(&mut eaten, VK_SPACE));
+    }
+
+    #[test]
     fn captures_printable_text_except_listed() {
         assert_eq!(idle_in_field(&key(0x41, Some('a'))), Idle::Text);
         assert_eq!(idle_in_field(&key(0x4C, Some('l'))), Idle::Pass(Pass::NotCaptured));
         assert_eq!(idle_in_field(&key(0x0D, Some('\r'))), Idle::Pass(Pass::NotCaptured));
-    }
-
-    #[test]
-    fn captures_kana_keys_without_ascii() {
-        // JIS 配列の Shift+0 (を) は ASCII の文字を出さない (#2703)
-        assert_eq!(idle_in_field(&key(0xBF, None)), Idle::Text);
     }
 
     #[test]
