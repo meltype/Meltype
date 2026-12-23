@@ -220,6 +220,27 @@ public static class SegmentationTests
             Assert.True(k.Host.Document.All(c => c >= 0x3000), $"{typed} → {k.Host.Document} (期待: {expected} のような日本語)");
         }
     }
+
+    [Fact]
+    public static void NounWithDoAndHa_IsNotDoha()
+    {
+        // #3132: 〜度は の doha が地名 (Doha) になっていた
+        foreach (var (typed, expected) in new[] { ("jiyuudoha", "じゆうどは"), ("juuyoudoha", "じゅうようどは"), ("ninchidoha", "にんちどは"), ("kaisuudoha", "かいすうどは"), ("seidoha", "せいどは") })
+        {
+            var k = new Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document);
+        }
+
+        // 逆向き: do で終わる英単語 (todo・undo) と、RARE にしていない地名 (Dubai) は、後ろに は が続いても英字のまま
+        foreach (var (typed, expected) in new[] { ("todoha", "todoは"), ("undoha", "undoは"), ("dubaiha", "dubaiは") })
+        {
+            var k = new Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document);
+        }
+    }
+
     [Fact]
     public static void DictionaryAdditions2_ReportedWords()
     {
@@ -301,9 +322,6 @@ public static class SegmentationTests
         var k = new Keyboard();
         k.Type("aruteidoha\n");
         Assert.Equal("あるていどは", k.Host.Document);
-        k = new Keyboard();
-        k.Type("doha\n");
-        Assert.Equal("doha", k.Host.Document, "単独なら固有名詞のまま");
     }
     [Fact]
     public static void Ambiguous_UsesBothSides()
@@ -1042,6 +1060,9 @@ public static class SegmentationTests
         CheckEnterCommits(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
             // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
             ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
+        // Minecraft の用語は英語として扱い、似た読みの日本語・英単語 tone は従来どおり (#3020)
+        CheckEnterCommits(("redstone", "redstone"), ("Redstone", "Redstone"), ("glowstone", "glowstone"), ("netherite", "netherite"), ("redstonewotukau", "redstoneをつかう"),
+            ("reddosuto-nn", "れっどすとーん"), ("soretone", "それとね"), ("tone", "tone"), ("githubtone", "GitHubとね"));
     }
 
 
