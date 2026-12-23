@@ -131,7 +131,7 @@ internal static class Sentences
     private static Clause? WholeSentenceClause(CompositionTextState text, ConversionEnv env, List<BuiltClauses> alternatives, bool sentences, bool always)
     {
         var texts = new Dictionary<string, IReadOnlyList<Clause>>(StringComparer.Ordinal);
-        foreach (var clauses in SentenceCandidates(env, alternatives, sentences))
+        foreach (var clauses in SentenceCandidates(text, env, alternatives, sentences))
         {
             texts.TryAdd(string.Concat(clauses.Select(c => c.First)), clauses);
             if (texts.Count == MaxSentences) break;
@@ -149,10 +149,10 @@ internal static class Sentences
     /// 和が同じなら案の順位の小さい順にする。英日の区切りの判定と変換エンジンのコストは比べられる値でないので、順位で組み合わせる。
     /// sentences でなければ、文全体の候補は頼まず、案ごとの文だけ。
     /// </summary>
-    private static IEnumerable<IReadOnlyList<Clause>> SentenceCandidates(ConversionEnv env, List<BuiltClauses> alternatives, bool sentences)
+    private static IEnumerable<IReadOnlyList<Clause>> SentenceCandidates(CompositionTextState text, ConversionEnv env, List<BuiltClauses> alternatives, bool sentences)
     {
         // 案ごと・区間ごとの選び方 (0 番目は案の文節のまま: null)
-        var choices = alternatives.Select(a => a.Spans.Select(span => (IReadOnlyList<List<Clause>?>)[null, .. sentences ? EngineClauses.SentenceClauses(env, span) ?? [] : []]).ToList()).ToList();
+        var choices = alternatives.Select(a => a.Spans.Select(span => (IReadOnlyList<List<Clause>?>)[null, .. sentences ? EngineClauses.SentenceClauses(text, env, span) ?? [] : []]).ToList()).ToList();
         var maxSum = alternatives.Count - 1 + choices.Max(spans => spans.Sum(s => s.Count - 1));
         for (var sum = 0; sum <= maxSum; sum++)
         {

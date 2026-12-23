@@ -32,6 +32,9 @@ public static class SentenceCandidatesTests
             "きょうは" => [Clause("きょうは", "今日は", "京は")],
             "いいてんき" => [Clause("いいてんき", "いい天気", "良い天気")],
             "でかく" => [Clause("でかく", "で書く", "デカく")],
+            // 助詞だけの文節を漢字にする Mozc の誤変換 (AnswerFixes がかなに戻す)
+            "きょうはいぬか" => [Clause("きょうは", "今日は", "京は"), Clause("いぬ", "犬"), Clause("か", "化")],
+            "きょうはやまにいく" => [Clause("きょうは", "今日は"), Clause("やまに", "山に", "ヤマに"), Clause("いく", "行く")],
             _ => null,
         };
 
@@ -46,6 +49,14 @@ public static class SentenceCandidatesTests
                     [new("きょうは", "今日は"), new("いいてんき", "良い天気")],
                 ],
                 "きょうは" => [[new("きょうは", "今日は")], [new("きょうは", "京は")]],
+                "きょうはいぬか" => [
+                    [new("きょうは", "今日は"), new("いぬ", "犬"), new("か", "化")],
+                    [new("きょうは", "京は"), new("いぬ", "犬"), new("か", "化")],
+                ],
+                "きょうはやまにいく" => [
+                    [new("きょうは", "今日は"), new("やまに", "山に"), new("いく", "行く")],
+                    [new("きょうは", "今日は"), new("やまに", "ヤマに"), new("いく", "行く")],
+                ],
                 // 英単語の後の部分は、変換と同じく前の英単語を読みの頭に付けて頼まれる。Mozc は英単語を 1 つの文節にして返す
                 "githubでかく" => [[new("github", "GitHub"), new("でかく", "で書く")], [new("github", "GitHub"), new("でかく", "デカく")]],
                 _ => null,
@@ -66,6 +77,25 @@ public static class SentenceCandidatesTests
         Assert.Equal("今日はいい天気", Clauses(k));
         Assert.Equal("今日はいい天気,京はいい天気,今日は良い天気", string.Join(",", k.Host.View!.Candidates.Take(3)));
         Assert.Equal(1, k.Host.View.Candidates.Count(c => c == "今日はいい天気"));
+    }
+
+    [Fact]
+    public static void Sentences_AreFixedLikeTheAnswer()
+    {
+        // 文全体の候補にも、変換の答えと同じ直しを当てる。当てないと、直した誤変換 (犬化) が 2 番目の候補に戻る
+        var k = new Keyboard(converter: new NBest());
+        k.Type("kyouhainuka ");
+        Assert.Equal("今日は犬か,京は犬か", string.Join(",", k.Host.View!.Candidates.Take(2)));
+        Assert.DoesNotContain(k.Host.View.Candidates, c => c.EndsWith('化'));
+    }
+
+    [Fact]
+    public static void Sentences_AreRewrittenInKeigoMode()
+    {
+        // 敬語の設定では、文全体の候補も書き換える。書き換えないと、2 番目以降の候補が敬語でない文になる
+        var k = new Keyboard(converter: new NBest()) { KeigoMode = true };
+        k.Type("kyouhayamaniiku ");
+        Assert.Equal("本日は山に伺います,本日はヤマに伺います", string.Join(",", k.Host.View!.Candidates.Take(2)));
     }
 
     [Fact]

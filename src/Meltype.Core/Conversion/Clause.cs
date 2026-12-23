@@ -48,7 +48,7 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         public bool UserWord { get; init; }
 
         /// <summary>
-        /// 文全体の候補 (<see cref="Engines.IKanjiConverter.Sentences"/>) の文節。候補はその文字だけで、文節ごとの選択に移ったとき
+        /// 文全体の候補 (<see cref="Engines.IKanjiConverter.Sentences"/>) の文節。候補は直した答え (<see cref="AnswerFixes.Fix"/>) だけで、文節ごとの選択に移ったとき
         /// (Composition の ConvertingKeys) に読みから変換し直して候補の一覧を作る。文全体の候補は <see cref="Sentences.MaxSentences"/> 文まであり、使わない一覧を最初に組み立てないため。
         /// </summary>
         public bool FromSentences { get; init; }

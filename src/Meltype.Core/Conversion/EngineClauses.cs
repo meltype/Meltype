@@ -196,27 +196,37 @@ internal static class EngineClauses
     private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use, char? following = null, List<EngineRun>? runs = null, int start = 0)
     {
         var result = Engine(env, kana, before, use, following);
-        IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
-        var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", TypedLetterOrDigit(text),
-            ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
-            Learned: env.LearnedConversion,
-            IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
-            Convert: (reading, text) => Convert(env, reading, text, use));
-        List<Clause> clauses = [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
-        {
-            EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
-            EngineCandidates = result is not null ? a.EngineCandidates : null,
-        })];
+        var clauses = Fixed(text, env, result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))], kana, before, use, result is not null, fromSentences: false);
         if (result is not null) runs?.Add(new EngineRun(kana, before, start, clauses.Count));
         return clauses;
     }
 
     /// <summary>
+    /// 変換エンジンの答え parts (読み kana を変換したもの) を直した文節 (<see cref="AnswerFixes.Fix"/>)。answered は変換エンジンが答えたか
+    /// (答えなければ parts はかなのまま)。fromSentences なら文全体の候補の文節 (<see cref="Clause.Japanese.FromSentences"/>)。
+    /// </summary>
+    private static List<Clause> Fixed(CompositionTextState text, ConversionEnv env, IReadOnlyList<ConversionClause> parts, string kana, string before, ConversionUse use, bool answered, bool fromSentences)
+    {
+        var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", TypedLetterOrDigit(text),
+            ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
+            Learned: env.LearnedConversion,
+            IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
+            Convert: (reading, text) => Convert(env, reading, text, use));
+        return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
+        {
+            EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
+            EngineCandidates = answered && !fromSentences ? a.EngineCandidates : null,
+            FromSentences = fromSentences,
+        })];
+    }
+
+    /// <summary>
     /// 読みの区間 span の文全体の候補 (<see cref="ConversionService.Sentences"/>) を、それぞれ区間の文節の並びにしたもの (よい順)。
-    /// 文節は変換エンジンの答えの直しを当てず、候補の一覧を持たない (<see cref="Clause.Japanese.FromSentences"/>)。
+    /// 文節は、変換の答えと同じく答えを直し (<see cref="AnswerFixes.Fix"/>)、書き換える (<see cref="PostProcessJapaneseClauses"/>: 敬語)。
+    /// 直さないと、直した誤変換 (得、知らん) が文全体の候補に戻る。文節の候補の一覧は持たない (<see cref="Clause.Japanese.FromSentences"/>)。
     /// 前の文字の最後の英数字の語は、変換と同じく読みの頭に付けて頼む (<see cref="EngineRequest"/>)。答えが無ければ null。
     /// </summary>
-    internal static List<List<Clause>>? SentenceClauses(ConversionEnv env, EngineSpan span)
+    internal static List<List<Clause>>? SentenceClauses(CompositionTextState text, ConversionEnv env, EngineSpan span)
     {
         var (reading, _) = EngineRequest(span.Kana, span.Before);
         if (env.Conversion.Sentences(reading, env.WaitsForAnswers) is not { } sentences) return null;
@@ -224,7 +234,7 @@ internal static class EngineClauses
         return [.. sentences.Select(s => head.Length == 0 ? s : (IReadOnlyList<ConversionClause>?)WithoutHead(s, head))
             .Select(s => s is null ? null : SliceReadings(s, span.Kana))
             .OfType<List<ConversionClause>>()
-            .Select(s => s.Select(c => (Clause)new Clause.Japanese(c.Reading, [NormalizeHalfWidth(c.Text, c.Reading)]) { FromSentences = true }).ToList())];
+            .Select(s => PostProcessJapaneseClauses(Fixed(text, env, s, span.Kana, span.Before, ConversionUse.Alternative, answered: true, fromSentences: true), env, span.Before))];
     }
 
     /// <summary>
