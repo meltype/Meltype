@@ -22,6 +22,18 @@ public interface IMozcEngine : IDisposable
     /// </summary>
     IReadOnlyList<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? Convert(string context, string reading);
 
+    /// <summary>
+    /// <see cref="Sentences"/> で文全体の候補を返せるか。返せないエンジンには頼まない
+    /// (Android のアプリのプロセスの Mozc には、文全体の候補を返す命令を足すパッチを当てていない)。
+    /// </summary>
+    bool HasSentences { get; }
+
+    /// <summary>
+    /// 読み全体を変換した文の候補 (よい順に max まで)。文ごとに、文節の読みと文字の並び。同じ文字の列の文は 1 つにまとめてある。
+    /// 前の文脈は使わない。変換できない読み・命令を受け付けない Mozc (パッチの前の mozc_server) は空、答えなければ null。
+    /// </summary>
+    IReadOnlyList<IReadOnlyList<(string Reading, string Text)>>? Sentences(string reading, int max);
+
     /// <summary>漢字かな混じりの文字列の読み (ひらがな)。読めなければ空、答えなければ null。</summary>
     string? Reading(string text);
 

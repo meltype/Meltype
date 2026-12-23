@@ -47,6 +47,12 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         /// <summary>変換エンジンの答えが、Mozc がユーザー辞書の語を含む候補にした文節か (<see cref="Engines.ConversionClause.UserWord"/>)。</summary>
         public bool UserWord { get; init; }
 
+        /// <summary>
+        /// 文全体の候補 (<see cref="Engines.IKanjiConverter.Sentences"/>) の文節。候補はその文字だけで、文節ごとの選択に移ったとき
+        /// (Composition の ConvertingKeys) に読みから変換し直して候補の一覧を作る。文全体の候補は <see cref="Sentences.MaxSentences"/> 文まであり、使わない一覧を最初に組み立てないため。
+        /// </summary>
+        public bool FromSentences { get; init; }
+
         internal override T Match<T>(Cases<T> cases) => cases.Japanese(this);
     }
 

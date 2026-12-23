@@ -64,6 +64,30 @@ public sealed class MozcConverter : IConversionEngine, IDisposable
 
     public int Generation => _dictionaryChanges * 2 + (IsAvailable ? 1 : 0);
 
+    /// <summary>Mozc が文全体の候補を返せるか (<see cref="IMozcEngine.HasSentences"/>)。</summary>
+    public bool HasSentences => _engine.HasSentences;
+
+    /// <summary>
+    /// 読み全体を変換した文の候補 (よい順。文ごとに文節の読みと文字)。前の文脈は使わない (<see cref="Convert"/> と同じく、Mozc の文脈はいつも空)。
+    /// 答えない・候補が無ければ null。Mozc の応答 (起動していなければ起動) を待つ。
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<ConversionClause>>? Sentences(string hiragana, int max)
+    {
+        if (string.IsNullOrEmpty(hiragana) || !HasSentences || !IsAvailable) return null;
+        lock (_gate)
+        {
+            if (_disposed) return null;
+            if (Ask(engine => engine.Sentences(hiragana, max)) is not { } answer) return null;
+            List<IReadOnlyList<ConversionClause>> sentences = [.. answer.Where(s => s.Count > 0 && s.All(c => c.Reading.Length > 0 && c.Text.Length > 0))
+                .Select(s => (IReadOnlyList<ConversionClause>)[.. s.Select(c => new ConversionClause(c.Reading, c.Text))])];
+            return sentences.Count > 0 ? sentences : null;
+        }
+    }
+
+    /// <summary><see cref="Sentences"/> を Mozc だけで頼む (DevTools・テスト)。<see cref="ConvertAsync"/> と同じく cancel は見ず、上限も無い。</summary>
+    public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+        Task.Run(() => Sentences(hiragana, max), CancellationToken.None);
+
     /// <summary><see cref="Convert"/> と同じ文節と、文節ごとの候補を組にしたもの。</summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? Segments(string hiragana) => WithCandidates(Request(hiragana));
 

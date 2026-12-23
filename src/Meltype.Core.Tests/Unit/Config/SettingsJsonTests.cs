@@ -85,6 +85,16 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_RemovedClauseSettingIsDropped()
+    {
+        // v20: 変換を始めたら文全体の文節を選ぶので、「変換を始めたら最後の文節を選ぶ」を消した
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """{ "SettingsVersion": 19, "ConversionStartsAtLastClause": true }""");
+        Settings.Load(path);
+        Assert.True(!File.ReadAllText(path).Contains("ConversionStartsAtLastClause", StringComparison.Ordinal), "消した設定を config.json に残さない");
+    }
+
+    [Fact]
     public static void SettingsJson_SymbolSettingsMoveToSymbolForms()
     {
         // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) の行にした。既定の値は行にしない

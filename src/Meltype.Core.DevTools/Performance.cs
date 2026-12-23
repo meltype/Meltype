@@ -321,6 +321,11 @@ internal static class Performance
 
         public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => inner.SetUserDictionary(words);
 
+        public bool HasSentences => inner.HasSentences;
+
+        public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+            Time(inner.SentencesAsync(hiragana, max, cancel));
+
         private async Task<T> Time<T>(Task<T> call)
         {
             var started = Stopwatch.GetTimestamp();

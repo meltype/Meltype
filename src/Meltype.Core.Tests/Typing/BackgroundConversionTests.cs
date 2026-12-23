@@ -328,6 +328,8 @@ public static class BackgroundConversionTests
     public static void Refresh_DoesNotUndoAResizedClause()
     {
         var (session, engine) = OpenWithoutAnswer("tanniwotoru");
+        // 文全体の文節は、→ で文節に分けてから区切りを動かす
+        session.HandleKey(VirtualKeys.Right, null, false, false, false, false);
         var resized = session.HandleKey(VirtualKeys.Left, null, true, false, false, false).View;
         engine.Start();
         Assert.True(session.Conversion.Convert("たんいをとる", null, ConversionUse.Sentence, wait: true) is [_, _], "読み全体の結果が届く");
@@ -397,13 +399,14 @@ public static class BackgroundConversionTests
     [Fact]
     public static void Refresh_DoesNotReplaceTheClausesAfterMovingToAnotherClause()
     {
-        foreach (var startWithRight in new[] { false, true })
+        foreach (var space in new[] { true, false })
         {
             var converter = new ChangingAnswer { Clauses = [new("たんいを", "単位を"), new("とる", "取る")] };
             var session = Session(converter);
             SessionFacadeTests.Type(session, "tanniwotoru");
-            if (!startWithRight) session.HandleKey(VirtualKeys.Space, null, false, false, false, false);
-            var view = session.HandleKey(startWithRight ? VirtualKeys.Right : VirtualKeys.Left, null, false, false, false, false).View;
+            // Space の後の → は文全体の文節を分けて先頭の文節を選び、変換の前の → は文節に区切って先頭の文節を選ぶ
+            if (space) session.HandleKey(VirtualKeys.Space, null, false, false, false, false);
+            var view = session.HandleKey(VirtualKeys.Right, null, false, false, false, false).View;
             Assert.Equal(0, view?.SelectedClause, "先頭の文節を選ぶ");
             converter.Clauses = [new("たん", "短"), new("いを", "意を"), new("とる", "取る")];
             Assert.True(session.RefreshConversion() is null, "選んでいる文節がずれるので置き換えない");
@@ -457,20 +460,6 @@ public static class BackgroundConversionTests
             Assert.Equal("日本,語を,書く", string.Join(",", view?.Clauses ?? []), $"新しい区切り: {key}");
             Assert.Equal(0, view?.SelectedClause, $"新しい先頭の文節: {key}");
         }
-    }
-
-    [Fact]
-    public static void Refresh_SelectsTheLastClauseWhenTheSettingIsOn()
-    {
-        var converter = new ChangingAnswer { Clauses = [new("にほんごを", "日本語を"), new("かく", "書く")] };
-        var session = new TestSession(() => new Settings { LiveConversion = true, ConversionStartsAtLastClause = true }, converter);
-        SessionFacadeTests.Type(session, "nihongowokaku");
-        var opened = session.HandleKey(VirtualKeys.Space, null, false, false, false, false).View;
-        Assert.Equal(1, opened?.SelectedClause, "最後の文節を選ぶ");
-        converter.Clauses = [new("にほん", "日本"), new("ごを", "語を"), new("かく", "書く")];
-        var view = session.RefreshConversion()?.View;
-        Assert.Equal("日本,語を,書く", string.Join(",", view?.Clauses ?? []), "最後の文節を選んだままなら区切りを置き換える");
-        Assert.Equal(2, view?.SelectedClause, "新しい最後の文節");
     }
 
     [Fact]

@@ -54,7 +54,7 @@ internal static class ConversionStart
         List<Clause> clauses = [.. built.Select(c => !c.IsUnit && input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
         // 打ち始めの ・ は、Space で / にする。
         if (TypedText.Of(input.Text, env).IsSlashAtStart && clauses is [var slash]) clauses = [ClauseCandidates.Prefer(slash, "/")];
-        var conversion = new Conversion(clauses, trigger, preferJapanese, Sentences.InitialClause(env, clauses));
+        var conversion = new Conversion(clauses, trigger, preferJapanese, Sentences.InitialClause(clauses));
         foreach (var clause in clauses.Where(c => c.IsUnit))
             conversion = KeepChoice(input, conversion, clause);
         return conversion;

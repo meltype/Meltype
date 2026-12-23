@@ -67,7 +67,8 @@ internal static class Sentences
     }
 
     /// <summary>
-    /// 区切りを文節にして変換する (<see cref="EngineClauses.BuildClauses"/>)。英日の区切りの別案があれば、文全体を 1 つの文節にして、案ごとの文を候補にする。
+    /// 区切りを文節にして変換する (<see cref="EngineClauses.BuildClauses"/>)。英日の区切りの別案があるか、変換エンジンが文全体の候補を返せて文節が 2 つ以上あれば、
+    /// 文全体を 1 つの文節にして、文の候補 (<see cref="SentenceCandidates"/>) を候補にする。
     /// F6〜F8 でかなにして見せているときは、打った英字をすべてローマ字として読んで変換する。文節が無ければ null。direct は英数 (Composition の CompositionState.Direct) か。
     /// </summary>
     internal static StartedSentence? Start(CompositionTextState text, ConversionEnv env, bool preferJapanese, bool direct, string? selectionAtStart = null)
@@ -87,46 +88,116 @@ internal static class Sentences
                 NotLearned = [.. utility.NotLearned],
             });
         }
+        if (utility is not null)
+        {
+            var converted = EngineClauses.BuildClauses(text, env, segments, preferJapanese, ConversionUse.Sentence).Clauses;
+            return converted.Count == 0 ? null : new StartedSentence.Built([WithUtility(text, env, converted, utility, reading, preferJapanese)]);
+        }
         // 区切りの別案があれば、別案ごとに変換した文を 1 つの文節の候補にする (issue #1737)
-        var alternatives = utility is null && !asKana ? typed.ConversionSegmentAlternatives(MaxSegmentationAlternatives) : [segments];
-        var clauses = EngineClauses.BuildClauses(text, env, alternatives[0], preferJapanese, ConversionUse.Sentence);
-        if (clauses.Count == 0) return null;
-        if (alternatives.Count > 1 && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
-            clauses = [whole];
-        if (utility is not null) clauses = [WithUtility(text, env, clauses, utility, reading, preferJapanese)];
-        return new StartedSentence.Built(clauses);
+        var alternatives = asKana ? [segments] : typed.ConversionSegmentAlternatives(MaxSegmentationAlternatives);
+        var first = EngineClauses.BuildClauses(text, env, alternatives[0], preferJapanese, ConversionUse.Sentence);
+        if (first.Clauses.Count == 0) return null;
+        // 文全体の候補を返せる変換エンジンでは、文節が 2 つ以上あれば、候補が 1 つでも文全体の文節にする。
+        // 文全体の候補が後から届いたときに、文節ごとの選択から文全体の文節に替わって、選んでいる範囲が動かないようにする
+        var sentences = env.LiveQuery is null && env.Conversion.HasSentences;
+        var always = sentences && first.Clauses.Count > 1;
+        if (alternatives.Count == 1 && !always) return new StartedSentence.Built(first.Clauses);
+        List<BuiltClauses> built = [first, .. OtherAlternatives(text, env, alternatives, preferJapanese)];
+        return new StartedSentence.Built(WholeSentenceClause(text, env, built, sentences, always) is { } whole ? [whole] : first.Clauses);
     }
 
     /// <summary>
     /// 変換を始めたときに選ぶ文節。打った記号だけの文節 ("kyou" の "・kyou! の !) と保護区間 ("@user" の @user。打ったままの 1 つしか候補が無い) は飛ばす
     /// (選び直したいのはたいてい中の語)。
     /// </summary>
-    internal static int InitialClause(ConversionEnv env, IReadOnlyList<Clause> clauses)
-    {
-        var words = Enumerable.Range(0, clauses.Count).Where(i => !EngineClauses.IsSymbols(clauses[i]) && clauses[i] is not Clause.English { Built: [_] }).ToList();
-        if (words.Count == 0) return env.Settings.ConversionStartsAtLastClause ? clauses.Count - 1 : 0;
-        return env.Settings.ConversionStartsAtLastClause ? words[^1] : words[0];
-    }
+    internal static int InitialClause(IReadOnlyList<Clause> clauses) =>
+        Enumerable.Range(0, clauses.Count).FirstOrDefault(i => !EngineClauses.IsSymbols(clauses[i]) && clauses[i] is not Clause.English { Built: [_] });
 
     // 変換の候補に出す英日の区切りの案の数 (いちばん良い案を含む)
     private const int MaxSegmentationAlternatives = 4;
 
+    // 文全体の文節の候補に並べる文の数の上限 (文節が 1 つの案の、その文節の候補は数えない)。変換エンジンにも、読みの区間ごとにこの数を頼む
+    internal const int MaxSentences = 30;
+
     /// <summary>英日の区切りの案のうち 2 番目以降の文節。空になった案は除く。</summary>
-    private static List<List<Clause>> OtherAlternatives(CompositionTextState text, ConversionEnv env, IReadOnlyList<IReadOnlyList<CompositionSegment>> alternatives, bool preferJapanese) =>
-        [.. alternatives.Skip(1).Select(a => EngineClauses.BuildClauses(text, env, a, preferJapanese, ConversionUse.Alternative)).Where(c => c.Count > 0)];
+    private static List<BuiltClauses> OtherAlternatives(CompositionTextState text, ConversionEnv env, IReadOnlyList<IReadOnlyList<CompositionSegment>> alternatives, bool preferJapanese) =>
+        [.. alternatives.Skip(1).Select(a => EngineClauses.BuildClauses(text, env, a, preferJapanese, ConversionUse.Alternative)).Where(c => c.Clauses.Count > 0)];
 
     /// <summary>
-    /// 区切りの案ごとの文節 (先頭がいちばん良い案) を、文全体の 1 つの文節にする。候補は案ごとの文 (botto → botと、ボット) の後ろに、
-    /// 文節が 1 つの案のその文節の候補 (sushi → 寿司 の 鮨・すし)。案の文がすべて同じなら null。
+    /// 区切りの案ごとの文節 (先頭がいちばん良い案) を、文全体の 1 つの文節にする。候補は文の候補 (<see cref="SentenceCandidates"/>。sentences なら
+    /// 変換エンジンの文全体の候補も組み合わせる) の後ろに、文節が 1 つの案のその文節の候補 (sushi → 寿司 の 鮨・すし)。
+    /// 文の候補が 1 つだけなら、always のときだけ文全体の文節にする (それ以外は null)。
     /// </summary>
-    private static Clause? WholeSentenceClause(CompositionTextState text, ConversionEnv env, List<List<Clause>> alternatives)
+    private static Clause? WholeSentenceClause(CompositionTextState text, ConversionEnv env, List<BuiltClauses> alternatives, bool sentences, bool always)
     {
         var texts = new Dictionary<string, IReadOnlyList<Clause>>(StringComparer.Ordinal);
-        foreach (var clauses in alternatives) texts.TryAdd(string.Concat(clauses.Select(c => c.First)), clauses);
-        if (texts.Count < 2) return null;
+        foreach (var clauses in SentenceCandidates(env, alternatives, sentences))
+        {
+            texts.TryAdd(string.Concat(clauses.Select(c => c.First)), clauses);
+            if (texts.Count == MaxSentences) break;
+        }
+        if (texts.Count < 2 && !always) return null;
         var typed = TypedText.Of(text, env);
         var whole = new Clause.Whole(typed.AllKana(final: true), [.. texts.Keys], texts) { Raw = typed.Raw };
         return whole with { Built = WithSingleClauseCandidates(whole, whole.Built, c => c.Built) };
+    }
+
+    /// <summary>
+    /// 文全体の文節の候補の文 (同じ文字の列の文を含む)。1 番目は今の変換の結果 (いちばん良い案。Zenzai・文脈の規則・学習で直したもの)。
+    /// 2 番目以降は、案ごとに、変換エンジンが答えた読みの区間 (<see cref="EngineSpan"/>) の文節を、その区間の文全体の候補で置き換えた文。
+    /// 区間ごとの選び方は、案の文節のまま (順位 0) と、文全体の候補の n 番目 (順位 n + 1)。案の順位と区間ごとの順位の和の小さい順に並べ、
+    /// 和が同じなら案の順位の小さい順にする。英日の区切りの判定と変換エンジンのコストは比べられる値でないので、順位で組み合わせる。
+    /// sentences でなければ、文全体の候補は頼まず、案ごとの文だけ。
+    /// </summary>
+    private static IEnumerable<IReadOnlyList<Clause>> SentenceCandidates(ConversionEnv env, List<BuiltClauses> alternatives, bool sentences)
+    {
+        // 案ごと・区間ごとの選び方 (0 番目は案の文節のまま: null)
+        var choices = alternatives.Select(a => a.Spans.Select(span => (IReadOnlyList<List<Clause>?>)[null, .. sentences ? EngineClauses.SentenceClauses(env, span) ?? [] : []]).ToList()).ToList();
+        var maxSum = alternatives.Count - 1 + choices.Max(spans => spans.Sum(s => s.Count - 1));
+        for (var sum = 0; sum <= maxSum; sum++)
+        {
+            for (var rank = 0; rank < alternatives.Count && rank <= sum; rank++)
+            {
+                foreach (var picks in Picks(choices[rank].Select(s => s.Count).ToList(), sum - rank))
+                    yield return Replaced(alternatives[rank], choices[rank], picks);
+            }
+        }
+    }
+
+    /// <summary>区間ごとに 0 以上 counts[i] 未満の番号を選ぶ選び方のうち、番号の和が total のもの (先の区間の番号が小さい順)。</summary>
+    private static IEnumerable<int[]> Picks(List<int> counts, int total)
+    {
+        var picks = new int[counts.Count];
+        return Fill(0, total);
+
+        IEnumerable<int[]> Fill(int index, int rest)
+        {
+            if (index == counts.Count)
+            {
+                if (rest == 0) yield return [.. picks];
+                yield break;
+            }
+            for (var pick = 0; pick < counts[index] && pick <= rest; pick++)
+            {
+                picks[index] = pick;
+                foreach (var found in Fill(index + 1, rest - pick)) yield return found;
+            }
+        }
+    }
+
+    /// <summary>案 alternative の文節のうち、区間ごとに選んだ文全体の候補 (choices の picks 番目) の区間を置き換えた文節。</summary>
+    private static List<Clause> Replaced(BuiltClauses alternative, List<IReadOnlyList<List<Clause>?>> choices, int[] picks)
+    {
+        var clauses = alternative.Clauses.ToList();
+        // 後ろの区間から置き換えて、前の区間の位置をずらさない
+        for (var i = alternative.Spans.Count - 1; i >= 0; i--)
+        {
+            if (choices[i][picks[i]] is not { } replacement) continue;
+            var span = alternative.Spans[i];
+            clauses.RemoveRange(span.Start, span.Count);
+            clauses.InsertRange(span.Start, replacement);
+        }
+        return clauses;
     }
 
     /// <summary>

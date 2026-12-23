@@ -165,7 +165,7 @@ public static class FormKeysTests
         var history = new ConversionHistory(null);
         var k = new Keyboard(history: history) { FunctionKeysAffectSelectedClause = true };
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         k.Press(VirtualKeys.F6);
         Assert.Equal("たんいを取る", string.Concat(k.Host.View!.Clauses!));
         k.Type("\n");
@@ -180,7 +180,7 @@ public static class FormKeysTests
         var history = new ConversionHistory(null);
         var k = new Keyboard(history: history) { EscRevertsSelectedClause = true };
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         k.Press(VirtualKeys.Escape);
         k.Type("\n");
         var next = new Keyboard(history: history);
@@ -429,7 +429,7 @@ public static class FormKeysTests
     {
         var k = new Keyboard { FunctionKeysAffectSelectedClause = true };
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         Assert.Equal("単位を取る", string.Concat(k.Host.View!.Clauses!));
         k.Press(VirtualKeys.F7);
         Assert.True(k.Host.View!.Converting, "変換は続く");

@@ -167,6 +167,16 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
 
     public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => mozc.SetUserDictionary(words);
 
+    /// <summary>文全体の候補は Mozc だけに頼む (Zenzai の答えは 1 つ)。</summary>
+    public bool HasSentences => mozc.HasSentences;
+
+    /// <summary>文全体の候補。<see cref="LookupAsync"/> と同じく、待つのは上限まで。</summary>
+    public async Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel)
+    {
+        using var late = new CancellationTokenSource(_budget, _time);
+        return await Mozc(() => mozc.Sentences(hiragana, max), late.Token).ConfigureAwait(false);
+    }
+
     /// <summary>かなだけならそのまま (カタカナはひらがなに)。漢字を含めば Mozc の逆変換。</summary>
     public string? Reading(string text) => mozc.Reading(text);
 }

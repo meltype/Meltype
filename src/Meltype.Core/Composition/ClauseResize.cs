@@ -18,7 +18,8 @@ internal static class ClauseResize
     /// </summary>
     internal static Conversion Resize(CompositionInput input, Conversion conversion, CompositionEnv env, int delta)
     {
-        conversion = ConversionStart.SplitWholeSentence(conversion);
+        // 文全体の文節を選んでいる間は、区切りを動かさない (区切りは ← → で文節ごとの選択に移ってから動かす)
+        if (conversion.Clauses is [Clause.Whole]) return conversion;
         var clauses = conversion.Clauses.ToList();
         var selected = conversion.Selected;
         var current = clauses[selected];
@@ -40,6 +41,23 @@ internal static class ClauseResize
         var boundary = delta > 0 ? Math.Min(kept + 1, reading.Length) : Math.Min(kept, currentReading.Length - 1);
         if (boundary == 0) return conversion;
         return Rebuild(input, conversion, env, clauses, selected, next is not null, reading, boundary);
+    }
+
+    /// <summary>
+    /// 文全体の候補の文節 (<see cref="Clause.Japanese.FromSentences"/>) を、区切りを動かした文節と同じく読みから変換し直し、
+    /// 文全体の候補の文字を最初の候補にする。文全体の文節を文節に分けた後 (<see cref="ConversionStart.SplitWholeSentence"/>) に、文節ごとに候補を選び直せるようにする。
+    /// </summary>
+    internal static Conversion ExpandSentenceClauses(CompositionInput input, Conversion conversion, CompositionEnv env)
+    {
+        if (!conversion.Clauses.Any(c => c is Clause.Japanese { FromSentences: true })) return conversion;
+        var clauses = conversion.Clauses.ToList();
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            if (clauses[i] is Clause.Japanese { FromSentences: true } sentence)
+                clauses[i] = ClauseCandidates.Prefer(Reconvert(input, clauses, conversion, env, i, sentence.Reading), sentence.First);
+        }
+        var reconverted = clauses.Where(c => !conversion.Clauses.Contains(c)).ToHashSet();
+        return RestoreRaw(input, conversion with { Clauses = clauses }, env, reconverted);
     }
 
     /// <summary>

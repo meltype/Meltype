@@ -690,7 +690,8 @@ public static class LanguageLearningTests
         {
             var k = new TypingHarness.Keyboard { FunctionKeysAffectSelectedClause = true };
             k.Type(typed + " ");
-            while (k.Host.View!.SelectedClause > 0) k.Press(VirtualKeys.Left);
+            // 文全体の文節なら、← で文節に分けて最後の文節を選ぶ
+            do k.Press(VirtualKeys.Left); while (k.Host.View!.SelectedClause > 0);
             for (var i = 0; i < rights; i++) k.Press(VirtualKeys.Right);
             k.Press(VirtualKeys.F6);
             Assert.Equal(expected, string.Join("|", k.Host.View!.Clauses!), typed);

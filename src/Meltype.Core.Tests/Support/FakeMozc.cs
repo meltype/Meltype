@@ -12,7 +12,9 @@ namespace Meltype.Tests;
 /// </summary>
 /// <param name="readingOf">逆変換 (R) の答え。null なら 漢字 だけ読める。</param>
 /// <param name="starting">起動するたびに、これが Set されるまで待つ (起動を待たずに変換するかのテスト用)。null なら待たない。</param>
-internal sealed class FakeMozc(Func<string, string, string?> convert, Func<string, string?>? readingOf = null, ManualResetEventSlim? starting = null) : LineMozcEngine
+/// <param name="sentences">文全体の候補 (S) の答え (読み → <see cref="LineMozcEngine"/> の形)。null なら文全体の候補を返さない Mozc (Android と同じ)。</param>
+internal sealed class FakeMozc(Func<string, string, string?> convert, Func<string, string?>? readingOf = null, ManualResetEventSlim? starting = null,
+    Func<string, string?>? sentences = null) : LineMozcEngine
 {
     private bool _running;
 
@@ -20,6 +22,8 @@ internal sealed class FakeMozc(Func<string, string, string?> convert, Func<strin
 
     public List<string> Requests { get; } = [];
     public override int Launches => _launches;
+
+    public override bool HasSentences => sentences is not null;
 
     /// <summary><see cref="Answer"/> で答える Mozc。starting は <see cref="FakeMozc"/> の starting。</summary>
     public static MozcConverter Converter(ManualResetEventSlim? starting = null) => new(new FakeMozc(Answer, starting: starting));
@@ -49,6 +53,7 @@ internal sealed class FakeMozc(Func<string, string, string?> convert, Func<strin
         {
             "C" => convert(fields[1], fields[2]),
             "R" => readingOf is not null ? readingOf(fields[1]) : fields[1] == "漢字" ? "かんじ" : "",
+            "S" => sentences!(fields[1]),
             _ => "OK",
         };
         _running = answer is not null;

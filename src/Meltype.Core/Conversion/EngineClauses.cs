@@ -23,9 +23,10 @@ internal static class EngineClauses
     /// 英語区間も、ローマ字として読めれば日本語の候補 (go → 語 ご ゴ) を後ろに足す。preferJapanese (Shift+Space) なら前に出す。
     /// use は変換エンジンに頼む用途 (英日の区切りの案の 2 番目以降は <see cref="ConversionUse.Alternative"/>: <see cref="Sentences"/> の OtherAlternatives)。
     /// </summary>
-    internal static List<Clause> BuildClauses(CompositionTextState text, ConversionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ConversionUse use)
+    internal static BuiltClauses BuildClauses(CompositionTextState text, ConversionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ConversionUse use)
     {
         var clauses = new List<Clause>();
+        var spans = new List<EngineSpan>();
         var rewritten = TextComposer.Rewritten(segments, env);
         // 英語の文節は打った英字 (github) を変換エンジンに渡す (TextComposer.SegmentClauses と同じ)。
         // 最初の候補が大文字小文字だけ違う (書き換えた GitHub) なら打った英字、それ以外 (ユーザー辞書の ;ty → ありがとうございます) は最初の候補
@@ -57,7 +58,9 @@ internal static class EngineClauses
             }
             if (segment.Kana.Length == 0) continue;
             var before = Before();
-            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, env, segment.Kana, before, use), env, before);
+            var runs = new List<EngineRun>();
+            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, env, segment.Kana, before, use, runs), env, before);
+            spans.AddRange(Spans(runs, japanese, clauses.Count));
             // 候補の最後に、打ったままの英字 (あぴ → api) と全角の英字も出す (Space を連打して英字に戻せる)。
             var offset = 0;
             foreach (var converted in japanese)
@@ -68,7 +71,28 @@ internal static class EngineClauses
                 clauses.Add(clause.IsUnit ? clause : ClauseCandidates.WithTypedCandidates(text, env, ClauseCandidates.AddCandidates(env, clause)));
             }
         }
-        return WithSymbolWidths(text, env, clauses);
+        return new BuiltClauses(WithSymbolWidths(text, env, clauses), spans);
+    }
+
+    /// <summary>
+    /// 変換エンジンが答えた読みの区間 runs を、書き換えた後の文節の並び rewritten の位置にした区間 (先頭は offset)。
+    /// 書き換えた文節 (<see cref="Clause.Rewritten"/>) が区間の境界をまたぐ区間は、文節の位置が決まらないので除く。
+    /// </summary>
+    private static IEnumerable<EngineSpan> Spans(List<EngineRun> runs, List<Clause> rewritten, int offset)
+    {
+        // 書き換える前の文節の境界 → 書き換えた後の文節の位置
+        var positions = new Dictionary<int, int> { [0] = 0 };
+        var original = 0;
+        for (var i = 0; i < rewritten.Count; i++)
+        {
+            original += rewritten[i] is Clause.Rewritten r ? r.Original.Count : 1;
+            positions[original] = i + 1;
+        }
+        foreach (var run in runs)
+        {
+            if (positions.TryGetValue(run.Start, out var start) && positions.TryGetValue(run.Start + run.Count, out var end) && end > start)
+                yield return new EngineSpan(run.Kana, run.Before, offset + start, end - start);
+        }
     }
 
     /// <summary>
@@ -103,7 +127,8 @@ internal static class EngineClauses
     /// <summary>
     /// 英日の区間分けの日本語の区間を変換エンジンで変換する。英字・記号の部分はそのままの文節にする。Space の変換もライブ変換も、区間ごとにこれを通す。
     /// </summary>
-    internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use)
+    /// <param name="runs">渡せば、変換エンジンが答えた読みの区間 (英字・記号の文節で区切った読み) を足す。</param>
+    internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use, List<EngineRun>? runs = null)
     {
         var keep = KeptChars(kana);
         if (keep.Any(k => k))
@@ -116,12 +141,12 @@ internal static class EngineClauses
                 if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
                 var run = kana[start..i];
                 if (keep[start]) result.Add(KeptClause(text, env, run));
-                else result.AddRange(ConvertWithEngine(text, env, run, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null));
+                else result.AddRange(ConvertWithEngine(text, env, run, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null, runs, result.Count));
                 start = i;
             }
             return result;
         }
-        return ConvertWithEngine(text, env, kana, before, use);
+        return ConvertWithEngine(text, env, kana, before, use, runs: runs);
     }
 
     /// <summary>
@@ -167,7 +192,8 @@ internal static class EngineClauses
     }
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
-    private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use, char? following = null)
+    /// <param name="runs">渡せば、変換エンジンが答えたら、読みの区間を足す (位置は文節の並びの start から)。</param>
+    private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use, char? following = null, List<EngineRun>? runs = null, int start = 0)
     {
         var result = Engine(env, kana, before, use, following);
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
@@ -176,11 +202,39 @@ internal static class EngineClauses
             Learned: env.LearnedConversion,
             IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
             Convert: (reading, text) => Convert(env, reading, text, use));
-        return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
+        List<Clause> clauses = [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
         {
             EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
             EngineCandidates = result is not null ? a.EngineCandidates : null,
         })];
+        if (result is not null) runs?.Add(new EngineRun(kana, before, start, clauses.Count));
+        return clauses;
+    }
+
+    /// <summary>
+    /// 読みの区間 span の文全体の候補 (<see cref="ConversionService.Sentences"/>) を、それぞれ区間の文節の並びにしたもの (よい順)。
+    /// 文節は変換エンジンの答えの直しを当てず、候補の一覧を持たない (<see cref="Clause.Japanese.FromSentences"/>)。
+    /// 前の文字の最後の英数字の語は、変換と同じく読みの頭に付けて頼む (<see cref="EngineRequest"/>)。答えが無ければ null。
+    /// </summary>
+    internal static List<List<Clause>>? SentenceClauses(ConversionEnv env, EngineSpan span)
+    {
+        var (reading, _) = EngineRequest(span.Kana, span.Before);
+        if (env.Conversion.Sentences(reading, env.WaitsForAnswers) is not { } sentences) return null;
+        var head = reading[..^span.Kana.Length];
+        return [.. sentences.Select(s => head.Length == 0 ? s : (IReadOnlyList<ConversionClause>?)WithoutHead(s, head))
+            .Select(s => s is null ? null : SliceReadings(s, span.Kana))
+            .OfType<List<ConversionClause>>()
+            .Select(s => s.Select(c => (Clause)new Clause.Japanese(c.Reading, [NormalizeHalfWidth(c.Text, c.Reading)]) { FromSentences = true }).ToList())];
+    }
+
+    /// <summary>
+    /// 文節の読みを、渡した読み kana を同じ長さで切ったものにする (変換エンジンは読みの一部の記号を半角にして返す: （ → ()。長さが合わなければ null。
+    /// </summary>
+    private static List<ConversionClause>? SliceReadings(IReadOnlyList<ConversionClause> clauses, string kana)
+    {
+        if (clauses.Sum(c => c.Reading.Length) != kana.Length) return null;
+        var start = 0;
+        return [.. clauses.Select(c => c with { Reading = kana.Substring((start += c.Reading.Length) - c.Reading.Length, c.Reading.Length) })];
     }
 
     /// <summary>打ったものに英数字があるか (打った記号を戻すか決める <see cref="AnswerFixes"/>・<see cref="KeepTypedSymbols"/> が見る。ライブ変換の控えの key にも入れる)。</summary>
@@ -348,3 +402,15 @@ internal static class EngineClauses
     /// </summary>
     internal static string CueBefore(ConversionEnv env) => env.Context().PrecedingText is { } before ? before[^Math.Min(20, before.Length)..] : "";
 }
+
+/// <summary>
+/// 区切りの 1 案の文節 (<see cref="EngineClauses.BuildClauses"/>) と、その中で変換エンジンが答えた読みの区間。
+/// 区間ごとに文全体の候補を頼み、区間の文節を置き換えて別の文を作る (<see cref="Sentences"/>)。
+/// </summary>
+internal sealed record BuiltClauses(List<Clause> Clauses, IReadOnlyList<EngineSpan> Spans);
+
+/// <summary>変換エンジンに渡した読み Kana (前の文字 Before の後ろ) が、文節の並びの Start から Count 個の文節になった。</summary>
+internal sealed record EngineSpan(string Kana, string Before, int Start, int Count);
+
+/// <summary><see cref="EngineSpan"/> の、書き換え (敬語) を当てる前の文節の位置のもの。</summary>
+internal sealed record EngineRun(string Kana, string Before, int Start, int Count);
