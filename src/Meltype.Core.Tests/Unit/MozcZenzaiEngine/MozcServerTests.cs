@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.Versioning;
 using Google.Protobuf;
-using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.DevTools;
 using Mozc.Commands;
 using Mozc.Ipc;

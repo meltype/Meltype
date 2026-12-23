@@ -8,6 +8,7 @@ using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;

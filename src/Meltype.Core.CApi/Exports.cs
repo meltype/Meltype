@@ -7,8 +7,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Engines;
 using Meltype.Ime;
+using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.CApi;
 

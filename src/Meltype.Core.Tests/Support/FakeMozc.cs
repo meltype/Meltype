@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Conversion;
-using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.Tests;
 

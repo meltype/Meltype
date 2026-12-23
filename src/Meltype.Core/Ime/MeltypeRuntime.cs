@@ -12,6 +12,7 @@ using Meltype.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Conversion.Utility.NowPlaying;
 
 namespace Meltype.Ime;
@@ -142,14 +143,15 @@ public sealed class MeltypeRuntime : IDisposable
         _conversion = new ConversionService(converter);
         // 変換エンジンより先に止める (答えていない要求を取り消してから変換エンジンを止める)
         _converters.Insert(0, _conversion);
+        ConnectUserDictionary();
         converter.WarmUp();
         return converter.MozcInstalled;
     }
 
-    private HybridConverter? _converter;
+    private IConversionEngine? _converter;
     private ConversionService? _conversion;
 
-    private HybridConverter Converter => _converter ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
+    private IConversionEngine Converter => _converter ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 
     private ConversionService Conversion => _conversion ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 
@@ -205,11 +207,9 @@ public sealed class MeltypeRuntime : IDisposable
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
-        var converter = new HybridConverter(mozc, Detection.KnownEnglish.Contains, () => Settings.Current is { UseZenzai: true } settings
+        return new HybridConverter(mozc, Detection.KnownEnglish.Contains, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""), _time);
-        ConnectUserDictionary(converter);
-        return converter;
     }
 
     /// <summary>同梱の mozc_server の実行ファイル。</summary>
@@ -242,10 +242,11 @@ public sealed class MeltypeRuntime : IDisposable
     private int _engineDictionarySent = -1;
 
     /// <summary>
-    /// ユーザー辞書の語を Mozc に渡す (変換エンジンを作ったとき・語が変わったとき)。Mozc の応答を待つので裏のスレッドで送る。
+    /// ユーザー辞書の語を、入力欄が使う変換エンジンに渡す (変換エンジンを用意したとき・語が変わったとき)。変換エンジンの応答を待つので裏のスレッドで送る。
     /// </summary>
-    private void ConnectUserDictionary(HybridConverter converter)
+    private void ConnectUserDictionary()
     {
+        var converter = Converter;
         void Send()
         {
             var (version, words) = UserDictionary.EngineWords();
@@ -268,7 +269,7 @@ public sealed class MeltypeRuntime : IDisposable
     public Func<string?> ZenzaiStatus { get; private set; } = () => null;
 
     /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。conversion は変換エンジンに頼む変換サービス (テストでは偽物の変換エンジンのもの)。</summary>
-    /// <param name="readingOf">漢字かな交じりの文の読み (<see cref="HybridConverter.Reading"/>)。</param>
+    /// <param name="readingOf">漢字かな交じりの文の読み (<see cref="IConversionEngine.Reading"/>)。</param>
     internal SessionParts SessionParts(ConversionService conversion, Func<string, string?> readingOf)
     {
         var services = _shared with

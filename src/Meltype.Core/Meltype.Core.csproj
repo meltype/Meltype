@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Meltype の中身のうち、OS に依存しない部分 (英語 / 日本語の判定・ローマ字・変換ボックスの中身・辞書・学習・設定)。
-    Windows 版 (src/Meltype) のほか、Mac 版・Linux 版からも使う。キー入力の受け取り・画面は各 OS 側で用意する。漢字変換エンジンの呼び出しは Meltype.Engines。
+    Windows 版 (src/Meltype) のほか、Mac 版・Linux 版からも使う。キー入力の受け取り・画面は各 OS 側で用意する。漢字変換エンジンは Meltype.MozcZenzaiEngine。
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -24,6 +24,6 @@
     <EmbeddedResource Include="..\..\dictionaries\special\*.txt" LogicalName="Meltype.dictionaries.special.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Meltype.Engines\Meltype.Engines.csproj" />
+    <ProjectReference Include="..\Meltype.MozcZenzaiEngine\Meltype.MozcZenzaiEngine.csproj" />
   </ItemGroup>
 </Project>

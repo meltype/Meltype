@@ -10,9 +10,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
-namespace Meltype.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 /// <summary>
 /// Zenzai (azooKey のニューラルかな漢字変換モデル zenz) で変換する。モデルは llama.cpp の llama-server を別のプロセスで動かして使う。

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 /// <summary>
 /// Mozc の変換エンジン。<see cref="MozcConverter"/> が 1 つずつ順に呼ぶ (同時には呼ばない)。

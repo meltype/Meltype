@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
-namespace Meltype.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 /// <summary>
 /// Mozc と Zenzai を組み合わせた、全 OS で使う変換エンジン (#1740)。
@@ -12,7 +13,7 @@ namespace Meltype.Engines;
 /// </summary>
 /// <param name="isEnglishWord">Zenzai の答えの英字の並びが知っている英単語か (<see cref="ZenzaiConverter.IsPlausible"/>)。英単語の知識は Meltype.Core が持つ。</param>
 /// <param name="budget">1 回の変換で Mozc・Zenzai の答えを待つ上限 (<see cref="DefaultBudget"/>)。</param>
-public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEnglishWord, Func<ZenzaiConverter?>? zenzai = null, TimeProvider? time = null, TimeSpan? budget = null) : IKanjiConverter
+public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEnglishWord, Func<ZenzaiConverter?>? zenzai = null, TimeProvider? time = null, TimeSpan? budget = null) : IConversionEngine
 {
     /// <summary>
     /// 1 回の変換で答えを待つ上限。Space はこの長さまで待つ。TSF の DLL の応答期限 (800ms) より短くする。
@@ -164,9 +165,8 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
 
     private ZenzaiConverter? Usable() => zenzai?.Invoke() is { IsAvailable: true } z ? z : null;
 
-    /// <summary>Mozc のユーザー辞書を words で入れ替える (<see cref="MozcConverter.SetUserDictionary"/>)。</summary>
     public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => mozc.SetUserDictionary(words);
 
-    /// <summary>文字列 (漢字かな混じり) の読み。かなだけならそのまま (カタカナはひらがなに)。再変換で使う。分からなければ null。</summary>
+    /// <summary>かなだけならそのまま (カタカナはひらがなに)。漢字を含めば Mozc の逆変換。</summary>
     public string? Reading(string text) => mozc.Reading(text);
 }

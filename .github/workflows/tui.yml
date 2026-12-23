@@ -29,7 +29,7 @@ on:
       - '.github/actions/linux-zenzai/**'
       - 'src/Meltype.Base/**'
       - 'src/Meltype.Core/**'
-      - 'src/Meltype.Engines/**'
+      - 'src/Meltype.MozcZenzaiEngine/**'
       - 'src/Meltype.Core.CApi/**'
       - 'dictionaries/**'
       - 'nuget.config'

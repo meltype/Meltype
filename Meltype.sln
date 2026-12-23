@@ -27,7 +27,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meltype.Setup", "src\Meltyp
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meltype.Base", "src\Meltype.Base\Meltype.Base.csproj", "{7F46BDFB-F558-4B59-ABA2-0359B6A2305A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meltype.Engines", "src\Meltype.Engines\Meltype.Engines.csproj", "{65FABC69-4437-4AEA-AFDB-79448B8B972C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meltype.MozcZenzaiEngine", "src\Meltype.MozcZenzaiEngine\Meltype.MozcZenzaiEngine.csproj", "{65FABC69-4437-4AEA-AFDB-79448B8B972C}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

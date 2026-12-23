@@ -27,7 +27,7 @@ buildDotnetModule {
       ../../src/Directory.Build.props
       ../../src/Meltype.Base
       ../../src/Meltype.Core
-      ../../src/Meltype.Engines
+      ../../src/Meltype.MozcZenzaiEngine
       ../../src/Meltype.Core.CApi
       ../../dictionaries/words
       ../../dictionaries/special

@@ -5,7 +5,6 @@ using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Engines;
 using Meltype.Learning;
 using Meltype.Notation;
 using Meltype.Rewriting;

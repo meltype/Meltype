@@ -4,6 +4,7 @@
 using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 
 namespace Meltype.Tests;

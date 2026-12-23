@@ -5,7 +5,7 @@ using System.Diagnostics;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Conversion;
-using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Input;
 using Meltype.WindowsIme;
 

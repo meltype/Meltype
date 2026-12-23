@@ -6,7 +6,7 @@ using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Detection;
 
-/// <summary>Zenzai の英字の答えを、かなの読みに当ててよい語 (Engines の HybridConverter に渡す)。知っている英単語と英語の固有名詞。</summary>
+/// <summary>Zenzai の英字の答えを、かなの読みに当ててよい語 (Meltype.MozcZenzaiEngine の HybridConverter に渡す)。知っている英単語と英語の固有名詞。</summary>
 internal static class KnownEnglish
 {
     private static readonly Lazy<FrozenSet<string>> Words = new(() => [.. DictionarySource.LoadEnglish(null), .. ProperNouns.Load(null).LowercaseWords]);

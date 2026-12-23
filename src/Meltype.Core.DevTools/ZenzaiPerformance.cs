@@ -3,7 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.DevTools;
 

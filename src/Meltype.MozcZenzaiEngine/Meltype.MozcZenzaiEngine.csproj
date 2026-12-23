@@ -1,19 +1,22 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- かな漢字変換エンジン (Mozc・Zenzai) の呼び出し。判定・学習などの Meltype の知識は持たず、要るものは Meltype.Core から渡す。 -->
+  <!--
+    Mozc と Zenzai の変換エンジン (Meltype.Base の IConversionEngine の実装。HybridConverter)。
+    判定・学習などの Meltype の知識は持たず、要るものは Meltype.Core から渡す。
+  -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <!-- Windows の API を直接呼ぶため (Engines/WindowsProcessJob.cs) -->
+    <!-- Windows の API を直接呼ぶため (WindowsProcessJob.cs) -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>Meltype.Engines</AssemblyName>
+    <AssemblyName>Meltype.MozcZenzaiEngine</AssemblyName>
     <RootNamespace>Meltype</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Meltype.Core.Tests" />
     <InternalsVisibleTo Include="Meltype.Core.DevTools" />
     <ProjectReference Include="..\Meltype.Base\Meltype.Base.csproj" />
-    <!-- Mozc の命令と品詞の定義 (native/mozc/src は Mozc の src/ の写し。Engines/MozcServer.cs) -->
+    <!-- Mozc の命令と品詞の定義 (native/mozc/src は Mozc の src/ の写し。MozcServer.cs) -->
     <Protobuf Include="..\..\native\mozc\src\**\*.proto" ProtoRoot="..\..\native\mozc\src" GrpcServices="None" Access="Internal" />
     <EmbeddedResource Include="..\..\native\mozc\src\data\rules\*.def" LogicalName="Meltype.mozc.%(Filename)%(Extension)" />
   </ItemGroup>

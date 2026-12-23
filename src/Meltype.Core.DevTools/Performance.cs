@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.DevTools;
 

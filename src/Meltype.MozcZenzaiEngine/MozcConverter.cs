@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
-namespace Meltype.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 /// <summary>
 /// Mozc (Google 日本語入力のオープンソース版、BSD-3-Clause) の変換エンジン。<see cref="IMozcEngine"/> に 1 つずつ変換を頼む。

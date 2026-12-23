@@ -18,9 +18,9 @@ public sealed record ConversionClause(string Reading, string Text, bool Zenzai =
 }
 
 /// <summary>
-/// ひらがな → 漢字かな混じりの変換。Meltype 自身は変換の辞書を持たず、全 OS で Mozc と Zenzai を使う (<see cref="HybridConverter"/>)。
-/// 答えるまでの時間の上限は変換エンジンが決める (間に合わない Zenzai はあきらめて Mozc の答えにする)。呼ぶ側は待つか、終わったかを見るだけ。
-/// 入力スレッドからは Meltype.Core の ConversionService が呼び、答えを控える。
+/// ひらがな → 漢字かな混じりの変換。Meltype 自身は変換の辞書を持たず、変換エンジン (<see cref="IConversionEngine"/>) に頼む。
+/// 答えるまでの時間の上限は変換エンジンが決める (Meltype.MozcZenzaiEngine は、間に合わない Zenzai をあきらめて Mozc の答えにする)。呼ぶ側は待つか、終わったかを見るだけ。
+/// 入力スレッドからは Meltype.Core の ConversionService が呼び、答えを控える。テストの偽物の変換エンジンはこの型だけを実装する。
 /// </summary>
 public interface IKanjiConverter
 {
@@ -41,6 +41,22 @@ public interface IKanjiConverter
 
     /// <summary>答えられなかった要求に、今なら答えられる (Mozc・Zenzai が起動した)。<see cref="Generation"/> も変わりうる。どのスレッドからも呼ぶ。</summary>
     event Action? Changed { add { } remove { } }
+}
+
+/// <summary>
+/// 差し替えられる変換エンジンの単位。Meltype.Core は、作るところ (MeltypeRuntime.CreateConverter) 以外ではこの型だけを使う。
+/// 実装は Meltype.Base だけを参照するプロジェクトに置く (Meltype.MozcZenzaiEngine)。
+/// </summary>
+public interface IConversionEngine : IKanjiConverter
+{
+    /// <summary>
+    /// ユーザー辞書を words の語で入れ替える。Pos は Mozc のユーザー辞書の品詞名 (Mozc の src/data/rules/user_pos.def。userdict.txt の 3 列目と同じ)。
+    /// 入れ替えて変換に使えるようになったら true。応答を待つので、入力スレッドでは呼ばない。
+    /// </summary>
+    bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words);
+
+    /// <summary>文字列 (漢字かな混じり) の読み (ひらがな)。再変換で呼ぶ。分からなければ null。キャッシュせず、応答を待つ。</summary>
+    string? Reading(string text);
 }
 
 /// <summary>キャレットの前の確定済みの文字列から、変換エンジンが文脈に使う部分を取り出す。</summary>

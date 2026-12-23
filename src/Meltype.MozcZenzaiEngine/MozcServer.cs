@@ -10,7 +10,7 @@ using Mozc.Commands;
 using Mozc.Ipc;
 using Mozc.UserDictionary;
 
-namespace Meltype.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 // Meltype.Input (名前空間) と同じ名前なので、この名前空間の中で別名にする
 using Input = Mozc.Commands.Input;
