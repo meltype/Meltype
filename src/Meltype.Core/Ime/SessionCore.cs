@@ -48,9 +48,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// <summary>変換して候補を選んでいるか。</summary>
     public bool IsConverting => CompositionController.IsConverting(State.Composition);
 
-    /// <summary>入力欄が確定済みの文字の削除に対応しているか (Linux の IBus では、対応していないアプリがある)。false なら確定し直さない。</summary>
-    public bool CanDeleteSurrounding => State.Field?.CanRemove ?? true;
-
     public void SetDirect(bool direct) => CompositionController.SetDirect(State.Composition, direct);
 
     /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー。</summary>

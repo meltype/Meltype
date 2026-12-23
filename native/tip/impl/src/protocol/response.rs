@@ -98,7 +98,6 @@ pub struct Outcome {
 #[serde(rename_all = "camelCase")]
 pub struct Commit {
     pub text: Wide,
-    pub remove_before: Option<Wide>,
     pub move_caret_back: usize,
 }
 

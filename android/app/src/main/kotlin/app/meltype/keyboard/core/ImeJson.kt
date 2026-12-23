@@ -18,14 +18,13 @@ internal data class ImeFieldFacts(
     val after: String?,
     val composing: Boolean,
     val traits: List<String> = emptyList(),
-    val canRemove: Boolean = true,
     val selection: String? = null,
     val app: String? = null,
     val showTypingCandidates: Boolean = true,
 )
 
-/** 確定する文字。[removeBefore] があれば、キャレットの前のその長さ (UTF-16) を消してから [text] を入れる (照合は Core が済ませている)。 */
-internal data class ImeCommit(val text: String, val removeBefore: String?, val moveCaretBack: Int)
+/** 確定する文字。 */
+internal data class ImeCommit(val text: String, val moveCaretBack: Int)
 
 /** 一覧は 1 つだけ (変換の候補か予測変換の候補か)。CandidateClicked の番号はこの [items] の番号。 */
 internal data class ImeCandidates(
@@ -188,7 +187,6 @@ internal object ImeJson {
         put("composing", field.composing)
         field.app?.let { put("app", it) }
         put("traits", JSONArray(field.traits))
-        put("canRemove", field.canRemove)
         put("showTypingCandidates", field.showTypingCandidates)
     }
 
@@ -204,7 +202,6 @@ internal object ImeJson {
                 val edit = commits.getJSONObject(i)
                 ImeCommit(
                     text = edit.getString("text"),
-                    removeBefore = if (edit.isNull("removeBefore")) null else edit.getString("removeBefore"),
                     moveCaretBack = edit.getInt("moveCaretBack"),
                 )
             },

@@ -32,7 +32,7 @@ public static class SessionFacadeTests
 
     /// <summary>
     /// フロントの代わりに、キーごとにキャレットの前の文字 (確定した文字とアプリに通した文字。変換中の文字は入れない) を渡して打つ。
-    /// 確定は、確定し直し (deleteBefore) も含めてそのまま field に入れる。
+    /// 確定はそのまま field に入れる。
     /// </summary>
     internal static List<SessionResult> Type(TestSession session, string text, Field field)
     {
@@ -41,7 +41,7 @@ public static class SessionFacadeTests
         {
             var (vk, ch, shift) = KeyOf(c);
             var result = session.HandleKey(vk, ch, shift, false, false, false, field.Text);
-            foreach (var edit in result.Commits) field.Text = field.Text[..^Math.Min(edit.DeleteBefore, field.Text.Length)] + edit.Text;
+            foreach (var edit in result.Commits) field.Text += edit.Text;
             if (!result.Consumed) field.Text = c == '\b' ? field.Text[..^Math.Min(1, field.Text.Length)] : field.Text + c;
             results.Add(result);
         }
@@ -197,8 +197,7 @@ public static class SessionFacadeTests
             var output = "";
             for (var i = 0; i < results.Count; i++)
             {
-                foreach (var edit in results[i].Commits)
-                    output = output[..Math.Max(0, output.Length - edit.DeleteBefore)] + edit.Text;
+                foreach (var edit in results[i].Commits) output += edit.Text;
                 if (!results[i].Consumed) output += (input + "\n")[i];
             }
             Assert.Equal(expected, output, input);
@@ -346,15 +345,6 @@ public static class SessionFacadeTests
     }
 
     [Fact]
-    public static void Commits_WithoutDeleteHaveNoExpect()
-    {
-        var session = Create();
-        var commit = Type(session, "kyouha\n")[^1].Commits.Single();
-        Assert.True(commit.Expect is null, "消さない確定には付けない");
-        Assert.True(new SessionResult(true, [commit], null).ToJson(null, null).Contains("\"removeBefore\":null"), "JSON でも null");
-    }
-
-    [Fact]
     public static void ShortcutWhileComposing_CommitsThenPassesTheKey()
     {
         var session = Create();
@@ -474,8 +464,8 @@ public static class SessionFacadeTests
     [Fact]
     public static void Json_IsEscaped()
     {
-        var result = new SessionResult(true, [new TextEdit(2, "a\"b\\c\n", "\"\\")], new CompositionView("x", [], -1, true, "h", ["x"], 0));
-        const string expected = """{"consumed":true,"commits":[{"text":"a\"b\\c\n","removeBefore":"\"\\","moveCaretBack":0,"insertByPaste":false}],"view":{"text":"x","converting":true,"clauses":["x"],"selectedClause":0,"caretBack":0,"hint":"h","spellingSuggestion":null,"typedKeys":null,"candidates":null}}""";
+        var result = new SessionResult(true, [new TextEdit("a\"b\\c\n")], new CompositionView("x", [], -1, true, "h", ["x"], 0));
+        const string expected = """{"consumed":true,"commits":[{"text":"a\"b\\c\n","moveCaretBack":0,"insertByPaste":false}],"view":{"text":"x","converting":true,"clauses":["x"],"selectedClause":0,"caretBack":0,"hint":"h","spellingSuggestion":null,"typedKeys":null,"candidates":null}}""";
         Assert.Equal(expected, result.ToJson(null, null));
     }
 
@@ -1511,7 +1501,7 @@ public static class SessionFacadeTests
                 {
                     var (vk, ch, shift) = KeyOf(c);
                     var result = session.HandleKey(vk, ch, shift, false, false, false, readable ? document : null);
-                    foreach (var edit in result.Commits) document = document[..^Math.Min(edit.DeleteBefore, document.Length)] + edit.Text;
+                    foreach (var edit in result.Commits) document += edit.Text;
                     if (!result.Consumed) document = c == '\b' ? document[..^Math.Min(1, document.Length)] : document + c;
                 }
                 Assert.Equal(expected, document, $"{string.Concat(steps).Replace("\n", "⏎").Replace("\b", "⌫")} (前の文字を{(readable ? "読める" : "読めない")})");
@@ -1544,7 +1534,7 @@ public static class SessionFacadeTests
                 {
                     var (vk, ch, shift) = KeyOf(c);
                     var result = session.HandleKey(vk, ch, shift, false, false, false, readable ? document : null);
-                    foreach (var edit in result.Commits) document = document[..^Math.Min(edit.DeleteBefore, document.Length)] + edit.Text;
+                    foreach (var edit in result.Commits) document += edit.Text;
                     if (!result.Consumed) document = c == '\b' ? document[..^Math.Min(1, document.Length)] : document + c;
                 }
                 Assert.Equal(expected, document, $"{string.Concat(steps).Replace("\n", "⏎").Replace("\b", "⌫")} (前の文字を{(readable ? "読める" : "読めない")})");

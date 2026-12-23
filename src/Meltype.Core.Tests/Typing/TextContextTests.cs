@@ -46,7 +46,7 @@ public static class TextContextTests
         {
             Wait(30);
             var result = _session.HandleKey(vk, ch >= ' ' ? ch : null, char.IsAsciiLetterUpper(ch), ctrl, false, false, Before);
-            foreach (var edit in result.Commits) Text = Text[..^edit.DeleteBefore] + edit.Text;
+            foreach (var edit in result.Commits) Text += edit.Text;
             View = result.View?.Text;
             if (!result.Consumed && !ctrl) Text = ch == '\b' ? Text[..^1] : Text + ch;
             return this;

@@ -366,7 +366,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
 
     /// <summary>
     /// 確定した文字を入れる。押している Ctrl・Shift は、入れる間だけ離す。変換中の修飾キーの押下はアプリに通すので、Ctrl+Enter・Ctrl+C・Shift+← の前の確定では押したままになり、
-    /// 確定し直しの BackSpace が Ctrl+BackSpace (語ごと消す) に、貼り付けが Ctrl+Shift+V に、キャレットを戻す ← が範囲選択になり、ブラウザーは Ctrl 付きの文字を入れない。
+    /// 貼り付けが Ctrl+Shift+V に、キャレットを戻す ← が範囲選択になり、ブラウザーは Ctrl 付きの文字を入れない。
     /// 確定はキーの処理の中で入れ、その間に離した物理キーはフックが並べて後から送るので、押し直したまま残らない。
     /// </summary>
     private void Commit(TextEdit edit)
@@ -375,7 +375,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         _injector.Inject(ModifierRelease(held));
         try
         {
-            _composition.Insert(edit.DeleteBefore, edit.Text, edit.Paste);
+            _composition.Insert(edit.Text, edit.Paste);
             _composition.MoveCaretBackward(edit.CaretBack);
         }
         finally
