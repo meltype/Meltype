@@ -217,19 +217,20 @@ internal static class ClauseCandidates
     internal static string? RomajiReading(ConversionEnv env, string raw)
     {
         // 大文字だけで打った語 (TEN) は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の語 (pen) は、語だけでは最後の n を ん と読まない
-        // (英文の中の pen を日本語にしない)。文の中・入力の最後で決まる読みは EnglishReading が使う
+        // (英文の中の pen を日本語にしない)。英語の文節の候補には、文の中で読んだかなを使う EnglishReading を使う
         return env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant(), final: raw.All(char.IsAsciiLetterUpper)) is { IsValid: true, Partial: "", Kana: { Length: > 0 } kana } ? kana : null;
     }
 
     /// <summary>
-    /// 英語の文節 (打った英字 raw) を日本語の候補にするときの読み。語だけで読み切れなければ (<see cref="RomajiReading"/>)、
-    /// 文の中でローマ字として読んだかな kana (<see cref="Clause.English.RomajiKana"/>) がすべてかななら、それにする。
+    /// 英語の文節 (打った英字 raw) を日本語の候補にするときの読み。文の中でローマ字として読んだかな kana
+    /// (<see cref="Clause.English.RomajiKana"/>) を使う。区切りを動かしたときも kana で読み直すので、どちらでも同じ読みになる (issue #2679)。
     /// 語だけでは最後の n が ん か決まらない (ken) が、文の中では続けて打った字で決まる (kendesita の ken → けん)。
     /// 打ち終えた最後の n は、日本語の区間の読みと同じく ん と読む (<see cref="TextComposer.KanaForSegment"/>)。
-    /// 区切りを動かすと kana で読み直すので、この読みが無いと、区切りを動かすまで日本語の候補が出なかった (issue #2679)。
+    /// kana にかな以外が残るとき (ローマ字で読み切れない英字) は、日本語の候補を出さない。
+    /// kana の無い文節 (文の中のかなを持たずに作った文節) だけ、語だけの読み (<see cref="RomajiReading"/>) にする。
     /// </summary>
     internal static string? EnglishReading(ConversionEnv env, string raw, string? kana) =>
-        RomajiReading(env, raw) ?? (kana is { Length: > 0 } && kana.All(KanaChars.IsKana) ? kana : null);
+        kana is null ? RomajiReading(env, raw) : kana.Length > 0 && kana.All(KanaChars.IsKana) ? kana : null;
 
     /// <summary>日本語の候補 (かな・漢字) か。英語の文節で選ばれたら、その語を日本語として覚える。</summary>
     internal static List<string> Distinct(params string?[] candidates)
