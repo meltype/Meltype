@@ -83,14 +83,12 @@ public static class SegmentationTests
     [Fact]
     public static void XnFollowedByVowel_IsLetterXAndNaRow()
     {
-        // 語の頭の xn は n と同じく、後ろに y 以外の子音が続くか確定するときだけ ん。母音・y が続くなら英字の x + な行 (issue #3117)
+        // xn は n と同じく、後ろに y 以外の子音が続くか確定するときだけ ん。母音・y が続くなら英字の x + な行 (issue #3117)
         var cases = new Dictionary<string, string>
         {
             ["xnotoruatainohanni"] = "xのとるあたいのはんい",
             ["xniokikaeru"] = "xにおきかえる",
             ["xn"] = "ん", ["xnn"] = "んん", ["kaxnji"] = "かんじ", ["xnna"] = "んな",
-            // かなの後ろの xn は、母音が続いても ん (ん の後ろに母音を続ける綴り)
-            ["sixnai"] = "しんあい", ["kaxnei"] = "かんえい",
         };
         foreach (var (typed, expected) in cases)
         {

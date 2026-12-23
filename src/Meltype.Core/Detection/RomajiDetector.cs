@@ -287,20 +287,16 @@ internal sealed class RomajiDetector
 
     /// <summary>
     /// s の i の n (変換ボックスでは xn も) が、後ろに y 以外の子音 (n を含む) が続く「ん」か。
-    /// 語の頭の xn も n と同じく、後ろに母音・y が続くなら ん と読まない。xのとる値 (x + no) が んおとる値 になっていた (issue #3117)。
-    /// かなの後ろの xn (sixnai = しんあい) は、ん の後ろに母音を続けるために打つ綴りなので、母音が続いても ん と読む。
+    /// xn も n と同じく、後ろに母音・y が続くなら ん と読まない。xのとる値 (x + no) が んおとる値 になっていた (issue #3117)。
+    /// んあ は nna と打てるので、xn + 母音 を ん と読まなくても打てなくなる音は無い。
     /// </summary>
     private static bool IsSyllabicN(string s, int i, bool composition)
     {
-        var n = i;
-        if (s[i] == 'x' && i + 1 < s.Length && s[i + 1] == 'n')
-        {
-            // 変換ボックスの外と、かなを打っている途中 (前が英字: si|xn|ai) の xn は、後ろによらず ん (ん の後ろに母音を続けるための綴り)
-            if (!composition || (i > 0 && char.IsAsciiLetter(s[i - 1]))) return true;
-            n = i + 1;
-        }
+        var n = IsXn(s, i, composition) ? i + 1 : i;
         return s[n] == 'n' && n + 1 < s.Length && (s[n + 1] == 'n' || (IsConsonant(s[n + 1]) && s[n + 1] != 'y'));
     }
+
+    private static bool IsXn(string s, int i, bool composition) => composition && s[i] == 'x' && i + 1 < s.Length && s[i + 1] == 'n';
 
     /// <summary>s の i から始まる「ん」の綴りの長さ。xn は 2 文字。nn は、変換ボックスか、後ろが母音・y でないときだけ 2 文字。</summary>
     private static int SyllabicNLength(string s, int i, bool composition) =>
