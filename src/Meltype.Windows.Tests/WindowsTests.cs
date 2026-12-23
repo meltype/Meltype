@@ -187,6 +187,28 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void FocusNotification_EntersTextInputOnlyWhenFieldChanges()
+    {
+        // Notepad++ の補完の一覧 (Win32 の listbox) は、入力欄にフォーカスがあるままフォーカスの通知を出す。
+        // 同じ入力欄を調べ直しただけなら入ったことにせず、半角/全角 で日本語にしたコードの行を英数に戻さない (#3147)
+        var editor = new FocusInfo(true, false, new Rectangle(0, 0, 800, 600), "Edit \"Scintilla\"");
+        var (entered, field) = FocusInspector.NoteTextInput(null, editor);
+        Assert.True(entered, "入力欄に入った");
+        var (again, same) = FocusInspector.NoteTextInput(field, editor);
+        Assert.True(!again && same == field, "通知が来ても同じ入力欄のままなら入っていない");
+
+        // 偽陽性になりそうなもの: 本当にフォーカスが移ったときは、これまでどおり入ったことにする
+        var other = editor with { Description = "Edit \"検索\"", Bounds = new Rectangle(0, 0, 200, 20) };
+        Assert.True(FocusInspector.NoteTextInput(field, other).Entered, "別の入力欄に移った");
+        Assert.True(FocusInspector.NoteTextInput(field, editor with { Bounds = new Rectangle(0, 0, 400, 600) }).Entered, "同じ名前でも位置の違う入力欄 (別のタブ・分割した画面)");
+        var (_, left) = FocusInspector.NoteTextInput(field, new FocusInfo(false, false, null, "ListItem"));
+        Assert.True(left is null, "入力欄でない所に移ったら忘れる");
+        Assert.True(FocusInspector.NoteTextInput(left, editor).Entered, "入力欄でない所から戻ったら、同じ入力欄でも入ったことにする");
+        var (password, forgotten) = FocusInspector.NoteTextInput(field, editor with { IsPassword = true });
+        Assert.True(!password && forgotten is null, "パスワード欄は入力欄として知らせない");
+    }
+
+    [StaFact]
     public static void SettingsChange_ActivatesTsfOnlyWhenSwitchingToIt()
     {
         // 設定アプリで動作モードを Meltype IME に変えたら入力方式も Meltype IME にする。

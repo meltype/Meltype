@@ -196,15 +196,16 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         Abandon();
     }
 
-    /// <summary>同じウィンドウの中で、フォーカスが別の要素に移った。</summary>
     /// <summary>入力欄に入った (FocusInspector のスレッドから呼ばれる)。</summary>
     public void OnTextInputEntered() => Post(() => Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true })));
 
-    public void OnFocusChanged()
-    {
-        _stale = true;
-        lock (_gate) Enqueue(new Input(Caret: new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }));
-    }
+    /// <summary>
+    /// 同じウィンドウの中で、フォーカスの通知 (EVENT_OBJECT_FOCUS) が来た。入力欄を出たとは本体に知らせない。
+    /// Win32 の listbox は、キー入力のフォーカスが入力欄にあるままでも、選択を変えるたびにこの通知を出す (Notepad++ の補完の一覧など)。
+    /// 入力欄を出たとすると、半角/全角 で日本語にしたコードの行が、確定して補完の一覧が開くたびに英数に戻っていた (#3147)。
+    /// ほかの入力欄に移ったことは、FocusInspector が調べて OnTextInputEntered で知らせる。
+    /// </summary>
+    public void OnFocusChanged() => _stale = true;
 
     // 受け取るキーか。本体の状態 (capture) どおりにする。ただし、フォーカスが移ってから本体の状態をまだ受け取っていないときと、
     // 本体が受け持っていないのに入力欄にフォーカスがある (UI Automation の通知が遅れた・来なかった) ときは、

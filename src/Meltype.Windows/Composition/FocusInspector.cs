@@ -350,6 +350,18 @@ public sealed class FocusInspector : IDisposable
         ApplyFocus(sequence, info, affinityWindow);
     }
 
+    /// <summary>
+    /// 調べた要素 info で、入力欄 (パスワード以外) に入ったか (entered) と、次に覚える入力欄 (説明と位置。入力欄でなければ null)。
+    /// 入ったとするのは、覚えていた入力欄 last から変わったときだけ。フォーカスの通知が来ても同じ入力欄のままなら入っていない
+    /// (Win32 の listbox は、入力欄にキー入力のフォーカスがあるままでも、選択を変えるたびに通知を出す。Notepad++ の補完の一覧)。
+    /// </summary>
+    internal static (bool Entered, (string Description, Rectangle? Bounds)? TextInput) NoteTextInput((string Description, Rectangle? Bounds)? last, FocusInfo info)
+    {
+        if (!info.IsTextInput || info.IsPassword) return (false, null);
+        var key = (info.Description, info.Bounds);
+        return (last != key, key);
+    }
+
     private void ApplyFocus(long sequence, FocusInfo info, IntPtr affinityWindow)
     {
         _state = new FocusState(info, affinityWindow);
@@ -363,17 +375,10 @@ public sealed class FocusInspector : IDisposable
             CaptureLost?.Invoke(info.IsPassword ? "パスワード欄にフォーカスが移った" : "入力欄でない所にフォーカスが移った");
         }
 
-        if (info.IsTextInput && !info.IsPassword)
-        {
-            RememberTextInputWindow(_inspectedForeground);
-            var key = (info.Description, info.Bounds);
-            if (_lastTextInput != key)
-            {
-                _lastTextInput = key;
-                TextInputEntered?.Invoke();
-            }
-        }
-        else _lastTextInput = null;
+        if (info.IsTextInput && !info.IsPassword) RememberTextInputWindow(_inspectedForeground);
+        var (entered, textInput) = NoteTextInput(_lastTextInput, info);
+        _lastTextInput = textInput;
+        if (entered) TextInputEntered?.Invoke();
 
         // 変換ボックスが出ない理由を後から追えるように、判断が変わったらログに残す。
         var summary = $"{(info.IsPassword ? "パスワード欄" : info.IsTextInput ? "入力欄" : "入力欄ではない")}: {info.Description}";
