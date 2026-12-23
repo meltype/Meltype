@@ -367,7 +367,6 @@ fn candidate_view(view: &View) -> CandidateView {
         selected: list.and_then(|l| l.selected),
         suggestion: view.spelling_suggestion.clone().unwrap_or_default(),
         meaning: list.and_then(|l| l.selected_meaning.clone()).unwrap_or_default(),
-        meaning_delay_ms: list.map_or(0, |l| l.meaning_delay_ms),
         font_scale: view.candidate_scale_percent.map_or(1.0, |p| p as f32 / 100.0),
         font_family: view.candidate_font.clone().filter(|f| !f.is_empty()),
         numbered: list.is_some_and(|l| l.numbered),

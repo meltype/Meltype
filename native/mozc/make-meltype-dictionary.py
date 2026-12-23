@@ -46,14 +46,15 @@ POS_OF_CLASS = {
 }
 HIRAGANA = re.compile(r"^[ぁ-ゖゝゞー]+$")
 ASCII_LETTER = re.compile(r"[A-Za-z]")
-# 英字とかなが混ざる読み (IgGそがいやく・みとうjr。WordDictionary.IsLetterKana)。英字の語も入れ、英字を小文字にした読みも入れる
+ASCII_ALNUM = re.compile(r"[A-Za-z0-9]")
+# 英数字とかなが混ざる読み (IgGそがいやく・みとうjr。WordDictionary.IsAsciiKana)。英字の語も入れ、英字を小文字にした読みも入れる
 # (Meltype は打った大文字・小文字のまま Mozc に頼み、Mozc は大文字・小文字を区別して引く。WordDictionary.MozcReadings)
-LETTER_KANA = re.compile(r"^[ぁ-ゖゝゞー!-~]+$")
+ASCII_KANA = re.compile(r"^[ぁ-ゖゝゞー!-~]+$")
 KANA = re.compile(r"[ぁ-ゖー]")
 
 
-def is_letter_kana(reading: str) -> bool:
-    return bool(LETTER_KANA.match(reading) and ASCII_LETTER.search(reading) and KANA.search(reading))
+def is_ascii_kana(reading: str) -> bool:
+    return bool(ASCII_KANA.match(reading) and ASCII_ALNUM.search(reading) and KANA.search(reading))
 
 
 def load_merge_ut():
@@ -91,7 +92,7 @@ def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str, int]]:
                 reading, *flags = field[len("READING "):].split(" ")
                 if "SHORTENED" in flags or "MISSPELLED" in flags:
                     continue
-                if is_letter_kana(reading):
+                if is_ascii_kana(reading):
                     keys = {reading, reading.lower()}
                 elif ASCII_LETTER.search(surface) or not HIRAGANA.match(reading):
                     continue

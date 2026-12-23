@@ -77,8 +77,9 @@ public static class SessionFacadeTests
         return (vk, ch, char.IsAsciiLetterUpper(c) || c is '(' or ')' or '{' or '}');
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_BracketCommitConsumesEnter()
+    public static void BracketCommitConsumesEnter()
     {
         foreach (var enabled in new[] { false, true })
         {
@@ -107,8 +108,9 @@ public static class SessionFacadeTests
         }
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_CaretBackFollowsTheSelectedPair()
+    public static void CaretBackFollowsTheSelectedPair()
     {
         foreach (var raw in new[] { "[]", "()", "{}", "\"\"", "''" })
         {
@@ -127,8 +129,9 @@ public static class SessionFacadeTests
         }
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_BracketCandidateCommitCanStartTheNextComposition()
+    public static void BracketCandidateCommitCanStartTheNextComposition()
     {
         foreach (var enabled in new[] { false, true })
         {
@@ -142,8 +145,9 @@ public static class SessionFacadeTests
         }
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_NonPairsDoNotRequestCaretMovement()
+    public static void NonPairsDoNotRequestCaretMovement()
     {
         foreach (var raw in new[] { "[", "[a]", "abc" })
         {
@@ -155,8 +159,9 @@ public static class SessionFacadeTests
         }
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_CommitPendingReturnsTheCaretRequestWithoutPassingAKey()
+    public static void CommitPendingReturnsTheCaretRequestWithoutPassingAKey()
     {
         foreach (var full in new[] { false, true })
         {
@@ -175,7 +180,7 @@ public static class SessionFacadeTests
     {
         foreach (var (input, expected) in new[] {
             ("wsldeshell", "wslでshell"),
-            ("kyouhagoogledekensaku", "今日はgoogleで検索"),
+            ("kyouhagoogledekensaku", "今日はGoogleで検索"),
             ("seeyouagain", "seeyouagain"),
             ("I want to go to the park", "I want to go to the park"),
             ("Zorgblax", "Zorgblax"),
@@ -183,8 +188,8 @@ public static class SessionFacadeTests
             ("https://example.com", "https://example.com"),
             ("alice@example.com", "alice@example.com"),
             ("getUserName", "getUserName"),
-            ("google  shell", "google  shell"),
-            ("google\u3000shell", "google\u3000shell"),
+            ("google  shell", "Google  shell"),
+            ("google\u3000shell", "Google\u3000shell"),
             ("get_user_name", "get_user_name") })
         {
             var session = new TestSession(() => new Settings { LiveConversion = true }, detector: CompositionDetector.CreateDefault());
@@ -202,7 +207,7 @@ public static class SessionFacadeTests
 
     /// <summary>長い URL の直後に打った英字を、URL の途中の / から始まる /command の名前とみなさない (#2199)。</summary>
     [Fact]
-    public static void Issue2199_RomajiAfterLongUrlComposes()
+    public static void RomajiAfterLongUrlComposes()
     {
         foreach (var url in new[] { "https://github.com/meltype/Meltype/issues/2199", "https://github.com/Meltype" })
         {
@@ -268,165 +273,7 @@ public static class SessionFacadeTests
     {
         var session = Create();
         var results = Type(session, "google ");
-        Assert.Equal("google ", results[^1].Commits.Single().Text);
-    }
-
-    [Fact]
-    public static void TsfDirectMode_RomajiDetectionSwitchesToJapaneseWithoutReplayingLastKey()
-    {
-        var settings = new Settings { DirectModeAutoDetect = true };
-        var session = new TestSession(() => settings,
-            classifyDirect: (letters, _) => letters.Length >= 2 ? Detection.Verdict.Japanese : Detection.Verdict.Undecided)
-        {
-            Direct = true,
-        };
-
-        var results = Type(session, "ka", new Field());
-
-        Assert.True(!results[0].Consumed, "判定中の1文字目は英数のまま入力欄へ渡す");
-        Assert.True(results[1].Consumed, "日本語と判定したキーはローマ字として再送しない");
-        Assert.Equal(1, results[1].Commits.Single().DeleteBefore, "入力欄にすでに届いた1文字目だけ消す");
-        Assert.Equal("k", results[1].Commits.Single().Expect, "TSFが削除できるよう実際に届いた文字を照合する");
-        Assert.Equal("か", results[1].View?.Text, "ローマ字を変換中のかなにする");
-        Assert.True(!session.Direct, "英数状態を日本語入力に切り替える");
-    }
-
-    [Fact]
-    public static void TsfDirectMode_RomajiDetectionCanBeDisabled()
-    {
-        var settings = new Settings { DirectModeAutoDetect = false };
-        var session = new TestSession(() => settings, classifyDirect: (_, _) => Detection.Verdict.Japanese)
-        {
-            Direct = true,
-        };
-
-        var results = Type(session, "ka", new Field());
-
-        Assert.True(results.All(result => !result.Consumed && result.View is null && result.Commits.Count == 0),
-            "設定 OFF ならローマ字判定や文字の置換をしない");
-        Assert.True(session.Direct, "英数状態を維持する");
-    }
-
-    [Fact]
-    public static void TsfDirectMode_ManualJapaneseToggleResumesNormalComposition()
-    {
-        var settings = new Settings { DirectModeAutoDetect = true };
-        var time = new FakeTimeProvider();
-        var session = new TestSession(() => settings, classifyDirect: (_, _) => Detection.Verdict.Undecided, time: time)
-        {
-            Direct = true,
-        };
-
-        Assert.True(!Type(session, "k")[0].Consumed, "英数状態で判定中のキーは入力欄へ渡す");
-
-        session.Direct = false;
-        time.Advance(TimeSpan.FromSeconds(1));
-        var japanese = Type(session, "ai");
-
-        Assert.True(japanese.All(result => result.Consumed), "手動で日本語に戻した後は通常のローマ字入力として扱う");
-        Assert.Equal("あい", japanese[^1].View?.Text, "古い判定中の英字が後から英語判定されない");
-    }
-
-    [Fact]
-    public static void TsfDirectMode_ResumesDetectionAfterUnsentEnglishWordBoundary()
-    {
-        var settings = new Settings { DirectModeAutoDetect = true };
-        var session = new TestSession(() => settings,
-            classifyDirect: (letters, _) => letters.Equals("ka", StringComparison.OrdinalIgnoreCase) ? Detection.Verdict.Japanese
-                : letters.Length >= 3 ? Detection.Verdict.English
-                : Detection.Verdict.Undecided)
-        {
-            Direct = true,
-        };
-
-        var english = Type(session, "hello");
-        Assert.True(english.All(result => !result.Consumed && result.View is null && result.Commits.Count == 0),
-            "英語と分かった語の続きはそのまま入力する");
-        Assert.True(session.Direct, "英語の語では英数状態を維持する");
-
-        // TSFは普通の空白をMeltypeに送らずアプリへ直接渡す。次のキーでキャレット前の空白を見て検知を再開する。
-        var japanese = Type(session, "ka", "hello ");
-        Assert.True(japanese[1].Consumed, "区切りの後の語は日本語判定され、アプリへ素通ししない");
-        Assert.True(!session.Direct, "ローマ字の語は日本語入力に切り替える");
-    }
-
-    [Fact]
-    public static void TsfDirectMode_StopsCheckingAfterIdleTimeout()
-    {
-        var settings = new Settings { DirectModeAutoDetect = true };
-        var time = new FakeTimeProvider();
-        var session = new TestSession(() => settings, classifyDirect: (_, _) => Detection.Verdict.Undecided, time: time)
-        {
-            Direct = true,
-        };
-
-        var first = Type(session, "k")[0];
-        time.Advance(TimeSpan.FromMilliseconds(750));
-        var second = Type(session, "a")[0];
-
-        Assert.True(!first.Consumed && !second.Consumed, "無入力 0.7 秒後は英数のまま続ける");
-        Assert.True(session.Direct, "英数状態を維持する");
-    }
-
-    [Fact]
-    public static void TsfDirectMode_HyphenatedRomajiDeletesExactReplayedText()
-    {
-        var settings = new Settings { DirectModeAutoDetect = true };
-        foreach (var (word, expectedDelete, expectedText) in new[] { ("ro-", 2, "ro"), ("e-ma", 3, "e-m") })
-        {
-            var session = new TestSession(() => settings,
-                classifyDirect: (letters, _) => letters == "ma" ? Detection.Verdict.Japanese : Detection.Verdict.Undecided)
-            {
-                Direct = true,
-            };
-
-            var result = Type(session, word, new Field())[^1];
-
-            Assert.True(result.Consumed, $"{word}: 日本語と判定したキーを再送しない");
-            Assert.Equal(expectedDelete, result.Commits.Single().DeleteBefore, $"{word}: 入力済みの文字数だけ削除する");
-            Assert.Equal(expectedText, result.Commits.Single().Expect, $"{word}: 入力欄の実際の文字列を照合する");
-        }
-    }
-
-    [Fact]
-    public static void TsfDirectMode_CaretMoveDropsHeldTextAndReplayHistory()
-    {
-        var settings = new Settings { DirectModeAutoDetect = true };
-        var session = new TestSession(() => settings,
-            classifyDirect: (letters, _) => letters == "wa" ? Detection.Verdict.Japanese : Detection.Verdict.Undecided)
-        {
-            Direct = true,
-        };
-
-        Type(session, "k", new Field());
-        // キャレットが入力欄の先頭に移った
-        session.CaretMoved(0);
-        var result = Type(session, "wa", new Field())[^1];
-
-        Assert.True(result.Consumed, "キャレット移動後のローマ字を日本語と判定する");
-        Assert.Equal(1, result.Commits.Single().DeleteBefore, "移動前の文字を削除対象に含めない");
-        Assert.Equal("w", result.Commits.Single().Expect, "移動前に判定中だった文字を照合対象に含めない");
-    }
-
-    [Fact]
-    public static void TsfDirectMode_EmptyCaretAfterEnglishWordRestartsDetection()
-    {
-        var settings = new Settings { DirectModeAutoDetect = true };
-        var session = new TestSession(() => settings,
-            classifyDirect: (letters, _) => letters == "ka" ? Detection.Verdict.Japanese
-                : letters.Length >= 3 ? Detection.Verdict.English
-                : Detection.Verdict.Undecided)
-        {
-            Direct = true,
-        };
-
-        Type(session, "hello");
-        Assert.True(session.DirectEnglishWord, "英語と判定した語を記録する");
-        session.CaretMoved(0);
-        var result = Type(session, "ka", before: "")[^1];
-
-        Assert.True(result.Consumed, "空になった入力欄でも次の語をローマ字判定する");
-        Assert.Equal("か", result.View?.Text, "日本語の変換中に切り替わる");
+        Assert.Equal("Google ", results[^1].Commits.Single().Text);
     }
 
     [Fact]
@@ -466,7 +313,7 @@ public static class SessionFacadeTests
         var typing = Type(session, "decis", "I made ")[^1];
         Assert.True(typing.View?.Predictions?.Contains("decision") == true, string.Join(",", typing.View?.Predictions ?? []));
         Assert.Equal("Tab 予測の候補を選ぶ", typing.View!.ContextHint, "予測の選択案内は固定の操作一覧と分けて返す");
-        Assert.Equal("Tab 予測の候補を選ぶ" + Guide("　Space 変換　←→ 文節　Enter 確定　F7 カタカナ　F10 英字"), typing.View.Hint, "従来の予測の案内は変えない");
+        Assert.Equal("Tab 予測の候補を選ぶ" + Guide("　Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に"), typing.View.Hint, "従来の予測の案内は変えない");
         Assert.True(typing.View.Suggestion is null, "予測の案内は書き間違いの修正ではない");
         Assert.True(typing.ToJson(null, null).Contains("\"candidates\":{\"items\":[\"") && typing.ToJson(null, null).Contains("\"selected\":-1,"), typing.ToJson(null, null));
         var tab = session.HandleKey(VirtualKeys.Tab, null, false, false, false, false, "I made ");
@@ -642,7 +489,7 @@ public static class SessionFacadeTests
             var guide = settings.ShowsGuide;
             var session = new TestSession(() => settings, services: new CompositionServices { Predictor = new Predictor(null, null, null) });
             var typing = Type(session, "decis", "I made ")[^1];
-            Assert.Equal(guide ? "Tab 予測の候補を選ぶ　Space 変換　←→ 文節　Enter 確定　F7 カタカナ　F10 英字" : "Tab 予測の候補を選ぶ", typing.View!.Hint,
+            Assert.Equal(guide ? "Tab 予測の候補を選ぶ　Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に" : "Tab 予測の候補を選ぶ", typing.View!.Hint,
                 "ガイドを出さない設定では文脈の案内だけ");
             using var json = JsonDocument.Parse(typing.ToJson(null, null));
             Assert.Equal(typing.View.Hint, json.RootElement.GetProperty("view").GetProperty("hint").GetString(), "JSON は表示のまま");
@@ -862,7 +709,7 @@ public static class SessionFacadeTests
         var session = Create();
         Type(session, "kyouhagoogledekensaku ");
         var result = Type(session, "\n")[0];
-        Assert.Equal("今日はgoogleで検索", result.Commits.Single().Text);
+        Assert.Equal("今日はGoogleで検索", result.Commits.Single().Text);
     }
 
     [Fact]
@@ -1121,10 +968,6 @@ public static class SessionFacadeTests
         var field = new Field("#");
         Type(composing, "ima", field);
         Assert.True(Type(composing, "[", field).Single().Consumed, "本文の途中の括弧は変換ボックスに入れる");
-
-        // かな配列では [ のキーも本文のかな (JIS の濁点) に使う。
-        var kana = new TestSession(() => new Settings { LiveConversion = false, InputStyle = InputStyle.Kana }) { CodeInput = true };
-        Assert.True(kana.HandleKey(0xDB, '[', false, false, false, false, "#").Consumed, "かな入力の記号キーは本文に使う");
     }
 
     [Fact]
@@ -1242,7 +1085,7 @@ public static class SessionFacadeTests
     [Fact]
     public static void CodeInput_HashRulesAllowManualModeChanges()
     {
-        var session = new TestSession(() => new Settings { LiveConversion = false, DirectModeAutoDetect = false }) { CodeInput = true };
+        var session = new TestSession(() => new Settings { LiveConversion = false }) { CodeInput = true };
         var field = new Field("#TODO ");
         Type(session, "a", field);
         session.Toggle(field.Text);
@@ -1431,18 +1274,6 @@ public static class SessionFacadeTests
     }
 
     [Fact]
-    public static void CodeInput_KanaInputAfterSlashCommentTypesKana()
-    {
-        // かな入力では、// の直後の記号のキーもかなを打つ (; は れ)。
-        var session = new TestSession(() => new Settings { LiveConversion = false, InputStyle = InputStyle.Kana }) { CodeInput = true };
-        var field = new Field("kome//");
-        // JIS 配列の ; のキー (VK_OEM_PLUS)
-        var next = session.HandleKey(0xBB, ';', false, false, false, false, field.Text);
-        Assert.True(next.Consumed, field.Text);
-        Assert.Equal("れ", next.View?.Text);
-    }
-
-    [Fact]
     public static void CodeInput_TerminalSlashArgumentsRemainDirect()
     {
         // シェルの // から始まる引数 (Bazel のラベル・Git Bash のパス) はコメントではないので、引数も後ろに続けて打つ語もコードとして直接入力する。
@@ -1523,21 +1354,6 @@ public static class SessionFacadeTests
             session.CodeTerminal = true;
             Assert.True(Type(session, "ima", new Field(before)).All(r => !r.Consumed && r.View is null), before);
         }
-    }
-
-    [Fact]
-    public static void CodeInput_KanaInputKeepsTripleSlash()
-    {
-        // かな入力でも、/// のようにドキュメントコメントの / を続けて打てる (め にしない)。
-        var session = new TestSession(() => new Settings { LiveConversion = false, InputStyle = InputStyle.Kana }) { CodeInput = true };
-        var field = new Field();
-        foreach (var c in "///")
-        {
-            var r = session.HandleKey(VirtualKeys.Oem2, c, false, false, false, false, field.Text);
-            Assert.True(!r.Consumed, field.Text);
-            field.Text += c;
-        }
-        Assert.Equal("///", field.Text);
     }
 
     [Fact]

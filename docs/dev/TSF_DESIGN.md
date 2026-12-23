@@ -139,7 +139,7 @@ Excel はセルを選択した状態から文字を打ち始めると、同じ `
 ### キーの流れ
 
 1. `OnTestKeyDown`: 変換中ならキーを使う。変換していないときは、最後の応答の `state.capture` が受け取ると言ったキーだけを使う
-   (`printableAscii` の文字から `printableAsciiExcept` を除いたもの、`kanaKeys` のキー (文字によらない)、`shortcuts` の入力モードのキー・切り替えキー・Space・Shift+Space)。Ctrl・Alt・Windows キー付き・ほかのソフトが送り込んだ文字 (VK_PACKET) は使わない。
+   (`printableAscii` の文字、`shortcuts` の入力モードのキー・切り替えキー・Space・Shift+Space)。Ctrl・Alt・Windows キー付き・ほかのソフトが送り込んだ文字 (VK_PACKET) は使わない。
    IME を使わない文書 (ブラウザーの入力欄でない要素など) では、`shortcuts` のキーも使わない (使っても本体に送らずに送り直すだけで、送り直したキーは押したままの扱いになる)
    (変換中なら、その場で確定してからアプリに通す。その場で確定できないアプリでは受け取り、2. で確定してから送り直す)。
    フォーカスが入ったときに受け取れなかった `state` は、その入力欄の最初のキーの前に `StateRequested` で受け取り直す (待つのは 1 回だけ)。
@@ -212,7 +212,7 @@ sequenceDiagram
 - 名前付きパイプ `\\.\pipe\Meltype.Tip.<ユーザーの SID>`。メッセージ単位で、1 メッセージが 1 JSON。
   要求は `{"impl":impl の SHA-256,"thread":入力スレッド,"x":…,"y":…,"event":{ImeEvent}}` (`TipRequest`)。`thread`・`x`・`y` は Meltype.exe が入力モードの表示と、自分の UI スレッドからの要求を見分けるのに使い、本体には渡さない。
   応答は `ImeOutput` (`{"version":…,"state":{…},"result":{…}}`)。別ビルドの impl には `{"stale":true}` (上の「stub と impl」)、パースできない要求には `{"active":false,…}` を返し、DLL はどちらもキーを消費しない
-- キャレットの通知 (`CaretMoved`) には、直前にアプリへ通したキー (`caret.passedKey`) を含める。印字文字はキャレット直前の文字が更新された最初の通知にだけ文字コード (`caret.passedChar`) を添える。Esc・Enter などの制御キーは文字の更新がなくてもキー番号を伝える。Core は、英数入力中の語が続くかをその文字で判断する。
+- キャレットの通知 (`CaretMoved`) には、直前にアプリへ通したキー (`caret.passedKey`) を含める。
 - 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・受け持たない間に設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
 - `{"openSettings":true}` (タスクバーの「あ / A」の右クリックと、ほかのアプリが IME を起動せずに設定を開くときの `ITfFnConfigure::Show`) には、「Meltype」を開くのを待たずに `{}` を返す。アプリのプロセスからは設定アプリを起動できない (ストアアプリ) ので、Meltype.exe が起動する。DLL は前面のアプリのプロセスから、パイプの相手の Meltype.exe にだけ `AllowSetForegroundWindow` で前に出す権利を渡す。
   DLL は、応答が `{}` (空のオブジェクト) のときだけ受け付けたとみなし (`parse_accepted`)、`{"stale":true}`・`{"active":false,…}`・応答なしでは `Show` から失敗を返す (呼んだ側が代わりの画面を出せる)。この応答に項目を足すと、設定画面が開いても `Show` は失敗を返すので、変えるときは両方を直す
@@ -234,7 +234,7 @@ sequenceDiagram
 
 DLL の中で、Direct2D + DirectWrite で描く (絵文字もカラーで出る)。Windows 11 の Microsoft IME に寄せた見た目:
 角丸、Windows のライト / ダークとアクセントの色に合わせる、縦に 1 列で番号 + 候補、選んでいる行は背景を薄く塗って左端にアクセントの縦線、
-1 ページ 9 個 (2 ページ以上なら下に「3 / 27」)、「もしかして」は一覧の上、候補で 1.5 秒止まったら意味を右に出す、英訳の候補は右端に「英訳」。
+1 ページ 9 個 (2 ページ以上なら下に「3 / 27」)、「もしかして」は一覧の上、選んでいる候補に意味があれば右に出す、英訳の候補は右端に「英訳」。
 出す位置は、選んでいる文節の左下 (`ITfContextView::GetTextExt`)。画面の下にはみ出すなら上に出す。
 
 ## Meltype.exe 側
@@ -303,7 +303,7 @@ DLL の中で、Direct2D + DirectWrite で描く (絵文字もカラーで出る
 
 | 層 | テスト | CI | 確かめること |
 |---|---|---|---|
-| 入力の本体 (ImeSession) | `src/Meltype.Core.Tests/Contract/SessionFacadeTests.cs`・`src/Meltype.Core.Tests/Typing/InputRegressionTests.cs` など | Windows・Linux・Mac | 打鍵ごとの確定・表示、予測の候補と Tab、変換中のショートカット、コードの行、英数の自動判定 |
+| 入力の本体 (ImeSession) | `src/Meltype.Core.Tests/Contract/SessionFacadeTests.cs`・`src/Meltype.Core.Tests/Typing/TypingKeysTests.cs` など | Windows・Linux・Mac | 打鍵ごとの確定・表示、予測の候補と Tab、変換中のショートカット、コードの行、英数の自動判定 |
 | フロントと本体の境目 (ImeHost の JSON) | `src/Meltype.Core.Tests/Contract/ImeContractTests.cs` | Windows・Linux・Mac | 入力 → 変換 → 確定 → 続けて入力、BackSpace・Esc、確定で変換を終える、キャレットを動かしたら前の確定を直さない、入力欄 (instance) ごとに分ける・閉じる、つなぎ直したフロントの続きを受け持たない、受け持たなくなったときの確定、入力モードのキー、受け取るキー、選んだ文字の再変換、コードの行 |
 | TipServer の要求と入力モードの表示 | `src/Meltype.Windows.Tests/TipIndicatorTests.cs` | Windows (`windows.yml` の `test`) | 要求の位置の読み取り、明示的な切り替えで設定が ON のときだけ表示する |
 | パイプ | `--tip-client` | 手で流す | 実際のパイプでのやり取り |

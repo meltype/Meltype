@@ -90,8 +90,9 @@ public static class BracketCandidateTests
         }
     }
 
+    // #870
     [Fact]
-    public static void Issue870_SpaceAndTabIncludeTheClosingBracket()
+    public static void SpaceAndTabIncludeTheClosingBracket()
     {
         // `>` の単独 Space は Markdown の引用の確定 `> ` (#1301) のため対象外。
         foreach (var tab in new[] { false, true })
@@ -134,16 +135,11 @@ public static class BracketCandidateTests
     }
 
     [Fact]
-    public static void Brackets_FullWidthSettingAndKanaInputAreRespected()
+    public static void Brackets_FullWidthSettingIsRespected()
     {
         var full = new TypingHarness.Keyboard { Symbols = { ["()"] = "（）" } };
         full.Type("() ");
         Assert.Equal("（） ()", string.Join(" ", full.Host.View!.Candidates));
-        var kana = new TypingHarness.Keyboard { Kana = true };
-        kana.TypeKeys((0xDB, true), (0xDD, true));
-        kana.Press(VirtualKeys.Space);
-        Assert.Equal("「」", kana.Host.View!.Text);
-        Assert.Single(kana.Host.View.Clauses!);
     }
 
     [Fact]

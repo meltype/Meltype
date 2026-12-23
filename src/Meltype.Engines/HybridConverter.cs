@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Libraries.Chars;
+
 namespace Meltype.Engines;
 
 /// <summary>
@@ -77,7 +79,7 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
         if (await z.AnswerAsync(hiragana, before, late.Token, cancel).ConfigureAwait(false) is not { } answer) return mozcOnly;
         var built = Build(mozc, hiragana, answer, segments);
         if (built is null && DropUntypedReading(mozc, hiragana, answer, isEnglishWord) is { } dropped) built = Build(mozc, hiragana, dropped, segments);
-        return built?.Select(c => c with { Zenzai = true }).ToList() ?? mozcOnly;
+        return built?.Select(c => DropUntypedSentenceEnd(c) with { Zenzai = true }).ToList() ?? mozcOnly;
     }
 
     /// <summary>Zenzai の答え answer を Mozc の文節ごとの候補で作った文節 (<see cref="ConvertAsync"/>)。作れなければ null。segments は読み全体を Mozc が変換した文節。</summary>
@@ -88,6 +90,21 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
         var kept = segments.Select(s => s.Clause.UserWord ? (s.Clause, (IReadOnlyList<string>)[s.Clause.Text]) : s).ToList();
         return MozcConverter.Align(kept, answer)?.Select((c, i) => c with { Candidates = segments[i].Candidates }).ToList();
     }
+
+    /// <summary>
+    /// Zenzai が選んだ候補の終わりに打っていない文末の記号があり、それを除いた候補もあれば、除いた候補にする (どうする → どうする？ は どうする に)。
+    /// Mozc の辞書には、同じ読みで文末の記号の付いた語 (どうする？・東京!) もある。語の途中の記号と . - は、表記の一部 (ジョン・レノン、ワシントンD.C.、RPG-7) なので除かない。
+    /// Mozc の 1 番目の候補は、辞書でいちばん使われる表記なのでそのまま。
+    /// </summary>
+    private static ConversionClause DropUntypedSentenceEnd(ConversionClause clause)
+    {
+        if (SentenceEnds.Contains(clause.Reading[^1])) return clause;
+        var candidates = (clause.Candidates ?? []).Select(c => TextChars.NormalizeHalfWidth(c, clause.Reading)).ToList();
+        var plain = clause.Text.AsSpan().TrimEnd(SentenceEnds).ToString();
+        return candidates.FirstOrDefault() != clause.Text && candidates.Contains(plain) ? clause with { Text = plain } : clause;
+    }
+
+    private const string SentenceEnds = "？?！!。、…";
 
     public async Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel)
     {

@@ -47,9 +47,9 @@ public static class LiveConversionTests
         k.Type("kyouha");
         Assert.Equal("今日は", k.Showing);
         k.Type("google");
-        Assert.Equal("今日はgoogle", k.Showing, "英語の部分は変換しない");
+        Assert.Equal("今日はGoogle", k.Showing, "英語の部分は変換しない");
         k.Type("dekensaku\n");
-        Assert.Equal("今日はgoogleで検索", k.Host.Output.Single());
+        Assert.Equal("今日はGoogleで検索", k.Host.Output.Single());
     }
     [Fact]
     public static void LiveConversion_NextInputUsesWordRegisteredAfterInput()
@@ -115,5 +115,14 @@ public static class LiveConversionTests
         Assert.Equal("きょう", k.Showing, "次の候補はかなのまま");
         k.Type("\n");
         Assert.Equal("きょう", k.Host.Output.Single());
+    }
+
+    // #505
+    [Fact]
+    public static void LiveConvertIgnoresSymbolsInLength()
+    {
+        var k = new Keyboard(live: true);
+        k.Type("na~~~\n");
+        Assert.Equal("な～～～", k.Host.Document);
     }
 }

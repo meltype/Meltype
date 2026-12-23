@@ -227,6 +227,26 @@ public sealed partial class KeyCounter
         lock (_lock) return [.. _data.Days.OrderByDescending(p => p.Key, StringComparer.Ordinal)];
     }
 
+    /// <summary>
+    /// 設定アプリの「打鍵数の一覧」の表。見出しと、1 行ずつ「名前&lt;Tab&gt;回数」(キーは「&lt;Tab&gt;割合」も) を、図と同じ順に並べる。
+    /// 図の色・ツールチップはキーボードやスクリーンリーダーでは読めないので、図に描く数 (キー・日・時間帯) はすべてここにも入れる。
+    /// </summary>
+    public List<(string Title, List<string> Lines)> Tables(CultureInfo culture)
+    {
+        string N(long value) => value.ToString("N0", culture);
+        // キーと日の並び順は、図も使う TopKeys・RecentDays のものを使う (順を 2 か所に書くと、片方だけ変えたときにずれる)
+        var keys = TopKeys();
+        var total = (double)Math.Max(1, keys.Sum(p => p.Value));
+        long[] hours;
+        lock (_lock) hours = (long[])_data.Hours.Clone();
+        return
+        [
+            ("キーごと", [.. keys.Select(p => $"{p.Key}\t{N(p.Value)}\t{(100.0 * p.Value / total).ToString("0.0", culture)}%")]),
+            ("日ごと", [.. RecentDays().Select(p => $"{p.Key}\t{N(p.Value)}")]),
+            ("時間帯ごと", [.. hours.Select((count, hour) => $"{hour} 時台\t{N(count)}")]),
+        ];
+    }
+
     public sealed record Analysis(
         int ActiveDays, long DailyAverage, string? BestDay, long BestDayCount, int Streak,
         long Last7Days, long Previous7Days, int PeakHour, long[] Hours,

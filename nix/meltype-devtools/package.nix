@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# Meltype.Core の調査の CLI (src/Meltype.Core.DevTools。--repro・--explain・--jht など)。Discord の bot (meltype/meltype-discord-bot) が、ビルド済みの版で打つのに使う。
+# Meltype.Core の調査の CLI (src/Meltype.Core.DevTools。--repro・--jht など)。Discord の bot (meltype/meltype-discord-bot) が、ビルド済みの版で打つのに使う。
 # 同じ版の Mozc・Zenzai で打つよう、mozc_server・llama-server・モデルの場所を環境変数の既定値に入れる (--set-default なので呼ぶ側で上書きできる)。
 # deps.json は NuGet のパッケージの lock。Core・DevTools の PackageReference を変えたら作り直す:
 #   nix build .#meltype-devtools.fetch-deps && ./result nix/meltype-devtools/deps.json
@@ -52,9 +52,6 @@ buildDotnetModule {
     "--set-default"
     "MELTYPE_ZENZAI_MODEL"
     "${zenz-model}"
-    "--set-default"
-    "MELTYPE_UTF8"
-    "1"
   ];
 
   postFixup = ''

@@ -12,7 +12,6 @@ pub(crate) struct Fake {
     /// Meltype.exe が受け持つか (一時停止していないか)
     pub(crate) handles_input: bool,
     pub(crate) revision: i64,
-    pub(crate) caret_events: Vec<Value>,
     pub(crate) composing_test: bool,
     pub(crate) pending_text: String,
     pub(crate) committed_text: Vec<String>,
@@ -65,18 +64,14 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
     if toggle {
         fake.toggle_requests += 1;
     }
-    if kind == "CaretMoved" {
-        fake.caret_events.push(event["caret"].clone());
-    }
     let open = event["imeOpen"].as_bool().unwrap_or(false) != toggle;
     fake.revision += 1;
-    // l の打鍵は、アプリの編集からキャレットの通知を送るテストのためにアプリへ通す
     json!({
         "version": 1,
         "state": {"handlesInput": fake.handles_input, "imeOpen": open, "languageMode": if open { "Japanese" } else { "Alphanumeric" },
             "modeIndicatorMs": if toggle { 1200 } else { 0 },
-            "capture": {"printableAscii": true, "printableAsciiExcept": "l", "kanaKeys": [], "shortcuts": [{"vk": 32, "modifiers": 0}],
-                "ctrlKeysWhileComposing": [], "keyReleases": false, "altKeys": false},
+            "capture": {"printableAscii": true, "shortcuts": [{"vk": 32, "modifiers": 0}],
+                "ctrlKeysWhileComposing": [], "altKeys": false},
             "revision": fake.revision},
         "result": {"consumed": true, "commits": commits, "view": view},
     })

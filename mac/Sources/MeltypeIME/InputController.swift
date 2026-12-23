@@ -435,7 +435,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
             return
         }
 
-        Self.compositionPanel.show(guide: guide, list: view.candidates, converting: view.converting, clause: view.selectedClause, placement: placement,
+        Self.compositionPanel.show(guide: guide, list: view.candidates, converting: view.converting, placement: placement,
                    aboveWindowLevel: client.windowLevel())
     }
 

@@ -495,10 +495,6 @@ class MainActivity : Activity() {
                 checked = settings.autoDetectionEnabled,
                 onToggle = { settings.autoDetectionEnabled = it })
             divider()
-            entry("英数状態でもローマ字を検知", "英数モードでもローマ字の打ち始めを検知して日本語に戻す",
-                checked = settings.directModeAutoDetectEnabled,
-                onToggle = { settings.directModeAutoDetectEnabled = it })
-            divider()
             entry("/ $ @ で始まる語はそのまま入力", "先頭や空白直後の / $ @ に続く語を変換せずそのまま渡す",
                 checked = settings.sigilWordsDirectEnabled,
                 onToggle = { settings.sigilWordsDirectEnabled = it })

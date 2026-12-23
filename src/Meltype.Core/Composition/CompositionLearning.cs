@@ -7,6 +7,8 @@ using Meltype.Conversion;
 using Meltype.Engines;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
+using Meltype.Libraries.Lexicon;
+using Meltype.Rewriting;
 
 namespace Meltype.Composition;
 
@@ -56,14 +58,16 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     /// <summary>自動で大文字にする固有名詞 (iPhone) で打ったままの小文字 (iphone) を選んだら、次から小文字のままにする。大文字の形を選び直したら忘れる。</summary>
     private void LearnProperNounCase(IReadOnlyList<ChosenClause> clauses)
     {
-        if (properNouns is null) return;
         foreach (var clause in clauses.Where(c => c.Changed))
         {
-            if (properNouns.AutoCanonical(clause.Reading) is not { } auto) continue;
+            if (AutoRecased(clause.Reading) is not { } auto) continue;
             if (clause.Text == clause.Reading) services.History?.Remember(clause.Reading, clause.Text);
             else if (clause.Text == auto) services.History?.Forget(clause.Reading);
         }
     }
+
+    /// <summary>学習を見ずに、書き換えの規則 (<see cref="ProperNounCase"/>) が raw を直す形。直さないなら null。</summary>
+    private string? AutoRecased(string raw) => properNouns is { } nouns ? ProperNounCase.Recase(raw, new TypedContext(word => nouns.Canonical(word), word => DictionarySource.CommonEnglishWords.Contains(word))) : null;
 
     private void LearnTranslationsAndFormats(IReadOnlyList<ChosenClause> clauses)
     {
@@ -108,7 +112,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     {
         var raw = text.Raw;
         if (raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return;
-        if (text.Mode == DisplayMode.HalfWidthAlphanumeric && text.Case == LetterCase.AsTyped && properNouns?.AutoCanonical(raw) is not null)
+        if (text.Mode == DisplayMode.HalfWidthAlphanumeric && text.Case == LetterCase.AsTyped && AutoRecased(raw) is not null)
             services.History?.Remember(raw, raw);
         if (services.Languages is not { } memory) return;
         switch (text.Mode)

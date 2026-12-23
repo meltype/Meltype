@@ -82,10 +82,6 @@ unsafe extern "system" fn list_proc(hwnd: HWND, message: u32, wparam: WPARAM, lp
                 }
                 LRESULT(0)
             }
-            WM_TIMER if wparam.0 == MEANING_TIMER && !busy(&owner) => {
-                owner.show_meaning();
-                LRESULT(0)
-            }
             _ => unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
         }
     })
