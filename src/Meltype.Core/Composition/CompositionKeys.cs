@@ -7,7 +7,7 @@ using Meltype.Notation;
 
 namespace Meltype.Composition;
 
-/// <summary>キーを場面ごとの処理に振り分ける。英数状態の自動判定、変換ボックスを開く最初の打鍵、SKY 配列。</summary>
+/// <summary>キーを場面ごとの処理に振り分ける。変換ボックスを開く最初の打鍵、SKY 配列。</summary>
 internal static class CompositionKeys
 {
     /// <summary>キーを 1 つ処理する。アプリに通さないなら true。</summary>
@@ -34,8 +34,6 @@ internal static class CompositionKeys
     private static void HandleKey(CompositionState state, CompositionEnv env, KeyPress key)
     {
         var vk = key.Vk;
-        if (!VirtualKeys.IsLetter(vk) || key.Shift || key.Modifier) CompositionDirectInput.ResumeNormalHold(state);
-        if (state.Scene is CompositionScene.Judging judging && CompositionDirectInput.HandleKey(state, judging, env, key)) return;
 
         // 修飾キーの押下そのものは、変換ボックスを変えずにアプリに通す。Shift・Ctrl は続くキーのフラグとして届き、そこで大文字・文節の長さ・Ctrl のショートカットに使う。
         // 押下を使うと、Meltype キーボードのフックは押下を OS に届けないので、続くキーに Shift・Ctrl が付かない (#2012)。
@@ -117,20 +115,8 @@ internal static class CompositionKeys
         }
         var c = KeyStrokes.CharOf(key);
         var letter = VirtualKeys.IsLetter(key.Vk) && c is { } l && char.IsAsciiLetter(l);
-        if (letter && direct)
-        {
-            // 英数状態: ローマ字かどうか判定する (打鍵はすぐ送る)。大文字で始まる語は英語なのでそのまま通す。
-            if (env.ClassifyDirect is null || key.Shift || char.IsAsciiLetterUpper(c!.Value))
-            {
-                Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!, env.Settings.LogTypedText)}は大文字 / Shift なので英語のまま");
-                CompositionOutput.PassCurrent(env);
-                CompositionLifecycle.StartEnglishWord(state);
-            }
-            else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state, env), env, key);
-            return;
-        }
         // 句読点・かぎかっこ・長音・中黒・数字でも入力を始める (、。「」ー・)。英数状態ではそのまま通す。
-        if (letter || (c is { } symbol && StartsWithSymbol(symbol) && !direct))
+        if ((letter || c is { } symbol && StartsWithSymbol(symbol)) && !direct)
         {
             var begun = CompositionLifecycle.Begin(state, env);
             CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.Append(c!.Value) });

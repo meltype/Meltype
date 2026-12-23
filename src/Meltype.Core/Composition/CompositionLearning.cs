@@ -7,6 +7,7 @@ using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
+using Meltype.Libraries.Lexicon;
 using Meltype.Rewriting;
 
 namespace Meltype.Composition;
@@ -66,7 +67,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     }
 
     /// <summary>学習を見ずに、書き換えの規則 (<see cref="ProperNounCase"/>) が raw を直す形。直さないなら null。</summary>
-    private string? AutoRecased(string raw) => properNouns is { } nouns ? ProperNounCase.Recase(raw, word => nouns.Canonical(word)) : null;
+    private string? AutoRecased(string raw) => properNouns is { } nouns ? ProperNounCase.Recase(raw, new TypedContext(word => nouns.Canonical(word), word => DictionarySource.CommonEnglishWords.Contains(word))) : null;
 
     private void LearnTranslationsAndFormats(IReadOnlyList<ChosenClause> clauses)
     {

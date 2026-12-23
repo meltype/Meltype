@@ -101,7 +101,6 @@ OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・L
 dotnet test --project src/Meltype.Core.Tests                    # すべてのテスト
 MELTYPE_MOZC="$PWD/native/mozc/bin/linux/mozc_server" dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests'  # Mozc で変換する例 (MELTYPE_MOZC が無いと skip)
 dotnet run --project src/Meltype.Core.DevTools -- --eval        # 品質テストの正解率と外れた例
-dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello   # 1 文字ずつの判定理由
 dotnet run --project src/Meltype.Core.DevTools -- --version     # 版 (Meltype.Core)
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)

@@ -20,21 +20,14 @@ internal static class CompositionController
     /// </summary>
     public static SessionResult Press(CompositionState state, CompositionEnv env, KeyPress key)
     {
-        var passNext = CompositionDirectInput.Tick(state, env, key.TimeMs);
         env = env.WaitingForInput();
-        // フロントは保留中なのでキーを送ったが、通常の英数判定ではこの続きのキーはアプリに通っていた。
-        var englishContinuation = key.Ch is { } ch && (char.IsAsciiLetterOrDigit(ch) || ch is '@' or '_');
-        var consumed = !(passNext && englishContinuation) && CompositionKeys.Handle(state, env, key);
+        var consumed = CompositionKeys.Handle(state, env, key);
         CompositionPresentation.UpdateView(state, env);
         return CompositionOutput.Result(env, consumed);
     }
 
-    /// <summary>キーをアプリに通す。変換ボックスの状態は変えない (英数状態で判定中の語は、しばらく打たなければ英語とみなす)。</summary>
-    public static SessionResult Pass(CompositionState state, CompositionEnv env, long nowMs)
-    {
-        CompositionDirectInput.Tick(state, env, nowMs);
-        return CompositionOutput.Result(env, consumed: false);
-    }
+    /// <summary>キーをアプリに通す。変換ボックスの状態は変えない。</summary>
+    public static SessionResult Pass(CompositionEnv env) => CompositionOutput.Result(env, consumed: false);
 
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま。</summary>
     public static SessionResult Current(CompositionState state, CompositionEnv env)
@@ -107,7 +100,6 @@ internal static class CompositionController
     {
         env = env.WaitingForInput();
         if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = editing.Text.MergeTail() });
-        if (state.Scene is CompositionScene.Judging) CompositionDirectInput.ReleaseAsEnglish(state);
         // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補は尊重する。
         // ASCII 英字だけの原文に Latin アクセントが続く場合に限り、変換や学習を経由せず確定する。
         if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
@@ -128,18 +120,6 @@ internal static class CompositionController
     internal static bool IsDirect(CompositionState state) => CompositionLifecycle.IsDirect(state);
 
     internal static void SetDirect(CompositionState state, bool direct) => CompositionLifecycle.SetDirect(state, direct);
-
-    internal static bool InEnglishWord(CompositionState state) => CompositionLifecycle.InEnglishWord(state);
-
-    /// <summary>同じ英単語への打鍵が続いたら、保留中の打鍵は捨て、英数判定を保つ。</summary>
-    internal static void KeepEnglishWord(CompositionState state)
-    {
-        if (state.Scene is CompositionScene.Judging { Word.InEnglishWord: true }) CompositionLifecycle.StartEnglishWord(state);
-    }
-
-    internal static void LeaveEnglishWord(CompositionState state) => CompositionLifecycle.LeaveEnglishWord(state);
-
-    internal static void ForgetDirectInput(CompositionState state) => CompositionLifecycle.ForgetDirectInput(state);
 
     internal static void ForgetLastCommit(CompositionState state) => CompositionLifecycle.ForgetLastCommit(state);
 

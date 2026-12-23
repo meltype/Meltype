@@ -75,7 +75,7 @@ public static class ConversionTests
         {
             var k = new Keyboard(live);
             k.Type("tokorodegooglette\n");
-            Assert.Equal("ところでgoogleって", string.Concat(k.Host.Output), $"live={live}");
+            Assert.Equal("ところでGoogleって", string.Concat(k.Host.Output), $"live={live}");
 
             k = new Keyboard(live);
             k.Type("yaayaa,watashidayo\n");
@@ -389,8 +389,8 @@ public static class ConversionTests
         Assert.True(Candidates(false, "hashiwo ")[0] != "箸を", "OFF: 選び直した変換");
         Assert.Equal("tao", Typed(true, "tao"), "ON: 英字に直した語");
         Assert.Equal("たお", Typed(false, "tao"), "OFF: 英字に直した語");
-        Assert.True(Typed(true, "google") != "google", "ON: かなに直した語");
-        Assert.Equal("google", Typed(false, "google"), "OFF: かなに直した語");
+        Assert.True(Typed(true, "google") != "Google", "ON: かなに直した語");
+        Assert.Equal("Google", Typed(false, "google"), "OFF: かなに直した語");
         Assert.True(Predictions(true, "nihongo").Contains("日本語で入力"), "ON: 予測変換の語句");
         Assert.True(!Predictions(false, "nihongo").Contains("日本語で入力"), "OFF: 予測変換の語句");
         Assert.True(Predictions(false, "nihongo").Contains("日本語会話"), "OFF でもユーザー辞書の語は予測する");
@@ -436,19 +436,20 @@ public static class ConversionTests
         }
     }
     [Fact]
-    public static void LetterKanaReading_ReachesEngineAsTyped()
+    public static void AsciiKanaReading_ReachesEngineAsTyped()
     {
-        // 語の辞書の英字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英字を打ったまま読みに入れて変換エンジンに頼む
-        // (Mozc のデータに読みがある。この FakeMozc は読みをそのまま返す)。英字は読みのとおりか、すべて小文字で打ったときだけ
+        // 語の辞書の英数字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英数字を打ったまま読みに入れて変換エンジンに頼む
+        // (Mozc のデータに読みがある。この FakeMozc は読みを 1 つの文節で返す)。英字は読みのとおりか、すべて小文字で打ったときだけ
         foreach (var (typed, reading) in new[]
         {
             ("mitoujr", "みとうjr"), ("kyouhamitoujr", "きょうはみとうjr"),
             ("iggsogaiyaku", "iggそがいやく"), ("IgGsogaiyaku", "IgGそがいやく"),
+            ("ginrou999", "ぎんろう999"), ("9rou", "9ろう"), ("ginroureberu999", "ぎんろうれべる999"),
         })
         {
             var k = new Keyboard();
             k.Type(typed + " ");
-            Assert.Equal(reading, string.Concat(k.Host.View!.Clauses!), typed);
+            Assert.Equal(reading, string.Join("|", k.Host.View!.Clauses!), typed);
         }
 
         // ライブ変換の確定 (Enter) も、Space と同じ読み (入力途中の子音 r を含む みとうjr) で変換する
@@ -622,7 +623,7 @@ public static class ConversionTests
         // ph を含む英単語は手がかりにしない (php・iphone・phone・graph・alpha の ph)
         foreach (var live in new[] { false, true })
         {
-            foreach (var (typed, expected) in new[] { ("phpsikennsitai ", "php試験したい"), ("iphonesikennsitai ", "iPhone試験したい"), ("phonesikennsi ", "phone試験し") })
+            foreach (var (typed, expected) in new[] { ("phpsikennsitai ", "PHP試験したい"), ("iphonesikennsitai ", "iPhone試験したい"), ("phonesikennsi ", "phone試験し") })
             {
                 var k = new Keyboard(live: live, converter: new ShikenshiConverter());
                 k.Type(typed);

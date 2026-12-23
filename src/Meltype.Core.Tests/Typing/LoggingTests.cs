@@ -22,29 +22,6 @@ namespace Meltype.Tests;
 public static class LoggingTests
 {
 
-    // #1945
-    [Fact]
-    public static void DirectModeLogHidesTypedKeyUnlessRecordTextIsOn()
-    {
-        // 英数状態の判定を数字で打ち切ったログに、打った数字のキーコード (kana1 の 1 で 0x31) が設定に関係なく残っていた。
-        // 数字のほか、記号 (, は 0xBC)  で打ち切ったときも同じ。
-        // 逆向き: OFF でもログ自体は残し (判定を打ち切ったことは調べるときに要る)、ON ならキーを残す。
-        foreach (var (keys, code) in new[] { ("kana1", "0x31"), ("kana,", "0xBC") })
-        {
-            foreach (var withText in new[] { false, true })
-            {
-                var keyboard = new Keyboard(direct: true, directAutoDetect: true);
-                keyboard.Settings.LogTypedText = withText;
-                var logged = Meltype.Diagnostics.Log.Capture(() => keyboard.Type(keys)).Select(e => e.Message).ToList();
-                var entry = logged.LastOrDefault(m => m.StartsWith("英数状態の判定を打ち切り", StringComparison.Ordinal));
-                Assert.True(entry is not null, $"{keys}: 設定に関係なく打ち切りのログは残す");
-                Assert.Equal(withText, entry!.Contains(code), $"{keys}: 打ったキーは設定どおり: " + entry);
-                // OFF なら、この打鍵で出たどのログにも打った英字が出ない
-                if (!withText) Assert.True(!logged.Any(m => m.Contains("kana")), $"{keys}: 打った英字を残さない: " + string.Join(" / ", logged));
-            }
-        }
-    }
-
     // #1644
     [Fact]
     public static void CommitLogsSegmentReason()

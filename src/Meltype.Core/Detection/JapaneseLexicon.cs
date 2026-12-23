@@ -148,6 +148,10 @@ internal sealed class JapaneseLexicon
     /// <summary>kana が、よく使う語でない語の読みかその活用した形の頭か。</summary>
     internal static bool RareHasPrefix(ReadOnlySpan<char> kana) => CommonReadings.Rare.HasPrefix(kana) || RareConjugation.Value.Forms.HasPrefix(kana);
 
+    /// <summary>kana を打った後に、まだ続きのある語か (じゅぎょ = じゅぎょう)。同梱の読みか、よく使う語でない語の読みか、その活用した形で見る。</summary>
+    internal static bool IsUnfinishedWord(ReadOnlySpan<char> kana) =>
+        CommonReadings.Words.HasLonger(kana) || CommonConjugation.Value.Forms.HasLonger(kana) || CommonReadings.Rare.HasLonger(kana) || RareConjugation.Value.Forms.HasLonger(kana);
+
     // 語の生起コスト。日英の区切り (ReadingLattice.cs) と共有する
     // 付属語 (が・を・て)
     private const double FunctionWordCost = 0.8;

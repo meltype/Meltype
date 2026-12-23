@@ -88,31 +88,6 @@ public static class RuntimeTests
     }
 
     [Fact]
-    public static void DirectModeDetection_ReturnsRomajiToJapanese()
-    {
-        // 英数状態で打ち始めた語がローマ字なら日本語に戻す (設定「英数状態で自動判定」)。Mac・Linux ではまだ判定しない (#1724)
-        using var directory = new TempDirectory();
-        using var runtime = new MeltypeRuntime(directory.Path);
-        Assert.True(!runtime.Settings.Current.DirectModeAutoDetect, "既定では英数状態を維持する");
-        if (!OperatingSystem.IsWindows()) return;
-        runtime.Settings.Edit(current =>
-        {
-            var settings = current.Clone();
-            settings.DirectModeAutoDetect = true;
-            return settings;
-        });
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
-        var session = new TestSession(parts, () => runtime.Settings.Current);
-        session.Direct = true;
-        foreach (var c in "konnnichiha") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
-        Assert.True(!session.Direct && session.IsComposing, "ローマ字だと分かったら日本語入力に戻る");
-        var english = new TestSession(parts, () => runtime.Settings.Current);
-        english.Direct = true;
-        foreach (var c in "hello ") english.HandleKey(c == ' ' ? 0x20 : char.ToUpperInvariant(c), c, false, false, false, false);
-        Assert.True(english.Direct, "英語なら英数のまま");
-    }
-
-    [Fact]
     public static void UserDictionary_PlistIsReadForTheNextSession()
     {
         // dictionaries/ に置いた macOS の「ユーザ辞書」の .plist は、次に作る入力欄から使う (#40)。Windows でも同じ

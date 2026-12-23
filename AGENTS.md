@@ -120,9 +120,12 @@ dotnet test --solution Meltype.sln
 dotnet run --project src/Meltype.Core.DevTools -- --eval # 品質テスト（正解率と外れた例）
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
-dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello # 1文字ずつの判定理由
 dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単位と英日区間分け
 dotnet run --project src/Meltype.Core.DevTools -- --version
+
+# 作業ツリーをビルドして手元に入れる (Linux は .deb・.rpm を作って apt・dnf で入れる)
+linux/build-cli.sh --install
+mac/build-cli.sh --install
 
 # 辞書を変更したとき (dictionaries/words/ と dictionaries/special/ の語の辞書の形式のファイルは WordDictionaryTests、dictionaries/special/ のほかのファイルは check-dictionaries.ts が検査する)
 node tools/check-dictionaries.ts

@@ -611,7 +611,7 @@ public static class WindowsTests
         {
             var view = new CompositionView("川", ["川", "河", "皮", "革"], 2, true, "", ["川"], 0, Meaning: "皮膚", Suggestion: suggestion, Typed: typed);
             window.ShowView(view, new Point(100, 100));
-            var popup = WaitForMeaning();
+            var popup = Application.OpenForms.Cast<Form>().Single(f => f.GetType().Name == "MeaningPopup" && f.Visible);
             using var image = new Bitmap(window.Width, window.Height);
             window.DrawToBitmap(image, new Rectangle(0, 0, window.Width, window.Height));
             // 選んでいる候補の背景は左の端 (x = 4 から) まで塗る。x = 5 の列にはほかに何も描かない
@@ -620,18 +620,6 @@ public static class WindowsTests
             var popupTop = popup.Top - window.Top;
             Assert.True(Math.Abs(popupTop - highlightTop) <= 4, $"打ったキー {typed ?? "なし"}・もしかして {suggestion ?? "なし"}: 意味の枠 {popupTop} と選んでいる候補 {highlightTop}");
             window.Hide();
-        }
-
-        static Form WaitForMeaning()
-        {
-            var deadline = DateTime.UtcNow.AddMilliseconds(SessionResult.MeaningDelayMs + 3000);
-            while (DateTime.UtcNow < deadline)
-            {
-                Application.DoEvents();
-                if (Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.GetType().Name == "MeaningPopup" && f.Visible) is { } popup) return popup;
-                Thread.Sleep(20);
-            }
-            throw new TimeoutException("意味の枠が出ない");
         }
     }
 

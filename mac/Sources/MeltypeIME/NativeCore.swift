@@ -47,10 +47,8 @@ struct SessionResult: Decodable {
     let view: CompositionView?
 }
 
-/// キャレットの前の removeBefore (本体が照合済み) を消してから text を入れる
 struct TextEdit: Decodable {
     let text: String
-    let removeBefore: String?
     let moveCaretBack: Int?
 }
 
@@ -77,19 +75,16 @@ struct CandidateList: Decodable {
     let colors: [String?]?
     let numbered: Bool
     let selected: Int
-    /// 選んでいる候補の意味。候補で meaningDelayMs 止まったら注釈に出す
+    /// 選んでいる候補の意味。注釈に出す
     let selectedMeaning: String?
-    let meaningDelayMs: Int
 
-    init(items: [String], notes: [String?], colors: [String?]? = nil, numbered: Bool, selected: Int,
-         selectedMeaning: String?, meaningDelayMs: Int) {
+    init(items: [String], notes: [String?], colors: [String?]? = nil, numbered: Bool, selected: Int, selectedMeaning: String?) {
         self.items = items
         self.notes = notes
         self.colors = colors
         self.numbered = numbered
         self.selected = selected
         self.selectedMeaning = selectedMeaning
-        self.meaningDelayMs = meaningDelayMs
     }
 }
 

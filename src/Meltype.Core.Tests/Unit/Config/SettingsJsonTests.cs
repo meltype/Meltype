@@ -276,6 +276,17 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_ReadsRemovedDirectModeAutoDetect()
+    {
+        // 消した「英数状態でもローマ字を検知」(DirectModeAutoDetect) が書いてあっても、ほかの設定を既定値に戻さずに読む
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"DirectModeAutoDetect\": true, \"SpaceAroundEnglish\": false }");
+        var loaded = Settings.Load(path);
+        Assert.True(!loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
     public static void SettingsJson_RemovedSnippetMarkIsIgnored()
     {
         // 前の版の定型文の記号。定型文はユーザー辞書に移したので読まない (ほかの設定は読む)

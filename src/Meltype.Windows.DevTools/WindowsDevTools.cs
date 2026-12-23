@@ -4,7 +4,7 @@
 namespace Meltype.DevTools;
 
 /// <summary>
-/// Windows 版の調査・パッケージ作成の CLI。OS に依存しない調査 (--repro・--explain・--eval など) は Meltype.Core.DevTools。
+/// Windows 版の調査・パッケージ作成の CLI。OS に依存しない調査 (--repro・--eval など) は Meltype.Core.DevTools。
 /// </summary>
 internal static class WindowsDevTools
 {

@@ -225,9 +225,6 @@ public sealed class Settings
      Description("Microsoft IME の「主に英語を入力する」と同じです。")]
     public bool EnglishFirstInput { get; set; }
 
-    [Category("英語 / 日本語の判定"), DisplayName("英数状態でもローマ字を検知"), Platforms(Platform.Windows | Platform.Linux)]
-    public bool DirectModeAutoDetect { get; set; }
-
     [Category("英語 / 日本語の判定"), DisplayName("/ $ @ で始まる語はそのまま入力"),
      Description("例: /command・$skill・@ファイル名")]
     public bool SigilWordsDirect { get; set; } = true;

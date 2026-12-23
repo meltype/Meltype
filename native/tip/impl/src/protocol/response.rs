@@ -73,7 +73,6 @@ pub enum LanguageMode {
 #[serde(rename_all = "camelCase")]
 pub struct Capture {
     pub printable_ascii: bool,
-    pub printable_ascii_except: String,
     pub shortcuts: Vec<Shortcut>,
     pub ctrl_keys_while_composing: Vec<Shortcut>,
 }
@@ -99,7 +98,6 @@ pub struct Outcome {
 #[serde(rename_all = "camelCase")]
 pub struct Commit {
     pub text: Wide,
-    pub remove_before: Option<Wide>,
     pub move_caret_back: usize,
 }
 
@@ -134,7 +132,6 @@ pub struct Candidates {
     #[serde(deserialize_with = "index")]
     pub selected: Option<usize>,
     pub selected_meaning: Option<Wide>,
-    pub meaning_delay_ms: u32,
 }
 
 /// -1 を「無し」として読む

@@ -35,7 +35,7 @@ internal static class WelcomeWindow
                 ("Shift + Space", "英字になった語を、ローマ字として変換する (go → 語)"),
                 ("Esc", "変換を取り消す・打った文字を消す"),
             ]),
-            Paragraph("候補で少し止まると、その語の意味が出ます (設定で OFF にできます)。")));
+            Paragraph("意味のある候補を選ぶと、その語の意味が出ます。")));
         body.Children.Add(Section("困ったら", ref section));
         body.Children.Add(Paragraph(Help));
 

@@ -3,32 +3,11 @@
 
 using Meltype.Config;
 using Meltype.Detection;
-using static Meltype.DevTools.TestSupport;
 
 namespace Meltype.Tests;
 
-public static class DetectionTests
+public static class RomajiDetectorTests
 {
-    private static ScoreEngine Engine => CreateEngine();
-
-    private static void ExpectJapanese(params string[] words)
-    {
-        foreach (var word in words)
-        {
-            var result = Classify(Engine, word);
-            Assert.True(result.Verdict == Verdict.Japanese, $"「{word}」は日本語と判定されるべき: {result.Describe(recordText: true)}");
-        }
-    }
-
-    private static void ExpectNotJapanese(params string[] words)
-    {
-        foreach (var word in words)
-        {
-            var result = Classify(Engine, word);
-            Assert.True(result.Verdict != Verdict.Japanese, $"「{word}」を日本語と誤判定した: {result.Describe(recordText: true)}");
-        }
-    }
-
     [Fact]
     public static void ProperNouns_KeepRareSpellingsOutOfWordsButCanonical()
     {
@@ -47,102 +26,6 @@ public static class DetectionTests
         Assert.False(user.IsRare("dena"));
     }
 
-    [Fact] public static void Design_Japanese() => ExpectJapanese("konnichiwa", "arigatou", "ohayou", "watashi", "ashita");
-
-    [Fact] public static void Design_Typo() => ExpectJapanese("konnitiwa", "konnichia", "arigatouu");
-
-    [Fact] public static void ParticleThenWord_AndCRow() => ExpectJapanese("notasuku", "gamenwo", "fucarete");
-
-    [Fact] public static void Design_English() => ExpectNotJapanese("hello", "github", "typescript", "javascript", "server", "terminal");
-
-    [Fact]
-    public static void Design_TechnicalInput()
-    {
-        foreach (var line in new[] { "npm install", "git commit", "git push", "localhost", "http://" })
-        {
-            foreach (var word in line.Split(' ')) ExpectNotJapanese(word);
-        }
-    }
-
-    [Fact] public static void Design_UnknownStaysUnchanged() => ExpectNotJapanese("test");
-
-    [Fact] public static void Design_RomajiReadableEnglishIsNotEnough() => ExpectNotJapanese("kana", "sushi", "radio");
-
-    [Fact]
-    public static void MoreJapanese() => ExpectJapanese(
-        "kyou", "desu", "masu", "sugoi", "tabemasu", "shigoto", "tomodachi", "daijoubu", "yoroshiku", "otsukare",
-        "sumimasen", "onegaishimasu", "hontou", "mainichi", "nihongo", "kaigi", "shiryou", "kakunin", "ryoukai",
-        "wakarimashita", "itadakimasu", "gomennasai", "zenzen", "chotto", "tanoshii", "kanashii", "benri");
-
-    [Fact]
-    public static void ReportedMisses() => ExpectJapanese("himadana", "onakagasuita", "nemui", "tsukareta", "oishii", "ganbatte", "yukkuri");
-
-    [Fact]
-    public static void NewDictionaryWordsDoNotCatchEnglish() => ExpectNotJapanese(
-        "haha", "hair", "suitable", "semantic", "madonna", "naked", "nerd", "hotel", "music", "seminar", "motive", "kidney");
-
-    [Fact]
-    public static void KunreiSpellingsAreJapanese() => ExpectJapanese("sigoto", "tomodati", "otukare", "arigatou", "siryou", "konniti");
-
-    [Fact]
-    public static void CommonEnglishIsNotJapanese() => ExpectNotJapanese(
-        "the", "and", "you", "make", "take", "same", "home", "time", "name", "made", "note", "open", "done",
-        "tomorrow", "anatomy", "monday", "should", "shirt", "kitten", "matter", "item", "setting", "remote",
-        "minute", "banana", "hamburger", "karate", "karaoke", "tsunami", "anime", "manga", "ninja", "samurai",
-        "tofu", "kimono", "sake", "sumo", "tokyo", "kyoto", "honda", "toyota", "nintendo", "pokemon", "kawaii",
-        "sensei", "senpai", "matcha", "wasabi", "tempura", "emoji", "sudoku", "demo", "node", "none", "kite");
-
-    [Fact]
-    public static void EnglishSentencesNeverSwitch()
-    {
-        const string text =
-            "The quick brown fox jumps over the lazy dog. Please review my pull request before the meeting tomorrow. " +
-            "I think we need to update the documentation and fix the remaining bugs. Can you send me the latest " +
-            "build? The server returned an error when I tried to deploy the new version. Let me know if you have " +
-            "any questions about the design. We should make a decision on the database migration by Monday. " +
-            "Our team will take care of the performance issue this week. Thanks for your help, see you soon. " +
-            "Remote work is going well and the new monitor is great. Open the terminal and run the tests again. " +
-            "Maybe we can meet at noon near the station. Take a look at the image I attached to the ticket.";
-        var words = text.Split([' ', '.', ',', '?', '!'], StringSplitOptions.RemoveEmptyEntries);
-        ExpectNotJapanese(words);
-    }
-
-    [Fact]
-    public static void ObviousEnglishIsDecidedOnFirstKey()
-    {
-        foreach (var letter in "lqvx")
-        {
-            var result = Engine.Evaluate(new DetectionInput(letter.ToString(), false));
-            Assert.Equal(Verdict.English, result.Verdict, $"'{letter}'");
-        }
-    }
-
-    [Fact]
-    public static void MaxPendingKeys_EndsWithoutWaitingForMore()
-    {
-        // 上限の文字数まで判定できなければ、打ち終わる前でも結論 (判断できない) を出す (英数状態の検知が終わらないままにならない)
-        static DetectionInput Input(string text) => new(text, false);
-        Assert.Equal(Verdict.Undecided, Engine.Evaluate(Input("hanab")).Verdict, "上限より短いうちは待つ");
-        Assert.Equal(Verdict.Unknown, Engine.Evaluate(Input("hanabb")).Verdict, "上限の文字数で結論を出す");
-    }
-
-    [Fact]
-    public static void EnglishIsDecidedEarly()
-    {
-        Assert.Equal("hel", Classify(Engine, "hello").Text);
-        // the → てぇ は CompositionTable のみ。th は英語辞書の接頭辞で EN+3 となり、th 時点で英語確定する。
-        Assert.Equal("th", Classify(Engine, "the").Text);
-        Assert.Equal("np", Classify(Engine, "npm").Text);
-    }
-
-    [Fact]
-    public static void JapaneseIsDecidedWithinFourLetters()
-    {
-        Assert.Equal("konn", Classify(Engine, "konnichiwa").Text);
-        Assert.Equal("wata", Classify(Engine, "watashi").Text);
-        Assert.Equal("kyou", Classify(Engine, "kyouha").Text);
-    }
-
     [Fact]
     public static void Romaji_Analyze()
     {
@@ -159,7 +42,6 @@ public static class DetectionTests
         Assert.True(romaji.Analyze("th").IsValid, "th は有効な部分ローマ字 (tha/thu/tho の前置詞)");
         Assert.True(!romaji.Analyze("np").IsValid, "語頭の ん は不正");
         Assert.True(!romaji.Analyze("kkk").IsValid, "語頭の っ は不正");
-        Assert.True(romaji.Analyze("kyou").StrongYouon == 1, "拗音");
     }
 
     [Fact]
@@ -183,33 +65,12 @@ public static class DetectionTests
         Assert.Equal("どぃ", romaji.Analyze("dwi").Kana);
         Assert.Equal("どぇ", romaji.Analyze("dwe").Kana);
         Assert.Equal("どぅ", romaji.Analyze("dwu").Kana);
-        // CompositionTable のみ (the は英語最頻出、q は1キーで英語確定するため判定用 Table には入れない)
+        // CompositionTable のみ (判定用 Table に入れると、英語で最も多い the と q で始まる語がローマ字として読める)
         Assert.Equal("てぇ", romaji.AnalyzeFragment("the").Kana);
         Assert.Equal("でぇ", romaji.AnalyzeFragment("dhe").Kana);
         Assert.Equal("くぃ", romaji.AnalyzeFragment("qi").Kana);
         Assert.Equal("くぇ", romaji.AnalyzeFragment("qe").Kana);
         Assert.Equal("くぉ", romaji.AnalyzeFragment("qo").Kana);
-    }
-
-    [Fact]
-    public static void Romaji_SpellingVariants()
-    {
-        var variants = new RomajiDetector().SpellingVariants("shigoto");
-        Assert.True(variants.Contains("sigoto"), string.Join(",", variants));
-        variants = new RomajiDetector().SpellingVariants("konnichiwa");
-        Assert.True(variants.Contains("konnitiwa") && variants.Contains("konnnichiwa"), string.Join(",", variants));
-        variants = new RomajiDetector().SpellingVariants("shinbun");
-        Assert.True(variants.Contains("shinnbunn") && variants.Contains("sinbun"), string.Join(",", variants));
-    }
-
-    [Fact]
-    public static void Describe_HidesTypedText_UnlessRecordTextIsOn()
-    {
-        // ログに出す判定の説明に、打った文字を出さない (入力した文字をログに出す設定が OFF のとき)
-        var result = Engine.Evaluate(new DetectionInput("kyouha", true));
-        var hidden = result.Describe(recordText: false);
-        Assert.True(!hidden.Contains("kyou") && hidden.Contains("(6 文字)"), $"打った文字を出さない: {hidden}");
-        Assert.True(result.Describe(recordText: true).Contains("kyouha"), "ON なら出す");
     }
 
     [Fact]

@@ -22,7 +22,6 @@ impl Shared {
     pub(super) fn hide_windows(&self) {
         let (list, meaning) = {
             let mut state = self.state.borrow_mut();
-            state.meaning_key = None;
             if let Some(layout) = &mut state.layout {
                 layout.hover = None;
             }
@@ -30,7 +29,6 @@ impl Shared {
         };
         unsafe {
             if let Some(list) = list {
-                let _ = KillTimer(Some(list), MEANING_TIMER);
                 let _ = ShowWindow(list, SW_HIDE);
             }
             if let Some(meaning) = meaning {
@@ -155,51 +153,23 @@ impl Shared {
             }
         }
         let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
-        self.schedule_meaning();
+        self.show_meaning();
     }
 
-    /// 選んでいる候補で止まったら、意味を出す
-    fn schedule_meaning(self: &Rc<Self>) {
-        let (key, list, meaning_visible) = {
+    /// 選んでいる候補に意味があれば、その行の右に出す。無ければ消す
+    fn show_meaning(self: &Rc<Self>) {
+        let (list, ready, existing) = {
             let state = self.state.borrow();
-            let Some(layout) = &state.layout else { return };
-            let key = layout.view.selected.filter(|_| !layout.view.meaning.is_empty()).map(|s| (s, layout.view.meaning.clone()));
-            let meaning = state.meaning.as_ref().map(|w| w.hwnd);
-            (key, state.list.as_ref().map(|w| w.hwnd), meaning.is_some_and(|m| unsafe { IsWindowVisible(m) }.as_bool()))
+            let ready = state.layout.as_ref().is_some_and(|l| l.view.selected.is_some() && !l.view.meaning.is_empty());
+            (state.list.as_ref().map(|w| w.hwnd), ready, state.meaning.as_ref().map(|w| w.hwnd))
         };
         let Some(list) = list else { return };
-        if key == self.state.borrow().meaning_key {
-            if meaning_visible {
-                self.place_meaning();
-            }
-            return;
-        }
-        let delay = self.state.borrow().layout.as_ref().map_or(0, |l| l.view.meaning_delay_ms);
-        let meaning = self.state.borrow().meaning.as_ref().map(|w| w.hwnd);
-        self.state.borrow_mut().meaning_key = key.clone();
-        unsafe {
-            let _ = KillTimer(Some(list), MEANING_TIMER);
-            if let Some(meaning) = meaning {
-                let _ = ShowWindow(meaning, SW_HIDE);
-            }
-            if key.is_some() {
-                SetTimer(Some(list), MEANING_TIMER, delay, None);
-            }
-        }
-    }
-
-    pub(super) fn show_meaning(self: &Rc<Self>) {
-        let (list, ready) = {
-            let state = self.state.borrow();
-            let ready = state.layout.as_ref().is_some_and(|l| !l.view.meaning.is_empty());
-            (state.list.as_ref().map(|w| w.hwnd), ready)
-        };
-        let Some(list) = list else { return };
-        let _ = unsafe { KillTimer(Some(list), MEANING_TIMER) };
         if !ready || !unsafe { IsWindowVisible(list) }.as_bool() {
+            if let Some(meaning) = existing {
+                let _ = unsafe { ShowWindow(meaning, SW_HIDE) };
+            }
             return;
         }
-        let existing = self.state.borrow().meaning.as_ref().map(|w| w.hwnd);
         let meaning = match existing {
             Some(hwnd) => hwnd,
             None => {

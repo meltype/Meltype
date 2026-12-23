@@ -263,9 +263,6 @@ public sealed record ImeField
     public ImeElement? Element { get; init; }
     // init にすると、source-gen の JSON は項目が無いときに初期値ではなく null を入れる
     public IReadOnlyList<ImeTrait> Traits { get; set; } = [];
-    /// <summary>キャレットの前の文字を消せる入力欄か (消せなければ確定し直さない)。</summary>
-    // init にすると、source-gen の JSON は項目が無いときに初期値ではなく false を入れる
-    public bool CanRemove { get; set; } = true;
 }
 
 public sealed record ImeCaret
@@ -274,8 +271,6 @@ public sealed record ImeCaret
     public bool Moved { get; init; }
     /// <summary>キャレットを動かした、フロントがアプリに通したキー。0 はキーなし (クリックなど)。null は文字が変わっただけ。</summary>
     public int? PassedKey { get; init; }
-    /// <summary>キャレット通知に対応する印字文字のコード。文字の事実が無ければ 0。</summary>
-    public int PassedChar { get; init; }
     /// <summary>PassedKey のとき Ctrl を押していたか。</summary>
     public bool Ctrl { get; init; }
     /// <summary>フォーカスが入力欄に入った (設定によっては入力モードを表示する)。</summary>
@@ -317,7 +312,7 @@ public sealed record ImeState
 /// 受け取ったキーを本体が使わなければ SendInput でアプリに送り直すしかなく、送り直したキーは届かない (ストアアプリ・管理者として動くアプリ)、
 /// 後から打ったキーと順番が入れ替わる、押したままの repeat として届くことがある (docs/dev/TSF_DESIGN.md の「キーの流れ」)。
 /// そのため本体は状態が変わるたびに使うキーを先に知らせ、フロントはそれ以外のキーを受け取らずにアプリに通す。
-/// PrintableAscii は、Ctrl・Alt・Command を押さずに打った ASCII の文字 (! から ~ まで。空白は含まない) を受け取るか。PrintableAsciiExcept はそのうち受け取らない文字。
+/// PrintableAscii は、Ctrl・Alt・Command を押さずに打った ASCII の文字 (! から ~ まで。空白は含まない) を受け取るか。
 /// テンキー (仮想キーコード 0x60〜0x6F) の文字は、PrintableAscii でも受け取らない (変換していないときの本体はテンキーをそのまま通すので、
 /// 受け取ってからアプリに入れ直すと、入れ直しが届かない入力欄でテンキーが効かなくなる: issue #2388)。
 /// Shortcuts は文字に関係なく受け取るキー (Space・Shift+Space・入力モードのキーなど。TSF は修飾キー付きのものを PreserveKey で登録する)。
@@ -325,7 +320,6 @@ public sealed record ImeState
 public sealed record ImeCapture
 {
     public bool PrintableAscii { get; init; }
-    public string PrintableAsciiExcept { get; init; } = "";
     public IReadOnlyList<ImeShortcut> Shortcuts { get; init; } = [];
     /// <summary>変換中に Ctrl と一緒に押しても変換ボックスで使うキー (設定「Control キーの割り当て」)。ほかの Ctrl・Alt・Win と一緒のキーは、確定してアプリに通す。</summary>
     public IReadOnlyList<ImeShortcut> CtrlKeysWhileComposing { get; init; } = [];
@@ -348,10 +342,10 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// 出来事への応答。result (<see cref="SessionResult.ToJson"/>) をフロントはこう適用する:
 /// <list type="bullet">
 /// <item>consumed: true ならキーをアプリに通さない。</item>
-/// <item>commits: 順に text を確定する (前の確定の後ろに続ける)。removeBefore があれば、キャレットの前のその文字を消してから入れる (本体がキャレットの前と照合済み)。
+/// <item>commits: 順に text を確定する (前の確定の後ろに続ける)。
 /// moveCaretBack は確定したあとにキャレットを左へ戻す数 (UTF-16)。insertByPaste はキーを送らずに貼り付けで入れる (キーを送って入れるフロントだけが使う)。</item>
 /// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・spellingSuggestion・typedKeys は、あればそのまま出す。</item>
-/// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補で meaningDelayMs 止まったら出す。
+/// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補の意味で、あればすぐ出す。
 /// 番号で選ぶ出来事 (CandidateClicked・CandidateHighlighted) の index は、この一覧の番号。</item>
 /// <item>field.showTypingCandidates を送ったフロントには、入力中に最後の日本語文節の候補を view.candidates の予測変換の候補の後ろに並べる。
 /// その候補の CandidateClicked は、先頭からその文節までを確定する。</item>
