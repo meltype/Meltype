@@ -88,6 +88,9 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
             // 打ったままの英字を選んだのは、上で英語として覚えた。打ったままが読みと同じ (数字の 1) なら英語の学習は効かないので、
             // ここで覚える (覚えた 1 → ① から 1 に選び直しても、次にまた ① になる: issue #3005)。
             if (clause.Text == clause.Raw && clause.Raw != clause.Reading) continue;
+            // かなと一緒に打った数字 (第|1|位 の 1) は語の一部なので覚えない。数字だけの読みの学習は、数字だけを打ったときのもの (ConversionEnv.LearnedConversion)。
+            // ここで覚えると、数字だけを打ったときの学習 (1 → ①) を語の中の選択 (一) で上書きし、しかも次の同じ語 (第1位) には使われない (issue #3005)
+            if (clause.Reading.All(char.IsAsciiDigit) && clauses.Any(other => !other.Reading.All(char.IsAsciiDigit))) continue;
             // 英訳は上で英訳の記録に入れた (ここで覚えると次から 1 番目に出てしまう)。
             if (clause.Translations.Contains(clause.Text)) continue;
             if (!Learnable(clause)) continue;

@@ -683,6 +683,28 @@ public static class ConversionTests
     }
 
     [Fact]
+    public static void DigitChosenInsideAWordIsNotLearned()
+    {
+        // かなと一緒に打った数字 (第|1|位 の 1) で選んだ候補は、数字だけの読みに覚えない。覚えた 1 → ① を上書きしない
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        var converter = new SplitConverter(new() { ["だい1い"] = [new("だい", "第"), new("1", "1"), new("い", "位")] });
+        var k = new Keyboard(history: history, converter: converter);
+        k.Type("dai1i ");
+        Assert.Equal("第|1|位", string.Join("|", k.Host.View!.Clauses!));
+        k.Press(VirtualKeys.Right); // 1
+        var candidates = k.Host.View!.Candidates.ToList();
+        var index = candidates.FindIndex(c => c != "1");
+        Assert.True(index >= 0, "1 の文節にほかの候補: " + string.Join(",", candidates));
+        k.SelectCandidate(index);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("①", history.Get("1"), "語の中で選んだ数字は覚えない: " + candidates[index]);
+        var alone = new Keyboard(history: history);
+        alone.Type("1 ");
+        Assert.Equal("①", alone.Showing, "数字だけを変換すると、前に覚えた候補のまま");
+    }
+
+    [Fact]
     public static void ChoosingTypedDigitIsLearned()
     {
         // 覚えた 1 → ① から、打ったままの 1 に選び直したら、次から 1 にする
