@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Meltype.Config;
@@ -17,9 +18,9 @@ internal static class CustomEditors
         ToggleSwitch? toggle = null;
         toggle = SettingEditors.Switch((bool)context.Value!, async on =>
         {
-            if (on && !await Dialogs.Ask(context.Owner, "プレリリース版の自動更新",
+            if (on && !await Dialogs.Ask(context.Owner, "プレリリース版の更新",
                     "プレリリース版は、正式版の前に試してもらうための版です。不具合や動作の不安定さが含まれることがあります。\n\n" +
-                    "プレリリース版も自動で更新するようにしますか？ (あとから OFF に戻せます)", ok: "有効にする"))
+                    "プレリリース版も更新の対象にしますか？ (あとから OFF に戻せます)", ok: "有効にする"))
             {
                 toggle!.IsChecked = false;
                 return;
@@ -68,6 +69,12 @@ internal static class CustomEditors
             };
             var label = string.Join(" ", row.Typed.ToCharArray());
             Avalonia.Automation.AutomationProperties.SetName(choice, label);
+            // 打った記号は、キーキャップで囲んで出す: 引用符・バッククォート・コロンなどの小さい記号は、文字だけだと
+            // どこにあるか目立たず、どのプルダウンの記号か分かりにくい。幅をそろえ、プルダウンの列を縦にそろえる
+            var key = Pages.Keycap(label);
+            key.Width = 40;
+            key.VerticalAlignment = VerticalAlignment.Center;
+            key.SetValue(TextElement.FontFamilyProperty, new FontFamily("monospace"));
             choice.SelectionChanged += (_, _) =>
             {
                 if (choice.SelectedIndex < 0) return;
@@ -82,7 +89,7 @@ internal static class CustomEditors
                 Margin = new Avalonia.Thickness(0, 0, 24, 6),
                 Children =
                 {
-                    new TextBlock { Text = label, Width = 32, FontFamily = new FontFamily("monospace"), VerticalAlignment = VerticalAlignment.Center },
+                    key,
                     choice,
                 },
             });

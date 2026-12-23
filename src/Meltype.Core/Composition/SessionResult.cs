@@ -102,12 +102,9 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
             .Append(",\"selectedMeaning\":");
         AppendNullable(builder, view.Meaning);
         // 一覧・view・result を閉じる
-        builder.Append(",\"meaningDelayMs\":").Append(MeaningDelayMs).Append("}}}");
+        builder.Append("}}}");
         return builder.ToString();
     }
-
-    /// <summary>選んでいる候補で止まってから、その意味を出すまでの時間 (ミリ秒)。</summary>
-    public const int MeaningDelayMs = 1500;
 
     /// <summary>フロントに渡した表示 (<see cref="ForFront"/>) の一覧に番号を出すか。</summary>
     public static bool Numbered(CompositionView view) => view.Numbered;
@@ -189,9 +186,6 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
 /// </summary>
 internal sealed record SessionParts(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services)
 {
-    /// <summary>英数状態で打ち始めた英字がローマ字 (日本語) かの判定 (打った英字, もう続きが無いか, 入力欄のアプリの設定)。null なら判定しない。</summary>
-    public Func<string, bool, Settings, Verdict>? ClassifyDirect { get; init; }
-
     /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null を返す。</summary>
     public Func<string, string?> ReadingOf { get; init; } = _ => null;
 

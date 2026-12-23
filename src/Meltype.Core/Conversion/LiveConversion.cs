@@ -48,6 +48,10 @@ internal static class LiveConversion
     {
         var live = env.Conversion.Live(EngineClauses.EngineRequest(kana, before).Reading, cachedOnly: false);
         var clauses = ConvertLive(text, env with { LiveQuery = live }, kana, before);
+        // 読みの終わりの英字 (確定するときの読みに入れた入力途中の子音: きょうのt) は 1 つの文節になり、その前の読みだけを変換エンジンに頼んでいる。
+        // 前の読みの答えが届いていないときに、漢字にして見せた所をかなに戻さない
+        if (live.Outcome == LiveOutcome.NotAsked && clauses is [_, .., var last] && last.Reading.All(char.IsAsciiLetter))
+            return [.. Shown(text, env, kana[..^last.Reading.Length], before), last];
         if (live.Outcome != LiveOutcome.Missed) return [.. clauses];
         return AnsweredHead(text, env, kana, before) is var (head, end) ? [.. head, new TypingClause.Kana(kana[end..])] : [.. clauses];
     }

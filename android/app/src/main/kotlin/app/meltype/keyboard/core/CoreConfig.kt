@@ -114,7 +114,6 @@ internal class CoreConfig(private val directory: File) {
         const val SPACE_WIDTH_FULL = "FullWidth"
 
         const val AUTO_DETECTION = "AutoDetection"
-        const val DIRECT_MODE_AUTO_DETECT = "DirectModeAutoDetect"
         const val SIGIL_WORDS_DIRECT = "SigilWordsDirect"
         const val LAUGHTER_AFTER_KANA = "LaughterAfterKana"
         const val ENGLISH_FIRST_INPUT = "EnglishFirstInput"

@@ -128,6 +128,14 @@ internal sealed class PackedWordSet
         return first < Count && Word(first).StartsWith(prefix);
     }
 
+    /// <summary>prefix で始まる、prefix より長い語があるか。</summary>
+    public bool HasLonger(ReadOnlySpan<char> prefix)
+    {
+        var next = LowerBound(prefix);
+        if (next < Count && Word(next).SequenceEqual(prefix)) next++;
+        return next < Count && Word(next).StartsWith(prefix);
+    }
+
     /// <summary>語が prefix 以上になる最初の位置。予測はここから一致する語を順に読む。</summary>
     internal int LowerBound(ReadOnlySpan<char> prefix)
     {

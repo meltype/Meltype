@@ -58,19 +58,6 @@ internal static class CompositionOutput
         commits[^1] = commits[^1] with { CaretBack = commits[^1].CaretBack + count };
     }
 
-    /// <summary>
-    /// 英数状態で判定中の語 (アプリに通した文字 sent) を消す (日本語と分かったとき)。今のキーも通すところだったなら、通さずに消す数から引く。
-    /// 消す文字は、アプリに通した文字で確かめる。
-    /// </summary>
-    public static void DeleteHeld(CompositionEnv env, string sent)
-    {
-        var output = env.Output;
-        if (output.PassedCurrent && sent.Length > 0) sent = sent[..^1];
-        output.PassedCurrent = false;
-        output.PendingExpect = sent.Length > 0 ? sent : null;
-        output.PendingDelete += sent.Length;
-    }
-
     public static void Show(CompositionEnv env, ComposedView view)
     {
         string Text(ComposedText text) => NotationRules.Write(text, env.Settings.Punctuation);

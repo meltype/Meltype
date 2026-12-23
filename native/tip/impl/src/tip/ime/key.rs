@@ -18,14 +18,8 @@ pub enum Phase {
 /// 受け取るか
 enum Decision {
     Eat,
-    /// アプリに通す。ch はアプリに通したキーとして覚える印字文字
-    Pass {
-        ch: Option<char>,
-    },
-}
-
-impl Decision {
-    const PASS: Decision = Decision::Pass { ch: None };
+    /// アプリに通す
+    Pass,
 }
 
 /// 受け取ったキー
@@ -126,14 +120,13 @@ impl Ime {
         };
         let param = KeyParam(LPARAM((scan as isize) << 16));
         let vk = keyboard::shortcut_key(key.vk, param);
-        let slot = usize::from(vk);
         if key.edge == Edge::Up {
-            return std::mem::take(&mut self.eaten.borrow_mut()[slot]);
+            return std::mem::take(&mut self.eaten.borrow_mut()[usize::from(vk)]);
         }
         if self.secure || context.is_none_or(tsf::disabled) || keyboard::down(VK_LWIN) || keyboard::down(VK_RWIN) || !self.captures(key.vk, param) {
             return false;
         }
-        let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[slot], true);
+        let repeat = keys::record_key_down(&mut self.eaten.borrow_mut(), vk);
         self.handle_key(context, Press { vk, param, ch: None, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
         keyboard::mask_system_modifier();
         true
@@ -142,12 +135,12 @@ impl Ime {
     fn decide(&self, context: Option<&ITfContext>, vk: u8, param: KeyParam, phase: Phase) -> Decision {
         // CapsLock は、キーシンクに届いた時点で OS がロックを切り替えている。受け取るなら Meltype.exe のフックが止めて知らせる (handle_caps_lock)
         if self.secure || vk == VK_CAPS_LOCK || (keys::is_modifier(vk) && !self.captures(vk, param)) {
-            return Decision::PASS;
+            return Decision::Pass;
         }
         let facts = keyboard::facts(vk, param);
         // メニューのキーは入力欄のキーではないので、前の欄に保持した未確定入力にも渡さない
         if keys::taskbar_key(&facts) {
-            return Decision::PASS;
+            return Decision::Pass;
         }
         // アプリが確定した打ちかけの文字があれば、このキーの前に、変換中に戻すか確定したことにする
         self.resume_or_commit(context);
@@ -157,7 +150,7 @@ impl Ime {
             if vk == VK_PACKET.0 as u8 && self.composing().is_some() && !self.commit_now(Trigger::CaretMoved) {
                 self.commit_async(Trigger::CaretMoved);
             }
-            return Decision::PASS;
+            return Decision::Pass;
         }
         // フォーカスの通知より先に別の欄のキーが来た場合も、旧欄を確定または切り離してから新しい入力を始める
         if self.composing().is_some_and(|c| !tsf::same_option(Some(&c.context), context)) {
@@ -168,7 +161,7 @@ impl Ime {
             // 受け取ってから送り直すと、送り直したキーが届かないアプリがある。
             // stale_state: フォーカスが入ったときの受け取り (sync) が間に合わなかった。受け取れなくても待つのは 1 回だけにする。
             // Password: パスワード欄で止めたあと、同じ入力欄が通常欄へ戻ることがある。
-            let Some(context) = context.filter(|c| !tsf::disabled(c)) else { return Decision::PASS };
+            let Some(context) = context.filter(|c| !tsf::disabled(c)) else { return Decision::Pass };
             let _ = session::now(context, self.client, Access::Read, |cookie| {
                 if let Read::Field(field) = self.read_field(cookie, context)
                     && let Some(output) = self.send(EventKind::StateRequested, Some(&field), QUERY, None)
@@ -177,14 +170,14 @@ impl Ime {
                 }
             });
             if self.server.borrow().handling() == Some(Handling::Password) {
-                return Decision::PASS;
+                return Decision::Pass;
             }
         }
         let capture = self.server.borrow().capture();
         // 受け取るように言われたキー (Space・半角/全角・切り替えキーなど) は、変換中でもそうでなくても、意味は Meltype.exe が決める
         if self.composing().is_some() {
             // IME が無効になったときは変換を終える。同期の編集ができなければ、キーの処理で終えてから送り直す
-            let commit = |trigger| if self.commit_now(trigger) { Decision::PASS } else { Decision::Eat };
+            let commit = |trigger| if self.commit_now(trigger) { Decision::Pass } else { Decision::Eat };
             if context.is_none_or(tsf::disabled) {
                 return commit(Trigger::CaretMoved);
             }
@@ -203,13 +196,11 @@ impl Ime {
             Some(context) if tsf::disabled(context) => Document::ImeDisabled,
             Some(_) => Document::Editable,
         };
-        let passed = Decision::Pass { ch: facts.ch };
         match keys::idle(&capture, server, &facts, document) {
             Idle::Shortcut => Decision::Eat,
-            Idle::Pass(keys::Pass::NotCaptured) => passed,
-            Idle::Pass(_) => Decision::PASS,
+            Idle::Pass(_) => Decision::Pass,
             Idle::Text => {
-                let Some(context) = context else { return passed };
+                let Some(context) = context else { return Decision::Pass };
                 // OnTestKeyDown で読んだ結果は、続く同じキー・同じ入力欄の OnKeyDown で 1 回だけ使う (ほかのキー・入力欄には使わない)
                 let cached = self
                     .probe
@@ -223,9 +214,9 @@ impl Ime {
                     Scope::Password => {
                         log!("パスワードの入力欄なので、キーを通します");
                         self.committed_outside(Some(&Field::Password));
-                        passed
+                        Decision::Pass
                     }
-                    Scope::Unreadable => passed,
+                    Scope::Unreadable => Decision::Pass,
                     Scope::Regular(_) => Decision::Eat,
                 }
             }
@@ -235,13 +226,10 @@ impl Ime {
     /// 受け取るか。アプリにそのまま渡すキー (BackSpace・矢印・Enter・Space など) はキャレットを動かすので、編集の通知で Meltype.exe に伝えるために覚える
     fn would_eat(&self, context: Option<&ITfContext>, vk: u8, param: KeyParam, phase: Phase) -> bool {
         match self.decide(context, vk, param, phase) {
-            Decision::Eat => {
-                self.forget_passed_char();
-                true
-            }
-            Decision::Pass { ch } => {
+            Decision::Eat => true,
+            Decision::Pass => {
                 if !keys::is_modifier(vk) && vk != VK_CAPS_LOCK {
-                    self.remember_passed(context, vk, ch);
+                    self.remember_passed(context, vk);
                 }
                 false
             }
@@ -266,7 +254,7 @@ impl Ime {
             return false;
         }
         let shortcut = keyboard::shortcut_key(vk, param);
-        let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[usize::from(shortcut)], true);
+        let repeat = keys::record_key_down(&mut self.eaten.borrow_mut(), shortcut);
         if self.captures(vk, param) {
             let ch = (vk == VK_SPACE).then_some(u16::from(b' '));
             self.handle_key(context, Press { vk: shortcut, param, ch, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
@@ -478,15 +466,13 @@ impl Ime {
         self.flush_open();
     }
 
-    fn remember_passed(&self, context: Option<&ITfContext>, vk: u8, ch: Option<char>) {
+    fn remember_passed(&self, context: Option<&ITfContext>, vk: u8) {
         // 通常欄に戻った直後の通知にも、秘密欄で通したキーを持ち越さない
         if !self.active() || context.is_none_or(tsf::disabled) {
             self.passed.set(None);
             return;
         }
-        // 文字を生むキーでも、Esc や Enter は制御文字なので文字としては送らない (キーの番号だけを送る)
-        let ch = ch.filter(char::is_ascii_graphic);
-        self.passed.set(Some(Passed { vk, ch, ctrl: keyboard::down(VK_CONTROL), at: Instant::now() }));
+        self.passed.set(Some(Passed { vk, ctrl: keyboard::down(VK_CONTROL), at: Instant::now() }));
     }
 
     /// 受け取ったキーを使わなかった: アプリに送り直す (Ctrl などは押されたままなので、組み合わせもそのまま届く)
