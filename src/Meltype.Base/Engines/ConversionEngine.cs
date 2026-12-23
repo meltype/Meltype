@@ -18,11 +18,12 @@ public sealed record ConversionClause(string Reading, string Text, bool Zenzai =
 }
 
 /// <summary>
-/// ひらがな → 漢字かな混じりの変換。Meltype 自身は変換の辞書を持たず、変換エンジン (<see cref="IConversionEngine"/>) に頼む。
+/// 変換エンジン: ひらがな → 漢字かな混じりの変換と、その逆変換・ユーザー辞書。Meltype 自身は変換の辞書を持たず、変換エンジンに頼む。
+/// 実装は Meltype.Base だけを参照するプロジェクトに置き (Meltype.MozcZenzaiEngine)、精度を上げた別の実装と差し替えられるようにする。
+/// Meltype.Core では ConversionService だけが変換エンジンを持ち、答えを控える。具体的な型を使うのは作るところ (MeltypeRuntime.CreateConverter) だけ。
 /// 答えるまでの時間の上限は変換エンジンが決める (Meltype.MozcZenzaiEngine は、間に合わない Zenzai をあきらめて Mozc の答えにする)。呼ぶ側は待つか、終わったかを見るだけ。
-/// 入力スレッドからは Meltype.Core の ConversionService が呼び、答えを控える。テストの偽物の変換エンジンはこの型だけを実装する。
 /// </summary>
-public interface IKanjiConverter
+public interface IConversionEngine
 {
     /// <summary>
     /// 文の変換: 文節に区切った、いちばん良い答え。before はキャレットの前の確定済みの文字列そのまま (文脈にするだけで、結果には含めない)。変換できなければ null。
@@ -41,14 +42,7 @@ public interface IKanjiConverter
 
     /// <summary>答えられなかった要求に、今なら答えられる (Mozc・Zenzai が起動した)。<see cref="Generation"/> も変わりうる。どのスレッドからも呼ぶ。</summary>
     event Action? Changed { add { } remove { } }
-}
 
-/// <summary>
-/// 差し替えられる変換エンジンの単位。Meltype.Core は、作るところ (MeltypeRuntime.CreateConverter) 以外ではこの型だけを使う。
-/// 実装は Meltype.Base だけを参照するプロジェクトに置く (Meltype.MozcZenzaiEngine)。
-/// </summary>
-public interface IConversionEngine : IKanjiConverter
-{
     /// <summary>
     /// ユーザー辞書を words の語で入れ替える。Pos は Mozc のユーザー辞書の品詞名 (Mozc の src/data/rules/user_pos.def。userdict.txt の 3 列目と同じ)。
     /// 入れ替えて変換に使えるようになったら true。応答を待つので、入力スレッドでは呼ばない。

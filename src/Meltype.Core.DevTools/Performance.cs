@@ -291,7 +291,7 @@ internal static class Performance
     }
 
     /// <summary>変換エンジンを呼んだ回数と時間を数える (覚えさせない: Learn は何もしない)。</summary>
-    private sealed class TimedConverter(IKanjiConverter inner) : IKanjiConverter
+    private sealed class TimedConverter(IConversionEngine inner) : IConversionEngine
     {
         private long _ticks;
         private int _calls;
@@ -316,6 +316,10 @@ internal static class Performance
             add => inner.Changed += value;
             remove => inner.Changed -= value;
         }
+
+        public string? Reading(string text) => inner.Reading(text);
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => inner.SetUserDictionary(words);
 
         private async Task<T> Time<T>(Task<T> call)
         {

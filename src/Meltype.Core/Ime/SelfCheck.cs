@@ -167,8 +167,12 @@ public static class SelfCheck
         public string? OtherTipVersion => null;
     }
 
-    private sealed class NoConverter : IKanjiConverter
+    private sealed class NoConverter : IConversionEngine
     {
         public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
+
+        public string? Reading(string text) => null;
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => false;
     }
 }

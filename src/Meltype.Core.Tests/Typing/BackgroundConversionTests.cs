@@ -24,7 +24,7 @@ public static class BackgroundConversionTests
             return [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")];
         });
 
-    private static TestSession Session(IKanjiConverter converter) =>
+    private static TestSession Session(IConversionEngine converter) =>
         new(() => new Settings { LiveConversion = true }, converter, lateResults: true);
 
     [Fact]
@@ -183,7 +183,7 @@ public static class BackgroundConversionTests
     /// 起動中の Mozc のように、<see cref="Start"/> まで答えず (null を返す)、起動したら <see cref="Changed"/> で知らせる変換エンジン。
     /// 答えないまま Space で候補を開くのは、変換エンジンが null を返したときだけ (答えを待つ時間は変換エンジンが決める)。
     /// </summary>
-    private sealed class Starting : IKanjiConverter
+    private sealed class Starting : IConversionEngine
     {
         private volatile bool _started;
 
@@ -202,6 +202,10 @@ public static class BackgroundConversionTests
 
         public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
             Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
+
+        public string? Reading(string text) => null;
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => false;
 
         private static IReadOnlyList<ConversionClause> Answer(string reading) => reading switch
         {
@@ -264,7 +268,7 @@ public static class BackgroundConversionTests
     }
 
     /// <summary>変換エンジンの候補の一覧 (辞書だけの変換) に 候補1・候補2 が入る入力欄。</summary>
-    private static TestSession SessionWithEngineList(IKanjiConverter converter) =>
+    private static TestSession SessionWithEngineList(IConversionEngine converter) =>
         new(() => new Settings { LiveConversion = true }, new MoreCandidatesConverter(converter, _ => ["候補1", "候補2"]), lateResults: true);
 
     [Fact]
@@ -507,7 +511,7 @@ public static class BackgroundConversionTests
     }
 
     /// <summary>取り消されるまで答えず、取り消された読みを cancelled に入れる変換エンジン。</summary>
-    private sealed class Unanswering(System.Collections.Concurrent.ConcurrentBag<string> cancelled) : IKanjiConverter
+    private sealed class Unanswering(System.Collections.Concurrent.ConcurrentBag<string> cancelled) : IConversionEngine
     {
         public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
         {
@@ -518,6 +522,10 @@ public static class BackgroundConversionTests
 
         public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
             Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
+
+        public string? Reading(string text) => null;
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => false;
     }
 
     [Fact]

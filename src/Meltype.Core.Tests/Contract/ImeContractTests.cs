@@ -53,7 +53,7 @@ public static class ImeContractTests
         /// <summary>このフロントが Windows のどちらの入力方式か (null なら入力方式が 1 つしかない OS)。</summary>
         public InputMode? InputMethod { get; set; }
 
-        public IKanjiConverter Converter { get; init; } = new TypingHarness.FakeConverter();
+        public IConversionEngine Converter { get; init; } = new TypingHarness.FakeConverter();
         public CompositionServices Services { get; init; } = new();
 
         public string? ClipboardText => null;
@@ -421,7 +421,7 @@ public static class ImeContractTests
         // 別のアプリから戻ったときに最初の英数に戻っていた。逆の切り替えでも確かめる。
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
-        var parts = runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()), _ => null);
+        var parts = runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()));
         var front = new Front
         {
             InputMethod = InputMode.Tsf,
@@ -953,7 +953,7 @@ public static class ImeContractTests
             if (hiragana == "にほん") return [new ConversionClause("にほん", "日本") { Candidates = ["日本", "二本"] }];
             if (hiragana == "にほんごをかく。")
                 return [.. Answer("にほんごをかく", before, lookup)!, new ConversionClause("。", "。") { Candidates = ["。", "．"] }];
-            return ((IKanjiConverter)_inner).Convert(hiragana, before)?.Select(c => c.Reading switch
+            return ((IConversionEngine)_inner).Convert(hiragana, before)?.Select(c => c.Reading switch
             {
                 "にほんごを" => c with { Text = ZenzaiDiffers && lookup ? "にほん語を" : c.Text, Candidates = ["日本語を", "にほん語を"] },
                 "かく" => c with { Text = Kaku, Candidates = Kaku == "描く" ? ["描く", "書く"] : ["書く", "描く"] },

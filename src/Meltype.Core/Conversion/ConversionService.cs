@@ -19,17 +19,17 @@ internal enum ConversionUse
 }
 
 /// <summary>
-/// Composition と変換エンジンの間に置く変換サービス。変換エンジンに頼んだ答え (Task) を読みごとに控える。
-/// 本命の文は <see cref="IKanjiConverter.ConvertAsync"/>、ほかの用途は <see cref="IKanjiConverter.LookupAsync"/> に頼む。
-/// 控えは変換エンジンの <see cref="IKanjiConverter.Generation"/> が同じ間だけ使う。
+/// Composition と変換エンジンの間に置く変換サービス。Meltype.Core で変換エンジンを持つのはこれだけ。変換エンジンに頼んだ答え (Task) を読みごとに控える。
+/// 本命の文は <see cref="IConversionEngine.ConvertAsync"/>、ほかの用途は <see cref="IConversionEngine.LookupAsync"/> に頼む。
+/// 控えは変換エンジンの <see cref="IConversionEngine.Generation"/> が同じ間だけ使う。
 /// </summary>
 internal sealed class ConversionService : IDisposable
 {
-    private readonly IKanjiConverter _converter;
+    private readonly IConversionEngine _converter;
     private readonly Answers _sentences;
     private readonly Answers _lookups;
 
-    public ConversionService(IKanjiConverter converter)
+    public ConversionService(IConversionEngine converter)
     {
         _converter = converter;
         _sentences = new Answers(this, converter.ConvertAsync, cancelsStale: true);
@@ -60,6 +60,15 @@ internal sealed class ConversionService : IDisposable
         if (!cachedOnly) _sentences.NextRound();
         return new(this, reading, cachedOnly);
     }
+
+    /// <summary>漢字かな交じりの文の読み (再変換)。控えない。変換エンジンの応答を待つ。</summary>
+    public string? Reading(string text) => _converter.Reading(text);
+
+    /// <summary>
+    /// 変換エンジンのユーザー辞書を入れ替える。入れ替えると変換エンジンの <see cref="IConversionEngine.Generation"/> が変わり、前の答えの控えは使わない。
+    /// 変換エンジンの応答を待つので、入力スレッドでは呼ばない。
+    /// </summary>
+    public void SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => _converter.SetUserDictionary(words);
 
     public void Dispose()
     {

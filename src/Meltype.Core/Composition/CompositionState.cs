@@ -49,9 +49,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 
     /// <summary>このキーで始める入力の、打ち始めの / を中黒 (・) にするか (<see cref="CompositionTextState.SlashAtStart"/>)。</summary>
     public bool SlashAtStart { get; init; }
-
-    /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
-    public Func<string, string?> ReadingOf { get; init; } = _ => null;
 }
 
 internal enum ConversionTrigger { Other, Space, Tab }

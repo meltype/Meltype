@@ -853,7 +853,7 @@ public static class ClauseCandidatesTests
         Assert.True(k.Host.View!.Candidates.Contains("今日は負け"), string.Join(" ", k.Host.View.Candidates));
     }
 
-    /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IKanjiConverter.LookupAsync"/>) の読みを記録する。</summary>
+    /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IConversionEngine.LookupAsync"/>) の読みを記録する。</summary>
     private sealed class RecordingStandaloneConverter : SyncConverter
     {
         private readonly FakeConverter _inner = new();
@@ -863,13 +863,13 @@ public static class ClauseCandidatesTests
         public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
         {
             lock (WithZenzai) WithZenzai.Add(hiragana);
-            return ((IKanjiConverter)_inner).Convert(hiragana, before);
+            return ((IConversionEngine)_inner).Convert(hiragana, before);
         }
 
         public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before)
         {
             lock (WithoutZenzai) WithoutZenzai.Add(hiragana);
-            return ((IKanjiConverter)_inner).Convert(hiragana, before);
+            return ((IConversionEngine)_inner).Convert(hiragana, before);
         }
     }
 

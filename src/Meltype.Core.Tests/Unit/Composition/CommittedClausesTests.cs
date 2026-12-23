@@ -198,7 +198,7 @@ public static class CommittedClausesTests
         };
     }
 
-    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engines.IKanjiConverter? converter = null, CompositionServices? services = null,
+    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engines.IConversionEngine? converter = null, CompositionServices? services = null,
         bool lateResults = false)
     {
         var state = new CompositionState();
