@@ -308,7 +308,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
     @objc private func openSettings(_ sender: Any?) {
         guard let url = SettingsApp.url else {
             let alert = NSAlert()
-            alert.messageText = "Meltype のアプリが見つかりません"
+            alert.messageText = "この版の Meltype のアプリが見つかりません"
             alert.informativeText = "Meltype をインストールし直してください (Meltype Settings.app が ~/Applications に入ります)。"
             alert.runModal()
             return
