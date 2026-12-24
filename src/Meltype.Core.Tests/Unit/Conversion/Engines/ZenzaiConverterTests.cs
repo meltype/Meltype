@@ -268,17 +268,18 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
-    public static void Answers_WhileMozcDoesNotAnswer_AreNotAsked()
+    public static void Answers_WhileMozcDoesNotAnswer_AreShownAsOneClause()
     {
-        // Zenzai の答えは Mozc の候補で確かめるので、Mozc が答えない間 (起動の途中・失敗が続いて休んでいる間) は Zenzai に頼まない
+        // Mozc が答えない間 (起動の途中・失敗が続いて休んでいる間) は、かなのままにせず、Mozc の候補で確かめていない Zenzai の答えを読み全体の 1 つの文節で出す
         var answering = false;
-        using var server = new FakeServer { Answer = _ => "記者が来た</s>" };
+        using var server = new FakeServer { Answer = p => ReadingIn(p) == "きしゃがきた" ? "記者が来た</s>" : "ハードウェアウェア</s>" };
         var time = new FakeTimeProvider();
         using var mozc = new MozcConverter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null), time);
         using var zenzai = Zenzai(server);
         var hybrid = Hybrid(mozc, () => zenzai);
-        for (var i = 0; i < 5; i++) Assert.True(hybrid.Convert("きしゃがきた", null) is null, "Mozc が答えないので変換しない");
-        lock (server.Prompts) Assert.Empty(server.Prompts);
+        for (var i = 0; i < 5; i++)
+            Assert.True(hybrid.Convert("きしゃがきた", null) is [{ Reading: "きしゃがきた", Text: "記者が来た", Zenzai: true, Candidates: null }], "Zenzai の答え");
+        Assert.True(hybrid.Convert("はーどうぇ", null) is null, "かなが読みと合わない答えは出さない (かなのまま)");
         answering = true;
         // 失敗が続いた Mozc が試し直すまで待つ
         time.Advance(MozcConverter.RetryAfter);

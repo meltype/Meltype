@@ -61,6 +61,24 @@ public static class MozcConverterTests
     }
 
     [Fact]
+    public static void Hybrid_ChangesGenerationWhenTheStartingMozcAnswers()
+    {
+        // Mozc の起動を待っている間の答え (Mozc で確かめていない Zenzai の答え) は、Mozc が答えたら控えを捨てて作り直させる
+        using var starting = new ManualResetEventSlim();
+        using var mozc = FakeMozc.Converter(starting);
+        var hybrid = new HybridConverter(mozc, budget: TimeSpan.FromMilliseconds(50));
+        using var answered = new ManualResetEventSlim();
+        hybrid.Changed += answered.Set;
+
+        mozc.WarmUp();
+        Assert.True(hybrid.Convert("あ", null) is null, "起動を待たない");
+        var whileStarting = hybrid.Generation;
+        starting.Set();
+        Assert.True(answered.Wait(10000), "起動して答えたら知らせる");
+        Assert.NotEqual(whileStarting, hybrid.Generation);
+    }
+
+    [Fact]
     public static void Mozc_Reading_AsksTheHelper()
     {
         using var mozc = FakeMozc.Converter();
