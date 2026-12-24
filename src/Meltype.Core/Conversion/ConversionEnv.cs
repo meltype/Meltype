@@ -44,13 +44,14 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
 
     /// <summary>
     /// ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。
-    /// text は reading を含む入力。1 文字の読みと数字だけの読みは、入力全体がその読みのときだけ使う (<see cref="ConversionHistory.IsPartOfInput"/>)。
+    /// text は reading を含む入力。同じ所 (<see cref="ConversionPlace"/>) で選んだものだけを使う。
     /// </summary>
     public string? LearnedConversion(string reading, CompositionTextState text) =>
-        Sources.History?.Get(reading) is { } learned && !ConversionHistory.IsPartOfInput(reading, TypedText.Of(text, this).AllKana(final: true)) ? learned : null;
+        Sources.History?.Get(reading, ConversionHistory.PlaceOf(reading, TypedText.Of(text, this).AllKana(final: true)));
 
     /// <inheritdoc/>
-    protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
+    // 固有名詞の表記はどちらの所にも覚える (ConversionHistory.Remember) ので、文の中のほうだけを見る
+    protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word, ConversionPlace.InSentence) == word ? null : base.ProperNounCanonical(word);
 }
 
 /// <summary>文節を作る処理が使う辞書・学習データと、設定でない外の入力。Composition の CompositionServices がこれを継ぐ。</summary>

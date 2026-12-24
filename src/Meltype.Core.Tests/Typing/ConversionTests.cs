@@ -553,7 +553,7 @@ public static class ConversionTests
     [Fact]
     public static void Learning_SingleCharacterTypedAlone()
     {
-        // 1 文字の読みは、単独で打って選んだ候補を覚え、次に単独で打ったときに最初の候補にする (#3566)
+        // #3566
         var history = new ConversionHistory(null);
         var k = new Keyboard(history: history, converter: new KiConverter());
         k.Type("ki ");
@@ -577,7 +577,7 @@ public static class ConversionTests
         }
     }
 
-    /// <summary>き を 気 にする変換エンジン。文節の候補に 器 もある。</summary>
+    /// <summary>き・もく を、単独と文の中で別の漢字にする変換エンジン。き の候補に 器 もある。</summary>
     private sealed class KiConverter : TestConverter
     {
         public override string? Convert(string hiragana, string? before) => hiragana == "き" ? "気" : hiragana;
@@ -587,6 +587,8 @@ public static class ConversionTests
             "き" => [Ki("気")],
             "3き" => [new("3", "3"), Ki("期")],
             "きをみる" => [Ki("木"), new("をみる", "を見る")],
+            "もく" => [new("もく", "黙")],
+            "さんもく" => [new("さん", "三"), new("もく", "目")],
             _ => [new(hiragana, hiragana)],
         };
 
@@ -594,36 +596,43 @@ public static class ConversionTests
     }
 
     [Fact]
-    public static void Learning_SingleCharacterIsNotUsedInsideAnInput()
+    public static void WordChosenAlone_IsNotUsedInASentence()
     {
         var history = new ConversionHistory(null);
-        history.Remember("き", "器");
-        foreach (var (typed, expected) in new[] { ("3ki", "3期"), ("kiwomiru", "木を見る") })
+        history.Remember("き", "器", ConversionPlace.Alone);
+        history.Remember("もく", "杢", ConversionPlace.Alone);
+        foreach (var (typed, expected) in new[] { ("ki", "器"), ("3ki", "3期"), ("kiwomiru", "木を見る"), ("moku", "杢"), ("sanmoku", "三目") })
         {
             var space = new Keyboard(history: history, converter: new KiConverter());
             space.Type(typed + " ");
             Assert.Equal(expected, space.Showing, typed + ": Space で変換");
             var live = new Keyboard(live: true, history: history, converter: new KiConverter());
             live.Type(typed);
-            Assert.False(live.Showing!.Contains('器'), typed + ": ライブ変換: " + live.Showing);
+            // 1 拍の読み (ki・3ki) はライブ変換しない
+            Assert.Equal(typed switch { "ki" => "き", "3ki" => "3き", _ => expected }, live.Showing, typed + ": ライブ変換");
         }
     }
 
     [Fact]
-    public static void Learning_SingleCharacterChosenInsideAnInputIsNotLearned()
+    public static void WordChosenInASentence_IsUsedOnlyInASentence()
     {
-        // 文の中の き で 気 を選んでも、単独の き → 器 を上書きしない。Shift+Enter でその文節まで確定したときも同じ
+        // Shift+Enter で選んだ文節まで確定したときも、文の中で選んだ語として覚える
         foreach (var partial in new[] { false, true })
         {
             var history = new ConversionHistory(null);
-            history.Remember("き", "器");
+            history.Remember("き", "器", ConversionPlace.Alone);
             var k = new Keyboard(history: history, converter: new KiConverter()) { PartialCommit = partial };
             k.Type("kiwomiru ");
             Assert.Equal("木|を見る", string.Join("|", k.Host.View!.Clauses!));
             k.SelectCandidate(k.Host.View!.Candidates.ToList().IndexOf("気"));
             k.TypeKeys((VirtualKeys.Return, true));
             Assert.Equal(partial ? "気" : "気を見る", k.Host.Document);
-            Assert.Equal("器", history.Get("き"), partial ? "途中まで確定" : "すべて確定");
+            foreach (var (typed, expected) in new[] { ("ki", "器"), ("kiwomiru", "気を見る"), ("3ki", "3気") })
+            {
+                var again = new Keyboard(history: history, converter: new KiConverter());
+                again.Type(typed + " ");
+                Assert.Equal(expected, again.Showing, typed + (partial ? ": 途中まで確定" : ": すべて確定"));
+            }
         }
     }
 
@@ -741,8 +750,8 @@ public static class ConversionTests
     {
         // 数字だけを変換して選んだ候補 (1 → ①) は、数字だけを打ったときだけ使う。かなと一緒に打った数字 (第1位・中1) は語の一部
         var history = new ConversionHistory(null);
-        history.Remember("1", "①");
-        history.Remember("12", "十二");
+        history.Remember("1", "①", ConversionPlace.Alone);
+        history.Remember("12", "十二", ConversionPlace.Alone);
         var converter = new SplitConverter(new()
         {
             ["だい1い"] = [new("だい", "第"), new("1", "1"), new("い", "位")],
@@ -767,11 +776,11 @@ public static class ConversionTests
     }
 
     [Fact]
-    public static void DigitChosenInsideAWordIsNotLearned()
+    public static void DigitChosenInsideAWord_DoesNotReplaceDigitChosenAlone()
     {
-        // かなと一緒に打った数字 (第|1|位 の 1) で選んだ候補は、数字だけの読みに覚えない。覚えた 1 → ① を上書きしない
+        // かなと一緒に打った数字 (第|1|位 の 1) で選んだ候補は、数字だけを打って覚えた 1 → ① を上書きしない
         var history = new ConversionHistory(null);
-        history.Remember("1", "①");
+        history.Remember("1", "①", ConversionPlace.Alone);
         var converter = new SplitConverter(new() { ["だい1い"] = [new("だい", "第"), new("1", "1"), new("い", "位")] });
         var k = new Keyboard(history: history, converter: converter);
         k.Type("dai1i ");
@@ -782,7 +791,6 @@ public static class ConversionTests
         Assert.True(index >= 0, "1 の文節にほかの候補: " + string.Join(",", candidates));
         k.SelectCandidate(index);
         k.Press(VirtualKeys.Return);
-        Assert.Equal("①", history.Get("1"), "語の中で選んだ数字は覚えない: " + candidates[index]);
         var alone = new Keyboard(history: history);
         alone.Type("1 ");
         Assert.Equal("①", alone.Showing, "数字だけを変換すると、前に覚えた候補のまま");
@@ -793,7 +801,7 @@ public static class ConversionTests
     {
         // 覚えた 1 → ① から、打ったままの 1 に選び直したら、次から 1 にする
         var history = new ConversionHistory(null);
-        history.Remember("1", "①");
+        history.Remember("1", "①", ConversionPlace.Alone);
         var k = new Keyboard(history: history);
         k.Type("1 ");
         Assert.Equal("①", k.Showing);

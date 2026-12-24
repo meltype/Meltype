@@ -67,10 +67,10 @@ internal static class LearningPage
 
         void ForgetConversions()
         {
-            var readings = conversions.SelectedItems?.OfType<Conversion>().Select(e => e.Reading).ToList() ?? [];
-            if (readings.Count == 0) return;
-            foreach (var reading in readings) data.ForgetConversion(reading);
-            Pages.Show(message, $"{readings.Count} 語を忘れました。");
+            var selected = conversions.SelectedItems?.OfType<Conversion>().ToList() ?? [];
+            if (selected.Count == 0) return;
+            foreach (var conversion in selected) data.ForgetConversion(conversion.Reading, conversion.Text);
+            Pages.Show(message, $"{selected.Count} 語を忘れました。");
             Reload();
         }
 

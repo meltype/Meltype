@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Meltype.Config;
 
 namespace Meltype.Learning;
@@ -92,15 +93,22 @@ internal sealed class ContextRules
     }
 }
 
+/// <summary>変換した文節が、入力全体か (き)、文の中の一部か (きをみる の き)。同じ読みでも、別々に学習する。</summary>
+internal enum ConversionPlace
+{
+    Alone,
+    InSentence,
+}
+
 /// <summary>
-/// ユーザーが選び直した変換の記録 (Microsoft IME の学習と同じ)。次に同じ読みを変換したとき最初の候補にする。
+/// ユーザーが選び直した変換の記録 (Microsoft IME の学習と同じ)。次に同じ読みを、同じ所 (<see cref="ConversionPlace"/>) で変換したとき最初の候補にする。
 /// %LOCALAPPDATA%\Meltype\conversions.json に「文節の読み → 選んだ文字列」だけを保存する。
 /// </summary>
 internal sealed class ConversionHistory
 {
     private const int MaxEntries = 5000;
     private readonly string? _path;
-    private Dictionary<string, Entry> _entries;
+    private Dictionary<string, Learned> _entries;
     // 保存 (DeferredSaver) はタイマーのスレッドで読むので取る
     private readonly object _gate = new();
     private readonly object _fileGate = new();
@@ -108,19 +116,37 @@ internal sealed class ConversionHistory
     private readonly FileStamp _stamp;
     private (int Version, (string Reading, string Text, DateTime Used, int Order)[] Items)? _index;
 
-    internal sealed class Entry
+    internal sealed record Entry(string Text, DateTime Used);
+
+    /// <summary>1 つの読みの学習。Alone・InSentence の少なくとも 1 つがある。</summary>
+    private sealed record Learned(Entry? Alone, Entry? InSentence)
     {
-        public string Text { get; set; } = "";
-        public DateTime Used { get; set; }
+        /// <summary>一覧に出す学習。どちらの所でも同じ語なら 1 件にする。</summary>
+        public IEnumerable<Entry> Listed => new[] { Alone, InSentence }.OfType<Entry>().GroupBy(e => e.Text, StringComparer.Ordinal).Select(g => g.MaxBy(e => e.Used)!);
+
+        public DateTime Used => Listed.Max(e => e.Used);
+
+        /// <summary>keep に合う学習だけを残したもの。無くなれば null。</summary>
+        public Learned? Where(Func<Entry, bool> keep) =>
+            new Learned(Alone is { } alone && keep(alone) ? alone : null, InSentence is { } inSentence && keep(inSentence) ? inSentence : null) is var left and not (null, null) ? left : null;
     }
 
-    /// <summary>
-    /// 読み reading が、入力全体の読み input の一部で、単独で打ったときと別の変換になるものか (第1位 の 1、GitHubに の に)。
-    /// 1 文字の読みと数字だけの読みは、単独で打って選んだ語 (き → 器、1 → ①) を文の中の同じ読みに使うと誤変換になる (GitHub似、第①位: issue #3005・#3566)。
-    /// 文の中で選んだ語も、単独の読みには覚えない。覚える側と使う側の条件がずれないように、どちらもここで決める。
-    /// </summary>
-    internal static bool IsPartOfInput(string reading, string input) =>
-        (reading.Length == 1 || reading.All(char.IsAsciiDigit)) && reading != input;
+    /// <summary>conversions.json の 1 つの読み。Text・Used は、選んだ所を分けずに覚えていた前のバージョンの形で、読むだけ。</summary>
+    internal sealed class SavedReading
+    {
+        public Entry? Alone { get; set; }
+        public Entry? InSentence { get; set; }
+
+        // null も書き出す。前のバージョンは Text が null の読みを捨てるが、Text が無い読みは空の語として候補に出す
+        public string? Text { get; set; }
+
+        // 前のバージョンは null の日時を読めない
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DateTime? Used { get; set; }
+    }
+
+    /// <summary>読み reading の文節が、入力全体の読み input のどこにあるか。覚える側と使う側の条件がずれないように、どちらもここで決める。</summary>
+    internal static ConversionPlace PlaceOf(string reading, string input) => reading == input ? ConversionPlace.Alone : ConversionPlace.InSentence;
 
     /// <summary>
     /// 前の版が覚えた記号だけの読み (？ ＊ ’ ” ￥) を、打った半角の読み (? * ' " \) にする。今の版は、記号を打った半角のまま読みにする。
@@ -140,19 +166,30 @@ internal sealed class ConversionHistory
         Reload();
     }
 
-    private static Dictionary<string, Entry>? Load(string? path, Config.FileStamp stamp)
+    private static Dictionary<string, Learned>? Load(string? path, Config.FileStamp stamp)
     {
-        var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        var entries = new Dictionary<string, Learned>(StringComparer.Ordinal);
         var read = Config.DataFile.Load(path, "変換の学習データ", content =>
         {
             var loaded = JsonSerializer.Deserialize(content, LearningJsonContext.Default.Conversions);
             // 日時や版から作る語 (StaleWords.IsStale) は、以前の版で覚えてしまったものも使わない。
             // 値・Text が null の読みは捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
-                foreach (var (reading, entry) in loaded)
-                    if (entry?.Text is not null && !StaleWords.IsStale(reading, entry.Text)) entries[TypedSymbolReading(reading)] = entry;
+                foreach (var (reading, saved) in loaded)
+                    if (saved is not null && Parse(reading, saved).Where(e => e.Text is not null && !StaleWords.IsStale(reading, e.Text)) is { } learned) entries[TypedSymbolReading(reading)] = learned;
         }, stamp);
         return read == Config.DataFileRead.Loaded ? entries : null;
+    }
+
+    /// <summary>
+    /// 前のバージョンが覚えた語は、選んだ所が分からないので、どちらの所でも使う。
+    /// 1 文字の読みと数字だけの読みは、文の中で使うと別の語に当たる (1 → ① が 第①位: issue #3005) ので、単独で選んだものとして読む。
+    /// </summary>
+    private static Learned Parse(string reading, SavedReading saved)
+    {
+        if (saved.Text is null) return new(saved.Alone, saved.InSentence);
+        var entry = new Entry(saved.Text, saved.Used ?? default);
+        return new(entry, reading.Length == 1 || reading.All(char.IsAsciiDigit) ? null : entry);
     }
 
     /// <summary>ほかのプロセス (設定アプリ) が conversions.json を書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>
@@ -180,22 +217,31 @@ internal sealed class ConversionHistory
     /// <summary>学習した内容が変わるたびに増える (変換結果のキャッシュを捨てるため)。</summary>
     public int Version { get; private set; }
 
-    public int Count
+    /// <summary><see cref="Entries"/> の件数。</summary>
+    public int Count => Entries().Count;
+
+    public string? Get(string reading, ConversionPlace place)
     {
-        get { lock (_gate) return _entries.Count; }
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(reading, out var learned)) return null;
+            return (place == ConversionPlace.Alone ? learned.Alone : learned.InSentence)?.Text;
+        }
     }
 
-    public string? Get(string reading)
-    {
-        lock (_gate) return _entries.TryGetValue(reading, out var entry) ? entry.Text : null;
-    }
+    /// <summary>place で選んだ変換を覚える。</summary>
+    public void Remember(string reading, string text, ConversionPlace place) =>
+        Remember(reading, text, (learned, entry) => place == ConversionPlace.Alone ? learned with { Alone = entry } : learned with { InSentence = entry });
 
-    public void Remember(string reading, string text)
+    /// <summary>どこで変換しても使う語 (固有名詞の表記: iphone) を覚える。</summary>
+    public void Remember(string reading, string text) => Remember(reading, text, (_, entry) => new(entry, entry));
+
+    private void Remember(string reading, string text, Func<Learned, Entry, Learned> with)
     {
         if (reading.Length == 0 || text.Length == 0 || StaleWords.IsStale(reading, text)) return;
         lock (_gate)
         {
-            _entries[reading] = new Entry { Text = text, Used = DateTime.UtcNow };
+            _entries[reading] = with(_entries.GetValueOrDefault(reading) ?? new(null, null), new Entry(text, DateTime.UtcNow));
             if (_entries.Count > MaxEntries)
             {
                 foreach (var old in _entries.OrderBy(e => e.Value.Used).Take(_entries.Count - MaxEntries * 9 / 10).Select(e => e.Key).ToList())
@@ -208,15 +254,26 @@ internal sealed class ConversionHistory
         _saver.Request();
     }
 
-    public void Forget(string reading)
+    /// <summary>読み reading で text を選んだ学習を、どちらの所からも忘れる (<see cref="Entries"/> の 1 件)。</summary>
+    public void Forget(string reading, string text) => Forget((r, e) => r == reading && e.Text == text);
+
+    /// <summary>forgotten に合う学習を忘れる。忘れた数を、<see cref="Entries"/> の件数で返す。</summary>
+    private int Forget(Func<string, Entry, bool> forgotten)
     {
+        int count;
         lock (_gate)
         {
-            if (!_entries.Remove(reading)) return;
+            count = Listed().Count(e => forgotten(e.Reading, e.Entry));
+            if (count == 0) return 0;
+            _entries = _entries.Select(e => (e.Key, Left: e.Value.Where(entry => !forgotten(e.Key, entry)))).Where(e => e.Left is not null).ToDictionary(e => e.Key, e => e.Left!, StringComparer.Ordinal);
             Version++;
         }
         _saver.WriteNow();
+        return count;
     }
+
+    // _gate の中で呼ぶ
+    private IEnumerable<(string Reading, Entry Entry)> Listed() => _entries.SelectMany(e => e.Value.Listed.Select(entry => (e.Key, entry)));
 
     /// <summary>読みが prefix で始まり prefix より長い、学習した変換の語 (新しく使ったものから。Entries() から探すのと同じ順)。</summary>
     public IEnumerable<string> TextsStartingWith(string prefix)
@@ -227,8 +284,8 @@ internal sealed class ConversionHistory
             if (_index is not { } built || built.Version != Version)
             {
                 var order = 0;
-                var items = _entries.Select(e => (e.Key, e.Value.Text, e.Value.Used, order++)).ToArray();
-                Array.Sort(items, (a, b) => string.CompareOrdinal(a.Key, b.Key));
+                var items = Listed().Select(e => (e.Reading, e.Entry.Text, e.Entry.Used, order++)).ToArray();
+                Array.Sort(items, (a, b) => string.CompareOrdinal(a.Reading, b.Reading));
                 _index = built = (Version, items);
             }
             index = built;
@@ -256,7 +313,7 @@ internal sealed class ConversionHistory
     /// <summary>学習した変換 (読み → 選んだ語) の一覧 (新しく使ったものから)。設定の「学習した語」に出す。</summary>
     public IReadOnlyList<(string Reading, string Text, DateTime Used)> Entries()
     {
-        lock (_gate) return _entries.OrderByDescending(e => e.Value.Used).Select(e => (e.Key, e.Value.Text, e.Value.Used)).ToList();
+        lock (_gate) return Listed().OrderByDescending(e => e.Entry.Used).Select(e => (e.Reading, e.Entry.Text, e.Entry.Used)).ToList();
     }
 
     public void Clear()
@@ -269,28 +326,11 @@ internal sealed class ConversionHistory
         _saver.WriteNow();
     }
 
-    /// <summary>sinceUtc 以後に覚えた (使った) 変換の読み (新しい順)。<see cref="CountSince"/> と <see cref="ForgetSince"/> は同じ一覧を使う。</summary>
-    private List<string> RecentKeys(DateTime sinceUtc)
-    {
-        lock (_gate) return _entries.Where(e => e.Value.Used >= sinceUtc).Select(e => e.Key).ToList();
-    }
-
     /// <summary>sinceUtc 以後に覚えた (使った) 変換の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
-    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count;
+    public int CountSince(DateTime sinceUtc) => Entries().Count(e => e.Used >= sinceUtc);
 
     /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
-    public int ForgetSince(DateTime sinceUtc)
-    {
-        var recent = RecentKeys(sinceUtc);
-        if (recent.Count == 0) return 0;
-        lock (_gate)
-        {
-            foreach (var reading in recent) _entries.Remove(reading);
-            Version++;
-        }
-        _saver.WriteNow();
-        return recent.Count;
-    }
+    public int ForgetSince(DateTime sinceUtc) => Forget((_, e) => e.Used >= sinceUtc);
 
     private bool Write()
     {
@@ -305,7 +345,8 @@ internal sealed class ConversionHistory
                     return true;
                 }
                 string json;
-                lock (_gate) json = JsonSerializer.Serialize(_entries, LearningJsonContext.Default.Conversions);
+                lock (_gate)
+                    json = JsonSerializer.Serialize(_entries.ToDictionary(e => e.Key, e => new SavedReading { Alone = e.Value.Alone, InSentence = e.Value.InSentence }), LearningJsonContext.Default.Conversions);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
                 _stamp.Synced();
             }
