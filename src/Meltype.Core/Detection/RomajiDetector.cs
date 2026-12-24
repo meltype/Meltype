@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
-using System.Collections.Frozen;
 using System.Text;
 using Meltype.Libraries.Lexicon;
 
@@ -11,23 +10,14 @@ namespace Meltype.Detection;
 internal readonly record struct RomajiToken(string Romaji, string Kana);
 
 /// <summary>ローマ字としての解析結果。入力途中 (prefix) を前提にしている。</summary>
-internal sealed record RomajiAnalysis(
-    bool IsValid,
-    IReadOnlyList<RomajiToken> Tokens,
-    string Partial,
-    string? InvalidReason,
-    int StrongYouon,
-    int Tsu,
-    int Sokuon,
-    int LongVowels)
+internal sealed record RomajiAnalysis(bool IsValid, IReadOnlyList<RomajiToken> Tokens, string Partial)
 {
     public string Kana => string.Concat(Tokens.Select(t => t.Kana));
 }
 
 /// <summary>
-/// ローマ字 → かな変換の可能性を評価する (設計書 §13)。
-/// ここで分かるのは「ローマ字として成立するか」と日本語らしい特徴だけで、
-/// 成立しても英語の可能性は残る (kana, sushi, radio)。最終判断は ScoreEngine が行う。
+/// ローマ字 → かな変換の可能性を評価する。
+/// ここで分かるのは「ローマ字として成立するか」だけで、成立しても英語の可能性は残る (kana, sushi, radio)。
 /// </summary>
 internal sealed class RomajiDetector
 {
@@ -80,16 +70,6 @@ internal sealed class RomajiDetector
         ("ずぁ", ["zwa"]), ("ずぃ", ["zwi"]), ("ずぅ", ["zwu"]), ("ずぇ", ["zwe"]), ("ずぉ", ["zwo"]),
     ];
 
-    // 英語の綴りにほぼ現れない拗音 (sha/cha/ja は shut, chat, jam などで普通に出るので除外)。
-    private static readonly FrozenSet<string> StrongYouonKana =
-    [
-        "きゃ", "きゅ", "きょ", "にゃ", "にゅ", "にょ", "ひゃ", "ひゅ", "ひょ", "みゃ", "みゅ", "みょ",
-        "りゃ", "りゅ", "りょ", "ぎゃ", "ぎゅ", "ぎょ", "びゃ", "びゅ", "びょ", "ぴゃ", "ぴゅ", "ぴょ",
-        "ちぇ",
-        "てゃ", "てゅ", "てょ", "でゃ", "でゅ", "でょ", "にぃ", "にぇ",
-        "とぁ", "とぃ", "とぇ", "とぅ", "どぁ", "どぃ", "どぇ", "どぅ",
-    ];
-
     // 変換ボックスでだけ使う綴り (小書き文字・外来音)。英語かどうかの判定には使わない
     // (l / x / v を読めるようにすると hello や live までローマ字として成立してしまう)。
     private static readonly ImmutableArray<(string Kana, ImmutableArray<string> Spellings)> CompositionTable =
@@ -114,7 +94,6 @@ internal sealed class RomajiDetector
     private static readonly SpellingTrie Spellings = new(Pairs(Table));
     // 同じ綴りは後の表が上書きする (CompositionTable を優先する)
     private static readonly SpellingTrie CompositionSpellings = new(Pairs([.. Table, .. CompositionTable]));
-    private static readonly FrozenDictionary<string, ImmutableArray<string>> KanaToSpellings = Table.ToFrozenDictionary(e => e.Kana, e => e.Spellings);
 
     private static IEnumerable<KeyValuePair<string, string>> Pairs(IEnumerable<(string Kana, ImmutableArray<string> Spellings)> table) =>
         table.SelectMany(e => e.Spellings.Select(spelling => KeyValuePair.Create(spelling, e.Kana)));
@@ -188,18 +167,6 @@ internal sealed class RomajiDetector
     /// <summary>語の頭から解析する。final なら確定したときの読み: 末尾の n を ん と読み、ユーザーの表の綴りの打ちかけを待たない (ng → んg)。</summary>
     internal RomajiAnalysis Analyze(string letters, bool final = false) => Analyze(letters, strictStart: true, composition: false, final);
 
-    /// <summary>c 行 (ca / cu / co = か く こ) を k 行に読み替える (ch は そのまま)。英数状態の判定で、fucarete を fukarete として調べるのに使う。</summary>
-    public static string ReadCRow(string letters)
-    {
-        if (!letters.Contains('c')) return letters;
-        var chars = letters.ToCharArray();
-        for (var i = 0; i + 1 < chars.Length; i++)
-        {
-            if (chars[i] == 'c' && chars[i + 1] is 'a' or 'u' or 'o') chars[i] = 'k';
-        }
-        return new string(chars);
-    }
-
     /// <summary>
     /// 変換ボックス用。語の途中から解析し (語頭の「ん」「っ」も許す)、"nn" は Microsoft IME と同じく常に「ん」と読む
     /// (tanni → たんい。こんにちは は konnnichiha)。
@@ -209,17 +176,15 @@ internal sealed class RomajiDetector
     private RomajiAnalysis Analyze(string letters, bool strictStart, bool composition, bool final)
     {
         var tokens = new List<RomajiToken>();
-        int strongYouon = 0, tsu = 0, sokuon = 0, longVowels = 0;
         var i = 0;
         var s = letters;
 
-        RomajiAnalysis Invalid(string reason) =>
-            new(false, tokens.ToArray(), "", reason, strongYouon, tsu, sokuon, longVowels);
+        RomajiAnalysis Invalid() => new(false, tokens.ToArray(), "");
 
         while (i < s.Length)
         {
             var c = s[i];
-            if (c is < 'a' or > 'z') return Invalid($"'{c}' は英字ではない");
+            if (c is < 'a' or > 'z') return Invalid();
 
             // ユーザーのローマ字の表は、ん・っ の読み方を含めて組み込みの綴りより優先する (AZIK の kk = きん)
             if (_custom is not null && MatchCustom(s, i) is { } custom)
@@ -234,9 +199,8 @@ internal sealed class RomajiDetector
                 // ユーザーの表の綴りの打ちかけ (ngh の ng) なら、「ん」と読まずに続きを待つ (issue #979)。
                 // 組み込みの綴りとして完成している語 (ka など) は待たない。対象は ん・っ だけ。
                 // 語頭の「ん」をはじく確認 (strictStart) は待つ処理より先。表を登録していても語頭の ng ははじく (issue #979 レビュー)
-                if (i == 0 && strictStart) return Invalid("語頭の「ん」");
-                if (CustomWaiting(s, i, final) is { } nWaiting)
-                    return new RomajiAnalysis(true, tokens.ToArray(), nWaiting, null, strongYouon, tsu, sokuon, longVowels);
+                if (i == 0 && strictStart) return Invalid();
+                if (CustomWaiting(s, i, final) is { } nWaiting) return new RomajiAnalysis(true, tokens.ToArray(), nWaiting);
                 var consumed = SyllabicNLength(s, i, composition);
                 tokens.Add(new RomajiToken(s.Substring(i, consumed), "ん"));
                 i += consumed;
@@ -247,11 +211,9 @@ internal sealed class RomajiDetector
             {
                 // ユーザーの表の綴りの打ちかけ (kkq の kk) なら、「っ」と読まずに続きを待つ (issue #979)
                 // 語頭の「っ」をはじく確認 (strictStart) は待つ処理より先。表を登録していても語頭の kk ははじく (issue #979 レビュー)
-                if (i == 0 && strictStart) return Invalid("語頭の「っ」");
-                if (CustomWaiting(s, i, final) is { } sWaiting)
-                    return new RomajiAnalysis(true, tokens.ToArray(), sWaiting, null, strongYouon, tsu, sokuon, longVowels);
+                if (i == 0 && strictStart) return Invalid();
+                if (CustomWaiting(s, i, final) is { } sWaiting) return new RomajiAnalysis(true, tokens.ToArray(), sWaiting);
                 tokens.Add(new RomajiToken(c.ToString(), "っ"));
-                sokuon++;
                 i += 1;
                 continue;
             }
@@ -260,11 +222,7 @@ internal sealed class RomajiDetector
             var (length, kana) = spellings.Longest(s, i);
             if (kana is not null)
             {
-                var piece = s.Substring(i, length);
-                if (StrongYouonKana.Contains(kana)) strongYouon++;
-                if (piece == "tsu") tsu++;
-                if (kana == "う" && tokens.Count > 0 && EndsWithVowel(tokens[^1].Romaji, 'o', 'u')) longVowels++;
-                tokens.Add(new RomajiToken(piece, kana));
+                tokens.Add(new RomajiToken(s.Substring(i, length), kana));
                 i += length;
                 continue;
             }
@@ -275,14 +233,10 @@ internal sealed class RomajiDetector
                 tokens.Add(new RomajiToken(rest, "ん"));
                 break;
             }
-            if (IsSpellingPrefix(spellings, s, i))
-            {
-                return new RomajiAnalysis(true, tokens.ToArray(), rest, null, strongYouon, tsu, sokuon, longVowels);
-            }
-            return Invalid($"「{rest}」はローマ字として成立しない");
+            return IsSpellingPrefix(spellings, s, i) ? new RomajiAnalysis(true, tokens.ToArray(), rest) : Invalid();
         }
 
-        return new RomajiAnalysis(true, tokens.ToArray(), "", null, strongYouon, tsu, sokuon, longVowels);
+        return new RomajiAnalysis(true, tokens.ToArray(), "");
     }
 
     /// <summary>s の i の n が、後ろに y 以外の子音 (n を含む) が続く「ん」か。</summary>
@@ -317,9 +271,6 @@ internal sealed class RomajiDetector
         return kana is null ? null : new RomajiToken(s.Substring(i, length), kana);
     }
 
-    private static bool EndsWithVowel(string romaji, char a, char b) =>
-        romaji.Length > 0 && (romaji[^1] == a || romaji[^1] == b);
-
     public string ConvertLenient(string letters, bool final)
     {
         var builder = new StringBuilder();
@@ -344,70 +295,5 @@ internal sealed class RomajiDetector
     {
         var analysis = Analyze(letters);
         return analysis.IsValid ? analysis.Kana + analysis.Partial : letters;
-    }
-
-    public IReadOnlyList<string> SpellingVariants(string canonical, int limit = 64)
-    {
-        var analysis = Analyze(canonical, final: true);
-        if (!analysis.IsValid || analysis.Partial.Length > 0) return [canonical];
-
-        var tokens = analysis.Tokens;
-        var results = new List<string>();
-        var builder = new StringBuilder();
-
-        void Walk(int index)
-        {
-            if (results.Count >= limit) return;
-            if (index == tokens.Count)
-            {
-                results.Add(builder.ToString());
-                return;
-            }
-            var mark = builder.Length;
-            foreach (var option in OptionsFor(tokens, index))
-            {
-                builder.Append(option);
-                Walk(index + 1);
-                builder.Length = mark;
-            }
-        }
-
-        Walk(0);
-        if (!results.Contains(canonical)) results.Insert(0, canonical);
-        return results;
-    }
-
-    private static IEnumerable<string> OptionsFor(IReadOnlyList<RomajiToken> tokens, int index)
-    {
-        var token = tokens[index];
-        var next = index + 1 < tokens.Count ? tokens[index + 1] : (RomajiToken?)null;
-        switch (token.Kana)
-        {
-            case "ん":
-                yield return "nn";
-                if (next is null) yield return "n";
-                if (next is { } n && n.Kana != "っ" && n.Romaji.Length > 0 && IsConsonant(n.Romaji[0]) && n.Romaji[0] is not ('n' or 'y'))
-                    yield return "n";
-                if (next is { } nn && nn.Romaji.Length > 0 && nn.Romaji[0] == 'n')
-                    yield return "n";
-                yield break;
-            case "っ":
-                if (next is { } following && KanaToSpellings.TryGetValue(following.Kana, out var spellings))
-                {
-                    foreach (var first in spellings.Select(s => s[0]).Distinct())
-                    {
-                        if (IsConsonant(first) && first != 'n') yield return first.ToString();
-                    }
-                }
-                else yield return token.Romaji;
-                yield break;
-            default:
-                if (KanaToSpellings.TryGetValue(token.Kana, out var options))
-                {
-                    foreach (var option in options) yield return option;
-                }
-                else yield return token.Romaji;
-                yield break;
-        }
     }
 }

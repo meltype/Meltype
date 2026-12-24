@@ -119,4 +119,7 @@ chmod u+w "$out/mozc.data"
 cp -f data/installer/credits_en.html "$out/MOZC-CREDITS.html"
 cp -f "$mozc/LICENSE" "$out/MOZC-LICENSE.txt"
 cp -f "$here/MOZC-UT-NOTICE.txt" "$out/"
+# ビルドした mozc.patch・MOZC_COMMIT の写し。linux/build-cli.sh・mac/build.sh が今のものと比べ、
+# パッチや版を変えた後に前の mozc_server を同梱しない (Core の使う Mozc の命令が無いことがある)
+cp -f "$here/mozc.patch" "$here/MOZC_COMMIT" "$out/"
 echo "作成しました: $out/mozc_server・$out/mozc.data"

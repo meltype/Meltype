@@ -27,7 +27,6 @@ internal sealed class TextReading(CompositionTextState state)
     public int KeptUnits { get; set; }
 
     public DisplayMode Mode => State.Mode;
-    public bool KanaInput => State.Options.KanaInput;
     public bool SlashAtStart => State.Options.SlashAtStart;
 
     public TextReading Clone(CompositionTextState state)
@@ -54,21 +53,8 @@ internal static class KeyReader
         return reading;
     }
 
-    /// <summary>
-    /// かな入力の 1 キー。raw はそのキーの英字 (英単語の判定と、英語として見せるときに使う)。
-    /// 濁点・半濁点は直前のかなに付ける (か + ゛ → が)。
-    /// </summary>
-    public static void ReadKana(TextReading state, char raw, char kana)
-    {
-        if (kana is '゛' or '゜' && state.Units.Count > 0 && state.Units[^1].Kana.Length == 1 &&
-            KanaChars.Combine(state.Units[^1].Kana[0], kana) is { } combined)
-        {
-            var last = state.Units[^1];
-            state.Units[^1] = new CompositionUnit(combined.ToString(), last.Raw + raw);
-            return;
-        }
-        state.Units.Add(new CompositionUnit(kana.ToString(), raw.ToString()));
-    }
+    /// <summary>キー以外から入った読みの 1 文字。</summary>
+    public static void ReadReading(TextReading state, char kana) => state.Units.Add(new CompositionUnit(kana.ToString(), kana.ToString()));
 
     public static void ReadKept(TextReading state, TextEnv env, char raw, string kana)
     {
@@ -102,6 +88,24 @@ internal static class KeyReader
         state.Units.RemoveRange(state.Units.Count - 2, 2);
         state.Units.Add(new CompositionUnit("…", "///"));
         return true;
+    }
+
+    /// <summary>
+    /// 続けて打った / の三点リーダー (<see cref="ReadEllipsis"/> の … ……) を、/ を 1 つずつ読んだ中点 (・) に戻した text。打った / の数だけ中点にする (//// → ・・・・)。
+    /// 中点を並べたい文のために変換の候補に出す。raw の / の並びと text の … の並びの数が合わなければ、どれを戻すか決まらないので null。
+    /// </summary>
+    public static string? SlashesAsDots(string text, string raw)
+    {
+        // ReadEllipsis と同じく、: の後ろの / (file:///) は … にしていない
+        var slashes = System.Text.RegularExpressions.Regex.Matches(raw, "(?<!:)/{3,}");
+        var ellipses = System.Text.RegularExpressions.Regex.Matches(text, "…+");
+        if (slashes.Count == 0 || slashes.Count != ellipses.Count) return null;
+        var dots = new StringBuilder(text);
+        for (var i = ellipses.Count - 1; i >= 0; i--)
+        {
+            dots.Remove(ellipses[i].Index, ellipses[i].Length).Insert(ellipses[i].Index, new string('・', slashes[i].Length));
+        }
+        return dots.ToString();
     }
 
     private static void ReadAsciiLetter(TextReading state, TextEnv env, char c)
@@ -142,7 +146,7 @@ internal static class KeyReader
 
     private static void ReadSymbolOrDigit(TextReading state, TextEnv env, char c)
     {
-        if (!state.KanaInput && c is ';' or ':' && env.Detector.Romaji.CustomSymbol(c.ToString()) is { } mapped)
+        if (c is ';' or ':' && env.Detector.Romaji.CustomSymbol(c.ToString()) is { } mapped)
         {
             ReadKept(state, env, c, mapped);
             return;
@@ -194,9 +198,9 @@ internal static class KeyReader
         for (var i = 0; i < state.Units.Count; i++)
         {
             if (state.Units[i] is not { Raw: "-", Kana: "ー" or "-" } hyphen) continue;
-            // すぐ後ろに打ったのが英数字 (かな入力のかなのキーは除く)
+            // すぐ後ろに打ったのが英数字
             var next = i + 1 < state.Units.Count
-                ? state.Units[i + 1] is { Raw: [var c, ..] } unit && (!state.KanaInput || unit.Kana == unit.Raw) ? c : (char?)null
+                ? state.Units[i + 1] is { Raw: [var c, ..] } ? c : (char?)null
                 : state.Pending.Length > 0 ? state.Pending[0] : null;
             var joins = i > 0 && state.Units[i - 1].Raw is [.., var before] && char.IsAsciiLetterOrDigit(before) &&
                 next is { } after && char.IsAsciiLetterOrDigit(after) && TypedMarks.JoinsName(state.Units, i, env);
@@ -225,7 +229,7 @@ internal static class KeyReader
     /// </summary>
     private static void KeepLaughter(TextReading state, TextEnv env)
     {
-        if (state.KanaInput || state.Mode != DisplayMode.Auto) return;
+        if (state.Mode != DisplayMode.Auto) return;
         // 後ろの英字の並びから順に見る (前を入れ替えると後ろの位置がずれるので)
         var end = state.Units.Count;
         var withPending = state.Pending.Length > 0;

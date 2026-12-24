@@ -21,7 +21,7 @@ import {
   stats,
   uploadFile,
 } from "./reports.ts";
-import { siteNav } from "./site-nav.ts";
+import { SITE_FOOTER, siteNav } from "./site-layout.ts";
 import { archive, createIssue, unarchive } from "./triage.ts";
 import {
   addTrial,
@@ -198,6 +198,7 @@ async function page(request: Request, env: Env, url: URL): Promise<Response> {
       .on("[data-report]", new SetAttribute("data-no-attachments", ""));
   return rewriter
     .on("[data-site-nav]", new SetContent(siteNav(url.pathname)))
+    .on("[data-site-footer]", new SetContent(SITE_FOOTER))
     .on('meta[property="og:image"]', new AbsoluteUrl("content", origin))
     .on('meta[property="og:url"]', new AbsoluteUrl("content", origin))
     .on('link[rel="canonical"]', new AbsoluteUrl("href", origin))

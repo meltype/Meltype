@@ -3,7 +3,8 @@
 # 英文の中で英字のまま書く固有名詞。日本語の読みのある社名・サービス名は brands.txt に書く。
 # 日本語の語 (hana, sakura …) と同じ綴りのものや、日本語で書くことが多い日本の社名・作品名 (suzuki, rakuten, mario) は入れない。
 # 本来は空白や記号が入る語 (cocacola, mcdonalds, newyork) は、表記も小文字の綴りのまま書く。
-# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り)
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り [RARE])
+# 綴りが RARE の語は、日本語の語に区切れるときは日本語に譲る (ReadingLattice の RareEnglishCost)
 # IT・サービス
 Google	CLASS PROPER_NOUN	SPELLING google
 iPadOS	CLASS PROPER_NOUN	SPELLING ipados
@@ -219,7 +220,8 @@ Manhattan	CLASS PROPER_NOUN	SPELLING manhattan
 Miami	CLASS PROPER_NOUN	SPELLING miami
 Toronto	CLASS PROPER_NOUN	SPELLING toronto
 Dubai	CLASS PROPER_NOUN	SPELLING dubai
-Doha	CLASS PROPER_NOUN	SPELLING doha
+# Doha は綴りを RARE にする: 〜度は (じゆうど|は・じゅうようど|は) の ど|は より軽く、jiyuudoha が じゆうdoha になっていた (#3132)
+Doha	CLASS PROPER_NOUN	SPELLING doha RARE
 # 人名 (英語圏の名前。日本語の語と同じ綴りのものは除く)
 John	CLASS PROPER_NOUN	SPELLING john
 Michael	CLASS PROPER_NOUN	SPELLING michael

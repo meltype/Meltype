@@ -10,7 +10,7 @@ cask "meltype@pre" do
   conflicts_with cask: "meltype"
 
   depends_on arch: :arm64
-  depends_on macos: :ventura
+  depends_on macos: :sonoma
 
   app "Meltype-mac/Meltype Settings.app"
 

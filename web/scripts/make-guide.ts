@@ -28,6 +28,8 @@ export const PAGES: Page[] = [
   { file: "WINDOWS.md", slug: "windows", title: "Windows" },
   { file: "MACOS.md", slug: "macos", title: "Mac" },
   { file: "LINUX.md", slug: "linux", title: "Linux" },
+  { file: "TTY.md", slug: "tty", title: "端末版" },
+  { file: "ANDROID.md", slug: "android", title: "Android" },
 ];
 
 const pageUrl = (slug: string) => (slug ? `/guide/${slug}/` : "/guide/");
@@ -141,11 +143,7 @@ ${body}
     </article>
     <p class="guide-source">この内容は <a href="${repo}docs/${source}">docs/${source}</a> から作っています。間違いを見つけたら <a href="/report/">問題を報告する</a> から教えてください。</p>
   </main>
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <p class="footer-copy">Copyright (C) 2026 雪代 / Yukishiro・GPL-3.0</p>
-    </div>
-  </footer>
+  <footer class="site-footer" data-site-footer></footer>
 </body>
 </html>
 `;

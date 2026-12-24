@@ -256,14 +256,17 @@ internal abstract record ConvertingAction
         internal override T Match<T>(Cases<T> cases) => cases.CommitThroughClause(this);
     }
 
-    /// <summary>選んだ文節だけを Mode の形にする。文節が 1 つなら使わない (入力中の行の、入力全体の形にする)。</summary>
-    internal sealed record ClauseForm(DisplayMode Mode) : ConvertingAction
+    /// <summary>
+    /// 選んだ文節だけを Mode の形にする。文節が 1 つなら使わない (入力中の行の、入力全体の形にする)。
+    /// Always が false (設定「変換中の F6〜F10 は選んだ文節だけに効かせる」が OFF) なら、文節の区切りを動かした後 (<see cref="ConversionEdits.Resized"/>) だけ使う。
+    /// </summary>
+    internal sealed record ClauseForm(DisplayMode Mode, bool Always) : ConvertingAction
     {
         internal override T Match<T>(Cases<T> cases) => cases.ClauseForm(this);
     }
 
-    /// <summary>選んだ文節だけを、かなだけなら半角カタカナ、それ以外は半角英数にする。文節が 1 つなら使わない。</summary>
-    internal sealed record ClauseHalfWidth : ConvertingAction
+    /// <summary>選んだ文節だけを、かなだけなら半角カタカナ、それ以外は半角英数にする。文節が 1 つなら使わない。Always は <see cref="ClauseForm"/> と同じ。</summary>
+    internal sealed record ClauseHalfWidth(bool Always) : ConvertingAction
     {
         internal override T Match<T>(Cases<T> cases) => cases.ClauseHalfWidth(this);
     }
@@ -286,7 +289,7 @@ internal abstract record ConvertingAction
     }
 }
 
-/// <summary>変換中に文字を打ったとき (ローマ字・かな配列・SKY 配列のどれでも)。</summary>
+/// <summary>変換中に文字を打ったとき (ローマ字・SKY 配列のどちらでも)。</summary>
 internal abstract record TypedAction
 {
     private TypedAction() { }

@@ -18,14 +18,13 @@ internal data class ImeFieldFacts(
     val after: String?,
     val composing: Boolean,
     val traits: List<String> = emptyList(),
-    val canRemove: Boolean = true,
     val selection: String? = null,
     val app: String? = null,
     val showTypingCandidates: Boolean = true,
 )
 
-/** 確定する文字。[removeBefore] があれば、キャレットの前のその長さ (UTF-16) を消してから [text] を入れる (照合は Core が済ませている)。 */
-internal data class ImeCommit(val text: String, val removeBefore: String?, val moveCaretBack: Int)
+/** 確定する文字。 */
+internal data class ImeCommit(val text: String, val moveCaretBack: Int)
 
 /** 一覧は 1 つだけ (変換の候補か予測変換の候補か)。CandidateClicked の番号はこの [items] の番号。 */
 internal data class ImeCandidates(
@@ -35,7 +34,6 @@ internal data class ImeCandidates(
     val colors: List<String?> = emptyList(),
     val numbered: Boolean = false,
     val selectedMeaning: String? = null,
-    val meaningDelayMs: Int = 1500,
 )
 
 /**
@@ -113,7 +111,7 @@ internal object ImeJson {
             JSONObject().apply {
                 put("vk", vk)
                 put("ch", ch)
-                // Android の KeyEvent.scanCode は Linux の evdev キーコードと一致する (JIS かな配列等の物理位置判定に使う)。
+                // Android の KeyEvent.scanCode は Linux の evdev キーコードと一致する (SKY 配列の物理位置判定に使う)。
                 if (scanCode > 0) {
                     put("physical", JSONObject().put("type", "Evdev").put("code", scanCode))
                 }
@@ -194,7 +192,6 @@ internal object ImeJson {
         put("composing", field.composing)
         field.app?.let { put("app", it) }
         put("traits", JSONArray(field.traits))
-        put("canRemove", field.canRemove)
         put("showTypingCandidates", field.showTypingCandidates)
     }
 
@@ -210,7 +207,6 @@ internal object ImeJson {
                 val edit = commits.getJSONObject(i)
                 ImeCommit(
                     text = edit.getString("text"),
-                    removeBefore = if (edit.isNull("removeBefore")) null else edit.getString("removeBefore"),
                     moveCaretBack = edit.getInt("moveCaretBack"),
                 )
             },
@@ -234,7 +230,6 @@ internal object ImeJson {
                 colors = if (colors == null) emptyList() else (0 until colors.length()).map { i -> if (colors.isNull(i)) null else colors.getString(i) },
                 numbered = list.optBoolean("numbered", false),
                 selectedMeaning = if (list.isNull("selectedMeaning")) null else list.optString("selectedMeaning").takeIf { it.isNotEmpty() },
-                meaningDelayMs = list.optInt("meaningDelayMs", 1500),
             )
         },
         clauses = view.getJSONArray("clauses").let { clauses -> (0 until clauses.length()).map { clauses.getString(it) } },

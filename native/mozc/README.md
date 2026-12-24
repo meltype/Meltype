@@ -21,7 +21,7 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の�
 | `MOZC-UT-NOTICE.txt` | Mozc-UT の辞書のライセンスと帰属の表示。`bin\` に置き、配布物で `mozc_server` の隣に同梱する |
 | `bazel-downloader.cfg` | Linux・macOS の Bazel が、GitHub Releases の依存ファイルを公式ミラーからも取得するための設定 |
 | `tests/` | `merge-ut-dictionary.py`・`make-meltype-dictionary.py` のテスト。本物の Mozc も Mozc-UT の辞書も要らない |
-| `bin\` | ビルドした `mozc_server` と `mozc.data` (Git には入れない)。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する。`bin/release/` は `tools/fetch-mozc.ts` が取り出したもの |
+| `bin\` | ビルドした `mozc_server` と `mozc.data` (Git には入れない)。`build-mozc.sh` は、ビルドした `mozc.patch`・`MOZC_COMMIT` の写しも置き、`linux/build-cli.sh`・`mac/build.sh` が今のものと比べる。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する。`bin/release/` は `tools/fetch-mozc.ts` が取り出したもの |
 
 ## Mozc のデータ
 

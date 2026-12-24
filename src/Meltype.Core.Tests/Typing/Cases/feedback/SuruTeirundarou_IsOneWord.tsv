@@ -1,0 +1,11 @@
+# Issue #2953: する の て形 + る (してる) が語にならず、し|てる の 2 語が る|ん を英単語 run にした道 (どうして|run|だろう) に負けていた
+dousiterundarou	どうしてるんだろう
+nanisiterundarou	なにしてるんだろう
+benkyousiterundarou	べんきょうしてるんだろう
+naniwositerundesuka	なにをしてるんですか
+nanisiterunda	なにしてるんだ
+# 英単語の後ろの してる と、してる の後ろの英単語は英語のまま
+debugsiteru	debugしてる
+runsiteru	runしてる
+kakuninsiteruapi	かくにんしてるapi
+pythondarou	pythonだろう

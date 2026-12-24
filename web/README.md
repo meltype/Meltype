@@ -17,7 +17,7 @@ pnpm run dev
 
 ## 使い方ガイド
 
-`/guide/` の使い方ガイドは、`docs/` の利用者向けの文書 (`USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md`) から `scripts/make-guide.ts` で作ります。中身を変えるときは `docs/` の Markdown を直してください (`public/guide/` は作るたびに作り直すので、コミットしません)。
+`/guide/` の使い方ガイドは、`docs/` の利用者向けの文書 (`USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md`・`TTY.md`・`ANDROID.md`) から `scripts/make-guide.ts` で作ります。中身を変えるときは `docs/` の Markdown を直してください (`public/guide/` は作るたびに作り直すので、コミットしません)。
 
 ```bash
 pnpm run guide
@@ -128,7 +128,7 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 フォームはURLで項目を埋められます。`form` (bug / misdetection / idea) か、GitHub のテンプレートの名前の `template` (1-bug.yml など) で種類を選び、他は項目の名前 (`os`・`version`・`environment`・`typed` など) で渡します。
 
 ```text
-https://meltype.moe/report/?form=bug&os=Windows+11&version=1.4.0
+https://meltype.moe/report/?form=bug&os=Windows+11&version=1.9.0
 ```
 
 ## Cloudflare Access

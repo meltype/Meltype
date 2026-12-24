@@ -8,7 +8,6 @@ namespace Meltype.DevTools;
 /// OS に依存しない部分 (Meltype.Core) の調査・計測の CLI。どの OS でも動く。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
-///   dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello … 1 文字ずつの判定理由
 /// 打って変換するもの (--repro・--henkan・--jht・--perf・--expect) は、アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
 /// </summary>
@@ -102,10 +101,6 @@ internal static class Program
             case "--mozc-convert":
                 // 標準入力を Mozc だけで変換する。--reverse は入力から読みを逆変換する。
                 MozcConvert.Run(args.ElementAtOrDefault(1) == "--reverse");
-                return 0;
-            case "--explain":
-                if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-                Explain.Run(args.Skip(1));
                 return 0;
             default:
                 // テストはここに無い (dotnet test src/Meltype.Core.Tests)

@@ -15,6 +15,7 @@ using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using FluentAvalonia.Styling;
 using Meltype.Setup;
 using Path = Avalonia.Controls.Shapes.Path;
 
@@ -62,6 +63,9 @@ internal sealed class SetupWindow : Window
         FontFamily = new FontFamily("avares://MeltypeSettings/Fonts#Zen Maru Gothic");
         Resources.ThemeDictionaries[ThemeVariant.Light] = Palette(dark: false);
         Resources.ThemeDictionaries[ThemeVariant.Dark] = Palette(dark: true);
+        // ハイコントラストでは、ピンクにせず FluentAvalonia の色に戻す (置かないと、ハイコントラストが継承するライトの色になる)
+        Resources.ThemeDictionaries[FluentAvaloniaTheme.HighContrastTheme] =
+            MeltypeTheme.HighContrast(Palette(dark: false).Keys.Cast<string>().Where(key => key != "SetupDanger"), [("SetupDanger", SystemColor.WindowText)]);
         // ボタンはサイトと同じ、丸い端の太字
         Styles.Add(new Style(x => x.OfType<Button>())
         {
