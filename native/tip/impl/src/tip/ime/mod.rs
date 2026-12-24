@@ -40,7 +40,7 @@ use windows::Win32::UI::TextServices::{
     CLSID_TF_CategoryMgr, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, ITfCategoryMgr, ITfCompartment, ITfCompartmentEventSink, ITfCompartmentMgr,
     ITfComposition, ITfCompositionSink, ITfContext, ITfContextComposition, ITfDocumentMgr, ITfEditRecord, ITfKeyEventSink, ITfKeystrokeMgr,
     ITfLangBarItemMgr, ITfRange, ITfSource, ITfTextEditSink, ITfThreadFocusSink, ITfThreadMgr, ITfThreadMgrEventSink, TF_AE_END, TF_ANCHOR_END,
-    TF_GRAVITY_BACKWARD, TF_GTP_INCL_TEXT, TF_PRESERVEDKEY, TF_TMAE_SECUREMODE,
+    TF_GRAVITY_BACKWARD, TF_PRESERVEDKEY, TF_TMAE_SECUREMODE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, GUITHREADINFO, GWLP_USERDATA, GetCursorPos, GetGUIThreadInfo, GetWindowLongPtrW,
@@ -168,8 +168,6 @@ enum Read {
 #[derive(Clone, Copy)]
 struct Passed {
     vk: u8,
-    /// そのキーで入力する印字文字。キャレットの前の文字が変わった最初の通知にだけ添える
-    ch: Option<char>,
     ctrl: bool,
     at: Instant,
 }
@@ -231,7 +229,7 @@ pub struct Ime {
     setting_open: Cell<bool>,
     /// 応答の開閉を、編集セッションを終えてからコンパートメントに入れる
     pending_open: Cell<Option<bool>>,
-    /// 受け取って、まだ離していないキー (離したことも受け取る。押したままなら自動の繰り返し)
+    /// 押下を受け取り、解放の通知をまだ受け取っていないキー。解放もアプリに渡さない。
     eaten: RefCell<[bool; 256]>,
     passed: Cell<Option<Passed>>,
     /// OnTestKeyDown で素通しにしたキー (アプリによっては、このあと OnKeyDown も呼ぶ)
@@ -473,13 +471,6 @@ impl Ime {
         // 終わりの通知 (OnEndEdit) が来るのは、今見ている入力欄だけ (前の入力欄では印を付けない。残ると次のクリックを見逃す)
         if self.is_edit_sink(context) {
             self.own_edit.set(true);
-        }
-    }
-
-    fn forget_passed_char(&self) {
-        if let Some(mut passed) = self.passed.get() {
-            passed.ch = None;
-            self.passed.set(Some(passed));
         }
     }
 }

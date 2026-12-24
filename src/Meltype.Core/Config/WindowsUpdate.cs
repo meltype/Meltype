@@ -140,6 +140,7 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
     /// <summary>
     /// 起動時: ダウンロード済みの新しい版があればインストールを始める (true なら Meltype はそのまま終了する。インストーラーが新しい版を起動する)。
     /// 前回インストールに失敗していた (同じ版のまま起動した) ときは、繰り返さずに failedVersion に入れる。
+    /// enabled (設定 Settings.AutoUpdate) が OFF でも、入れ終えた版の ready.txt は消す。
     /// </summary>
     public bool ApplyStagedAtStartup(bool enabled, bool allowPrerelease, out string? failedVersion)
     {
@@ -158,6 +159,9 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
                     return false;
                 }
             }
+            // 入れ終えた版の記録を残すと、前の版に戻したときに、前の版が起動時に入れ直す (issue #3476)。
+            // インストーラー (setup.exe) は、Meltype を起動した直後でまだ動いていることがあるので、ここでは消さない (次のダウンロードで片付ける)
+            if (File.Exists(ReadyFile) && !IsNewer(File.ReadAllText(ReadyFile).Split('\t')[0])) File.Delete(ReadyFile);
         }
         catch (Exception ex) when (DataFile.IsFileError(ex))
         {

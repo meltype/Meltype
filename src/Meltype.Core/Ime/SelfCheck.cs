@@ -35,7 +35,6 @@ public static class SelfCheck
                 File.Delete(path);
             }
         }),
-        ("判定 (英数状態の検知)", () => ScoreEngine.CreateDefault(() => new Config.Settings()).Evaluate(new DetectionInput("konn", [], false)).Verdict.ToString()),
         ("変換ボックスの英語判定", () =>
         {
             // フロントと同じく ImeHost に打ったキーを送る (変換エンジンは使わない)
@@ -51,6 +50,10 @@ public static class SelfCheck
             ? string.Join(",", words) : throw new InvalidOperationException($"語の辞書を読めていません (しゃおみ → {string.Join(",", words)})")),
         ("文脈の手がかり辞書", () => ContextRules.Load(null).Choose("あつい", "気温", "厚い", _ => null) ?? "(なし)"),
         ("ユーザー辞書", () => new UserDictionary(null).Add("きごうとう", "記号等") ?? "登録できる"),
+        // XML (System.Private.Xml) は、利用者が plist を置いたときと、壊れたファイルの例外を調べるとき (Config.DataFile.IsBrokenContent) にだけ読み込まれる。
+        // ここで読み込まないと、配布用にランタイムを削るときに消え、壊れたファイルがあるだけで起動できなくなる
+        ("ユーザー辞書の plist (XML)", () => UserDictionaryFile.Parse("<plist><array><dict><key>shortcut</key><string>きごうとう</string><key>phrase</key><string>記号等</string></dict></array></plist>"u8.ToArray()).Words is [var word]
+            ? word.Word : throw new InvalidOperationException("plist の語を読めていません")),
         ("変換エンジン (Mozc)", () =>
         {
             var directory = TemporaryDirectory();

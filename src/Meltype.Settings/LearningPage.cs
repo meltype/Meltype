@@ -4,7 +4,6 @@
 using System.Globalization;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Meltype.Config;
 using Meltype.Detection;
@@ -32,22 +31,17 @@ internal static class LearningPage
         var filter = new TextBox { PlaceholderText = "絞り込み (語・読み)", Width = 220 };
         // 読み上げはプレースホルダーを名前として読まない
         AutomationProperties.SetName(filter, "絞り込み");
-        var languages = new ListBox
-        {
-            SelectionMode = SelectionMode.Multiple,
-            MaxHeight = 320,
-            ItemTemplate = new FuncDataTemplate<LearnedLanguage>((e, _) => new TextBlock
-            {
-                Text = e is null ? "" : $"{e.Word}　→　{(e.English ? "英語 (英字のまま)" : "日本語 (かな)")}" +
-                    $"　{e.Count} 回{(e.Active ? "" : "・もう一度で覚える")}　{Date(e.Used)}",
-            }),
-        };
-        var conversions = new ListBox
-        {
-            SelectionMode = SelectionMode.Multiple,
-            MaxHeight = 320,
-            ItemTemplate = new FuncDataTemplate<Conversion>((e, _) => new TextBlock { Text = e is null ? "" : $"{e.Reading}　→　{e.Text}　{Date(e.Used)}" }),
-        };
+        var languages = Pages.List<LearnedLanguage>(320, e => Pages.ListRow(
+            new TextBlock { Text = e.Word },
+            Pages.Hint("→"),
+            new TextBlock { Text = e.English ? "英語 (英字のまま)" : "日本語 (かな)" },
+            new TextBlock { Text = $"{e.Count} 回{(e.Active ? "" : "・もう一度で覚える")}" },
+            Pages.Hint(Date(e.Used))));
+        var conversions = Pages.List<Conversion>(320, e => Pages.ListRow(
+            new TextBlock { Text = e.Reading },
+            Pages.Hint("→"),
+            new TextBlock { Text = e.Text },
+            Pages.Hint(Date(e.Used))));
         var languagesHeading = Pages.Heading("");
         var conversionsHeading = Pages.Heading("");
 

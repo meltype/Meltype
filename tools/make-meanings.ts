@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // ウィクショナリー日本語版 (CC BY-SA 4.0) から、よく使う語の日本語の意味の表 dictionaries/special/meanings.generated.txt を作る。
-// 変換中に候補で止まったとき、その候補の意味を出すのに使う (箸 → 食物を挟む二本一組の棒 …)。
+// 変換中に選んでいる候補の意味を出すのに使う (箸 → 食物を挟む二本一組の棒 …)。
 //   node tools/make-meanings.ts kaikki.org-dictionary-日本語.jsonl dictionaries/special/translations.generated.txt > dictionaries/special/meanings.generated.txt
 // jsonl は kaikki.org (wiktextract) がウィクショナリー日本語版から取り出したもの:
 //   https://kaikki.org/jawiktionary/日本語/index.html

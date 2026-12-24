@@ -383,13 +383,6 @@ size_t byteOffset(const std::string &text, size_t chars) {
     return std::min(i, text.size());
 }
 
-size_t charLength(const std::string &text) {
-    size_t n = 0;
-    for (unsigned char c : text)
-        if ((c & 0xC0) != 0x80) n++;
-    return n;
-}
-
 // 末尾から UTF-16 で back 個戻した位置 (UTF-8 のバイト。fcitx::Text のカーソルはバイトの位置)
 int caretByte(const std::string &text, long long back) {
     size_t position = text.size();
@@ -415,12 +408,10 @@ public:
     // 押している左右の Alt の仮想キーコード (0 なら無し) と、押している間にほかのキーを押したか (ImeCapture.AltKeys)
     int altDown = 0;
     bool altInterrupted = false;
-    // 入力モードの表示 (A / あ) と候補の意味を、本体が決めた時間のあとに消す・出すタイマー
-    std::unique_ptr<fcitx::EventSourceTime> modeTimer, meaningTimer;
+    // 入力モードの表示 (A / あ) を、本体が決めた時間のあとに消すタイマー
+    std::unique_ptr<fcitx::EventSourceTime> modeTimer;
     // 入力欄に入ったときの入力モードを出すまでのタイマー
     std::unique_ptr<fcitx::EventSourceTime> enterTimer;
-    // 意味を出すのを待っている候補 (選んでいる番号と意味)。変わったら待ち直す
-    std::string meaningKey;
     // 変換中の文字 (preedit) を出しているか
     bool preeditVisible = false;
     // 入力欄に入ったときの出来事を送っているか (入力モードの表示を遅らせる)
@@ -666,7 +657,7 @@ private:
             traits += ",\"Password\"";
         return "{\"before\":" + before + ",\"after\":" + after + ",\"selection\":" + selection +
             ",\"composing\":" + boolean(ic->propertyFor(&factory_)->preeditVisible) + ",\"traits\":[" + traits + "]" +
-            (ic->program().empty() ? "" : ",\"app\":" + quote(ic->program())) + ",\"canRemove\":" + boolean(surrounding) + "}";
+            (ic->program().empty() ? "" : ",\"app\":" + quote(ic->program())) + "}";
     }
 
     // 入力モード (A / あ) をカーソル位置に、本体が決めた時間だけ出す (Mozc と同じ入力パネルの枠)
@@ -690,15 +681,8 @@ private:
     void apply(fcitx::InputContext *ic, const Json &result) {
         if (auto *commits = result.get("commits"); commits && commits->kind == Json::Kind::Array) {
             for (const auto &edit : commits->items) {
-                // 確定し直し: 本体がキャレットの前と照合した前の文字 (removeBefore) を、文字数 (コードポイント) で消してから入れる
-                if (!edit.str("removeBefore").empty()) {
-                    const size_t length = charLength(edit.str("removeBefore"));
-                    hidePreedit(ic);
-                    ic->deleteSurroundingText(-static_cast<int>(length), static_cast<unsigned int>(length));
-                } else {
-                    ic->inputPanel().reset();
-                    ic->propertyFor(&factory_)->preeditVisible = false;
-                }
+                ic->inputPanel().reset();
+                ic->propertyFor(&factory_)->preeditVisible = false;
                 if (const auto committed = edit.str("text"); !committed.empty()) ic->commitString(committed);
                 // 確定した文字の中にキャレットを戻す (空の括弧の中など)。fcitx5 からキャレットは動かせないので、← をアプリに送る
                 for (int i = 0; i < edit.integer("moveCaretBack"); i++) {
@@ -738,13 +722,13 @@ private:
         std::string aux;
         for (const auto &part : {view.str("typedKeys"), view.str("spellingSuggestion"), view.str("hint")})
             if (!part.empty()) aux += (aux.empty() ? "" : "　") + part;
-        if (!aux.empty()) panel.setAuxDown(fcitx::Text(aux));
-        auto *state = ic->propertyFor(&factory_);
         const auto *listed = view.get("candidates");
-        if (!listed || listed->kind != Json::Kind::Object) {
-            state->meaningTimer.reset();
-            state->meaningKey.clear();
-        } else {
+        const bool hasList = listed && listed->kind == Json::Kind::Object;
+        // 選んでいる候補の意味は、案内の後ろに続ける (補助の行は 1 行しか無いので、意味で案内を消さない)
+        if (const auto meaning = hasList ? listed->str("selectedMeaning") : std::string(); !meaning.empty())
+            aux += (aux.empty() ? "" : "　") + meaning;
+        if (!aux.empty()) panel.setAuxDown(fcitx::Text(aux));
+        if (hasList) {
             // 注記 (候補の種類など) は候補の後ろに付ける
             auto candidates = listed->strings("items");
             if (const auto *notes = listed->get("notes"); notes && notes->kind == Json::Kind::Array)
@@ -765,16 +749,6 @@ private:
                 list->setGlobalCursorIndex(selected);
             }
             panel.setCandidateList(std::move(list));
-            // 選んでいる候補で止まったら、本体が決めた時間のあとに意味を出す
-            const auto meaning = listed->str("selectedMeaning");
-            const auto key = meaning.empty() ? std::string() : std::to_string(selected) + ":" + meaning;
-            if (key != state->meaningKey) {
-                state->meaningKey = key;
-                state->meaningTimer = key.empty() ? nullptr : after(listed->integer("meaningDelayMs"), [ic, meaning]() {
-                    ic->inputPanel().setAuxDown(fcitx::Text(meaning));
-                    ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
-                });
-            }
         }
         ic->updatePreedit();
         ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
@@ -786,8 +760,6 @@ private:
         ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
         auto *state = ic->propertyFor(&factory_);
         state->preeditVisible = false;
-        state->meaningTimer.reset();
-        state->meaningKey.clear();
     }
 };
 

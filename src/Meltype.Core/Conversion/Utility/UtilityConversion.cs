@@ -25,7 +25,7 @@ internal interface IUtilityConversion
 
 /// <summary>
 /// 変換を始めたときの入力。Reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。
-/// 打った英字は Text.Raw (かな入力では物理キーの表記)。Direct は英数 (Composition の CompositionState.Direct) か。
+/// 打った英字は Text.Raw。Direct は英数 (Composition の CompositionState.Direct) か。
 /// </summary>
 internal sealed record UtilityInput(TypedText Text, string? Reading, bool Direct, UtilityContext Context);
 
@@ -38,6 +38,7 @@ internal sealed record UtilityContext(
     GitHubIssueTitles? GitHubTitles,
     Func<string?> OtherTipVersion,
     string? PrecedingText,
+    UserDictionary? UserDictionary,
     string? SelectionAtStart = null);
 
 internal enum UtilityPlacement
@@ -107,6 +108,8 @@ internal static class UtilityConversions
     /// <summary>ユーティリティ変換の一覧。いくつかが一致したら、この順に候補を並べる。</summary>
     internal static readonly ImmutableArray<IUtilityConversion> All =
     [
+        // 登録した語は、ほかの変換の候補より前
+        new RegisteredReadingConversion(),
         new BracketConversion(),
         new RepeatedPeriodsConversion(),
         new CalculatorConversion(),

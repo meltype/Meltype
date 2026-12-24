@@ -1,0 +1,10 @@
+# #3006: 関東甲信越 の しん (sinn) が英単語の sin になり、関東甲sin熱 になっていた。n を 1 つ省いて打っても同じだった
+kanntoukousinnetu	かんとうこうしんえつ
+kantoukousinnetu	かんとうこうしんえつ
+kanntoukousinnetunotenki	かんとうこうしんえつのてんき
+sinnetuchihou	しんえつちほう
+kousinnsuru	こうしんする
+# sin の後ろの n が 1 つなら ね と読む (こうし + ねつ)
+kousinetu	こうしねつ
+# 三角関数の sin は、記号が続けば英字のまま
+sin(x)desu	sin(x)です
