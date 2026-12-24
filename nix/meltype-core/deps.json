@@ -8,10 +8,5 @@
     "pname": "Grpc.Tools",
     "version": "2.86.0",
     "hash": "sha256-7ZOLjTidKZQvgnJlYqizyxULyazEsXOxymFANmS6WPE="
-  },
-  {
-    "pname": "System.IO.Hashing",
-    "version": "11.0.1",
-    "hash": "sha256-EJGghGkkkd9tieNlBXW3lX5R2sHfg2L7chzmoUdT+zc="
   }
 ]
