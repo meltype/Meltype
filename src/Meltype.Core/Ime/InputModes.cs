@@ -6,7 +6,7 @@ using Meltype.Input;
 
 namespace Meltype.Ime;
 
-/// <summary>キーの読み方 (入力モードを切り替えるキー・修飾キー・仮想キーコード・キーの位置)。状態を読まない関数だけを置き、どの層からも使う。</summary>
+/// <summary>キーの読み方 (入力モードを切り替えるキー・修飾キー・仮想キーコード)。状態を読まない関数だけを置き、どの層からも使う。</summary>
 internal static class InputModes
 {
     /// <summary>CapsLock・NumLock・ScrollLock。</summary>
@@ -33,10 +33,4 @@ internal static class InputModes
         ']' => 0xDD,
         _ => 0x07,
     };
-
-    /// <summary>
-    /// キーの位置 (<see cref="Composition.KeyPress.Position"/>)。物理キーが分からないフロント (端末・Android) と文字の無いキーは、仮想キーコードの位置のキーとみなす
-    /// (Vk を文字から決めたなら、QWERTY のキーボードでその文字を打つキー)。
-    /// </summary>
-    internal static int Position(int vk, PhysicalKey? physical) => physical?.JisPosition() ?? vk;
 }

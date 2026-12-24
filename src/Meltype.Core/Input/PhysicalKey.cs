@@ -8,7 +8,7 @@ namespace Meltype.Input;
 
 /// <summary>
 /// 押した物理キーの、OS のキーコード。キーボード配列 (US・Dvorak など) に左右されない。
-/// SKY 配列は、打った文字でなく物理キーの位置で引く (<see cref="JisPosition"/>)。
+/// キー入力層 (<see cref="KeyLayer"/>) は、配列を打った文字でなく物理キーの位置で引く (<see cref="JisPosition"/>)。
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(Evdev), nameof(Evdev))]

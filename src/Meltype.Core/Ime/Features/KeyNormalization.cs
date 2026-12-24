@@ -6,7 +6,7 @@ using Meltype.Input;
 
 namespace Meltype.Ime.Features;
 
-/// <summary>押したキーを、CapsLock・仮想キーコード・キーの位置を反映した <see cref="SessionKey"/> にして、Turn.Key に入れる。</summary>
+/// <summary>押したキーを、CapsLock・仮想キーコードを反映した <see cref="SessionKey"/> にして、Turn.Key に入れる。</summary>
 internal sealed class KeyNormalization : StatelessMiddleware<SessionCore>
 {
     public override TurnOutput Handle(Turn<SessionCore> turn, Next<SessionCore> next)
@@ -15,7 +15,7 @@ internal sealed class KeyNormalization : StatelessMiddleware<SessionCore>
         var settings = turn.Core.Settings;
         var key = CapsLockApplied(original, settings);
         var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : InputModes.VirtualKeyOf(key.Ch);
-        return next(turn with { Key = new SessionKey(key, vk, InputModes.Position(vk, key.Physical)) });
+        return next(turn with { Key = new SessionKey(key, vk) });
     }
 
     /// <summary>

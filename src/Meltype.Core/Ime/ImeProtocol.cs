@@ -177,7 +177,7 @@ public sealed record ImeKey
 {
     public int Vk { get; init; }
     public int Ch { get; init; }
-    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、SKY 配列は Vk の位置のキーとみなす。</summary>
+    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、配列 (SKY 配列) は Vk の位置のキーとみなす。</summary>
     public PhysicalKey? Physical { get; init; }
     public bool Shift { get; init; }
     public bool Ctrl { get; init; }

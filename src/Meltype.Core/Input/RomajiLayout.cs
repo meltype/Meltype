@@ -13,11 +13,11 @@ public enum RomajiLayout
     [System.ComponentModel.Description("SKY 配列")] Sky,
 }
 
-/// <summary>SKY 配列: QWERTY の位置のキーを、ローマ字の綴りにする (issue #1415)。</summary>
+/// <summary>SKY 配列の表 (<see cref="KeyLayout.Table"/>): QWERTY の位置のキーを、ローマ字の綴りにする。</summary>
 internal static class SkyLayout
 {
     // 二重母音・撥音のキーは、そのまま読めるローマ字にする (ん は nn。un + a が う + な にならないように)
-    private static readonly FrozenDictionary<int, string> Keys = new Dictionary<int, string>()
+    public static readonly FrozenDictionary<int, string> Keys = new Dictionary<int, string>()
     {
         [0x51] = ",", [0x57] = "w", [0x45] = "r", [0x52] = "m", [0x54] = "h",
         [0x59] = "uu", [0x55] = "ai", [0x49] = "ou", [0x4F] = ".", [0x50] = "ei",
@@ -26,7 +26,4 @@ internal static class SkyLayout
         [0x5A] = "p", [0x58] = "d", [0x43] = "z", [0x56] = "g", [0x42] = "b",
         [0x4E] = "unn", [0x4D] = "ann", [0xBC] = "onn", [0xBE] = "inn", [0xBF] = "enn",
     }.ToFrozenDictionary();
-
-    /// <summary>そのキーのローマ字。SKY 配列のキーでなければ null。</summary>
-    public static string? Romaji(int vk) => Keys.GetValueOrDefault(vk);
 }
