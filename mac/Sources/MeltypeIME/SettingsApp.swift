@@ -5,8 +5,8 @@ import AppKit
 
 /// 設定アプリ (Meltype Settings.app)。install.sh は ~/Applications に、Homebrew は /Applications に入れるので、場所ではなく bundle ID で探す。
 enum SettingsApp {
-    /// この IME と同じ版の設定アプリ。入れ方を変えたあとや、展開した ZIP が残っているときは、
-    /// 同じ bundle ID の別の版もあり、macOS に 1 つ選ばせると古い版が開くことがある (issue #3562)。
+    /// この IME と同じバージョンの設定アプリ。インストール方法を変えたあとや、展開した ZIP が残っているときは、
+    /// 同じ bundle ID の別のバージョンもあり、macOS に 1 つ選ばせると古いバージョンが開くことがある (issue #3562)。
     static var url: URL? {
         guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String else { return nil }
         return find(version: version, in: NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "io.github.yksr-melt.Meltype.Settings"))
@@ -23,7 +23,7 @@ enum SettingsApp {
     static func open(_ url: URL, arguments: [String] = []) {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.arguments = arguments
-        // 別の場所の古い版が開いていても、それを前に出さずに url のアプリを開く
+        // 別の場所の古いバージョンが開いていても、それを前に出さずに url のアプリを開く
         configuration.allowsRunningApplicationSubstitution = false
         NSWorkspace.shared.openApplication(at: url, configuration: configuration)
     }
