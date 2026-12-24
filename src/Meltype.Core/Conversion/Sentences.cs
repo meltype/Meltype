@@ -152,7 +152,7 @@ internal static class Sentences
     private static IEnumerable<IReadOnlyList<Clause>> SentenceCandidates(CompositionTextState text, ConversionEnv env, List<BuiltClauses> alternatives, bool sentences)
     {
         // 案ごと・区間ごとの選び方 (0 番目は案の文節のまま: null)
-        var choices = alternatives.Select(a => a.Spans.Select(span => (IReadOnlyList<List<Clause>?>)[null, .. sentences ? EngineClauses.SentenceClauses(text, env, span) ?? [] : []]).ToList()).ToList();
+        var choices = alternatives.Select(a => a.Spans.Select(span => (IReadOnlyList<List<Clause>?>)[null, .. sentences ? DistinctSentences(EngineClauses.SentenceClauses(text, env, span) ?? [], a.Clauses.Skip(span.Start).Take(span.Count)) : []]).ToList()).ToList();
         var maxSum = alternatives.Count - 1 + choices.Max(spans => spans.Sum(s => s.Count - 1));
         for (var sum = 0; sum <= maxSum; sum++)
         {
@@ -162,6 +162,16 @@ internal static class Sentences
                     yield return Replaced(alternatives[rank], choices[rank], picks);
             }
         }
+    }
+
+    /// <summary>
+    /// 区間の文全体の候補 sentences のうち、文字の列が案の文節 answer とも、前の候補とも違うもの。区間ごとに重複を除くと、組み合わせた文はどれも違う文になり、
+    /// <see cref="WholeSentenceClause"/> は <see cref="MaxSentences"/> 文を作れば止まる (重複が残ると、答えの直しや敬語の書き換えで同じ文になる候補が多いとき、組み合わせをすべて作る)。
+    /// </summary>
+    private static IEnumerable<List<Clause>> DistinctSentences(IEnumerable<List<Clause>> sentences, IEnumerable<Clause> answer)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal) { string.Concat(answer.Select(c => c.First)) };
+        return sentences.Where(s => seen.Add(string.Concat(s.Select(c => c.First))));
     }
 
     /// <summary>区間ごとに 0 以上 counts[i] 未満の番号を選ぶ選び方のうち、番号の和が total のもの (先の区間の番号が小さい順)。</summary>
