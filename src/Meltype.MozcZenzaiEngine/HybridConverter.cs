@@ -29,7 +29,7 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
     // 上限までに答えなかった Mozc の要求 (起動を待っている)。答えるまでは次の要求を待たない
     private Task? _mozcStarting;
     private ZenzaiConverter? _subscribedZenzai;
-    private (int Mozc, ZenzaiConverter? Zenzai, bool CanAnswer) _state;
+    private (int Mozc, bool MozcStarting, ZenzaiConverter? Zenzai, bool CanAnswer) _state;
     private int _generation;
 
     /// <summary>Mozc (mozc_server) があるか (起動できるかは使ってみるまで分からない)。</summary>
@@ -48,7 +48,9 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
         get
         {
             var z = Usable();
-            var state = (mozc.Generation, z, z?.CanAnswer ?? false);
+            // Mozc の起動を待っている間の答えは、Mozc で確かめていない Zenzai の答え。Mozc が答えたら変える (起動中も Mozc の IsAvailable は変わらない)
+            var mozcStarting = Volatile.Read(ref _mozcStarting) is { IsCompleted: false };
+            var state = (mozc.Generation, mozcStarting, z, z?.CanAnswer ?? false);
             lock (_gate)
             {
                 if (state != _state)
@@ -61,26 +63,47 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
         }
     }
 
-    /// <summary>
-    /// 文の変換。Zenzai の答えは、Mozc の文節ごとの候補でつなげて作れるときだけ、その文節に分けて使う (<see cref="MozcConverter.BuildNow"/>)。
-    /// 作れない答え (モデルが読みに無いものを続けた・読みを英字に書き換えた: はーどうぇ → ハードウェアウェア、ざい → Zei) は使わない。
-    /// 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
-    /// Mozc がユーザー辞書の語を含む候補にした文節 (しのが → 紫乃が、とった → 撮った) は、Zenzai の答えで置き換えない (Mozc のコストで選んだ登録語を優先する)。
-    /// その文節を Mozc の答えのままにして Zenzai の答えを作れなければ、Mozc の答えを使う。
-    /// </summary>
+    /// <summary>文の変換。Zenzai・Mozc のどちらが答えるかで、答えの作り方を変える (中の switch の腕ごとのコメント)。</summary>
     public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
     {
-        // Zenzai は Mozc の答えを待たずに取る (取ると起動する。Mozc の起動中も llama-server の起動を進める)
+        // Zenzai と Mozc に同時に頼む。Mozc の答えを待ってから頼むと、起動中の Mozc が上限を使い切ったとき、Zenzai は締め切りを過ぎた要求を遅かったと数えて休む
         var z = Usable();
         if (z is not null) Subscribe(z);
         using var late = new CancellationTokenSource(_budget, _time);
-        if (await Mozc(() => mozc.Segments(hiragana), late.Token).ConfigureAwait(false) is not { } segments) return null;
-        var mozcOnly = segments.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
-        if (z is null || cancel.IsCancellationRequested) return mozcOnly;
-        if (await z.AnswerAsync(hiragana, before, late.Token, cancel).ConfigureAwait(false) is not { } answer) return mozcOnly;
+        var zenzaiAnswer = z?.AnswerAsync(hiragana, before, late.Token, cancel) ?? Task.FromResult<string?>(null);
+        var segments = await Mozc(() => mozc.Segments(hiragana), late.Token).ConfigureAwait(false);
+        var answer = await zenzaiAnswer.ConfigureAwait(false);
+        // 「答えた」で分ける。Zenzai・Mozc が使えても、上限までに答えなければ使えないのと同じ
+        return (answer, segments) switch
+        {
+            // どちらも答えない (Mozc が起動中・落ちた・無い、Zenzai が OFF・起動中・休んでいる): かなのまま
+            (null, null) => null,
+            // Mozc だけ: Mozc の答え
+            (null, { } mozcOnly) => MozcAnswer(mozcOnly),
+            // Zenzai だけ (Mozc が起動中・落ちた): かなのままだと壊れて見えるので、Mozc の候補で確かめずに読み全体を 1 つの文節で出す。
+            // 漢字は確かめられない (#3007 のハルシネーションも出る) ので、かなが読みと合う答え (IsPlausible) だけにする。
+            // Mozc の起動を待っている間は Generation が違うので、Mozc が答えたら控えを捨てて、確かめた答えに作り直す
+            ({ } unverified, null) => ZenzaiConverter.IsPlausible(hiragana, unverified, isEnglishWord) ? [new ConversionClause(hiragana, unverified, Zenzai: true)] : null,
+            // 両方: Zenzai の答えを Mozc の候補で作れれば使う (VerifiedAnswer)。作れなければ Mozc の答え
+            ({ } verified, { } both) => VerifiedAnswer(hiragana, verified, both) ?? MozcAnswer(both),
+        };
+    }
+
+    private static List<ConversionClause> MozcAnswer(IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)> segments) =>
+        [.. segments.Select(s => s.Clause with { Candidates = s.Candidates })];
+
+    /// <summary>
+    /// Zenzai の答えは、Mozc の文節ごとの候補でつなげて作れるときだけ、その文節に分けて使う (<see cref="MozcConverter.BuildNow"/>)。
+    /// 作れない答え (モデルが読みに無いものを続けた・読みを英字に書き換えた: はーどうぇ → ハードウェアウェア、ざい → Zei) は使わない。
+    /// 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
+    /// Mozc がユーザー辞書の語を含む候補にした文節 (しのが → 紫乃が、とった → 撮った) は、Zenzai の答えで置き換えない (Mozc のコストで選んだ登録語を優先する)。
+    /// その文節を Mozc の答えのままにして Zenzai の答えを作れなければ null。
+    /// </summary>
+    private List<ConversionClause>? VerifiedAnswer(string hiragana, string answer, IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)> segments)
+    {
         var built = Build(mozc, hiragana, answer, segments);
         if (built is null && DropUntypedReading(mozc, hiragana, answer, isEnglishWord) is { } dropped) built = Build(mozc, hiragana, dropped, segments);
-        return built?.Select(c => DropUntypedSentenceEnd(c) with { Zenzai = true }).ToList() ?? mozcOnly;
+        return built?.Select(c => DropUntypedSentenceEnd(c) with { Zenzai = true }).ToList();
     }
 
     /// <summary>Zenzai の答え answer を Mozc の文節ごとの候補で作った文節 (<see cref="ConvertAsync"/>)。作れなければ null。segments は読み全体を Mozc が変換した文節。</summary>
