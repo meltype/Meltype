@@ -814,8 +814,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 hasLoanwordSound = LoanwordSounds.Any(sound => reading.Contains(sound, StringComparison.Ordinal));
             // 外来語の表記に無い小書きの母音 (nebula の ぶぁ・swap の すぁ・log の ぉ) は、英単語の綴りをローマ字で読んだもの
             if (!hasLoanwordSound && reading.AsSpan().IndexOfAny(SmallVowels) >= 0) continue;
-            list.Edges.Add((new LatticeEdge(start, prepared.RawOffsets[k + 1], false, reading, true, false),
-                Math.Max(UnknownKanaCost, LoanwordMoraCost * reading.Count(c => !KanaChars.IsSmallKana(c))) + (hasLoanwordSound ? 0 : PlainLoanwordCost)));
+            list.AddLoanword(prepared.RawOffsets[k + 1], reading,
+                Math.Max(UnknownKanaCost, LoanwordMoraCost * reading.Count(c => !KanaChars.IsSmallKana(c))) + (hasLoanwordSound ? 0 : PlainLoanwordCost));
         }
     }
 
@@ -841,8 +841,14 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 cost = double.IsNaN(cost) ? unknownCost : Math.Min(cost, unknownCost);
                 First = false;
             }
-            if (!double.IsNaN(cost)) Edges.Add((edge, cost + CRowCost * CRowSpellings(text, start, end)));
+            if (!double.IsNaN(cost)) AddKana(edge, cost);
         }
+
+        /// <summary>辞書に無いカタカナ語。</summary>
+        public void AddLoanword(int end, string reading, double cost) => AddKana(new LatticeEdge(start, end, false, reading, true, false), cost);
+
+        // c で打ったか行 (cube の cu) は、かなより英単語の綴りのことが多いので、どの読みの候補でも重くする
+        private void AddKana(LatticeEdge edge, double cost) => Edges.Add((edge, cost + CRowCost * CRowSpellings(text, start, edge.End)));
 
         /// <summary>する の活用を打っている途中 (commit|す) を、入力の最後までの名詞に付く付属語にする。</summary>
         public void AddSuruPrefix(string kana) => Edges.Add((new LatticeEdge(start, text.Length, false, kana, true, true), JapaneseWordCost));
