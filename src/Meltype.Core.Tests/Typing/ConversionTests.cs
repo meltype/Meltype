@@ -605,25 +605,24 @@ public static class ConversionTests
             Assert.Equal(expected, space.Showing, typed + ": Space で変換");
             var live = new Keyboard(live: true, history: history, converter: new KiConverter());
             live.Type(typed);
-            Assert.DoesNotContain('器', live.Showing);
+            Assert.False(live.Showing!.Contains('器'), typed + ": ライブ変換: " + live.Showing);
         }
     }
 
     [Fact]
     public static void Learning_SingleCharacterChosenInsideAnInputIsNotLearned()
     {
-        // 文の中の き で 気 を選んでも、単独の き → 器 を上書きしない。その文節まで確定した (Shift+Enter) ときも同じ
+        // 文の中の き で 気 を選んでも、単独の き → 器 を上書きしない。Shift+Enter でその文節まで確定したときも同じ
         foreach (var partial in new[] { false, true })
         {
             var history = new ConversionHistory(null);
             history.Remember("き", "器");
-            var k = new Keyboard(history: history, converter: new KiConverter());
+            var k = new Keyboard(history: history, converter: new KiConverter()) { PartialCommit = partial };
             k.Type("kiwomiru ");
             Assert.Equal("木|を見る", string.Join("|", k.Host.View!.Clauses!));
             k.SelectCandidate(k.Host.View!.Candidates.ToList().IndexOf("気"));
-            if (partial) k.TypeKeys((VirtualKeys.Return, true));
-            else k.Press(VirtualKeys.Return);
-            Assert.True(k.Host.Document.StartsWith('気'), "確定した文字: " + k.Host.Document);
+            k.TypeKeys((VirtualKeys.Return, true));
+            Assert.Equal(partial ? "気" : "気を見る", k.Host.Document);
             Assert.Equal("器", history.Get("き"), partial ? "途中まで確定" : "すべて確定");
         }
     }
