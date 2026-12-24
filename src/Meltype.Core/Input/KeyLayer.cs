@@ -81,7 +81,8 @@ internal static class InputLayouts
             if (cells[1].StartsWith("S+", StringComparison.Ordinal)) table.Shifted[KeyOf(cells[1][2..])] = value;
             else if (cells[1].Split('+') is [var shift, var key]) table.Chords[(KeyOf(shift), KeyOf(key))] = value;
             else if (cells[1].Split(' ') is [var prefix, var next]) table.Prefixed[(KeyOf(prefix), KeyOf(next))] = value;
-            else table.Singles[KeyOf(cells[1])] = value;
+            else if (cells[1].Split(' ') is [var single]) table.Singles[KeyOf(single)] = value;
+            else throw new FormatException($"input-layouts.txt: 前置シフトは 2 キーまで ({cells[1]})");
         }
         return tables.ToFrozenDictionary(e => e.Key, e => (KeyLayout)new KeyLayout.Table(new KeyTable(
             e.Value.Singles.ToFrozenDictionary(), e.Value.Prefixed.ToFrozenDictionary(), e.Value.Chords.ToFrozenDictionary(), e.Value.Shifted.ToFrozenDictionary())));

@@ -43,6 +43,34 @@ public static class KanaInputTests
     }
 
     [Fact]
+    public static void Jis_BackspaceRereadsSoundMarks()
+    {
+        // BackSpace は最後の音を読み直して消す。半濁点を付けた音 (F [ = ぱ) は 1 音で消し、付かない ゛ (E @ = い゛) は ゛ だけを消す
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type("tf[");
+        Assert.Equal("かぱ", k.Showing);
+        k.Press(VirtualKeys.Back);
+        Assert.Equal("か", k.Showing);
+        var j = new Keyboard { Layout = InputLayout.Jis };
+        j.Type("e@");
+        Assert.Equal("い゛", j.Showing);
+        j.Press(VirtualKeys.Back);
+        Assert.Equal("い", j.Showing);
+    }
+
+    [Fact]
+    public static void Nicola_PendingKeyComesOutWhenSwitchingToAlphanumeric()
+    {
+        // F を保留したまま英数キーを押すと、保留していた け を入れてから確定して英数にする
+        var k = new Keyboard { Layout = InputLayout.Nicola };
+        k.Type("j");
+        k.Key('F');
+        k.Key(VirtualKeys.OemAttn);
+        Assert.Equal("とけ", k.Host.Document);
+        Assert.True(k.Direct);
+    }
+
+    [Fact]
     public static void Nicola_ChordWithThumbKey()
     {
         // F だけは け、F と左親指 (無変換) を重ねて押すと ゅ、右親指 (変換) は げ

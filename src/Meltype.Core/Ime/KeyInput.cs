@@ -32,31 +32,33 @@ internal static class KeyInput
         // 英数と、英数で通るコードの行では配列を使わない (キーはそのまま CodeLineKeys などに渡す)
         var layout = turn.Active && core.ShowsJapanese() && core.Settings.Enabled ? KeyLayout.Of(core.Settings.InputLayout) : KeyLayout.NoLayout;
         var (stepped, strokes) = KeyLayer.Step(layout, state, fact);
-        return (stepped, Run(after, strokes, next));
+        // after は、出来事をそのまま渡す打鍵の、後ろの段の出来事
+        return (stepped, Run(strokes, after.Key is not null, stroke => next(stroke is Stroke.Through ? after : after with { Event = EventOf(stroke, after.Key) }),
+            () => core.Unchanged()));
     }
 
     /// <summary>
-    /// 打鍵を順に後ろの段に渡し、確定をつなげた結果を返す。出来事のキーをアプリに通すか (consumed) は、出来事をそのまま渡した打鍵の結果で決め、
-    /// そのまま渡す打鍵が無ければ配列が受け持った (通さない)。
-    /// 押したキーから作った英字キー (SKY 配列) を後ろの段が通したら (コードの行・英語の自動判定で英字のまま通す所)、押したキーをそのままアプリに通し、残りの英字キーは渡さない。
+    /// 打鍵を順に後ろの段に渡し (send)、確定をつなげた結果を返す。打鍵が無ければ unchanged の結果。
+    /// 出来事のキーをアプリに通すか (consumed) は、出来事をそのまま渡した打鍵の結果で決め、そのまま渡す打鍵が無ければ配列が受け持った (通さない)。
+    /// 押したキー (fromPress は出来事がキーの押下か) から作った英字キー (SKY 配列) を後ろの段が通したら (英語の自動判定で英字のまま通す所)、
+    /// 押したキーをそのままアプリに通し、残りの打鍵は渡さない。
     /// </summary>
-    /// <param name="turn">出来事をそのまま渡すときの、後ろの段の出来事。</param>
-    private static TurnOutput Run(Turn turn, IEnumerable<Stroke> strokes, Next<Turn> next)
+    internal static TurnOutput Run(IEnumerable<Stroke> strokes, bool fromPress, Func<Stroke, TurnOutput> send, Func<TurnOutput> unchanged)
     {
         var outputs = new List<TurnOutput>();
         var consumed = true;
         foreach (var stroke in strokes)
         {
-            var output = next(stroke is Stroke.Through ? turn : turn with { Event = EventOf(stroke, turn.Key) });
+            var output = send(stroke);
             outputs.Add(output);
             if (stroke is Stroke.Through) consumed = output.Result.Consumed;
-            else if (stroke is Stroke.Key && turn.Key is not null && !output.Result.Consumed)
+            else if (stroke is Stroke.Key && fromPress && !output.Result.Consumed)
             {
                 consumed = false;
                 break;
             }
         }
-        var last = outputs.Count > 0 ? outputs[^1] : new TurnOutput(turn.Core.Unchanged());
+        var last = outputs.Count > 0 ? outputs[^1] : unchanged();
         return last with { Result = last.Result with { Consumed = consumed, Commits = [.. outputs.SelectMany(output => output.Result.Commits)] } };
     }
 

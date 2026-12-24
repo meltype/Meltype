@@ -31,6 +31,17 @@ public static class SkyLayoutTests
     }
 
     [Fact]
+    public static void SkyLayout_PassedLetterPassesThePressedKey()
+    {
+        // $skill の名前の続き (英字をアプリに直接渡す所) では、Y のキーの最初の英字 u を渡すので、押したキー (Y) をそのままアプリに通し、残りの u は入れない
+        var k = new Keyboard { Layout = InputLayout.Sky };
+        k.Host.Document = "$";
+        k.Type("y");
+        Assert.Null(k.Showing);
+        Assert.Equal("$y", k.Host.Document);
+    }
+
+    [Fact]
     public static void SkyLayout_DetectionReadsReplacedLetters()
     {
         // 英語の判定は、押したキーの英字 (s h) でなく、配列で置き換えた英字 (t u) を読む

@@ -110,6 +110,62 @@ public static class KeyLayerTests
     }
 
     [Fact]
+    public static void Nicola_ChordWindowIncludesItsEnd()
+    {
+        // 同時打鍵の窓は 100ms ちょうどまで (L+F = ゅ)。101ms は窓の外で、F は単打 (け)
+        Assert.Equal("ゅ", Run(InputLayout.Nicola, Down('F', 0), Down(L, KeyLayer.ChordWindowMs)));
+        Assert.Equal("け", Run(InputLayout.Nicola, Down('F', 0), Down(L, KeyLayer.ChordWindowMs + 1)));
+        // シフトのキーが後でも同じ窓 (中指NICOLA: J のあと D = お、101ms なら J は単打で と)
+        Assert.Equal("お", Run(InputLayout.NakayubiNicola, Down('J', 0), Down('D', KeyLayer.ChordWindowMs)));
+        Assert.Equal("と", Run(InputLayout.NakayubiNicola, Down('J', 0), Down('D', KeyLayer.ChordWindowMs + 1)));
+    }
+
+    [Fact]
+    public static void Nicola_HeldThumbRepeatsTheShiftedKey()
+    {
+        // 親指キーを押したまま文字キーを長押しすると、シフトした文字を繰り返す (L + F 長押し = ゅ ゅ)
+        Assert.Equal("ゅ ゅ", Run(InputLayout.Nicola, Down(L, 0), Down('F', 30), Down('F', 530, repeat: true)));
+    }
+
+    [Fact]
+    public static void Nicola_PendingKeyComesOutWhenTheLayoutTurnsOff()
+    {
+        // 保留中に配列を使わなくなった (英数にした) ら、保留していた文字を出してから出来事を流す
+        var (state, _) = KeyLayer.Step(KeyLayout.Of(InputLayout.Nicola), KeyLayerState.Empty, Down('F', 0));
+        var (after, strokes) = KeyLayer.Step(KeyLayout.NoLayout, state, Down(VirtualKeys.OemAttn, 30));
+        Assert.Equal(new Stroke[] { new Stroke.Kana("け"), new Stroke.Through() }, strokes.ToArray());
+        Assert.Equal(KeyLayerState.Empty, after);
+    }
+
+    [Fact]
+    public static void Tsuki_KeyMissingAfterPrefixInputsNothing()
+    {
+        // 月配列の D : は表に無い (: の単打は ち)。前置シフトの次の、表に無い並びは何も入れず、次の : は単打
+        Assert.Equal("ち", Run(InputLayout.Tsuki, Down('D'), Up('D'), Down(0xBA), Up(0xBA), Down(0xBA)));
+    }
+
+    [Fact]
+    public static void Tapped_KeysActAsPressedAndReleased()
+    {
+        // 離したことが届かないキー (端末・Android の画面のキー) は、押してすぐ離したとみなす: 文字キーは保留せずに単打、親指キーは単独押し
+        static KeyFact.Press Tap(int position) => new(position, Shift: false, Plain: true, Repeat: false, Time: 0, Tapped: true);
+        Assert.Equal("け", Run(InputLayout.Nicola, Tap('F')));
+        Assert.Equal($"[{L:X}]", Run(InputLayout.Nicola, Tap(L)));
+        // 配列に無いキーは、押下を 1 回だけそのまま使う
+        Assert.Equal("↓", Run(InputLayout.Nicola, Tap(VirtualKeys.Return)));
+    }
+
+    [Fact]
+    public static void Table_RejectsMalformedRows()
+    {
+        // 前置シフトは 2 キーまで。知らないキーの名前 (大文字の Q) と、かなでも英字キーの列でもない値は読めない
+        Assert.Throws<FormatException>(() => InputLayouts.Load("Tsuki\td k j\tあ"));
+        Assert.Throws<FormatException>(() => InputLayouts.Load("Jis\tQ\tた"));
+        Assert.Throws<FormatException>(() => InputLayouts.Load("Sky\tq\ta1"));
+        Assert.Throws<FormatException>(() => InputLayouts.Load("Sky\tq\taあ"));
+    }
+
+    [Fact]
     public static void NakayubiNicola_MiddleFingerShift()
     {
         // 中指NICOLA: D を押したまま窓の中で J を押すと右シフト (D+J = お)。窓を過ぎたら単打 (て と)

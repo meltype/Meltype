@@ -117,6 +117,12 @@ public static class SettingsJsonTests
             ("{\"SettingsVersion\":18,\"InputStyle\":1,\"KanaLayout\":6}", Meltype.Input.InputLayout.Tsuki2263),
             ("{\"SettingsVersion\":19,\"InputStyle\":\"Romaji\",\"KanaLayout\":\"Tron\"}", Meltype.Input.InputLayout.Qwerty),
             ("{\"SettingsVersion\":19,\"InputStyle\":\"Both\",\"KanaLayout\":\"Tron\"}", Meltype.Input.InputLayout.Qwerty),
+            // 入力方式とかな配列は、名前と番号のどちらで書いてあっても読む (InputStyle: Romaji 0・Kana 1・Both 2。KanaLayout: Jis 0〜Tron 5・Tsuki2263 6)
+            ("{\"SettingsVersion\":19,\"InputStyle\":1,\"KanaLayout\":\"Hana\"}", Meltype.Input.InputLayout.Hana),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Kana\",\"KanaLayout\":4}", Meltype.Input.InputLayout.NakayubiNicola),
+            // 「両方を判定」(Both) はローマ字入力にする (ローマ字の配列は残す)
+            ("{\"SettingsVersion\":19,\"InputStyle\":2,\"KanaLayout\":3}", Meltype.Input.InputLayout.Qwerty),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Both\",\"RomajiLayout\":\"Sky\"}", Meltype.Input.InputLayout.Sky),
             ("{\"SettingsVersion\":19}", Meltype.Input.InputLayout.Qwerty),
         })
         {
