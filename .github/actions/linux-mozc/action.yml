@@ -1,5 +1,5 @@
 # Linux 向けの mozc_server をランナーの CPU に合わせてビルドし、native/mozc/bin/linux/ に配置する。
-# linux-native・pr-expectations.yml・core.yml (テストと精度比較)・bot.yml から利用する。
+# linux-native・core.yml (テストと精度比較)・bot.yml から利用する。
 # Bazel のビルドキャッシュはワークフロー間で共有する。
 name: linux-mozc
 description: Build mozc_server for Linux
