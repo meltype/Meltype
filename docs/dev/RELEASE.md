@@ -133,7 +133,8 @@ Windows は `Build-Package.ps1` が、入っている最新の 10.0 のランタ
 ## GitHub の設定
 
 - Settings → Security → **Private vulnerability reporting** を ON にする ([SECURITY.md](../../SECURITY.md) の報告先)
-- `main` の ruleset で、GitHub Actions の **test**・**core**・**精度の比較**・**CLA v2.0** を必須チェックにする。Merge Queue では方式を merge commit、ビルド並列数を 5、グループサイズを 1〜10、最小サイズを満たすまでの待機を 0 分にする。グループの全項目に必須チェックを要求し、タイムアウトを 60 分にする。
+- `main` の ruleset で、GitHub Actions の **test**・**core**・**CLA v2.0** を必須チェックにする。Merge Queue では方式を merge commit、ビルド並列数を 2、グループサイズを 1〜10、最小サイズを満たすまでの待機を 0 分にする。グループの全項目に必須チェックを要求し、タイムアウトを 60 分にする。
+  ビルド並列数は、GitHub Free プランの同時実行の上限 (20 ジョブ) をキューが占めない数にする。
 - `main` にマージするときは GitHub の Merge Queue を使う。`Depends-On` を記載した PR は、依存先がすべてマージされてからキューに入れる。
 - Bot に GitHub App を使う場合は、`meltype/Meltype` を App のインストール対象に含め、変数 `BOT_APP_ID` と秘密 `BOT_APP_PRIVATE_KEY` を登録する。Cloudflare Workers の報告フォームでも Issue 化には同じ App のインストールが必要。
 - winget のフォークを移した場合は、`WINGET_FORK_OWNER` にフォークの所有者を設定する。既定は従来の `yksr-melt`。`WINGET_TOKEN` に、そのフォークから PR を作れる権限を付ける。

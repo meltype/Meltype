@@ -5,7 +5,7 @@
 name: mac
 
 on:
-  # Core・辞書だけの変更は core.yml のテストと lint.yml の NativeAOT のアナライザーで見るので、ここでは流さない
+  # Core・辞書だけの変更は core.yml のテストと windows.yml の NativeAOT のアナライザーで見るので、ここでは流さない
   pull_request:
     paths:
       - 'mac/**'
@@ -54,20 +54,6 @@ defaults:
     shell: bash
 
 jobs:
-  # mac/ のスクリプトのテスト
-  scripts:
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - name: Test
-        run: node --test mac/Tests/scripts.test.ts
-
   app:
     runs-on: macos-15
     # Bazel のキャッシュが無いとき (MOZC_COMMIT を変えたときなど) は、Mozc を初めからビルドする
@@ -76,6 +62,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # mac/ のスクリプトのテスト。xcrun clang と lsregister を使うので macOS で動かす。
+      # 時間のかかる Mozc と本体のビルドの前に実行し、スクリプトの誤りを先に見つける
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test scripts
+        run: node --test mac/Tests/scripts.test.ts
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x

@@ -135,7 +135,7 @@ Pull Request を作ると、チェックが流れたあとに bot が全文と�
 // Copyright (C) 2026 Meltype Contributors
 ```
 
-Pull Request を作ると「license-header」のチェックが確かめます。手元では `node tools/check-license-headers.ts` で確かめられます。
+Pull Request を作ると、チェック「core」のステップ「ライセンス表記」が確かめます。手元では `node tools/check-license-headers.ts` で確かめられます。
 
 <br>
 
@@ -240,19 +240,13 @@ Pull Request を作ると、変わったものに合わせて次のチェック�
 
 | チェック | 流れるとき | 内容 |
 |---|---|---|
-| test | いつも | Windows 版のテスト、ダミー配布物のインストール・更新・アンインストール |
-| core | いつも | 判定・変換のコアのテスト |
+| test | いつも | Windows 版のテスト、ダミー配布物のインストール・更新・アンインストール、C# のフォーマットと静的解析 |
+| core | いつも | 判定・変換のコアのテスト、ソースファイルの先頭の表記 (上の「ソースファイルの先頭の表記」)、JavaScript・TypeScript のフォーマットと型検査、GitHub の bot のテスト、Meltype IME の Rust 実装のフォーマットと静的解析。`dictionaries/` または `tools/` が変わったときは辞書の形式、判定・変換に関わる変更があるときは PR・マージキューの統合結果とそのベースの精度の比較 |
 | mac / linux / tui | その OS 向けのコード (`mac/`・`linux/`・`tui/`・`src/Meltype.Core.CApi/` など) が変わったとき | その OS 向けのビルドとテスト |
 | web | `web/`・`docs/` が変わったとき | Web のテスト |
-| 辞書の形式 | `dictionaries/` または `tools/` が変わったとき | 辞書の形式 |
-| 精度の比較 | いつも (関連する変更があるとき精度を計測) | PR・マージキューの統合結果とそのベースの判定・変換精度 |
 | 報告の再現 | いつも | 本文の「## 期待する打鍵と変換」の例 |
 | CLA | いつも | 貢献者ライセンス同意 (上の「コードの貢献と貢献者ライセンス同意」) |
-| lint / csharp | いつも | C# のフォーマットと静的解析 |
-| lint / typescript | いつも | JavaScript・TypeScript のフォーマットと型検査、GitHub の bot のテスト |
-| lint / license-header | いつも | ソースファイルの先頭の表記 (上の「ソースファイルの先頭の表記」) |
-| vulnerability / codeql | いつも | セキュリティの解析 |
-| vulnerability / dependencies | いつも | 依存の脆弱性 |
+| codeql | いつも | セキュリティの解析、依存の脆弱性 |
 
 結果は、チェックの「Details」→「Summary」に表で出ます。
 

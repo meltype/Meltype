@@ -153,7 +153,7 @@ dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTest
 変更の前と後の比較:
 
 - 性能: main とブランチで `--perf` を交互に 2 回ずつ動かし、`--perf-compare` の表を PR に貼る ([src/Meltype.Core.DevTools/PERFORMANCE.md](src/Meltype.Core.DevTools/PERFORMANCE.md))
-- 精度: チェック「精度の比較」が、品質テスト・よく使う語の判定を `--accuracy` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
+- 精度: チェック `core` のステップ「精度の比較」が、品質テスト・よく使う語の判定を `--accuracy` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
 
 ## 作業前の準備
 
@@ -182,7 +182,7 @@ dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:Treat
 # ソースファイルの先頭のライセンス・著作権の表記
 node tools/check-license-headers.ts
 
-# Meltype IME の impl (native/tip/impl・Rust) を変更したとき。Linux でも Windows のターゲットを検査できる (CI は lint.yml の rust)
+# Meltype IME の impl (native/tip/impl・Rust) を変更したとき。Linux でも Windows のターゲットを検査できる (CI は core.yml の core のジョブ)
 # Rust の版 (rust-toolchain.toml) とビルドの設定 (.cargo/config.toml) は作業ディレクトリから探すので、そのフォルダーで実行する
 cd native/tip/impl && cargo fmt && cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings && cargo test
 ```
@@ -201,13 +201,17 @@ CI は、前提 (署名の鍵などのシークレット) が無くて手順を�
 
 `mac` のワークフローは、macOS のランナーが足りずに Timeout で失敗することがよくある。
 
-PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core 等を変更した PR とマージキューで、精度の例 (`--accuracy`) を統合結果のベースと比較し、期待のある例が新しく外れたら失敗にする。変更調査や必要な辞書検査の失敗も必須チェックを失敗にする。結果が変わった例は Summary に出力し、全件は Artifacts の `accuracy` の `changes.tsv` にある。
+CI のジョブはランナーごとにまとめる (GitHub Free プランの同時実行の上限は 20 ジョブで、Pull Request 1 本が枠を占めると他の PR が待たされるため)。
+検査を足すときは新しいジョブを作らず、Linux で動くものは core.yml の `core`、Windows で動くものは windows.yml の `test` にステップとして足す。
+
+PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック `core` のステップ「精度の比較」を実行する。「精度の比較」は Core 等を変更した PR とマージキューで、精度の例 (`--accuracy`) を統合結果のベースと比較し、期待のある例が新しく外れたら失敗にする。変更調査や必要な辞書検査の失敗も必須チェックを失敗にする。結果が変わった例は Summary に出力し、全件は Artifacts の `accuracy` の `changes.tsv` にある。
 
 Windows の必須チェック `test` はダミー配布物でのインストール・更新・アンインストールと登録用スクリプトも、PR・マージキューで確かめる。
 
 次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
 
 - `windows` の `mozc`・`package`
+- `linux`・`tui` の `app` の arm64 のビルド (PR は x64 だけ)
 - `linux` の `app` の `.deb` の作成・`rpm` (`rpm-el9` を含む)・`pacman`・`flatpak`
 - `mac` の署名・公証
 - `android-preview` (Android のビルド。手動実行だけ)

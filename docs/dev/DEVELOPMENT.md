@@ -126,7 +126,7 @@ Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版�
 
 ### 精度の比較
 
-Pull Request とマージキューの必須チェック「精度の比較」は、関連する変更があるとき、`--accuracy` で次の 2 種類の例を統合結果とそのベースの両方で確かめます。変更調査や必要な辞書検査に失敗するとチェックも失敗します。
+Pull Request とマージキューの必須チェック `core` のステップ「精度の比較」は、関連する変更があるとき、`--accuracy` で次の 2 種類の例を統合結果とそのベースの両方で確かめます。変更調査や必要な辞書検査に失敗するとチェックも失敗します。
 期待のある例 (品質テスト) で、main で通っていて外れた例と、新しく足して外れた例があれば失敗にします。
 期待の無い例 (よく使う語) を含めて、正解・不正解は同じで結果が変わった例は、Summary に 200 個まで一覧にします (失敗にはしません。全件はログと、成果物 `accuracy` の `changes.tsv` にあります)。
 
@@ -267,4 +267,4 @@ pnpm run format
 pnpm run typecheck
 ```
 
-Core の JSON は NativeAOT でも動くソース生成のシリアライザーを使います。通常のテストだけでなく、C API と設定アプリの AOT 解析も [lint.yml](../../.github/workflows/lint.yml) が行います。
+Core の JSON は NativeAOT でも動くソース生成のシリアライザーを使います。通常のテストだけでなく、C API と設定アプリの AOT 解析も [windows.yml](../../.github/workflows/windows.yml) が行います。
