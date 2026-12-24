@@ -551,12 +551,81 @@ public static class ConversionTests
         Assert.Equal("Meltype", loaded.Lookup("おーとあいえむいー").Single());
     }
     [Fact]
-    public static void Learning_SkipsSingleKana()
+    public static void Learning_SingleCharacterTypedAlone()
+    {
+        // 1 文字の読みは、単独で打って選んだ候補を覚え、次に単独で打ったときに最初の候補にする (#3566)
+        var history = new ConversionHistory(null);
+        var k = new Keyboard(history: history, converter: new KiConverter());
+        k.Type("ki ");
+        Assert.Equal("気", k.Showing);
+        k.SelectCandidate(k.Host.View!.Candidates.ToList().IndexOf("器"));
+        k.Press(VirtualKeys.Return);
+        k.Type("ki ");
+        Assert.Equal("器", k.Showing);
+    }
+
+    [Fact]
+    public static void LearnedSymbolIsUsedWhenTypedAlone()
     {
         var history = new ConversionHistory(null);
-        var k = new Keyboard(history: history);
-        k.Type("ki  \n"); // き を変換して候補を選び直す
-        Assert.Equal(0, history.Count, "1 文字の読みは覚えない (き → 記 が きごうとう まで巻き込むため)");
+        foreach (var (reading, typed, learned) in new[] { ("?", "?", "⁉"), ("、", ",", "・") })
+        {
+            history.Remember(reading, learned);
+            var k = new Keyboard(history: history);
+            k.Type(typed + " ");
+            Assert.Equal(learned, k.Showing, typed);
+        }
+    }
+
+    /// <summary>き を 気 にする変換エンジン。文節の候補に 器 もある。</summary>
+    private sealed class KiConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana == "き" ? "気" : hiragana;
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
+        {
+            "き" => [Ki("気")],
+            "3き" => [new("3", "3"), Ki("期")],
+            "きをみる" => [Ki("木"), new("をみる", "を見る")],
+            _ => [new(hiragana, hiragana)],
+        };
+
+        private static ConversionClause Ki(string text) => new("き", text) { Candidates = [text, "器", "気"] };
+    }
+
+    [Fact]
+    public static void Learning_SingleCharacterIsNotUsedInsideAnInput()
+    {
+        var history = new ConversionHistory(null);
+        history.Remember("き", "器");
+        foreach (var (typed, expected) in new[] { ("3ki", "3期"), ("kiwomiru", "木を見る") })
+        {
+            var space = new Keyboard(history: history, converter: new KiConverter());
+            space.Type(typed + " ");
+            Assert.Equal(expected, space.Showing, typed + ": Space で変換");
+            var live = new Keyboard(live: true, history: history, converter: new KiConverter());
+            live.Type(typed);
+            Assert.DoesNotContain('器', live.Showing);
+        }
+    }
+
+    [Fact]
+    public static void Learning_SingleCharacterChosenInsideAnInputIsNotLearned()
+    {
+        // 文の中の き で 気 を選んでも、単独の き → 器 を上書きしない。その文節まで確定した (Shift+Enter) ときも同じ
+        foreach (var partial in new[] { false, true })
+        {
+            var history = new ConversionHistory(null);
+            history.Remember("き", "器");
+            var k = new Keyboard(history: history, converter: new KiConverter());
+            k.Type("kiwomiru ");
+            Assert.Equal("木|を見る", string.Join("|", k.Host.View!.Clauses!));
+            k.SelectCandidate(k.Host.View!.Candidates.ToList().IndexOf("気"));
+            if (partial) k.TypeKeys((VirtualKeys.Return, true));
+            else k.Press(VirtualKeys.Return);
+            Assert.True(k.Host.Document.StartsWith('気'), "確定した文字: " + k.Host.Document);
+            Assert.Equal("器", history.Get("き"), partial ? "途中まで確定" : "すべて確定");
+        }
     }
 
     // #2111

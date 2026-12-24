@@ -115,20 +115,12 @@ internal sealed class ConversionHistory
     }
 
     /// <summary>
-    /// 覚える読みか。1 文字のかな・英字 (き → 記) を覚えると、関係ない変換 (き + ごうとう) まで巻き込むので 2 文字以上だけ。
-    /// ただし数字・記号の 1 文字 (1 → ①、( → （) は覚える (issue #672)。語の一部の数字は <see cref="IsPartOfWord"/> で除き、
-    /// 英数字と一緒に打った記号は変換する側が打ったままにする (AnswerFixes.KeepTypedSymbols)。
-    /// 読み込むときも同じ条件で選ぶ (違うと、覚えた 1 → ① が再起動で消える: issue #2267)。
+    /// 読み reading が、入力全体の読み input の一部で、単独で打ったときと別の変換になるものか (第1位 の 1、GitHubに の に)。
+    /// 1 文字の読みと数字だけの読みは、単独で打って選んだ語 (き → 器、1 → ①) を文の中の同じ読みに使うと誤変換になる (GitHub似、第①位: issue #3005・#3566)。
+    /// 文の中で選んだ語も、単独の読みには覚えない。覚える側と使う側の条件がずれないように、どちらもここで決める。
     /// </summary>
-    internal static bool IsLearnableReading(string reading) =>
-        reading.Length >= 2 || reading.Length == 1 && reading[0] is < 'ぁ' or > 'ヿ' && !char.IsAsciiLetter(reading[0]);
-
-    /// <summary>
-    /// 数字だけの読み reading が、入力 input の語の一部か (第1位・1日・中1 の 1)。
-    /// 数字だけを打って選んだ 1 → ① と、語の中の 1 は、読みが同じでも別の変換なので、語の中の数字は覚えず、覚えたものも使わない (issue #3005)。
-    /// 覚える側と使う側の条件がずれないように、どちらもここで決める。
-    /// </summary>
-    internal static bool IsPartOfWord(string reading, string input) => reading.All(char.IsAsciiDigit) && input != reading;
+    internal static bool IsPartOfInput(string reading, string input) =>
+        (reading.Length == 1 || reading.All(char.IsAsciiDigit)) && reading != input;
 
     /// <summary>
     /// 前の版が覚えた記号だけの読み (？ ＊ ’ ” ￥) を、打った半角の読み (? * ' " \) にする。今の版は、記号を打った半角のまま読みにする。
@@ -154,11 +146,11 @@ internal sealed class ConversionHistory
         var read = Config.DataFile.Load(path, "変換の学習データ", content =>
         {
             var loaded = JsonSerializer.Deserialize(content, LearningJsonContext.Default.Conversions);
-            // 覚えない読み・日時や版から作る語 (StaleWords.IsStale) は、以前の版で覚えてしまったものも使わない。
+            // 日時や版から作る語 (StaleWords.IsStale) は、以前の版で覚えてしまったものも使わない。
             // 値・Text が null の読みは捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
                 foreach (var (reading, entry) in loaded)
-                    if (entry?.Text is not null && IsLearnableReading(reading) && !StaleWords.IsStale(reading, entry.Text)) entries[TypedSymbolReading(reading)] = entry;
+                    if (entry?.Text is not null && !StaleWords.IsStale(reading, entry.Text)) entries[TypedSymbolReading(reading)] = entry;
         }, stamp);
         return read == Config.DataFileRead.Loaded ? entries : null;
     }

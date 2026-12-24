@@ -53,14 +53,13 @@ public static class MemoryPersistenceTests
     }
 
     [Fact]
-    public static void OneCharacterSymbolConversion_IsKeptAfterRestart()
+    public static void OneCharacterConversion_IsKeptAfterRestart()
     {
-        // 数字・記号の 1 文字 (1 → ①) は覚えるので、読み直しても残す。1 文字のかな (き → 記) は前の版が覚えていても使わない。
         using var directory = new TempDirectory();
         var path = directory.Write("conversions.json", "{\"1\":{\"Text\":\"①\",\"Used\":\"2026-10-07T00:00:00Z\"},\"き\":{\"Text\":\"記\",\"Used\":\"2026-10-07T00:00:00Z\"}}");
         var history = new ConversionHistory(path);
         Assert.Equal("①", history.Get("1"), "数字 1 文字の学習は残る");
-        Assert.Equal(null, history.Get("き"), "かな 1 文字の学習は使わない");
+        Assert.Equal("記", history.Get("き"), "かな 1 文字の学習は残る");
     }
 
     [Fact]

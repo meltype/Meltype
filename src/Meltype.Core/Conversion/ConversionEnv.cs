@@ -44,10 +44,10 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
 
     /// <summary>
     /// ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。
-    /// text は reading を含む入力。語の一部の数字には使わない (<see cref="ConversionHistory.IsPartOfWord"/>)。
+    /// text は reading を含む入力。1 文字の読みと数字だけの読みは、入力全体がその読みのときだけ使う (<see cref="ConversionHistory.IsPartOfInput"/>)。
     /// </summary>
     public string? LearnedConversion(string reading, CompositionTextState text) =>
-        ConversionHistory.IsPartOfWord(reading, text.TypedRaw) ? null : Sources.History?.Get(reading);
+        Sources.History?.Get(reading) is { } learned && !ConversionHistory.IsPartOfInput(reading, TypedText.Of(text, this).AllKana(final: true)) ? learned : null;
 
     /// <inheritdoc/>
     protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
