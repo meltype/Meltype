@@ -33,13 +33,11 @@ public static class WordDictionaryTests
     [Fact]
     public static void EmbeddedDictionaries_ReadingsCanBeTyped()
     {
-        // 読みは打ったかなと完全一致で引くので、打って作れる文字列だけ: ひらがな、記号の読み (/ @ . ast)、
-        // ローマ字入力で全角になる記号 (-> の読みは ー＞)。全角の英数字は打っても出てこない
-        // 英字とかなが混ざる読み (IgGそがいやく・iphone15けーす) は、ASCII の部分を打った文字と照らす (ReadingLattice)
+        // 読みは打ったかなと完全一致で引くので、打って作れる文字列だけ: ひらがな、記号の読み (/ @ . ast)。
+        // 打った記号は半角のまま読みに入る (-> の読みは ー>)。全角の記号・英数字は打っても出てこない (#3064: ー＞ の読みでは → が出なかった)
+        // 英数字とかなが混ざる読み (IgGそがいやく・iphone15けーす) は、ASCII の部分を打った文字と照らす (ReadingLattice)
         static bool Typeable(string reading) =>
-            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜' || c is > ' ' and <= '~') ||
-            reading.All(c => c is > ' ' and <= '~') ||
-            reading.All(c => c is 'ー' or (>= '！' and <= '／') or (>= '：' and <= '＠') or (>= '［' and <= '｀') or (>= '｛' and <= '～'));
+            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜' || c is > ' ' and <= '~');
         var untypeable = Embedded()
             .SelectMany(d => d.Words.SelectMany(w => w.Readings.Where(r => !Typeable(r.Text)).Select(r => $"{d.Name}: {w.Surface} {r.Text}")));
         Assert.Empty(untypeable);
@@ -102,6 +100,8 @@ public static class WordDictionaryTests
             "IgG阻害薬\tCLASS NOUN\tREADING IgGそがいやく",
             "C++入門\tCLASS NOUN\tREADING c++にゅうもん",
             "IgG\tCLASS NOUN\tREADING IgG",
+            "銀狼LV.999\tCLASS PROPER_NOUN\tREADING ぎんろうれべる999\tREADING 9ろう SHORTENED",
+            "999\tCLASS NOUN\tREADING 999",
         ];
         var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
             .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))

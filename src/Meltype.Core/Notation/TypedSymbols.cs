@@ -26,7 +26,7 @@ internal static class TypedSymbols
     private static readonly FrozenDictionary<char, char> AllOpeners = new Dictionary<char, char>(Openers) { ['['] = ']' }.ToFrozenDictionary();
 
     /// <summary>
-    /// typed は打った文字 (かな入力では空。打った記号の幅は日本語の中のまま)。openQuotes は入力の前で開いたままの引用符。
+    /// typed は打った文字。openQuotes は入力の前で開いたままの引用符。
     /// 組の片方が決まった形 (英語の区間の半角・変換で選び直した ＂ “ など) なら、もう片方の打った記号も同じ形にする。
     /// </summary>
     public static ComposedText Apply(ComposedText text, string typed, SymbolStyle style, OpenQuotes openQuotes)
@@ -89,6 +89,23 @@ internal static class TypedSymbols
         {
             if (MatchPartner(chars, forms, open, close)) continue;
             if (chars[open].Kind != SpanKind.Symbol && (close < 0 || chars[close].Kind != SpanKind.Symbol)) continue;
+            // Wiki リンク (Obsidian の補完は [[ で始まる) は二重の開きだけでも、Markdown の画像は ![ 〜 ]( で半角にする。
+            // ! の無い [本文]( は半角にしない: 作品名の後ろに括弧で補足を書く日本語の文 (「タイトル」(2024)) と同じ打ち方になる。
+            var wiki = open > 0 && typed[open - 1] == '[' || open + 1 < typed.Count && typed[open + 1] == '[';
+            var image = open > 0 && chars[open - 1] is ('!', SpanKind.Symbol) && close >= 0 && close + 1 < typed.Count && typed[close + 1] == '(';
+            if (typed[open] == '[' && (wiki || image))
+            {
+                half[open] = true;
+                if (close >= 0) half[close] = true;
+                if (image) half[open - 1] = true;
+                continue;
+            }
+            if (typed[open] == '(' && open > 0 && typed[open - 1] == ']' && half[open - 1])
+            {
+                half[open] = true;
+                if (close >= 0) half[close] = true;
+                continue;
+            }
             // [ ] は日本語の入力では「」なので、英語の前後でも半角にしない
             if (!Openers.ContainsKey(typed[open])) continue;
             // 設定「記号の形」で形を決めた記号は、英語のそばでもその形のまま

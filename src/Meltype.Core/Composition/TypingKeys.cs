@@ -311,13 +311,13 @@ internal static class TypingKeys
     /// 関数記法のユーティリティ変換 (hex(dadada)・uuid()・unix() など)。
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
-        Sentences.HasRegisteredReading(text, env) ||
-        (!text.Options.KanaInput && text.Mode == DisplayMode.Auto && UtilityConversions.Parse(TypedText.Of(text, env).Raw, env.Settings) is not null);
+        RegisteredReadingConversion.Words(TypedText.Of(text, env), env.Sources.UserDictionary).Count > 0 ||
+        (text.Mode == DisplayMode.Auto && UtilityConversions.Parse(TypedText.Of(text, env).Raw, env.Settings) is not null);
 
     /// <summary>Esc で戻した読み。← → で直せないときは null。</summary>
     private static CompositionTextState? EditableReading(CompositionScene.WithInput scene)
     {
-        if (scene is not CompositionScene.Typing { Input: { Learning.EscReverted: true, Reconversion: null, Text: { Options.KanaInput: false } text } }) return null;
+        if (scene is not CompositionScene.Typing { Input: { Learning.EscReverted: true, Reconversion: null, Text: var text } }) return null;
         return text.Mode switch
         {
             DisplayMode.Hiragana => text,

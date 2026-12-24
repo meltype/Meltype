@@ -9,10 +9,8 @@ daemon event delivery and desktop IME registration are outside this test.
 All settings and learning data are temporary.
 """
 import argparse
-import contextlib
 import importlib.machinery
 import importlib.util
-import io
 import json
 import os
 import tempfile
@@ -43,6 +41,8 @@ class IntegrationTests(unittest.TestCase):
         spec = importlib.util.spec_from_loader(loader.name, loader)
         cls.product = importlib.util.module_from_spec(spec)
         loader.exec_module(cls.product)
+        # 読み込んだ時点で変換の結果の通知 (ワーカーのスレッドから Python を呼ぶ) が登録される。Python の終了処理の後に呼ばれると落ちるので、エンジンと同じく止めてから終わる
+        cls.addClassCleanup(cls.product._lib.meltype_shutdown)
         IBus.init()
 
         class ClientEngine(cls.product.MeltypeEngine):
@@ -52,8 +52,6 @@ class IntegrationTests(unittest.TestCase):
                 self.document = ""
                 self.marked = ""
                 self.preedit_mode = None
-                # Wayland + Chromium のように、削除要求が無視される入力欄を模擬する
-                self.ignore_delete_surrounding = False
                 self.commits = []
                 # (メソッド, 値) の発行順。送信順序 (確定と preedit 更新の前後) の検証に使う。
                 self.events = []
@@ -70,14 +68,6 @@ class IntegrationTests(unittest.TestCase):
                 # 実際のクライアント (GTK / Qt / Chromium) は commit-text で変換中の表示を消す
                 self.marked = ""
                 self.events.append(("commit", value))
-
-            def delete_surrounding_text(self, offset, count):
-                self.events.append(("delete_surrounding", count))
-                if self.ignore_delete_surrounding:
-                    # 要求は来るが実行されない (Wayland + Chromium で実際に起きる)
-                    return
-                start = len(self.document) + offset
-                self.document = self.document[:start] + self.document[start + count:]
 
             def get_surrounding_text(self):
                 return IBus.Text.new_from_string(self.document), len(self.document), len(self.document)
@@ -336,34 +326,6 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual("", self.engine.marked)
         self.assertEqual([], self.engine.visible_candidates)
 
-    def replace_previous(self):
-        """本体の確定し直し (removeBefore つきの確定) を入れて、次のキーで消えたかを確かめさせる。"""
-        self.engine.document = "previous"
-        self.engine.events.clear()
-        self.engine._apply({"commits": [{"text": "replacement", "removeBefore": "previous", "moveCaretBack": 0, "insertByPaste": False}], "view": None})
-        self.type_text("a")
-
-    def test_reconversion_stops_when_the_field_cannot_delete(self):
-        # Wayland + Chromium では delete_surrounding_text が無視される。消せないのに確定し直すと
-        # 前の文字が残ったまま書き足されて文書が壊れるので、1回失敗したら本体に消せない入力欄と伝える。
-        self.engine.ignore_delete_surrounding = True
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            self.replace_previous()
-        self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events), "削除は要求している")
-        self.assertTrue(self.engine._delete_failed, "消せない入力欄とみなす")
-
-        # 診断は残すが、期待値と実際の値に共通する入力欄の文字は残さない。
-        diagnostic = stderr.getvalue()
-        self.assertRegex(diagnostic, r"\(期待 \d+ 文字 / 実際 \d+ 文字\)")
-        self.assertNotIn("previous", diagnostic)
-        self.assertNotIn("replacement", diagnostic)
-
-    def test_reconversion_keeps_working_when_the_field_can_delete(self):
-        # 消せる入力欄では、消えたことを確かめて、以降も確定し直す。
-        self.replace_previous()
-        self.assertFalse(self.engine._delete_failed)
-
     def test_focus_out_tells_the_core_that_ibus_committed(self):
         # 表示中の preedit は IBus が確定するので、本体には committed (表示のまま確定された) を 1 回だけ送り、
         # 本体からの確定を入れない
@@ -389,17 +351,6 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(["CommittedByApp"], [event_type for event_type, _ in sent])
         self.assertEqual([], sent[0][1]["result"]["commits"], "本体は確定を返さない")
         self.assertEqual("I love sushi がすき", self.engine.document)
-
-    def test_reconversion_replaces_matching_previous_text(self):
-        self.engine.document = "previous"
-        self.engine._apply({"commits": [{"text": "replacement", "removeBefore": "previous", "moveCaretBack": 0, "insertByPaste": False}], "view": None})
-        self.assertEqual("replacement", self.engine.document)
-
-    def test_reconversion_counts_code_points(self):
-        # IBus はコードポイント単位で消す (😊 は 1)。消す文字数は remove から数える。
-        self.engine.document = "pasted😊"
-        self.engine._apply({"commits": [{"text": "笑", "removeBefore": "😊", "moveCaretBack": 0, "insertByPaste": False}], "view": None})
-        self.assertEqual("pasted笑", self.engine.document)
 
     def test_manual_width_and_kana(self):
         self.type_text("@kuraido")
@@ -444,7 +395,7 @@ class IntegrationTests(unittest.TestCase):
         # 空の括弧を確定したあと、キャレットを括弧の中に戻す (← をアプリに送る)
         forwarded = []
         self.engine.forward_key_event = lambda keyval, keycode, state: forwarded.append((keyval, state))
-        self.engine._apply({"commits": [{"text": "「」", "removeBefore": None, "moveCaretBack": 1, "insertByPaste": False}], "view": None})
+        self.engine._apply({"commits": [{"text": "「」", "moveCaretBack": 1, "insertByPaste": False}], "view": None})
         self.assertEqual([(IBus.KEY_Left, 0), (IBus.KEY_Left, IBus.ModifierType.RELEASE_MASK)], forwarded)
 
     def test_alt_keys_are_not_forwarded(self):
@@ -548,28 +499,6 @@ class IntegrationTests(unittest.TestCase):
         tail = self.engine.events[commit:]
         self.assertTrue(any(kind == "preedit" and value == "" for kind, value in tail),
                         "確定のあとに preedit を消す更新が送られていない")
-
-    def test_recommit_deletes_without_hiding_preedit(self):
-        # 確定し直し (remove あり) でも、確定の前に preedit を消す更新を送らない。
-        # 送ると Chromium 系 (Wayland text-input-v3) が変換中の文字を確定と解釈して挿入し (issue #486)、
-        # 続く削除がずれた位置を消して壊れる。
-        # 変換中の文字は surrounding の削除対象にならないので、消してから入れてよい。
-        # 確定のあとの preedit クリアは下の else 側が送る (test_preedit_cleared_after_commit)。
-        self.engine.document = "previous"
-        self.type_text("want")
-        self.assertTrue(self.engine.marked, "変換中の文字を出している")
-        self.engine._apply({"commits": [{"text": "replacement", "removeBefore": "previous", "moveCaretBack": 0, "insertByPaste": False}], "view": None})
-        self.assertIn("replacement", self.engine.commits)
-        events = self.engine.events
-        last_commit = max(i for i, (kind, _) in enumerate(events) if kind == "commit")
-        delete = next(i for i, (kind, _) in enumerate(events) if kind == "delete_surrounding")
-        self.assertLess(delete, last_commit, "確定し直しの削除がコミットの前にある")
-        # 変換中の文字の表示の後、確定し直しのコミットまでの間に空の preedit 更新が無い。
-        shown = max(i for i in range(last_commit)
-                    if events[i][0] == "preedit" and events[i][1] != "")
-        middle = events[shown + 1:last_commit]
-        self.assertFalse(any(kind == "preedit" and value == "" for kind, value in middle),
-                         "確定し直しで、preedit を消す更新が確定の前に送られている")
 
 
 if __name__ == "__main__":

@@ -287,8 +287,6 @@ pub struct Caret {
     pub moved: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub passed_key: Option<u32>,
-    #[serde(skip_serializing_if = "is_zero")]
-    pub passed_char: u32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ctrl: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -312,8 +310,4 @@ impl Caret {
     pub fn entered_field() -> Self {
         Caret { focus_entered: true, ..Caret::moved() }
     }
-}
-
-fn is_zero(value: &u32) -> bool {
-    *value == 0
 }

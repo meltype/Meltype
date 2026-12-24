@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -64,7 +65,7 @@ internal sealed class MainWindow : Window
     private readonly ListBox _navigation = new();
     private readonly ScrollViewer _content = new();
 
-    public MainWindow(string[] args)
+    public MainWindow(StartScreen start)
     {
         Title = "Meltype";
         // 大きさは指定せず Avalonia の既定に任せる。固定すると、拡大率が高い画面で作業領域に入らない (#3105)
@@ -78,12 +79,27 @@ internal sealed class MainWindow : Window
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
-        _view = new View.Browsing(_pages[0]);
+        var userDictionary = _pages.Single(p => p.Title == UserDictionaryPage.Title);
+        _view = new View.Browsing(start == StartScreen.UserDictionary ? userDictionary : _pages[0]);
         Show(keepOffset: false);
-        // --release-notes: 更新したあとの初めての起動で、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) がリリースノートを出させる
-        if (args is ["--release-notes"]) Opened += async (_, _) => await ReleaseNotesWindow.Show(this, _store, updated: true);
-        // --welcome: 初めて起動したときに、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が使い方を出させる
-        if (args is ["--welcome"]) Opened += async (_, _) => await WelcomeWindow.Show(this);
+        if (OperatingSystem.IsWindows())
+        {
+            RunningWindow.Listen(this, () =>
+            {
+                // もう出しているページは作り直さない (打ちかけの語が消える)
+                if (_view is not View.Browsing { Page: var current } || current != userDictionary) Go(new View.Browsing(userDictionary));
+            });
+        }
+        Opened += async (_, _) =>
+        {
+            switch (start)
+            {
+                case StartScreen.ReleaseNotes: await ReleaseNotesWindow.Show(this, _store, updated: true); break;
+                case StartScreen.Welcome: await WelcomeWindow.Show(this); break;
+                case StartScreen.Home or StartScreen.UserDictionary: break;
+                default: throw new System.Diagnostics.UnreachableException();
+            }
+        };
         _navigation.SelectionChanged += (_, _) =>
         {
             // 検索を始めて一覧の選択を外したときは -1
@@ -111,6 +127,12 @@ internal sealed class MainWindow : Window
             if (_view is View.Searching or View.Group or View.Browsing { Page.ShowsSettings: true }) Show(keepOffset: true);
         };
         _store.Failed += message => _ = Dialogs.Inform(this, "設定を保存できませんでした", $"{AppPaths.ConfigFile}\n\n{message}");
+        // マウスの戻るボタンで、まとまりのページから分類のページに戻る (ブラウザー・エクスプローラーと同じ操作)
+        // Tunnel・handledEventsToo: ページの部品 (ボタン・入力欄など) の上で押しても戻るように、部品より先に受け取る
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.XButton1Pressed) Back();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         // 一覧の幅は、いちばん長い「英語 / 日本語の判定」が 1 行に入る幅。広げると、最小の窓 (640) でページの幅が足りなくなる
         var sidebar = new DockPanel { Width = 204, Margin = new Thickness(10, 12, 10, 8) };
@@ -154,6 +176,12 @@ internal sealed class MainWindow : Window
     private void OpenGroup(string title)
     {
         if (_view is View.Browsing browsing) Go(new View.Group(title, browsing.Page));
+    }
+
+    /// <summary>まとまりのページから分類のページに戻る (「← 分類」とマウスの戻るボタン)。ほかのページでは何もしない。</summary>
+    private void Back()
+    {
+        if (_view is View.Group group) Go(new View.Browsing(group.Back));
     }
 
     private void Go(View next)
@@ -264,7 +292,7 @@ internal sealed class MainWindow : Window
             case View.Group group:
                 _search.Text = "";
                 _navigation.SelectedIndex = Array.IndexOf(_pages, group.Back);
-                _content.Content = SettingsPage.GroupPage(group.Title, group.Back.Title, _catalog.SelectMany(g => g.Items), _store, this, () => Go(new View.Browsing(group.Back)));
+                _content.Content = SettingsPage.GroupPage(group.Title, group.Back.Title, _catalog.SelectMany(g => g.Items), _store, this, Back);
                 break;
             case View.Searching searching:
                 // 選択を外す: 外さないと、検索の前に開いていたページを選び直せない (選択が変わらない)

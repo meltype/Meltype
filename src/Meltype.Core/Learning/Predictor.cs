@@ -18,7 +18,7 @@ internal sealed class PhraseHistory
     private const int MaxEntries = 3000;
     private readonly string? _path;
     private Dictionary<(string Reading, string Text), (int Count, long Used)> _entries;
-    // 裏のスレッドからも消す (MeltypeRuntime.ForgetZenzaiHallucinations) ので、読むときも取る
+    // 保存 (DeferredSaver) はタイマーのスレッドで読むので取る
     private readonly object _gate = new();
     private readonly object _fileGate = new();
     private readonly DeferredSaver _saver;
@@ -136,12 +136,6 @@ internal sealed class PhraseHistory
         return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order);
     }
 
-    /// <summary>覚えている語句 (読みと語句) の一覧。</summary>
-    public IReadOnlyList<(string Reading, string Text)> Entries()
-    {
-        lock (_gate) return _entries.Keys.ToList();
-    }
-
     /// <summary>覚えている語句の読みのうち、typed で始まるもの (予測の候補を確定したときに、同じ読みで覚え直すため)。</summary>
     public string? ReadingOf(string text, string typed) =>
         Matches(typed, 1).FirstOrDefault(m => m.Text == text).Reading;
@@ -159,18 +153,6 @@ internal sealed class PhraseHistory
         }
         _saver.WriteNow();
         return keys.Count;
-    }
-
-    /// <summary>読み reading で覚えた語句 text だけを忘れる。忘れたかを返す。</summary>
-    public bool Forget(string reading, string text)
-    {
-        lock (_gate)
-        {
-            if (!_entries.Remove((reading, text))) return false;
-            _version++;
-        }
-        _saver.WriteNow();
-        return true;
     }
 
     public void Clear()

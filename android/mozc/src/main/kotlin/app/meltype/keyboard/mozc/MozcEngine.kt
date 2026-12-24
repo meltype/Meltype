@@ -11,6 +11,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import org.mozc.android.inputmethod.japanese.protobuf.ProtoCommands
+import org.mozc.android.inputmethod.japanese.protobuf.ProtoConfig
 
 /**
  * プロセスに1つだけある Mozc。辞書を読める場所に写し、Mozc を初期化し、命令を1つずつ渡す。
@@ -32,6 +33,19 @@ class MozcEngine private constructor(profile: File) {
             Log.w(TAG, "eval: ${e.javaClass.simpleName}")
             null
         }
+    }
+
+    /**
+     * Mozc に、候補の英数字・記号を全角・半角に書き換えさせない。理由と規則は Core の MozcServer.KeepCharacterForms と同じ
+     * (Mozc は規則の無い文字を書き換えず、規則が1つも無ければ既定の規則を使うので、カタカナを全角にする規則だけを渡す)。
+     */
+    private fun keepCharacterForms(): Boolean {
+        val config = eval(ProtoCommands.Input.newBuilder().setType(ProtoCommands.Input.CommandType.GET_CONFIG).build())?.config ?: return false
+        val fullWidth = ProtoConfig.Config.CharacterForm.FULL_WIDTH
+        val rule = ProtoConfig.Config.CharacterFormRule.newBuilder()
+            .setGroup("ア").setPreeditCharacterForm(fullWidth).setConversionCharacterForm(fullWidth)
+        val updated = config.toBuilder().clearCharacterFormRules().addCharacterFormRules(rule).build()
+        return eval(ProtoCommands.Input.newBuilder().setType(ProtoCommands.Input.CommandType.SET_CONFIG).setConfig(updated).build()) != null
     }
 
     companion object {
@@ -56,7 +70,10 @@ class MozcEngine private constructor(profile: File) {
                 // そのときの辞書の版は "0.0.0" になるので、それで見分ける。
                 val version = MozcJni.getDataVersion()
                 if (version.isEmpty() || version == NO_DICTIONARY_VERSION) return null
-                MozcEngine(profile).also { opened = it }
+                MozcEngine(profile).also {
+                    if (!it.keepCharacterForms()) Log.w(TAG, "open: Mozc が設定を受け付けませんでした")
+                    opened = it
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "open: ${e.javaClass.simpleName}")
                 null

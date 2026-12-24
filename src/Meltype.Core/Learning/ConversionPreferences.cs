@@ -101,7 +101,7 @@ internal sealed class ConversionHistory
     private const int MaxEntries = 5000;
     private readonly string? _path;
     private Dictionary<string, Entry> _entries;
-    // 裏のスレッドからも消す (MeltypeRuntime.ForgetZenzaiHallucinations) ので、読むときも取る
+    // 保存 (DeferredSaver) はタイマーのスレッドで読むので取る
     private readonly object _gate = new();
     private readonly object _fileGate = new();
     private readonly DeferredSaver _saver;

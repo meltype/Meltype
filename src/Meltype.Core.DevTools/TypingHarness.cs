@@ -82,7 +82,7 @@ internal static class TypingHarness
     }
     /// <summary>
     /// 入力欄のアプリ。確定した文字・アプリに通したキーを入力欄の文字 (Document) に入れ、出来事を Events に記録する
-    /// (text:確定した文字、bs:確定し直しで消した数、down:本体が受け取ってからアプリに通したキー、passed:本体を通らずにアプリに届いたキー、
+    /// (text:確定した文字、down:本体が受け取ってからアプリに通したキー、passed:本体を通らずにアプリに届いたキー、
     /// replace:選択していた文字:置き換えた文字)。
     /// </summary>
     internal sealed class FakeHost
@@ -93,7 +93,6 @@ internal static class TypingHarness
         /// <summary>変換ボックスの表示 (本体がフロントに渡したもの)。</summary>
         public CompositionView? View { get; private set; }
         public bool PhysicalShift { get; set; }
-        public bool CanDeleteBackward { get; set; } = true;
 
         /// <summary>入力欄で選んでいる文字と、OS が求めたその読み (再変換)。確定した文字で置き換わる。</summary>
         public ReconversionSelection? Selection { get; set; }
@@ -107,7 +106,7 @@ internal static class TypingHarness
         /// <summary>フロントが渡すキャレットの前の文字。</summary>
         public string Before => PrecedingText ?? Document;
 
-        /// <summary>入力欄の中身 (確定した文字列と、確定し直すときの削除を反映したもの)。打つ前に入れた文字列は、キャレットの前の文になる。</summary>
+        /// <summary>入力欄の中身 (確定した文字列を反映したもの)。打つ前に入れた文字列は、キャレットの前の文になる。</summary>
         public string Document { get; set; } = "";
 
         public string? ClipboardText { get; set; }
@@ -119,11 +118,6 @@ internal static class TypingHarness
             View = result.View;
             foreach (var edit in result.Commits)
             {
-                if (edit.DeleteBefore > 0)
-                {
-                    Events.Add($"bs:{edit.DeleteBefore}");
-                    Document = Document[..Math.Max(0, Document.Length - edit.DeleteBefore)];
-                }
                 if (Selection is { } selection)
                 {
                     Events.Add($"replace:{selection.Text}:{edit.Text}");
@@ -202,25 +196,18 @@ internal static class TypingHarness
         private ImeState _state = new() { Capture = new ImeCapture() };
         private bool _composing;
         private bool _stale = true;
-        // 押しているキー (自動の繰り返しを見分ける) と、離したことも本体に送るキー (ImeKey.ReleaseFollows を付けて押したもの)
+        // 押しているキー (自動の繰り返しを見分ける)
         private readonly HashSet<int> _held = [];
-        private readonly HashSet<int> _releaseFollows = [];
         public FakeHost Host { get; } = new();
 
         /// <summary>入力欄のアプリの設定。下の設定のプロパティはこれを読み書きする。</summary>
         public Meltype.Config.Settings Settings { get; }
-
-        // 英数の状態で打ち始めた語の判定。作るのに時間がかかるので、英数の状態で打つまで作らない
-        private readonly Lazy<Detection.ScoreEngine> _directEngine = new(() => TestSupport.CreateEngine());
 
         /// <summary>自動判定を使わない (設定 AutoDetection が OFF)。</summary>
         public bool Manual { get => !Settings.AutoDetection; set => Settings.AutoDetection = !value; }
 
         private bool _shiftHeld;
 
-        /// <summary>かな入力 (JIS) か。</summary>
-        public bool Kana { get => Settings.InputStyle == Meltype.Config.InputStyle.Kana; set => Settings.InputStyle = value ? Meltype.Config.InputStyle.Kana : Meltype.Config.InputStyle.Romaji; }
-        public KanaLayout KanaLayout { get => Settings.KanaLayout; set => Settings.KanaLayout = value; }
         public RomajiLayout RomajiLayout { get => Settings.RomajiLayout; set => Settings.RomajiLayout = value; }
         public bool ZSymbols { get => Settings.ZSymbols; set => Settings.ZSymbols = value; }
         public bool NumberKeysSelectCandidates { get => Settings.NumberKeysSelectCandidates; set => Settings.NumberKeysSelectCandidates = value; }
@@ -255,7 +242,7 @@ internal static class TypingHarness
         /// <summary>句読点の組み合わせ (設定)。</summary>
         public Meltype.Config.PunctuationStyle Punctuation { get => Settings.Punctuation; set => Settings.Punctuation = value; }
 
-        /// <summary>かな入力で、仮想キーを順に打つ (shift: その打鍵で Shift を押す)。</summary>
+        /// <summary>仮想キーを順に打つ (shift: その打鍵で Shift を押す)。</summary>
         public void TypeKeys(params (int Vk, bool Shift)[] keys)
         {
             foreach (var (vk, shift) in keys)
@@ -265,10 +252,6 @@ internal static class TypingHarness
                 if (shift) Key(VirtualKeys.LShift, up: true);
             }
         }
-
-        /// <summary>かな入力で、英字キー (と , . / - の記号キー) を打つ。大文字は Shift を押して打つ。</summary>
-        public void TypeKanaKeys(string keys) =>
-            TypeKeys(keys.Select(c => (c switch { ',' => 0xBC, '.' => 0xBE, '/' => 0xBF, '-' => 0xBD, '@' => 0xC0, '[' => 0xDB, _ => (int)char.ToUpperInvariant(c) }, char.IsAsciiLetterUpper(c))).ToArray());
 
         /// <summary>英数 (直接入力) 状態か。変えると、入力メニューで選んだときと同じく変換中の文字を確定する。</summary>
         public bool Direct
@@ -295,13 +278,12 @@ internal static class TypingHarness
             Func<string, IReadOnlyList<string>>? moreCandidates = null, UserDictionary? userDictionary = null, LanguageMemory? languages = null,
             TranslationDictionary? translations = null, ChoiceCounts? translationHistory = null, ChoiceCounts? utilityFormats = null, Predictor? predictor = null,
             Func<DateTime>? now = null, Meltype.Config.TypedKeysStyle typedKeys = Meltype.Config.TypedKeysStyle.Off, bool tabConversion = false, bool englishNamePredictions = false,
-            CompositionDetector? detector = null, bool directAutoDetect = false)
+            CompositionDetector? detector = null)
         {
             detector ??= CompositionDetector.CreateDefault();
             Settings = new Meltype.Config.Settings
             {
                 Mode = Meltype.Config.InputMode.Keyboard,
-                DirectModeAutoDetect = directAutoDetect,
                 LiveConversion = live,
                 TypedKeys = typedKeys,
                 TabConversion = tabConversion,
@@ -329,7 +311,6 @@ internal static class TypingHarness
             _ime = new ImeHost(this, new SessionParts(detector,
                 new ConversionService(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates)), services)
             {
-                ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(_directEngine.Value, letters, final, settings),
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
                 NowPlaying = () => Host.NowPlaying,
                 Time = _time,
@@ -360,7 +341,6 @@ internal static class TypingHarness
                     Composing = _composing,
                     App = Code ? "Code.exe" : null,
                     Traits = Private ? [ImeTrait.Private] : [],
-                    CanRemove = Host.CanDeleteBackward,
                 },
             });
             _state = output.State;
@@ -377,8 +357,8 @@ internal static class TypingHarness
             if (VirtualKeys.IsModifier(vk) || !_state.HandlesInput) return false;
             var mods = (shift ? 1 : 0) | (_ctrlHeld ? 2 : 0);
             if (_state.Capture.Shortcuts.Any(key => ToggleShortcut.NormalizeKey(key.Vk) == ToggleShortcut.NormalizeKey(vk) && key.Modifiers == mods)) return true;
-            return !_ctrlHeld && vk is not (>= 0x60 and <= 0x6F) && (_state.Capture.KanaKeys.Contains(vk) ||
-                Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii && !_state.Capture.PrintableAsciiExcept.Contains(c));
+            return !_ctrlHeld && vk is not (>= 0x60 and <= 0x6F) &&
+                Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii;
         }
 
         /// <summary>キーを押す・離す。本体が受け取った (アプリに通さなかった) なら true。</summary>
@@ -392,26 +372,19 @@ internal static class TypingHarness
             {
                 HoldModifier(vk, false);
                 _held.Remove(vk);
-                if (_releaseFollows.Remove(vk)) Send(new ImeEvent.KeyReleased(new ImeKeyRelease(vk)));
                 return false;
             }
             var repeat = !_held.Add(vk);
             if (!Captures(vk, shift))
             {
-                // キーボードフックはアプリが文字を入れる前に、通したキーと印字文字を知らせる。
-                if (!VirtualKeys.IsModifier(vk))
-                {
-                    var passedChar = !_ctrlHeld && Host.CharFromKey(vk, shift) is >= '!' and <= '~' and var printable ? (int)printable : 0;
-                    Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = vk, Ctrl = _ctrlHeld, PassedChar = passedChar }));
-                }
+                // キーボードフックはアプリが文字を入れる前に、通したキーを知らせる。
+                if (!VirtualKeys.IsModifier(vk)) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = vk, Ctrl = _ctrlHeld }));
                 Host.Apply(new SessionResult(false, [], null), vk, shift, _ctrlHeld, captured: false);
                 HoldModifier(vk, true);
                 return false;
             }
-            var releaseFollows = _state.Capture.KeyReleases && !VirtualKeys.IsModifier(vk);
-            if (releaseFollows) _releaseFollows.Add(vk);
             var ch = !_ctrlHeld && Host.CharFromKey(vk, shift) is { } c && !char.IsControl(c) ? c : 0;
-            var consumed = Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat, ReleaseFollows = releaseFollows }),
+            var consumed = Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat }),
                 vk: vk, shift: shift).Consumed;
             if (!consumed) HoldModifier(vk, true);
             return consumed;
@@ -435,9 +408,6 @@ internal static class TypingHarness
 
         /// <summary>変換ボックスに入力中か (本体がキーを受け取るか)。</summary>
         public bool Captured => _composing;
-
-        /// <summary>変換ボックスを出していないときに、英字のキーを本体が受け取るか (英数状態で、打ち始めた語を判定している間)。</summary>
-        public bool CapturesLetters => _state.Capture.PrintableAscii && !_state.Capture.PrintableAsciiExcept.Contains('a');
 
         /// <summary>次の打鍵まで時間を空ける (ミリ秒)。</summary>
         public void Wait(int ms) => _time.Advance(TimeSpan.FromMilliseconds(ms));

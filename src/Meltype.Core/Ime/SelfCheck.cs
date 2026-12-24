@@ -35,7 +35,6 @@ public static class SelfCheck
                 File.Delete(path);
             }
         }),
-        ("判定 (英数状態の検知)", () => ScoreEngine.CreateDefault(() => new Config.Settings()).Evaluate(new DetectionInput("konn", [], false)).Verdict.ToString()),
         ("変換ボックスの英語判定", () =>
         {
             // フロントと同じく ImeHost に打ったキーを送る (変換エンジンは使わない)
