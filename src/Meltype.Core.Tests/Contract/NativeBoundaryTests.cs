@@ -99,11 +99,7 @@ public static unsafe class NativeBoundaryTests
         Assert.True(!root.GetProperty("consumed").GetBoolean(), "元の OS イベントを 1 回だけ通す");
         var commits = root.GetProperty("commits");
         Assert.Equal(commit is null ? 0 : 1, commits.GetArrayLength(), "確定を重複させない");
-        if (commit is not null)
-        {
-            Assert.Equal(commit, commits[0].GetProperty("text").GetString());
-            Assert.True(commits[0].GetProperty("removeBefore").ValueKind == JsonValueKind.Null, "前の文字は消さない");
-        }
+        if (commit is not null) Assert.Equal(commit, commits[0].GetProperty("text").GetString());
         Assert.Equal(JsonValueKind.Null, root.GetProperty("view").ValueKind, "未確定表示を閉じる");
     }
 

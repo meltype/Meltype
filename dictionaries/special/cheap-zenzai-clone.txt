@@ -33,3 +33,5 @@
 食っとんねん	CLASS INTERJECTION	READING くっとんねん
 # dounikasitaisunee の したいすねえ が した椅子姉 になっていた (#1322)
 したいすねえ	CLASS INTERJECTION	READING したいすねえ
+# saigonoyousonoato が 最後のよう|その後 に区切られていた (#3414)
+要素の後	CLASS NOUN	READING ようそのあと

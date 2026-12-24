@@ -13,12 +13,11 @@ using Meltype.Conversion.Engines;
 namespace Meltype.Composition;
 
 /// <summary>
-/// 入力欄への書き込み 1 回分。キャレットの前の Expect (DeleteBefore 文字) を消してから Text を入れる (確定し直すとき以外は DeleteBefore が 0)。
-/// 確定し直しは、ImeSession がフロントの渡したキャレットの前の文字と Expect を照合してから出す。フロントは照合せずに、Expect の長さ (入力欄の単位) だけ消す。
+/// 入力欄への書き込み 1 回分。キャレットの位置に Text を入れる。
 /// CaretBack は、この確定を入れた後、末尾から左へ戻す UTF-16 の文字数。クリックなどで入力先が移ったときは、フロント側で移動を適用しない。
 /// </summary>
 /// Paste は、キーを送って文字を入れるフロント (Meltype キーボード) が、貼り付けで入れるか (アプリ別設定の「確定した文字の入れ方」・改行を含む文)。
-public readonly record struct TextEdit(int DeleteBefore, string Text, string? Expect = null, int CaretBack = 0, bool Paste = false);
+public readonly record struct TextEdit(string Text, int CaretBack = 0, bool Paste = false);
 
 /// <summary>
 /// 1 回のキー入力の結果。Consumed が false ならそのキーはアプリにそのまま渡す (Commits を入れた後で)。
@@ -30,7 +29,6 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
     /// フロントに渡す JSON にする (NativeAOT でも使えるよう手書き)。View は <see cref="ForFront"/> で作ったもの。
     /// 項目は値が無くても毎回すべて出す (null・0・false)。view と candidates だけは、出さないときに丸ごと null。
     /// 項目を足したら、各フロントが読むか使わないかを FrontProtocolTests で決める。
-    /// 確定し直す (Commits の DeleteBefore が 1 以上) なら、消す文字 (Expect。ImeSession がキャレットの前と照合済み) を removeBefore で渡す。
     /// </summary>
     internal string ToJson(int? candidateScalePercent, string? candidateFont)
     {
@@ -39,11 +37,8 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
         for (var i = 0; i < Commits.Count; i++)
         {
             if (i > 0) builder.Append(',');
-            var rewrite = Commits[i].DeleteBefore > 0;
             builder.Append("{\"text\":");
             AppendString(builder, Commits[i].Text);
-            builder.Append(",\"removeBefore\":");
-            AppendNullable(builder, rewrite ? Commits[i].Expect ?? throw new InvalidOperationException("確定し直す文字が照合されていない") : null);
             builder.Append(",\"moveCaretBack\":").Append(Commits[i].CaretBack);
             builder.Append(",\"insertByPaste\":").Append(Commits[i].Paste ? "true" : "false");
             builder.Append('}');
@@ -102,12 +97,9 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
             .Append(",\"selectedMeaning\":");
         AppendNullable(builder, view.Meaning);
         // 一覧・view・result を閉じる
-        builder.Append(",\"meaningDelayMs\":").Append(MeaningDelayMs).Append("}}}");
+        builder.Append("}}}");
         return builder.ToString();
     }
-
-    /// <summary>選んでいる候補で止まってから、その意味を出すまでの時間 (ミリ秒)。</summary>
-    public const int MeaningDelayMs = 1500;
 
     /// <summary>フロントに渡した表示 (<see cref="ForFront"/>) の一覧に番号を出すか。</summary>
     public static bool Numbered(CompositionView view) => view.Numbered;
@@ -189,9 +181,6 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
 /// </summary>
 internal sealed record SessionParts(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services)
 {
-    /// <summary>英数状態で打ち始めた英字がローマ字 (日本語) かの判定 (打った英字, もう続きが無いか, 入力欄のアプリの設定)。null なら判定しない。</summary>
-    public Func<string, bool, Settings, Verdict>? ClassifyDirect { get; init; }
-
     /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null を返す。</summary>
     public Func<string, string?> ReadingOf { get; init; } = _ => null;
 

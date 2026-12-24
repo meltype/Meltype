@@ -366,10 +366,32 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
             _attachedProcessId = info.ProcessId;
             Launches++;
             Diagnostics.Log.Info($"Mozc の変換エンジンにつなぎました ({info.ProductVersion})。");
+            KeepCharacterForms(info.Key);
             LoadData(info.Key);
         }
         _server = info;
         return true;
+    }
+
+    /// <summary>
+    /// Mozc に、候補の英数字・記号を全角・半角に書き換えさせない (辞書の表記のまま出させる)。字形は Meltype が決める (設定「記号の形」)。
+    /// Mozc の既定は、英数字・記号を前に選んだ形にし、選んでいなければ全角にする (Mozc の config/config_handler.cc の CreateDefaultConfig):
+    /// 表記が 銀狼LV.999 の語は 銀狼ＬＶ．999 になる。
+    /// Mozc は規則の無い文字を書き換えず、規則が 1 つも無ければ既定の規則を使う (Mozc の config/character_form_manager.cc) ので、
+    /// カタカナを全角にする規則 (既定と同じ) だけを渡す。Android の Mozc にも同じ設定を渡す (android/mozc の MozcEngine.kt)。
+    /// </summary>
+    private static void KeepCharacterForms(string key)
+    {
+        // ほかの設定 (キーの割り当てなど) は今のまま渡す
+        var config = Call(key, new Input { Type = Input.Types.CommandType.GetConfig })?.Config;
+        if (config is not null)
+        {
+            var fullWidth = Mozc.Config.Config.Types.CharacterForm.FullWidth;
+            config.CharacterFormRules.Clear();
+            config.CharacterFormRules.Add(new Mozc.Config.Config.Types.CharacterFormRule { Group = "ア", PreeditCharacterForm = fullWidth, ConversionCharacterForm = fullWidth });
+        }
+        if (config is null || Call(key, new Input { Type = Input.Types.CommandType.SetConfig, Config = config }) is null)
+            Diagnostics.Log.Warn("Mozc が設定を受け付けませんでした。候補の英数字・記号が全角になることがあります。");
     }
 
     /// <summary>

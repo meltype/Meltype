@@ -443,7 +443,7 @@ function initFeatureTabs() {
 }
 
 function initScrollSpy() {
-  // ナビはどのページでも同じ (src/site-nav.ts) なので、トップの節へのリンクは /#features の形
+  // ナビはどのページでも同じ (src/site-layout.ts) なので、トップの節へのリンクは /#features の形
   const links = [...document.querySelectorAll('.site-nav a[href^="/#"]')];
   /** @type {Map<Element, Element[]>} */
   const targets = new Map();
@@ -476,7 +476,7 @@ function initScrollSpy() {
 
 // Linux はディストリビューションごとに入れ方が違うので、パッケージは直接落とさずに docs/LINUX.md の手順へ案内する。
 /** @type {Partial<Record<Os, string>>} */
-const OS_ASSET = { windows: "setup.exe", mac: "mac.zip" };
+const OS_ASSET = { windows: "setup.exe", mac: "mac.dmg" };
 /** @type {Partial<Record<Os, string>>} */
 const OS_LABEL = {
   windows: "Windows 版をダウンロード",

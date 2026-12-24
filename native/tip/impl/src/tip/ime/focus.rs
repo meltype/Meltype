@@ -23,7 +23,6 @@ impl Ime {
         if focus.is_none() {
             self.note_detached();
         }
-        self.forget_passed_char();
         self.probe.replace(None);
         self.candidates.hide();
         self.advise_text_edit_sink(focus);
@@ -203,7 +202,7 @@ impl Ime {
         let Some(c) = self.composing_in(context) else {
             // 変換していないとき (変換中の文字が別の入力欄に残っているときも) に、キャレットが動いた・文字が変わった。
             // コードの行の判定は、Meltype.exe が今のキャレットの前の文字で決める
-            self.send_caret(cookie, context, record, changed.as_bool());
+            self.send_caret(cookie, context, changed.as_bool());
             return;
         };
         let scope_changed = unsafe { record.GetTextAndPropertyUpdates(Default::default(), &[tsf::input_scope_property() as *const GUID]) }
@@ -238,7 +237,7 @@ impl Ime {
     }
 
     /// 変換していないときにキャレットが動いた・文字が変わったことを、すぐ伝える
-    fn send_caret(&self, cookie: u32, context: &ITfContext, record: &ITfEditRecord, selection_changed: bool) {
+    fn send_caret(&self, cookie: u32, context: &ITfContext, selection_changed: bool) {
         if self.secure || !self.active() {
             return;
         }
@@ -258,49 +257,16 @@ impl Ime {
         let mouse = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) | GetAsyncKeyState(i32::from(VK_RBUTTON.0)) } as u16 & 0x8000 != 0;
         let clicked = selection_changed && mouse;
         let passed = self.passed.get();
-        let mut recent = !clicked && passed.is_some_and(|p| p.at.elapsed() < Duration::from_millis(500));
-        let passed_char = passed.and_then(|p| p.ch);
-        if passed_char.is_some() {
-            // キャレットの直前の更新を確かめ、打鍵は最初の通知だけに結び付ける
-            recent = recent && selection_changed && text_changed_before_caret(cookie, context, record);
-            self.passed.set(None);
-        } else {
-            self.forget_passed_char();
-        }
+        let recent = !clicked && passed.is_some_and(|p| p.at.elapsed() < Duration::from_millis(500));
         let caret = Caret {
             moved: selection_changed || recent,
             passed_key: if recent { passed.map(|p| u32::from(p.vk)) } else { selection_changed.then_some(0) },
-            passed_char: if recent { passed_char.map_or(0, u32::from) } else { 0 },
             ctrl: recent && passed.is_some_and(|p| p.ctrl),
             ..Caret::default()
         };
         if let Some(output) = self.send(EventKind::CaretMoved { caret }, Some(&field), QUERY, None) {
             self.apply_state(&output.state, Some(&field));
             self.update_lang_bar();
-        }
-    }
-}
-
-/// キャレットが空で、その直前の文字が変わった (打鍵がキャレットの前に文字を入れた)
-fn text_changed_before_caret(cookie: u32, context: &ITfContext, record: &ITfEditRecord) -> bool {
-    let Some(selection) = tsf::selection(cookie, context) else { return false };
-    if !unsafe { selection.range.IsEmpty(cookie) }.is_ok_and(|e| e.as_bool()) {
-        return false;
-    }
-    let Ok(updates) = (unsafe { record.GetTextAndPropertyUpdates(TF_GTP_INCL_TEXT, &[]) }) else { return false };
-    loop {
-        let mut ranges = [None];
-        let mut fetched = 0u32;
-        if unsafe { updates.Next(&mut ranges, &mut fetched) }.is_err() || fetched != 1 {
-            return false;
-        }
-        let [Some(changed)] = ranges else { return false };
-        let before =
-            unsafe { changed.CompareStart(cookie, &selection.range, windows::Win32::UI::TextServices::TF_ANCHOR_START) }.is_ok_and(|c| c < 0);
-        let reaches =
-            unsafe { changed.CompareEnd(cookie, &selection.range, windows::Win32::UI::TextServices::TF_ANCHOR_START) }.is_ok_and(|c| c >= 0);
-        if before && reaches {
-            return true;
         }
     }
 }

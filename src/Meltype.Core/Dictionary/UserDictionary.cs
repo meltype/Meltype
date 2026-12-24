@@ -32,6 +32,9 @@ public sealed class UserDictionary
     /// <summary>登録・取り込みできる読みの最小の長さ。</summary>
     public const int MinRegisteredReadingLength = 1;
 
+    /// <summary>userdict.txt の先頭の行の始まり。取り込み (UserDictionaryFile) は、これで始まるファイルの 4 列目だけを分類として読む。</summary>
+    internal const string FileHeader = "# Meltype ユーザー辞書";
+
     private readonly string? _path;
     private readonly List<UserWord> _words = [];
     // dictionaries/*.plist から読んだ語。userdict.txt の登録の後。保存も表示もしない。
@@ -391,7 +394,7 @@ public sealed class UserDictionary
         if (_path is null) return true;
         try
         {
-            var lines = new List<string> { "# Meltype ユーザー辞書: 1 行に「読み<Tab>単語」か「読み<Tab>単語<Tab>品詞」か「読み<Tab>単語<Tab>品詞<Tab>分類」(品詞が無ければ名詞)" };
+            var lines = new List<string> { $"{FileHeader}: 1 行に「読み<Tab>単語」か「読み<Tab>単語<Tab>品詞」か「読み<Tab>単語<Tab>品詞<Tab>分類」(品詞が無ければ名詞)" };
             // 分類の無い名詞は品詞を書かない (前の版と、macOS の取り込み (MacUserDictionary.swift) が書く 2 列の行と同じ形にする)
             lines.AddRange(_words.Select(w => w.Category.Length > 0 ? $"{w.Reading}\t{w.Word}\t{w.Pos}\t{w.Category}"
                 : w.Pos == UserWord.Noun ? $"{w.Reading}\t{w.Word}" : $"{w.Reading}\t{w.Word}\t{w.Pos}"));

@@ -4,12 +4,13 @@
 using Meltype.Detection;
 using Meltype.Learning;
 using Meltype.Libraries.CodeText;
+using Meltype.Libraries.Lexicon;
 using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
 /// <summary>打ったものを読む処理 (<see cref="TypedText"/>) が使う、入力欄の状態でないもの (判定器・入力欄のアプリの設定)。</summary>
-internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, ConversionHistory? History = null, LanguageMemory? Languages = null)
+internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, LanguageMemory? Languages = null)
 {
     /// <summary>打った英字を読み直す断片なら、読み直す元の入力 (<see cref="ForFragment"/>)。断片でなければ null。</summary>
     public FragmentOrigin? Fragment { get; init; }
@@ -27,22 +28,15 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
     /// <summary>入力欄の文脈。使うたびに、そのときの入力欄の文字と自分の確定の記録から決める (Composition の CompositionContext.ContextOf)。</summary>
     public required Func<TextContext> Context { get; init; }
 
-    /// <summary>
-    /// すべて小文字で打った英単語を、自動で正しい大文字小文字に直した形 (iphone → iPhone、iphone's → iPhone's)。直さないなら null。
-    /// ユーザーが小文字で確定して覚えた語は直さない。
-    /// </summary>
-    internal string? ProperNoun(string raw)
-    {
-        var stem = raw.EndsWith("'s", StringComparison.Ordinal) ? raw[..^2] : raw;
-        if (History?.Get(stem) == stem) return null;
-        return Detector.ProperNouns.AutoCanonical(raw);
-    }
+    /// <summary>小文字の語 word を固有名詞の一覧の表記にする (一覧に無ければ null)。学習を持つ <see cref="ConversionEnv"/> は、ユーザーが小文字で確定した語を null にする。</summary>
+    protected virtual string? ProperNounCanonical(string word) => Detector.ProperNouns.Canonical(word);
 
     /// <summary>
     /// 書き換えの規則に渡す文脈。引用符・コードの中かは、入力欄の種類によらず、キャレットの前の確定済みの文字と打った文字だけで決める
     /// (チャット・Markdown に書くコードも同じ)。決まりはコードの入力欄の文字列の判定と共通。
     /// </summary>
-    internal TypedContext Rewriting => new(ProperNoun, typed => CodeText.Classify(Context().PrecedingText + typed, Settings) == LineKind.String);
+    internal TypedContext Rewriting => new(ProperNounCanonical, word => DictionarySource.CommonEnglishWords.Contains(word),
+        typed => CodeText.Classify(Context().PrecedingText + typed, Settings) == LineKind.String, () => Context().PrecedingText, () => Context().FollowingText);
 }
 
 /// <summary>

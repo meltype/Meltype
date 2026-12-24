@@ -63,7 +63,6 @@ fn view(selected: usize) -> CandidateView {
         selected: Some(selected),
         suggestion: Wide::default(),
         meaning: Wide::default(),
-        meaning_delay_ms: 0,
         // 9 行が画面に収まらない大きさの文字
         font_scale: 8.0,
         font_family: None,

@@ -60,17 +60,6 @@ class CaretWatchTest {
         assertTrue(watch.isOwn(3, 3))
     }
 
-    @Test fun a_recommit_of_the_previous_text_is_own() {
-        // "ab" then composing "cdef"; the Core removes "ab" (removeBefore) and commits "XYcdef ".
-        val watch = CaretWatch().apply { reset(0, 0) }
-        watch.replaced(0, 2)                        // "ab"
-        watch.replaced(0, 4)                        // composing "cdef"
-        watch.replaced(4, 0)                        // composing text taken away
-        watch.replaced(2, 0)                        // removeBefore "ab"
-        watch.replaced(0, 7)                        // "XYcdef "
-        assertTrue(watch.isOwn(7, 7))
-    }
-
     @Test fun moving_back_into_brackets_is_own() {
         val watch = CaretWatch().apply { reset(0, 0) }
         watch.replaced(0, 2)                        // "「」"

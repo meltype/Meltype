@@ -317,7 +317,7 @@ kbd {
   transition: background 0.15s, color 0.15s;
 }
 
-/* is-current はトップで見えている節 (site.js の initScrollSpy)、aria-current は今いるページ (src/site-nav.ts) */
+/* is-current はトップで見えている節 (site.js の initScrollSpy)、aria-current は今いるページ (src/site-layout.ts) */
 .site-nav a:not(.btn):hover,
 .site-nav a.is-current,
 .site-nav a[aria-current="page"] {

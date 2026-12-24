@@ -22,6 +22,21 @@ namespace Meltype.Tests;
 public static class PredictionTests
 {
     [Fact]
+    public static void Prediction_ShiftTabSelectsFromTheLastAndReturnsToTheInput()
+    {
+        // 予測の候補は Tab で次、Shift+Tab で前。選ぶ前の入力から Shift+Tab で最後の候補へ、最後の次 (最初の前) は選ぶ前の入力に戻る (docs/USAGE.md)
+        var k = new Keyboard(predictor: new Predictor(new PhraseHistory(null), () => [("かいぎしつ", "会議室"), ("かいぎちゅう", "会議中")], null));
+        k.Type("kaigi");
+        k.TypeKeys((VirtualKeys.Tab, true));
+        Assert.Equal(1, k.Host.View!.SelectedPrediction);
+        k.Press(VirtualKeys.Tab);
+        Assert.Equal(-1, k.Host.View!.SelectedPrediction);
+        k.Press(VirtualKeys.Tab);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("会議室", k.Host.Document);
+    }
+
+    [Fact]
     public static void Prediction_RelearnsTheReadingThatRankedFirst()
     {
         var conversions = new ConversionHistory(null);
