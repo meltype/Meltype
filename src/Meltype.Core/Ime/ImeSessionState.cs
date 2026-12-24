@@ -5,6 +5,7 @@ using System.Text;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
+using Meltype.Input;
 
 namespace Meltype.Ime;
 
@@ -47,8 +48,21 @@ internal sealed class ImeSessionState
     /// </summary>
     public CodeField? Code;
 
-    // ミドルウェア (ImeSession.Pipeline) の状態。ミドルウェアと同じ並び
-    public object[] Features = [];
+    // ミドルウェアとキー入力層の状態 (ImeSession.NewStates が作る)
+    public SessionStates Features = new([], KeyLayerState.Empty, []);
+}
+
+/// <summary>
+/// ミドルウェアとキー入力層の状態。Raw はキー入力層より前の段 (ImeSession.RawPipeline)、Typed は後ろの段 (ImeSession.Pipeline) のミドルウェアの状態で、
+/// ミドルウェアと同じ並び。Layer はキー入力層 (ImeSession.Layer) の状態。
+/// </summary>
+internal sealed class SessionStates(object[] raw, KeyLayerState layer, object[] typed)
+{
+    public readonly object[] Raw = raw;
+
+    public KeyLayerState Layer = layer;
+
+    public readonly object[] Typed = typed;
 }
 
 /// <summary>

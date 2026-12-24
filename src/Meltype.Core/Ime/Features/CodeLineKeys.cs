@@ -7,15 +7,15 @@ using Meltype.Libraries.CodeText;
 namespace Meltype.Ime.Features;
 
 /// <summary>コードの入力欄のキー。仕様は docs/dev/CODE_INPUT.md。</summary>
-internal sealed class CodeLineKeys : StatelessMiddleware<SessionCore>
+internal sealed class CodeLineKeys : StatelessMiddleware<Turn>
 {
-    public override TurnOutput Handle(Turn<SessionCore> turn, Next<SessionCore> next)
+    public override TurnOutput Handle(Turn turn, Next<Turn> next)
     {
         if (!turn.Active || turn.Key is not { } key) return next(turn);
         var core = turn.Core;
         var (state, before, settings) = (core.State, core.FieldBefore, core.Settings);
-        if (ClosesString(core, key.Ch, key.Modifier, before, settings)) return (core.IsComposing ? core.CommitPending() : SessionCore.Pass) with { Consumed = false };
-        return PassesKey(state, key.Ch, key.Modifier, before, CodeLines.KindForKey(state, before, settings), settings) ? core.PassThrough() : next(turn);
+        if (ClosesString(core, key.Char, key.Modifier, before, settings)) return (core.IsComposing ? core.CommitPending() : SessionCore.Pass) with { Consumed = false };
+        return PassesKey(state, key.Char, key.Modifier, before, CodeLines.KindForKey(state, before, settings), settings) ? core.PassThrough() : next(turn);
     }
 
     /// <summary>

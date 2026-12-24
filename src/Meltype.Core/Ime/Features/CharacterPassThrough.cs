@@ -8,12 +8,12 @@ using Meltype.Composition;
 namespace Meltype.Ime.Features;
 
 /// <summary>変換ボックスに入れずに、未確定の内容を確定してからアプリに通す文字 (複数のスカラーの文字・結合文字・補助面の文字) と不正な文字。</summary>
-internal sealed class CharacterPassThrough : StatelessMiddleware<SessionCore>
+internal sealed class CharacterPassThrough : StatelessMiddleware<Turn>
 {
-    public override TurnOutput Handle(Turn<SessionCore> turn, Next<SessionCore> next) =>
-        turn.Active && turn.Key is { Key: var key } && Passes(turn.Core, key) is { } passed ? passed : next(turn);
+    public override TurnOutput Handle(Turn turn, Next<Turn> next) =>
+        turn.Active && turn.Key is { } key && Passes(turn.Core, key) is { } passed ? passed : next(turn);
 
-    private static SessionResult? Passes(SessionCore core, ImeKey key)
+    private static SessionResult? Passes(SessionCore core, PressedKey key)
     {
         // 複数のスカラーの文字 (アプリが元のイベントで入れる): 先頭が結合文字なら直前の文字につなげて確定する
         if (key.Text is { Length: > 0 } text && Rune.DecodeFromUtf16(text, out var first, out _) == System.Buffers.OperationStatus.Done)

@@ -6,26 +6,27 @@ using Meltype.Input;
 namespace Meltype.Ime.Features;
 
 /// <summary>左右の Alt の単独押し (設定「左 Alt で英数 / 右 Alt で日本語」)。</summary>
-internal sealed class AltKeys : SessionMiddleware<AltKeys.State, SessionCore>
+internal sealed class AltKeys : SessionMiddleware<AltKeys.State, Turn>
 {
     /// <summary>押している左右の Alt (仮想キーコード。押していなければ 0) と、単独押しにしない理由 (null なら、まだ単独押しの途中)。</summary>
     internal sealed record State(int Down, string? NotAlone);
 
     public override State Initial { get; } = new(0, null);
 
-    public override (State, TurnOutput) Handle(State state, Turn<SessionCore> turn, Next<SessionCore> next)
+    public override (State, TurnOutput) Handle(State state, Turn turn, Next<Turn> next)
     {
         state = NoteInterruption(state, turn.Event);
         // 左右の Alt の押下は、単独押しかを見分けるためだけに受け取る (変換中の文字はそのまま。アプリに通す)
         if (turn.Active && turn.Key is { Vk: VirtualKeys.LMenu or VirtualKeys.RMenu } pressed)
-            return (Pressed(state, pressed.Key, pressed.Vk), turn.Core.PassThrough());
-        if (turn.Active && turn.Event is ImeEvent.KeyReleased { Key: { Vk: VirtualKeys.LMenu or VirtualKeys.RMenu } released })
+            return (Pressed(state, pressed), turn.Core.PassThrough());
+        if (turn.Active && turn.Event is SessionEvent.Released { Vk: VirtualKeys.LMenu or VirtualKeys.RMenu } released)
             return (Initial, Released(state, turn.Core, released));
         return (state, next(turn));
     }
 
-    private static State Pressed(State state, ImeKey key, int vk)
+    private static State Pressed(State state, PressedKey key)
     {
+        var vk = key.Vk;
         if (key.Repeat && state.Down == vk) return state;
         var notAlone = state.Down != 0 && state.Down != vk ? "左右の Alt を両方押した"
             : key.Shift || key.Ctrl || key.Command ? "Shift・Ctrl・Windows キーと一緒に押した"
@@ -34,15 +35,16 @@ internal sealed class AltKeys : SessionMiddleware<AltKeys.State, SessionCore>
     }
 
     /// <summary>Alt を押している間のほかの出来事 (アプリに通したキー・クリック・フォーカスの移動など) があれば、単独押しにしない。</summary>
-    private static State NoteInterruption(State state, ImeEvent e)
+    private static State NoteInterruption(State state, SessionEvent e)
     {
         if (state.Down == 0 || state.NotAlone is not null ||
-            e is ImeEvent.KeyPressed { Key.Vk: VirtualKeys.LMenu or VirtualKeys.RMenu } or ImeEvent.KeyReleased { Key.Vk: VirtualKeys.LMenu or VirtualKeys.RMenu } or
-                ImeEvent.StateRequested or ImeEvent.ConversionFinished) return state;
-        return state with { NotAlone = $"押している間に {e.GetType().Name} があった" };
+            e is SessionEvent.Key { Pressed.Vk: VirtualKeys.LMenu or VirtualKeys.RMenu } or SessionEvent.Released { Vk: VirtualKeys.LMenu or VirtualKeys.RMenu } or
+                SessionEvent.Other { Event: ImeEvent.StateRequested or ImeEvent.ConversionFinished }) return state;
+        var name = e is SessionEvent.Other other ? other.Event.GetType().Name : e.GetType().Name;
+        return state with { NotAlone = $"押している間に {name} があった" };
     }
 
-    private static TurnOutput Released(State state, SessionCore core, ImeKeyRelease key)
+    private static TurnOutput Released(State state, SessionCore core, SessionEvent.Released key)
     {
         var vk = key.Vk;
         var notAlone = !core.Settings.AltKeysSwitchKeyboard ? "設定が OFF"

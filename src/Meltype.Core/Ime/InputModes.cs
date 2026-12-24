@@ -12,7 +12,7 @@ internal static class InputModes
     /// <summary>CapsLock・NumLock・ScrollLock。</summary>
     internal static bool IsLockKey(int vk) => vk is 0x14 or 0x90 or 0x91;
 
-    internal static ShortcutModifiers Modifiers(ImeKey key) =>
+    internal static ShortcutModifiers Modifiers(PressedKey key) =>
         (key.Shift ? ShortcutModifiers.Shift : 0) | (key.Ctrl ? ShortcutModifiers.Control : 0) |
         (key.Alt ? ShortcutModifiers.Alt : 0) | (key.Command ? ShortcutModifiers.Win : 0);
 

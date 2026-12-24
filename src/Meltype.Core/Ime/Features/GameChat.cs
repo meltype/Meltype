@@ -10,14 +10,14 @@ namespace Meltype.Ime.Features;
 /// ゲーム (<see cref="ImeFields.IsGame"/>) の入力モード。ゲームに入ったら英数にし、チャット欄を開いたら日本語にする。Enter で確定・Esc で取り消したら英数に戻す。
 /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
 /// </summary>
-internal sealed class GameChat : SessionMiddleware<GameChat.State, SessionCore>
+internal sealed class GameChat : SessionMiddleware<GameChat.State, RawTurn>
 {
     /// <summary>前の出来事の入力欄がゲーム (チャット欄の外) だったか・ゲームのチャット欄だったか。</summary>
     internal sealed record State(bool Game, bool Chat);
 
     public override State Initial { get; } = new(Game: false, Chat: false);
 
-    public override (State, TurnOutput) Handle(State state, Turn<SessionCore> turn, Next<SessionCore> next)
+    public override (State, TurnOutput) Handle(State state, RawTurn turn, Next<RawTurn> next)
     {
         var core = turn.Core;
         var game = ImeFields.IsGame(core.State.Field);

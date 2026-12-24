@@ -7,9 +7,9 @@ using Meltype.Input;
 namespace Meltype.Ime.Features;
 
 /// <summary>押したキーを、CapsLock・仮想キーコードを反映した <see cref="SessionKey"/> にして、Turn.Key に入れる。</summary>
-internal sealed class KeyNormalization : StatelessMiddleware<SessionCore>
+internal sealed class KeyNormalization : StatelessMiddleware<RawTurn>
 {
-    public override TurnOutput Handle(Turn<SessionCore> turn, Next<SessionCore> next)
+    public override TurnOutput Handle(RawTurn turn, Next<RawTurn> next)
     {
         if (turn.Event is not ImeEvent.KeyPressed { Key: var original }) return next(turn);
         var settings = turn.Core.Settings;

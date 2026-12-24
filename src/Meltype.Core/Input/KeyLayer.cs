@@ -158,7 +158,7 @@ internal sealed record KeyLayerState(KeyLayerState.PendingKey? Pending, KeyLayer
     public sealed record Shift(int Position, bool Used);
 }
 
-/// <summary>キー入力層。状態を持たない関数で、状態はミドルウェア (Ime の KeyInput) が持つ。</summary>
+/// <summary>キー入力層。状態を持たない関数で、状態はパイプラインの段の境目 (Ime の KeyInput) が持つ。</summary>
 internal static class KeyLayer
 {
     /// <summary>
