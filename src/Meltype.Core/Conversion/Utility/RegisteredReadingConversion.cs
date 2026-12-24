@@ -19,6 +19,6 @@ internal sealed class RegisteredReadingConversion : IUtilityConversion
     /// 読みは小文字で登録される (<see cref="Ime.TypedReading"/>) ので、打った半角を小文字にして引く。
     /// </summary>
     internal static IReadOnlyList<string> Words(TypedText text, UserDictionary? dictionary) =>
-        !text.KanaInput && text.Mode == DisplayMode.Auto && text.Raw is { Length: > 0 } raw && raw.All(c => c is > ' ' and <= '~')
+        text.Mode == DisplayMode.Auto && text.Raw is { Length: > 0 } raw && raw.All(c => c is > ' ' and <= '~')
             ? dictionary?.Lookup(raw.ToLowerInvariant()) ?? [] : [];
 }

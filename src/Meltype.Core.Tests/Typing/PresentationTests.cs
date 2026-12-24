@@ -66,7 +66,7 @@ public static class PresentationTests
     [Fact]
     public static void CandidateMeaning_FromTranslations()
     {
-        // 候補で止まったら意味を出す (同音異義語の手がかり)
+        // 選んでいる候補の意味を出す (同音異義語の手がかり)
         var translations = TranslationDictionary.Load();
         Assert.Equal("bridge", translations.Meaning("橋"));
         Assert.Equal("chopsticks", translations.Meaning("箸を"), "助詞が付いても");

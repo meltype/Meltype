@@ -19,14 +19,12 @@ internal sealed class TestSession : IImeEnvironment
     private readonly ImeHost _host;
     private SessionResult? _last;
 
-    /// <param name="classifyDirect">英数状態で打ち始めた英字がローマ字 (日本語) かの判定 (打った英字, もう続きが無いか)。null なら判定しない。</param>
     /// <param name="lateResults">変換エンジンの答えを待たず、後から RefreshConversion で受け取るか (<see cref="SessionParts.LateResults"/>)。</param>
     /// <param name="time">キーを処理した時刻と、変換エンジンの答えを待つ時間を測る時計 (<see cref="SessionParts.Time"/>)。null なら進まない偽の時計。</param>
     public TestSession(Func<Settings> settings, IKanjiConverter? converter = null, CompositionServices? services = null, CompositionDetector? detector = null,
-        Func<string, bool, Detection.Verdict>? classifyDirect = null, bool lateResults = false, TimeProvider? time = null)
+        bool lateResults = false, TimeProvider? time = null)
         : this(new SessionParts(detector ?? Detection.CompositionDetector.CreateDefault(), new ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices())
         {
-            ClassifyDirect = classifyDirect is null ? null : (letters, final, _) => classifyDirect(letters, final),
             LateResults = () => lateResults,
             Time = time ?? new Microsoft.Extensions.Time.Testing.FakeTimeProvider(),
         }, settings)
@@ -70,9 +68,6 @@ internal sealed class TestSession : IImeEnvironment
         get => !State.ImeOpen;
         set => Send(value ? new ImeEvent.AlphanumericModeSelected() : new ImeEvent.JapaneseModeSelected());
     }
-
-    /// <summary>英数状態で英語と分かった語の続きを打っているか。</summary>
-    public bool DirectEnglishWord => State.Capture.PrintableAsciiExcept.Length > 0;
 
     /// <summary>変換ボックスに何か入っているか。</summary>
     public bool IsComposing => _last?.View is not null;

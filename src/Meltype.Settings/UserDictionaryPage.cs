@@ -3,7 +3,6 @@
 
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Meltype.Config;
@@ -41,12 +40,11 @@ internal static class UserDictionaryPage
         AutomationProperties.SetName(category, "分類");
         AutomationProperties.SetName(categoryFilter, "表示する分類");
         AutomationProperties.SetName(filter, "絞り込み");
-        var list = new ListBox
-        {
-            SelectionMode = SelectionMode.Multiple,
-            MaxHeight = 420,
-            ItemTemplate = new FuncDataTemplate<UserWord>((w, _) => new TextBlock { Text = w is null ? "" : $"{w.Reading}　→　{w.Word}" + (w.Category.Length > 0 ? $"　［{w.Category}］" : "") }),
-        };
+        var list = Pages.List<UserWord>(420, w => Pages.ListRow(
+            new TextBlock { Text = w.Reading },
+            Pages.Hint("→"),
+            new TextBlock { Text = w.Word },
+            Pages.Hint(w.Category)));
         var count = Pages.Hint("");
         var editingHint = Pages.Hint("");
         UserWord? editing = null;
@@ -251,9 +249,9 @@ internal static class UserDictionaryPage
             try
             {
                 var result = UserDictionaryFile.Parse(bytes);
-                // 取り込んだ語には、分類の欄の名前を付ける (辞書ファイルごとに分けられるように)
+                // 取り込んだ語には、分類の欄の名前を付ける (辞書ファイルごとに分けられるように)。欄が空なら、ファイルにある分類 (userdict.txt の 4 列目) のまま
                 var name = (category.Text ?? "").Trim();
-                var added = Open().AddRange(result.Words.Select(w => w with { Category = name }));
+                var added = Open().AddRange(result.Words.Select(w => name.Length > 0 ? w with { Category = name } : w));
                 var duplicates = result.Words.Count - added;
                 Pages.Show(message, $"{added} 語を登録しました。" + (duplicates > 0 ? $" 登録済みの語: {duplicates}。" : "") +
                     (result.Skipped > 0 ? $" 読みがかなでない・短すぎるなどで飛ばした行: {result.Skipped}。" : ""));

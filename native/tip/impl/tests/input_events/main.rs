@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-//! 実際の TSF のコンパートメント・入力欄・composition で、自動開閉・明示的な切り替え・キーの受け渡し・キャレットの通知・
+//! 実際の TSF のコンパートメント・入力欄・composition で、自動開閉・明示的な切り替え・キーの受け渡し・
 //! 未確定入力のフォーカスの切り替えを確かめる。impl は create_with_pipe で作り、シンクを TSF と同じ順番で呼ぶ。
 //! Meltype.exe の代わりに、このプロセスがテスト専用の名前のパイプのサーバーになる (impl とは本物のパイプとプロトコルでやり取りする。
 //! 通常の Meltype・辞書・設定には接続しないので、Meltype.exe を止めなくていい)。タスクバーは、このプロセスに同じクラス名のウィンドウを作って再現する。
@@ -9,7 +9,6 @@
 //!   cargo test --test input_events -- --ignored --nocapture
 #![cfg(windows)]
 
-mod caret;
 mod composition;
 mod fake;
 mod focus_manager;
@@ -35,8 +34,7 @@ use windows::Win32::System::Pipes::{
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ACTIVATE_KEYBOARD_LAYOUT_FLAGS, GetKeyboardState, LoadKeyboardLayoutW, SetFocus as SetWindowFocus, SetKeyboardState, VK_ESCAPE, VK_NUMPAD5,
-    VK_RETURN, VK_SPACE, VkKeyScanW,
+    ACTIVATE_KEYBOARD_LAYOUT_FLAGS, LoadKeyboardLayoutW, SetFocus as SetWindowFocus, VK_NUMPAD5, VK_SPACE,
 };
 use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -51,7 +49,6 @@ struct Local<T>(T);
 unsafe impl<T> Send for Local<T> {}
 unsafe impl<T> Sync for Local<T> {}
 
-use caret::*;
 use composition::*;
 use fake::*;
 use focus_manager::*;
@@ -153,25 +150,6 @@ fn input_events() {
     }
     let _ = unsafe { document.Pop(TF_POPF_ALL) };
     unsafe { service.processor.Deactivate() }.unwrap();
-
-    // ---- キャレットの通知 ----
-    // 先のテストで通したキーを持ち込まないよう、別のテキストサービスで通知を確かめる
-    let (caret_store, caret_com) = new_store(normal);
-    caret_store.borrow_mut().text = "i".encode_utf16().collect();
-    move_caret(&caret_store, 1);
-    let (caret_document, caret_context) = create_document(&manager, client, &caret_com);
-    let caret_compartments: ITfCompartmentMgr = caret_context.cast().unwrap();
-    for guid in [GUID_COMPARTMENT_KEYBOARD_DISABLED, GUID_COMPARTMENT_EMPTYCONTEXT] {
-        assert!(set_compartment(&caret_compartments, &guid, client, 0));
-    }
-    let caret_service = Service::create(&name);
-    unsafe {
-        caret_service.processor.ActivateEx(&manager, client, 0).unwrap();
-        manager.SetFocus(&caret_document).unwrap();
-    }
-    check_caret_notifications(&caret_context, client, &caret_service, &fake, &mut checks);
-    unsafe { caret_service.processor.Deactivate() }.unwrap();
-    let _ = unsafe { caret_document.Pop(TF_POPF_ALL) };
     let _ = unsafe { manager.Deactivate() };
     let _ = unsafe { DestroyWindow(top) };
     assert_eq!(checks.0, 0, "{} 件の確認が通りませんでした", checks.0);

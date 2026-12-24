@@ -10,8 +10,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -36,15 +34,13 @@ import kotlin.math.abs
  * デスクトップ版 (Windows TSF CandidateWindow / macOS CompositionPanel) に揃え、
  * - 上段: 打ったローマ字・訂正提案・文脈ヒント ([ImeView.guideText])
  * - 中段: 9 件ページ単位の縦並び候補一覧（番号・色見本・注釈・選択ハイライト）
- * - 下段: ページ番号 (`3 / 27`) と遅延表示の候補意味 ([ImeCandidates.selectedMeaning])
+ * - 下段: ページ番号 (`3 / 27`) と選んでいる候補の意味 ([ImeCandidates.selectedMeaning])
  * を非フォーカス (`isFocusable = false`) の IME sub-window として描画する。
  */
 internal class HardwareCompositionPopup(
     private val context: Context,
     private val onPick: (nativeIndex: Int) -> Unit,
-    private val onMeaningReady: () -> Unit,
 ) {
-    private val mainHandler = Handler(Looper.getMainLooper())
     private var popup: PopupWindow? = null
     private var cardRoot: LinearLayout? = null
     private var guideLabel: TextView? = null
@@ -58,20 +54,7 @@ internal class HardwareCompositionPopup(
     private data class PlacementLock(val anchorTop: Float, val above: Boolean)
     private var placementLock: PlacementLock? = null
 
-    private data class MeaningRequest(
-        val clause: Int,
-        val index: Int,
-        val candidate: String,
-        val meaning: String,
-        val delayMs: Int,
-    )
-
-    private sealed interface Meaning {
-        val request: MeaningRequest
-        data class Waiting(override val request: MeaningRequest, val show: Runnable) : Meaning
-        data class Visible(override val request: MeaningRequest) : Meaning
-    }
-    private var meaning: Meaning? = null
+    private var meaning: String? = null
 
     private val density get() = context.resources.displayMetrics.density
 
@@ -81,7 +64,7 @@ internal class HardwareCompositionPopup(
     }
 
     fun dismiss() {
-        clearMeaning()
+        meaning = null
         resetPlacementMemory()
         val p = popup
         popup = null
@@ -107,44 +90,11 @@ internal class HardwareCompositionPopup(
         palette: Palette = Palette.of(context),
     ) {
         if (updateContent || popup?.isShowing != true) {
-            updateMeaningTimer(view)
+            meaning = view.candidates?.takeIf { it.selected in it.items.indices }?.selectedMeaning
             renderAndPlace(anchorView, view, anchorRect, safeRect, palette)
         } else {
             placeWindow(anchorView, view, anchorRect, safeRect)
         }
-    }
-
-    private fun updateMeaningTimer(view: ImeView) {
-        val list = view.candidates
-        val next = if (list != null && list.selected in list.items.indices && !list.selectedMeaning.isNullOrEmpty()) {
-            MeaningRequest(
-                clause = view.selectedClause,
-                index = list.selected,
-                candidate = list.items[list.selected],
-                meaning = list.selectedMeaning,
-                delayMs = list.meaningDelayMs,
-            )
-        } else {
-            null
-        }
-        if (next == meaning?.request) return
-        clearMeaning()
-        if (next == null) return
-        if (next.delayMs <= 0) {
-            meaning = Meaning.Visible(next)
-            return
-        }
-        val runnable = Runnable {
-            meaning = Meaning.Visible(next)
-            onMeaningReady()
-        }
-        meaning = Meaning.Waiting(next, runnable)
-        mainHandler.postDelayed(runnable, next.delayMs.toLong())
-    }
-
-    private fun clearMeaning() {
-        (meaning as? Meaning.Waiting)?.let { mainHandler.removeCallbacks(it.show) }
-        meaning = null
     }
 
     private fun ensureViews(palette: Palette) {
@@ -311,7 +261,7 @@ internal class HardwareCompositionPopup(
             }
         }
 
-        val meaning = (meaning as? Meaning.Visible)?.request?.meaning
+        val meaning = meaning
         meaningLabel?.apply {
             if (meaning != null) {
                 text = meaning
@@ -473,8 +423,8 @@ internal class HardwareCompositionPopup(
                 maxW = maxOf(maxW, baseOverhead + numberOverhead + swatchW + labelW + noteW)
             }
         }
-        // 意味が遅れて表示される前に横幅を確保する。右端で幅が変わると候補窓が左へ動く。
-        val meaning = this.meaning?.request?.meaning
+        // 意味の分の横幅も含める。右端で幅が変わると候補窓が左へ動く。
+        val meaning = this.meaning
         val mPaint = meaningLabel?.paint
         if (meaning != null && mPaint != null) {
             val w = kotlin.math.ceil(mPaint.measureText(meaning)).toInt() + (26f * density).toInt()

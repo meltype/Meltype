@@ -28,3 +28,11 @@ myondesu	みょんです
 kebabumenyu-	けばぶめにゅー
 kebab	kebab
 chijimete	ちじめて
+# 助数詞 + 目 (日目・杯目) の読みが語にならず、英単語 (time・ime) に割れていた (nitime が にtime、haime が はime)
+nitime	にちめ
+nitimeha	にちめは
+kyouwanitime	きょうわにちめ
+haime	はいめ
+# 単独の time・ime は英字のまま
+time	time
+ime	IME

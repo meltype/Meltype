@@ -11,7 +11,7 @@ namespace Meltype.Dictionary;
 /// <summary>
 /// ユーザー辞書の取り込み・書き出し (ほかの日本語入力から乗り換えるとき・別の PC に移すとき)。
 /// 取り込める形式: Microsoft IME の「一覧の出力」(UTF-16、「読み[Tab]語句[Tab]品詞」)、Google 日本語入力の「エクスポート」
-/// (UTF-8、「読み[Tab]単語[Tab]品詞[Tab]コメント」)、Meltype の userdict.txt (「読み[Tab]単語[Tab]品詞」、品詞は無くてもよい)。! と # で始まる行は飛ばす。
+/// (UTF-8、「読み[Tab]単語[Tab]品詞[Tab]コメント」)、Meltype の userdict.txt (「読み[Tab]単語[Tab]品詞[Tab]分類」、品詞と分類は無くてもよい)。! と # で始まる行は飛ばす。
 /// 品詞は取り込んだ辞書の名前のまま残す (Mozc が自分の品詞に読み替える)。
 /// macOS の「ユーザ辞書」から Finder にドラッグして書き出した .plist (XML、各要素の shortcut = 読み、phrase = 語) も読む (#40)。
 /// 書き出しは Microsoft IME の形式 (Microsoft IME・Google 日本語入力・ATOK のどれでも取り込める)。
@@ -25,6 +25,8 @@ public static class UserDictionaryFile
     {
         if (IsPlist(bytes)) return ParsePlist(bytes);
         var (text, encoding) = Decode(bytes);
+        // 4 列目を分類として読むのは Meltype の userdict.txt だけ (Google 日本語入力のエクスポートの 4 列目はコメント)
+        var hasCategory = text.StartsWith(UserDictionary.FileHeader, StringComparison.Ordinal);
         var words = new List<UserWord>();
         var skipped = 0;
         foreach (var raw in text.Split('\n'))
@@ -45,7 +47,8 @@ public static class UserDictionaryFile
                 skipped++;
                 continue;
             }
-            words.Add(new UserWord(reading, word, fields.Length >= 3 && fields[2].Trim() is { Length: > 0 } pos ? pos : UserWord.Noun));
+            words.Add(new UserWord(reading, word, fields.Length >= 3 && fields[2].Trim() is { Length: > 0 } pos ? pos : UserWord.Noun,
+                hasCategory && fields.Length >= 4 ? fields[3].Trim() : ""));
         }
         return new ImportResult(words, skipped, encoding);
     }

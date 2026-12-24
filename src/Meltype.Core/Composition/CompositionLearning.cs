@@ -7,6 +7,8 @@ using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
+using Meltype.Libraries.Lexicon;
+using Meltype.Rewriting;
 
 namespace Meltype.Composition;
 
@@ -56,14 +58,16 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     /// <summary>自動で大文字にする固有名詞 (iPhone) で打ったままの小文字 (iphone) を選んだら、次から小文字のままにする。大文字の形を選び直したら忘れる。</summary>
     private void LearnProperNounCase(IReadOnlyList<ChosenClause> clauses)
     {
-        if (properNouns is null) return;
         foreach (var clause in clauses.Where(c => c.Changed))
         {
-            if (properNouns.AutoCanonical(clause.Reading) is not { } auto) continue;
+            if (AutoRecased(clause.Reading) is not { } auto) continue;
             if (clause.Text == clause.Reading) services.History?.Remember(clause.Reading, clause.Text);
             else if (clause.Text == auto) services.History?.Forget(clause.Reading);
         }
     }
+
+    /// <summary>学習を見ずに、書き換えの規則 (<see cref="ProperNounCase"/>) が raw を直す形。直さないなら null。</summary>
+    private string? AutoRecased(string raw) => properNouns is { } nouns ? ProperNounCase.Recase(raw, new TypedContext(word => nouns.Canonical(word), word => DictionarySource.CommonEnglishWords.Contains(word))) : null;
 
     private void LearnTranslationsAndFormats(IReadOnlyList<ChosenClause> clauses)
     {
@@ -83,14 +87,13 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     private void LearnConversions(IReadOnlyList<ChosenClause> clauses)
     {
         if (services.History is not { } history) return;
+        var input = string.Concat(clauses.Select(c => c.Reading));
         foreach (var clause in clauses.Where(c => !c.IsEnglish && c.Changed && ConversionHistory.IsLearnableReading(c.Reading)))
         {
             // 打ったままの英字を選んだのは、上で英語として覚えた。打ったままが読みと同じ (数字の 1) なら英語の学習は効かないので、
             // ここで覚える (覚えた 1 → ① から 1 に選び直しても、次にまた ① になる: issue #3005)。
             if (clause.Text == clause.Raw && clause.Raw != clause.Reading) continue;
-            // かなと一緒に打った数字 (第|1|位 の 1) は語の一部なので覚えない。数字だけの読みの学習は、数字だけを打ったときのもの (ConversionEnv.LearnedConversion)。
-            // ここで覚えると、数字だけを打ったときの学習 (1 → ①) を語の中の選択 (一) で上書きし、しかも次の同じ語 (第1位) には使われない (issue #3005)
-            if (clause.Reading.All(char.IsAsciiDigit) && clauses.Any(other => !other.Reading.All(char.IsAsciiDigit))) continue;
+            if (ConversionHistory.IsPartOfWord(clause.Reading, input)) continue;
             // 英訳は上で英訳の記録に入れた (ここで覚えると次から 1 番目に出てしまう)。
             if (clause.Translations.Contains(clause.Text)) continue;
             if (!Learnable(clause)) continue;
@@ -112,7 +115,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     {
         var raw = text.Raw;
         if (raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return;
-        if (text.Mode == DisplayMode.HalfWidthAlphanumeric && text.Case == LetterCase.AsTyped && properNouns?.AutoCanonical(raw) is not null)
+        if (text.Mode == DisplayMode.HalfWidthAlphanumeric && text.Case == LetterCase.AsTyped && AutoRecased(raw) is not null)
             services.History?.Remember(raw, raw);
         if (services.Languages is not { } memory) return;
         switch (text.Mode)

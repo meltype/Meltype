@@ -1,15 +1,15 @@
-# リリース。タグ (v*) の push と、bot の /release・/pre-release (タグで workflow_dispatch する) で動く。
-# windows.yml・mac.yml・linux.yml・tui.yml を呼んで配布物を作り、タグならリリースに添付する。
-#   publish             … 配布物をタグのリリースに添付して公開する (bot が作った下書きがあれば、それに付ける)。main の Web サイトのデプロイ (web.yml) が終わるのを待つ
-#   homebrew            … Casks/meltype.rb・Casks/meltype@pre.rb の更新 PR を作る (main は PR 必須のため)
-#   winget              … winget-pkgs に新しい版の PR を出す (winget.yml)
-#   packages            … apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe に公開する (packages.yml)
-# homebrew・winget・packages は publish のあと (どれかの配布物が失敗したら、どこにも公開しない)。
-# プレリリース (版に - が入るタグ) は、プレリリースのチャンネル (Homebrew の meltype@pre と、packages.yml の pre) にだけ公開する。
-# winget にはチャンネルが無いので、プレリリースを公開しない (Windows のインストール版は、設定「プレリリース版も含める」で Meltype がプレリリースに更新する)。
-# タグでなく手動実行したときは、テスト版の配布物を Artifacts に置くだけ。
-# 呼ぶワークフローには書き込みの権限を渡さない。書き込みはこのファイルのジョブだけがする。
-# 秘密は、呼ぶワークフローが on.workflow_call.secrets に宣言したものだけを渡す (secrets: inherit にしない)。
+# タグ (v*) の push、または Bot の /release・/pre-release による workflow_dispatch でリリースを実行する。
+# windows.yml・mac.yml・linux.yml・tui.yml を呼び出して配布物を作成し、タグからの実行時はリリースに添付する。
+#   publish             … 配布物をリリースに添付して公開する (Bot が作成した下書きがあれば使用する)。main の Web サイトのデプロイ (web.yml) の完了を待つ。
+#   homebrew            … Casks/meltype.rb・Casks/meltype@pre.rb を更新する PR を作成する (main は PR 必須のため)
+#   winget              … winget-pkgs に新しいバージョンの PR を作成する (winget.yml)
+#   packages            … apt・dnf・pacman・Flatpak のパッケージリポジトリを https://pkg.meltype.moe で公開する (packages.yml)
+# homebrew・winget・packages は publish の完了後に実行する (配布物のビルドに失敗した場合は公開しない)。
+# プレリリース (タグ名に - を含む場合) は、プレリリースのチャンネル (Homebrew の meltype@pre と、packages.yml の pre) にのみ公開する。
+# winget にはチャンネルが無いため、プレリリースを公開しない (Windows のインストール版は、設定「プレリリース版も含める」を有効にすると Meltype がプレリリースに更新する)。
+# タグでなく手動実行したときは、テスト用の配布物を Artifacts にアップロードするだけで、公開はしない。
+# 呼び出し先のワークフローには書き込み権限を付与しない。書き込みはこのワークフロー内のジョブのみが行う。
+# シークレットは呼び出し先が on.workflow_call.secrets に宣言したものだけを渡す (secrets: inherit にしない)。
 name: release
 
 on:
@@ -24,7 +24,7 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -53,7 +53,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, mac, linux, tui]
     runs-on: ubuntu-latest
-    # web.yml の 2 つのジョブの上限 (10 分ずつ) と、配布物の添付の 10 分
+    # web.yml の 2 ジョブ (各 10 分) と、配布物の添付 (10 分) を考慮する。
     timeout-minutes: 30
     permissions:
       contents: write
@@ -61,8 +61,8 @@ jobs:
       actions: read
       checks: read
     steps:
-      # Web サイトはリリースの本文を公開と同時に載せるので、本文の新しい書き方を読めるサイトが出てから公開する。
-      # web.yml は web/ などを変えた push でだけ動くので、タグのコミットでなく main の最新の実行を見る。デプロイに失敗していたら公開しない
+      # リリース本文を正しく表示できる Web サイトのデプロイを待ってから公開する。
+      # web.yml は web/ などを変えた push でだけ動くので、タグのコミットではなく、main の最新の実行結果を確認する。デプロイに失敗している場合は公開しない。
       - name: Wait for the website deploy
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,7 +76,7 @@ jobs:
           path: dist
           merge-multiple: true
       - run: ls -la dist
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: |
             dist/Meltype-*.zip
@@ -97,8 +97,8 @@ jobs:
     secrets:
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
-  # Homebrew の cask をこのリリースの zip の SHA-256 で作る (#863)。同じリポジトリを tap として使い、Casks/ に更新する。
-  # プレリリースは meltype@pre だけ、正式版は meltype と meltype@pre を作る (make-manifests.ts)
+  # Homebrew の cask をこのリリースの ZIP の SHA-256 を使用して生成する (#863)。同じリポジトリを tap として使い、Casks/ に更新する。
+  # プレリリースでは meltype@pre のみ、正式版では meltype と meltype@pre を生成する (make-manifests.ts)
   homebrew:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: publish
@@ -119,18 +119,18 @@ jobs:
         run: |
           node packaging/make-manifests.ts "${GITHUB_REF_NAME#v}" "dist/Meltype-${GITHUB_REF_NAME#v}-mac.zip"
           for cask in dist/manifests/homebrew/Casks/*.rb; do cat "$cask"; done
-      # GitHub App のトークンなら、作成した PR の CI も起動する (bot.yml / sponsors.yml と同じ)。
+      # GitHub App のトークンなら、作成した PR の CI も起動できる (bot.yml / sponsors.yml と同じ)。
       - id: app-token
         if: vars.BOT_APP_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      # main は PR 必須のため、更新 PR を作る。更新 PR は 1 つ (ブランチ homebrew-cask) にまとめ、開いていればその上に commit を足す
-      # (取り込む前の cask も、次のリリースの比べる相手にするため。PR に後から入れた commit も残る)。
-      # cask は版を 1 つしか持たないので、比べる相手 (開いている更新 PR か main) の版より古い cask は出さない (1.9.0-pre.1 の後の 1.8.1 の meltype@pre)。
+      # main への変更には PR が必須のため、更新 PR を作成する。更新 PR は 1 つ (ブランチ homebrew-cask) にまとめ、開いている場合はそのブランチにコミットを追加する
+      # (マージ前の cask も、次のリリースの比較対象にするため。PR に追加された既存のコミットも保持する)。
+      # cask はバージョンを 1 つしか保持しないため、比較対象 (開いている更新 PR または main) より古いバージョンの cask は公開しない (1.9.0-pre.1 の後の 1.8.1 の meltype@pre)。
       - name: Create Homebrew cask update PR
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}

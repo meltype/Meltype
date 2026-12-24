@@ -13,7 +13,7 @@ namespace Meltype.Conversion;
 /// (判定器・変換サービス・辞書・学習データ・入力欄のアプリの設定・OS の値)。Composition の CompositionEnv がこれを継いで、出来事ごとに作る。
 /// </summary>
 internal record ConversionEnv(CompositionDetector Detector, ConversionService Conversion, ConversionSources Sources, Config.Settings Settings)
-    : TextEnv(Detector, Settings, Sources.History, Sources.Languages)
+    : TextEnv(Detector, Settings, Sources.Languages)
 {
     /// <summary>
     /// 変換エンジンの答えを後から受け取れるフロント (答えが届いたら Composition の CompositionController.RefreshConversion を呼ぶ) か。
@@ -44,11 +44,13 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
 
     /// <summary>
     /// ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。
-    /// 数字だけの読み (1 → ①、12 → 十二) は、数字だけを打ったときだけ使う。かなと一緒に打った数字は語の一部 (第1位・1日・中1) で、
-    /// 数字だけを変換して選んだ候補を当てると 第①位 になる (issue #3005)。
+    /// text は reading を含む入力。語の一部の数字には使わない (<see cref="ConversionHistory.IsPartOfWord"/>)。
     /// </summary>
     public string? LearnedConversion(string reading, CompositionTextState text) =>
-        reading.All(char.IsAsciiDigit) && text.TypedRaw != reading ? null : History?.Get(reading);
+        ConversionHistory.IsPartOfWord(reading, text.TypedRaw) ? null : Sources.History?.Get(reading);
+
+    /// <inheritdoc/>
+    protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
 }
 
 /// <summary>文節を作る処理が使う辞書・学習データと、設定でない外の入力。Composition の CompositionServices がこれを継ぐ。</summary>

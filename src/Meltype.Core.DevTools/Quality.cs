@@ -7,7 +7,6 @@ using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Libraries.CodeText;
-using Meltype.Libraries.Lexicon;
 
 namespace Meltype.DevTools;
 
@@ -81,7 +80,7 @@ internal static class Quality
 
         // --- 英語 ---
         new("英語", "hello", "hello"),
-        new("英語", "google", "google"),
+        new("英語", "google", "Google"),
         new("英語", "github", "GitHub"),
         new("英語", "python", "python"),
         new("英語", "javascript", "JavaScript"),
@@ -107,14 +106,14 @@ internal static class Quality
         new("英語", "can you send me the file", "can you send me the file"),
 
         // --- 日本語の中の英単語 ---
-        new("混在", "kyouhagoogledekensaku", "きょうはgoogleでけんさく"),
+        new("混在", "kyouhagoogledekensaku", "きょうはGoogleでけんさく"),
         new("混在", "tanaka@example.com", "tanaka@example.com"),
         new("混在", "yamada.taro@example.co.jp", "yamada.taro@example.co.jp"),
         // 英単語の最後の d / t と は (android|ha の dha = でゃ にしない: issue #1044)
         new("混在", "Androidha", "Androidは"),
         new("混在", "kyouhaAndroidhaii", "きょうはAndroidはいい"),
         new("混在", "Androidwa", "Androidわ"),
-        new("混在", "redditwo", "redditを"),
+        new("混在", "redditwo", "Redditを"),
         new("混在", "Discordha", "Discordは"),
         new("日本語", "dhisuku", "でぃすく"),
         // 英単語 + と + っ で始まる続き (not|to|tte) は、っ の綴りで続く日本語 (則って: issue #1030)
@@ -174,10 +173,10 @@ internal static class Quality
         new("混在", "korehathin", "これはthin"),
         new("混在", "zoomdekaigi", "zoomでかいぎ"),
         new("混在", "slackderenraku", "slackでれんらく"),
-        new("混在", "amazondekaimono", "amazonでかいもの"),
+        new("混在", "amazondekaimono", "Amazonでかいもの"),
         new("混在", "youtubewomiru", "YouTubeをみる"),
         new("混在", "chatgptnikiku", "ChatGPTにきく"),
-        new("混在", "netflixdemiru", "netflixでみる"),
+        new("混在", "netflixdemiru", "Netflixでみる"),
         new("混在", "discordnisanka", "discordにさんか"),
         new("混在", "linewookuru", "lineをおくる"),
         new("混在", "apinoerror", "apiのerror"),
@@ -208,12 +207,12 @@ internal static class Quality
         new("英語", "happy birthday", "happy birthday"),
         new("英語", "what time is it", "what time is it"),
         new("混在", "reactdekaita", "reactでかいた"),
-        new("混在", "dockergaugokanai", "dockerがうごかない"),
+        new("混在", "dockergaugokanai", "Dockerがうごかない"),
         new("混在", "typescriptnikaeta", "TypeScriptにかえた"),
         new("混在", "excelnofairu", "excelのふぁいる"),
-        new("混在", "spotifydekiku", "spotifyできく"),
-        new("混在", "microsoftnokaisha", "microsoftのかいしゃ"),
-        new("混在", "kyouhaclaudetohanashita", "きょうはclaudeとはなした"),
+        new("混在", "spotifydekiku", "Spotifyできく"),
+        new("混在", "microsoftnokaisha", "Microsoftのかいしゃ"),
+        new("混在", "kyouhaclaudetohanashita", "きょうはClaudeとはなした"),
         new("混在", "pythonnobug", "pythonのbug"),
         new("混在", "GitHub no repo", "GitHub のrepo"),
         new("混在", "Google to Apple", "Google とApple"),
@@ -256,13 +255,13 @@ internal static class Quality
         new("混在", "pedia", "pedia"),
         new("混在", "protopedia", "protopedia"),
         new("混在", "conservapedia", "conservapedia"),
-        new("混在", "wikipedia", "wikipedia"),
+        new("混在", "wikipedia", "Wikipedia"),
         new("混在", "wikipedias", "wikipedias"),
         new("混在", "protopedias", "protopedias"),
         new("混在", "Protopedia", "Protopedia"),
         new("混在", "Protopedias", "Protopedias"),
         new("混在", "worldpedia", "worldpedia"),
-        new("英語", "yahoo", "yahoo"),
+        new("英語", "yahoo", "Yahoo"),
 
         // --- 英語の後の短い語 (助詞と同じ形) ---
         new("短い語", "no", "の", Before: "GitHub"),
@@ -431,19 +430,6 @@ internal static class Quality
         ("Windows PowerShell", false),
     ];
 
-    /// <summary>よく使う英単語 (英数状態の検知で日本語と誤判定しないか)。</summary>
-    internal static readonly ImmutableArray<string> CommonEnglish =
-    [
-        "the", "this", "that", "with", "from", "have", "what", "when", "where", "which", "there", "their", "would", "could", "should",
-        "about", "after", "before", "because", "people", "think", "know", "want", "need", "like", "just", "only", "also", "very", "really",
-        "hello", "thanks", "please", "sorry", "okay", "great", "good", "nice", "cool", "awesome", "right", "left", "yes",
-        "google", "github", "python", "javascript", "windows", "microsoft", "apple", "amazon", "youtube", "twitter", "discord", "slack",
-        "function", "return", "class", "const", "static", "public", "private", "import", "export", "default", "async", "await",
-        "string", "number", "boolean", "array", "object", "value", "index", "count", "length", "result", "error", "debug", "test",
-        "meeting", "schedule", "project", "update", "message", "email", "password", "account", "settings", "download", "install",
-        "morning", "tonight", "tomorrow", "yesterday", "weekend", "holiday", "birthday", "friend", "family", "school", "office",
-    ];
-
     /// <summary>1 つの例の結果。Key は「[分類] 入力」(版をまたいで同じ例を比べるのに使う)。</summary>
     public sealed record Case(string Key, bool Ok, string Detail);
 
@@ -489,15 +475,6 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
 
         foreach (var (category, c) in TypingResults(Detection.CompositionDetector.CreateDefault())) Add(category, c);
 
-        // かな入力 (JIS)
-        foreach (var (keys, expected) in new[] { ("byiaf", "こんにちは"), ("google", "google"), ("t@u", "がな"), ("github", "GitHub") })
-        {
-            var k = new TypingHarness.Keyboard { Kana = true };
-            k.TypeKanaKeys(keys);
-            k.Type("\n");
-            Score("かな入力", k.Host.Document == expected, $"キー {keys} → {k.Host.Document} (期待: {expected})");
-        }
-
         // コードの行
         foreach (var (line, expected) in CodeLines)
         {
@@ -513,20 +490,6 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
         {
             var actual = LineContext.IsDocumentTitle(title);
             Score("文章ファイル", actual == expected, $"「{title}」→ {actual} (期待: {expected})");
-        }
-
-        // 英数状態の検知 (打ち始めの数文字がローマ字なら日本語入力に戻すか): 日本語の辞書の語は英語と決めつけない、よく使う英単語は日本語にしない。
-        var scoreEngine = TestSupport.CreateEngine();
-        var japaneseWords = DictionarySource.ParseWords(DictionarySource.ReadEmbedded("treat-as-japanese.txt")).Where(w => w.Length >= 4).Distinct().ToList();
-        foreach (var word in japaneseWords)
-        {
-            var result = TestSupport.Classify(scoreEngine, word);
-            Score("英数状態の検知: 日本語", result.Verdict != Verdict.English, $"{word} → {result.Verdict} ({result.Summary})");
-        }
-        foreach (var word in CommonEnglish)
-        {
-            var result = TestSupport.Classify(scoreEngine, word);
-            Score("英数状態の検知: 英語", result.Verdict != Verdict.Japanese, $"{word} → {result.Verdict} ({result.Summary})");
         }
 
         // 絵文字・顔文字の候補

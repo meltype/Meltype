@@ -4,7 +4,7 @@
 //! 候補の一覧。Windows 11 の Microsoft IME に寄せた見た目:
 //!   角丸 (DWM)、ライト / ダークは Windows の設定に合わせる、縦 1 列で番号 + 候補、
 //!   選んでいる行は背景を薄く塗って左端にアクセントの縦線、9 個ずつのページ。
-//! 打ったキーと「もしかして」は一覧の上に、候補の意味は少し止まったら一覧の右に出す。
+//! 打ったキーと「もしかして」は一覧の上に、選んでいる候補の意味は一覧の右に出す。
 //! Meltype キーボードの変換ボックス (src/Meltype.Windows の CompositionWindow) は別の実装なので、見た目を変えたら両方を直す。
 //!
 //! 候補の一覧は、TSF の UI Element (ITfCandidateListUIElement) として ITfUIElementMgr にも知らせる。
@@ -50,10 +50,9 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW,
-    GetWindowRect, HWND_TOPMOST, IDC_ARROW, IsWindowVisible, KillTimer, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP,
+    GetWindowRect, HWND_TOPMOST, IDC_ARROW, IsWindowVisible, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONUP, WM_MOUSEACTIVATE,
+    WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{BOOL, BSTR, GUID, Interface, PCWSTR, Result, implement, w};
 use windows_numerics::Vector2;
@@ -70,7 +69,6 @@ use window::*;
 const CLASS: PCWSTR = w!("MeltypeCandidateWindow");
 const MEANING_CLASS: PCWSTR = w!("MeltypeMeaningWindow");
 const PAGE: usize = 9;
-const MEANING_TIMER: usize = 1;
 
 // 大きさ (DIP。96 dpi のときのピクセル)
 const PADDING: f32 = 4.0; // 窓の縁から行まで
@@ -99,9 +97,8 @@ pub struct CandidateView {
     pub selected: Option<usize>,
     /// もしかして
     pub suggestion: Wide,
-    /// 選んでいる候補の意味。meaning_delay だけ止まったら出す
+    /// 選んでいる候補の意味
     pub meaning: Wide,
-    pub meaning_delay_ms: u32,
     pub font_scale: f32,
     /// None ならシステムの既定のフォント
     pub font_family: Option<Wide>,
@@ -184,8 +181,6 @@ struct State {
     list: Option<Window>,
     meaning: Option<Window>,
     layout: Option<Layout>,
-    /// 意味を出す候補と意味 (変わったら、また止まるのを待つ)
-    meaning_key: Option<(usize, Wide)>,
 }
 
 /// 一覧の窓と、意味の窓

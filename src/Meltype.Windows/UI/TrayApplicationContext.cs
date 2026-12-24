@@ -62,7 +62,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             if (_panickedApps.Add(process))
                 ShowBalloonTip(10000, "Meltype IME の内部エラー", $"「{process}」で Meltype IME の内部エラーが起きました。ログ (「Meltype」の「打鍵数・ログ」) を添えて報告してください。");
         };
-        _tipServer.SettingsRequested += SettingsApp.Show;
+        _tipServer.SettingsRequested += () => SettingsApp.Open();
         _tipServer.Start();
         _engine.SettingsChanged += OnEngineSettingsChanged;
         IntroduceTsf();
@@ -73,7 +73,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // メニューは出さず、左右どちらのクリックでも設定アプリを開く。一時停止と終了は設定アプリで行う
         _tray.MouseClick += (_, e) =>
         {
-            if (e.Button is MouseButtons.Left or MouseButtons.Right) SettingsApp.Show();
+            if (e.Button is MouseButtons.Left or MouseButtons.Right) SettingsApp.Open();
         };
         // 状態の表示 (Zenzai の状態は時間で変わる) は、アイコンに乗せたときに作り直す
         _tray.MouseMove += (_, _) => UpdateStatus();

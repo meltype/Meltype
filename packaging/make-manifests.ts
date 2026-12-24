@@ -109,6 +109,20 @@ ManifestVersion: 1.6.0
 // cask は 2 つ: meltype は正式版だけ、meltype@pre は正式版とプレリリースの両方 (apt などのチャンネルと同じ。.github/workflows/packages.yml)。
 // 今の cask より古い版なら、release.yml が出さない (packaging/should-publish.sh)。
 // どちらも同じパスにインストールするので、互いに conflicts_with にする。
+// depends_on macos は、アプリが起動できる最小の macOS (mac/Resources/Info.plist の LSMinimumSystemVersion) から決める。
+// Homebrew は macOS をコードネームで書くので、表に無い版ならここを直すまで失敗にする。
+const minimumMacos = fs
+  .readFileSync("mac/Resources/Info.plist", "utf8")
+  .match(/<key>LSMinimumSystemVersion<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
+const macosCodename = ({ "14.0": "sonoma" } as Record<string, string>)[
+  minimumMacos ?? ""
+];
+if (macZip && !macosCodename) {
+  console.error(
+    `Homebrew の macOS のコードネームが分かりません: LSMinimumSystemVersion ${minimumMacos}`,
+  );
+  process.exit(1);
+}
 const casks = (version.includes("-") ? [] : ["meltype"]).concat("meltype@pre");
 for (const cask of macZip ? casks : []) {
   const macName = path.basename(macZip!);
@@ -137,7 +151,7 @@ ${
   conflicts_with cask: "${other}"
 
   depends_on arch: :arm64
-  depends_on macos: :ventura
+  depends_on macos: :${macosCodename}
 
   app "Meltype-mac/Meltype Settings.app"
 

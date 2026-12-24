@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -142,6 +143,44 @@ internal static class Pages
         }
         AutomationProperties.SetName(row, description);
         return row;
+    }
+
+    /// <summary>
+    /// 選んで操作する一覧 (学習した語・ユーザー辞書)。行は <see cref="ListRow"/> で列に分け、列の幅を一覧の中でそろえる
+    /// (1 つの文字列にすると、語の長さで後ろの列の位置がずれ、縦に比べられない)。
+    /// </summary>
+    public static ListBox List<T>(double maxHeight, Func<T, Control> row)
+    {
+        var list = new ListBox
+        {
+            SelectionMode = SelectionMode.Multiple,
+            MaxHeight = maxHeight,
+            ItemTemplate = new FuncDataTemplate<T>((item, _) => item is null ? null : row(item)),
+        };
+        Grid.SetIsSharedSizeScope(list, true);
+        return list;
+    }
+
+    /// <summary>
+    /// <see cref="List"/> の 1 行。列の幅は、見えている行の中でいちばん広いものにそろえる。
+    /// 長い語で後ろの列が窓の外に出ないように、文字の列は折り返さず、幅 240 で切って「…」にする。
+    /// </summary>
+    public static Grid ListRow(params Control[] cells)
+    {
+        var grid = new Grid { ColumnSpacing = 12 };
+        for (var i = 0; i < cells.Length; i++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto) { SharedSizeGroup = $"column{i}" });
+            if (cells[i] is TextBlock text)
+            {
+                text.MaxWidth = 240;
+                text.TextWrapping = TextWrapping.NoWrap;
+                text.TextTrimming = TextTrimming.CharacterEllipsis;
+            }
+            Grid.SetColumn(cells[i], i);
+            grid.Children.Add(cells[i]);
+        }
+        return grid;
     }
 
     /// <summary>
