@@ -189,3 +189,10 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 スペシャリテ	CLASS NOUN	READING すぺしゃりて
 # jiyuudoha が じゆうdoha になっていた (#3132。〜度は の doha は english-propernouns.txt で RARE にした)
 自由度	CLASS NOUN	READING じゆうど
+# 連濁した読み。コミュニケーション不足 が コミュニケーションbus置く になっていた (JMdict には ふそく だけがある)
+不足	CLASS NOUN	READING ぶそく
+# 綴りの切れ目が window|サプリ・いお|サプリ とも読める
+Windowsアプリ	CLASS NOUN	READING windowsあぷり
+iOSアプリ	CLASS NOUN	READING iosあぷり
+# 日本語の文脈の後ろでは ま|いん|ぶらんち が main|ぶらんち より軽くなる
+mainブランチ	CLASS NOUN	READING mainぶらんち

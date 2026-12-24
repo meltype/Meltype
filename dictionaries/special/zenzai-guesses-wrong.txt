@@ -6,9 +6,14 @@
 数研出版	CLASS NOUN	READING すうけんしゅっぱん
 # Zenzai が サバ主 にする (Mozc だけなら 鯖主)
 鯖主	CLASS NOUN	READING さばぬし
-# Zenzai が 決しておく にする (Mozc だけなら 消しておく)
+# Zenzai が 決しておく・決して にする (Mozc だけなら 消しておく・消して)。消す を動詞で登録しても、て は別の語なので 消して の文節は Zenzai の答えで置き換わる。それを消して・消してください は、この行があっても Zenzai の 決して になる
 消しておく	CLASS VERB_GODAN_K	READING けしておく
+消して	CLASS NOUN	READING けして
 # Zenzai が 下車前と向こう にする (#3199。Mozc だけなら 下車前途無効)
 下車前途無効	CLASS NOUN	READING げしゃぜんとむこう
 # Zenzai が あごでは絵を追う にする (#2976。Mozc だけなら 顎で蠅を追う)
 顎で蠅を追う	CLASS NOUN	READING あごではえをおう
+# Zenzai が ほうっておく のままにする (Mozc だけなら 放っておく)
+放っておく	CLASS VERB_GODAN_K	READING ほうっておく
+# Zenzai が 投機的でコーディング にする (Mozc も同じ)。デコーディング だけを登録すると pythonでコーディング が pythonデコーディング になる
+投機的デコーディング	CLASS NOUN	READING とうきてきでこーでぃんぐ

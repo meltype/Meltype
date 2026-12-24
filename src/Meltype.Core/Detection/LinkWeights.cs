@@ -26,6 +26,9 @@ internal enum LinkFeature
     /// <summary>ltu・xtu で打った っ の後ろに入力が続く (mai|ltu|kau)。かなの前の っ は子音を重ねて打つ。</summary>
     SpelledSokuon,
 
+    /// <summary>xn で打った ん のすぐ後ろの母音で日本語の語が切れる (まん|い): x で終わる英単語と な行の切り間違い (max|に)。1 語の中の xn + 母音 (sixnai = しんあい) は数えない。</summary>
+    SpelledNBeforeVowel,
+
     /// <summary>
     /// 小文字で終わる英語のすぐ後ろの日本語が あ行のかな (thing|う・rate|ぃす) で始まる: 英単語の最後の子音と次の母音の切り間違い。
     /// USBいれた と、母音字で終わる英語の後ろの大きい あ行 (issue|ある) と、知っている英単語 (DictionarySource.LoadEnglish) と固有名詞の後ろの大きい あ行で始まる 2 音以上の語 (bot|いきかえった) は除く。
@@ -52,6 +55,8 @@ internal sealed class LinkWeights
         [LinkFeature.Sandwich] = 1,
         [LinkFeature.NameSplit] = 3,
         [LinkFeature.SpelledSokuon] = 2,
+        // まん|い と max|に は同じ重みで、同じ重みなら日本語になる (EnglishTieBreak)。英単語への切り替え (1) より軽くして、xn で打った まん|あの・ぼん|あか は日本語のままにする
+        [LinkFeature.SpelledNBeforeVowel] = 0.5,
         [LinkFeature.VowelAfterEnglish] = 1,
         // 語にならないかな 1 音と同じ重さにする (っ そのものの重み LightKanaCost と合わせて UnknownKanaCost)
         [LinkFeature.DanglingSokuon] = ReadingLattice.UnknownKanaCost - ReadingLattice.LightKanaCost,
