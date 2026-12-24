@@ -208,3 +208,14 @@ orz	CLASS SYMBOL	READING かおもじ	READING がっくり	READING ずーん
 🌱	CLASS SYMBOL	READING くさ
 
 # --- 記号 (issue #545) ---
+
+# --- 括弧 ---
+# ワークアラウンド: 「かっこ」の候補に開きと閉じの両方を並べる (#1591)。emoji-cldr.generated.txt は読みごとに 16 個までで、
+# 「かっこ」では 】〔〕〖〗 が切られている。EmojiGenerator は括弧を上限から外したので、Windows で生成し直して
+# emoji-cldr.generated.txt の「かっこ」にこれらが入ったら、この節を消す。
+【	CLASS SYMBOL	READING かっこ
+】	CLASS SYMBOL	READING かっこ
+〔	CLASS SYMBOL	READING かっこ
+〕	CLASS SYMBOL	READING かっこ
+〖	CLASS SYMBOL	READING かっこ
+〗	CLASS SYMBOL	READING かっこ

@@ -36,14 +36,12 @@ impl Ime {
         let mut next: Option<ITfRange> = None;
         let continues_after = result.view.as_ref().is_some_and(|v| !v.text.is_empty());
         for (i, commit) in result.commits.iter().enumerate() {
-            // 確定し直すときの、キャレットの前の消す文字 (本体が照合済み)
-            let rewrites = commit.remove_before.as_ref().is_some_and(|r| !r.is_empty());
             // (同じ編集セッションでキャレットを戻す数, 確定の後でアプリに送る左キーの数)
             let (caret_back, left_keys) = if commit.move_caret_back > 0 && tsf::transitory(context) {
                 // Chromium は次の変換の開始位置を確定範囲の境界に使う。続きがあるときは閉じ括弧の後ろから入力する。
                 // 一時的なコンテキストでは選択位置を移せないので、入力を消費して括弧だけを確定したときは、確定の後でアプリに左キーを送る
                 let continues = i + 1 != result.commits.len() || continues_after;
-                let last_bracket = !continues && !rewrites && !trigger.keeps_caret() && result.consumed;
+                let last_bracket = !continues && !trigger.keeps_caret() && result.consumed;
                 (0, last_bracket.then_some(commit.move_caret_back))
             } else {
                 (commit.move_caret_back, None)
@@ -54,13 +52,6 @@ impl Ime {
                 (None, None) => tsf::selection(cookie, context).map(|s| s.range),
             };
             let Some(range) = range else { continue };
-            // 確定し直し: 前に確定した文字を消して入れ直す。前の文字が確定したときのままでなければ (アプリが書き換えた・前の文字を読めない)、
-            // 関係ない文字を消したり、古い文字に重ねて入れたりしないように、確定し直さない (変換中の文字は、次の確定でそのまま確定する)
-            if let Some(remove) = commit.remove_before.as_ref().filter(|_| rewrites)
-                && !extend_over_previous(cookie, &range, remove)
-            {
-                continue;
-            }
             let Some(written) = self.write_commit(cookie, context, &range, commit.text.as_slice(), caret_back, trigger) else { continue };
             if let Some(count) = left_keys {
                 self.move_caret_after_commit(cookie, context, &range, &commit.text, count);
@@ -240,21 +231,4 @@ impl Ime {
         }
         let _ = unsafe { c.composition.EndComposition(cookie) };
     }
-}
-
-/// 範囲の始まりを expected の長さだけ前に広げる。前の文字が expected のままでなければ (アプリが書き換えた・前の文字を読めない) 広げない
-fn extend_over_previous(cookie: u32, range: &ITfRange, expected: &Wide) -> bool {
-    // Tk には文字をメッセージで送るので (keyboard::send_text_to_tk)、前に確定した文字を消せない。確定し直さない
-    let Ok(context) = (unsafe { range.GetContext() }) else { return false };
-    if tsf::window_of(&context).is_some_and(keyboard::is_tk) {
-        return false;
-    }
-    let count = expected.len();
-    let matches = tsf::collapsed(cookie, range, false)
-        .is_some_and(|previous| tsf::extend_back(cookie, &previous, count) == count && tsf::text_is(cookie, &previous, expected));
-    if !matches {
-        log!("前の文字が確定したときと違うので、確定し直しません");
-        return false;
-    }
-    tsf::extend_back(cookie, range, count) == count
 }

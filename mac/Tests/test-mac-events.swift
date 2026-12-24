@@ -293,7 +293,7 @@ struct EventTests {
     let placement = CompositionPanelPlacement(start: line, end: line, visible: visible)!
     var previous: NSRect?
     for text in ["abcdef", "abcdefg", "abcdefgh", "abcdefghijklmnop"] {
-     panel.show(guide: text, list: nil, converting: false, clause: 0, placement: placement, aboveWindowLevel: 0)
+     panel.show(guide: text, list: nil, converting: false, placement: placement, aboveWindowLevel: 0)
      let (window, guide, _) = compositionPanel(showing: text)
      let frame = window.frame
      precondition(guide.frame.width >= guide.cell!.cellSize.width, "the guide must display the complete line")
@@ -314,12 +314,12 @@ struct EventTests {
    let line = NSRect(x: visible.midX, y: visible.minY + 9, width: 1, height: 20)
    let placement = CompositionPanelPlacement(start: line, end: line, visible: visible)!
    let items = (1...15).map { "候補\($0)" }
-   let list = CandidateList(items: items, notes: [], numbered: true, selected: 0, selectedMeaning: nil, meaningDelayMs: 0)
+   let list = CandidateList(items: items, notes: [], numbered: true, selected: 0, selectedMeaning: nil)
    let panel = CompositionPanel(choose: { _ in }, highlight: { _ in })
-   panel.show(guide: "短い案内", list: list, converting: true, clause: 0, placement: placement, aboveWindowLevel: 0)
+   panel.show(guide: "短い案内", list: list, converting: true, placement: placement, aboveWindowLevel: 0)
    let lineHeight = compositionPanel(showing: "短い案内").1.frame.height
    let long = String(repeating: "とても長い打ったキーと操作案内", count: 20)
-   panel.show(guide: long, list: list, converting: true, clause: 0, placement: placement, aboveWindowLevel: 0)
+   panel.show(guide: long, list: list, converting: true, placement: placement, aboveWindowLevel: 0)
    let (window, guide, scroll) = compositionPanel(showing: long)
    precondition(window.frame.width <= 520, "\(window.frame)")
    precondition(guide.frame.height == lineHeight, "the guide must not wrap")
@@ -334,10 +334,10 @@ struct EventTests {
    let items = (1...15).map { "候補\($0)" }
    let notes: [String?] = items.indices.map { $0 == 0 ? "注記" : "長めの注記" }
    let list = CandidateList(items: items, notes: notes, numbered: true, selected: 0,
-                            selectedMeaning: nil, meaningDelayMs: 0)
+                            selectedMeaning: nil)
    var highlighted: Int?
    let panel = CompositionPanel(choose: { _ in }, highlight: { highlighted = $0 })
-   panel.show(guide: "操作案内", list: list, converting: true, clause: 0, placement: placement, aboveWindowLevel: 0)
+   panel.show(guide: "操作案内", list: list, converting: true, placement: placement, aboveWindowLevel: 0)
    let (window, _, scroll) = compositionPanel(showing: "操作案内")
    let table = candidateTable()
    precondition(table.numberOfRows == 9)
@@ -359,9 +359,9 @@ struct EventTests {
    let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0)!
    scroll.scrollWheel(with: NSEvent(cgEvent: wheel)!)
    precondition(highlighted == 9, "scrolling past the page end should highlight the next page")
-   let unnumbered = CandidateList(items: items, notes: [], numbered: false, selected: 9, selectedMeaning: nil, meaningDelayMs: 0)
+   let unnumbered = CandidateList(items: items, notes: [], numbered: false, selected: 9, selectedMeaning: nil)
    let firstHeight = window.frame.height
-   panel.show(guide: "操作案内", list: unnumbered, converting: true, clause: 0, placement: placement, aboveWindowLevel: 0)
+   panel.show(guide: "操作案内", list: unnumbered, converting: true, placement: placement, aboveWindowLevel: 0)
    precondition(table.numberOfRows == 6 && window.frame.height == firstHeight)
    let unnumberedCell = candidateCell(table, row: 0)
    precondition(unnumberedCell.subviews == [unnumberedCell.textField!])
@@ -378,8 +378,8 @@ struct EventTests {
    let notes: [String?] = items.map { _ in "注記" }
    var clicked: Int?
    let panel = CompositionPanel(choose: { clicked = $0 }, highlight: { _ in })
-   let list = CandidateList(items: items, notes: notes, numbered: true, selected: 11, selectedMeaning: "意味", meaningDelayMs: 20)
-   panel.show(guide: "操作案内", list: list, converting: true, clause: 0, placement: placement, aboveWindowLevel: 0)
+   let list = CandidateList(items: items, notes: notes, numbered: true, selected: 11, selectedMeaning: "意味")
+   panel.show(guide: "操作案内", list: list, converting: true, placement: placement, aboveWindowLevel: 0)
    let (window, guide, scroll) = compositionPanel(showing: "操作案内")
    let table = scroll.documentView as! NSTableView
    precondition(!window.canBecomeKey && visible.contains(window.frame))
@@ -393,19 +393,14 @@ struct EventTests {
    precondition(cell.textField?.stringValue == "候補11" && cell.textField?.alignment == .left)
    precondition(cell.subviews.compactMap { ($0 as? NSTextField)?.stringValue } == ["3", "候補11", "注記"])
    let detail = window.contentView?.subviews.last as! NSTextField
-   precondition(detail.isHidden, "the meaning should wait for the delay")
    // 高さが足りないときは、案内と候補一覧を優先する。
    precondition(!scroll.isHidden && detail.isHidden)
    let roomy = CompositionPanelPlacement(start: line, end: line, visible: screen)!
-   panel.show(guide: "操作案内", list: list, converting: true, clause: 0, placement: roomy, aboveWindowLevel: 0)
-   let deadline = Date().addingTimeInterval(2)
-   while detail.isHidden, Date() < deadline {
-    RunLoop.main.run(until: min(deadline, Date().addingTimeInterval(0.05)))
-   }
+   panel.show(guide: "操作案内", list: list, converting: true, placement: roomy, aboveWindowLevel: 0)
    precondition(!detail.isHidden && detail.stringValue == "意味",
                 "meaning is hidden=\(detail.isHidden), value=\(detail.stringValue), available=\(roomy.availableHeight)")
    precondition(!detail.frame.intersects(guide.frame) && !detail.frame.intersects(scroll.frame))
-   panel.show(guide: "操作案内", list: list, converting: true, clause: 0, placement: placement, aboveWindowLevel: 0)
+   panel.show(guide: "操作案内", list: list, converting: true, placement: placement, aboveWindowLevel: 0)
    precondition(!scroll.isHidden && detail.isHidden)
    panel.hide()
   }

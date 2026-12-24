@@ -17,13 +17,21 @@ pnpm run dev
 
 ## 使い方ガイド
 
-`/guide/` の使い方ガイドは、`docs/` の利用者向けの文書 (`USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md`) から `scripts/make-guide.ts` で作ります。中身を変えるときは `docs/` の Markdown を直してください (`public/guide/` は作るたびに作り直すので、コミットしません)。
+`/guide/` の使い方ガイドは、`docs/` の利用者向けの文書 (`USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md`・`TTY.md`・`ANDROID.md`) から `scripts/make-guide.ts` で作ります。中身を変えるときは `docs/` の Markdown を直してください (`public/guide/` は作るたびに作り直すので、コミットしません)。
 
 ```bash
 pnpm run guide
 ```
 
 `pnpm run dev`・`pnpm run deploy` も先に作り直します。ガイドの描画は Markdown の見出し・表・コードブロックに対応し、Mermaid の描画は組み込んでいません。使い方の比較は表で書き、Mermaid の構成図は開発文書で使います。ほかの文書へのリンクはガイドのページに、ガイドに無い文書・ソースへのリンクは GitHub に直します。
+
+## トップの見本を作り直す
+
+トップの見本 (打ったキーと、出てくる文字) は、`scripts/make-demo.ts` が DevTools の `--repro` で 1 キーずつ打った表示です。例を変えるときと、判定・変換を変えて見本の表示が変わるときは、リポジトリのいちばん上のフォルダーで作り直して、`public/assets/demo.generated.json` をコミットしてください (.NET と `mozc_server` が要ります)。
+
+```bash
+node web/scripts/make-demo.ts
+```
 
 ## 画像を作り直す
 
@@ -120,7 +128,7 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 フォームはURLで項目を埋められます。`form` (bug / misdetection / idea) か、GitHub のテンプレートの名前の `template` (1-bug.yml など) で種類を選び、他は項目の名前 (`os`・`version`・`environment`・`typed` など) で渡します。
 
 ```text
-https://meltype.moe/report/?form=bug&os=Windows+11&version=1.4.0
+https://meltype.moe/report/?form=bug&os=Windows+11&version=1.9.0
 ```
 
 ## Cloudflare Access

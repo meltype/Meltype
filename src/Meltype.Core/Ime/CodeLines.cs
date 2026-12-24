@@ -38,7 +38,7 @@ internal static class CodeLines
 
     /// <summary>
     /// コードの行の判断と変換の文脈に使うキャレットの前。コードの入力欄でキャレットの前が届かない (ターミナルで空のときも) ときだけ、
-    /// <see cref="ImeSessionState.Line"/> を使う (ワークアラウンド)。確定し直しは本物の文字が要るので、入力欄の文字 (ImeField.Before) を使う。
+    /// <see cref="ImeSessionState.Line"/> を使う (ワークアラウンド)。
     /// </summary>
     internal static string? LineBefore(ImeSessionState state, ImeField? field) =>
         CodeInput(state) && field is { } f && (f.Before is null || f.Before.Length == 0 && CodeTerminal(state)) ? state.Line.ToString() : field?.Before;
@@ -46,11 +46,7 @@ internal static class CodeLines
     internal static void TrackLine(ImeSessionState state, ImeEvent e, SessionResult result)
     {
         if (e is ImeEvent.WithCaret { Caret: var caret } && (caret.FocusEntered || caret.FocusLeft || caret.Moved && !TypesText(caret.PassedKey))) state.Line.Clear();
-        foreach (var edit in result.Commits)
-        {
-            state.Line.Length = Math.Max(0, state.Line.Length - edit.DeleteBefore);
-            AppendToLine(state, edit.Text);
-        }
+        foreach (var edit in result.Commits) AppendToLine(state, edit.Text);
         if (e is not ImeEvent.KeyPressed { Key: var key } || result.Consumed) return;
         var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : InputModes.VirtualKeyOf(key.Ch);
         if (key.Ctrl || key.Alt || key.Command) state.Line.Clear();

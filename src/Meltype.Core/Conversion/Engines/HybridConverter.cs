@@ -62,12 +62,6 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     private ZenzaiConverter? Usable() => zenzai?.Invoke() is { IsAvailable: true } z ? z : null;
 
     /// <summary>
-    /// Zenzai の答え (answer) を、Mozc の文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。Mozc が答えなかったら null。
-    /// Mozc が答えるまで待つので、入力スレッドでは呼ばない (Ime の MeltypeRuntime.ForgetZenzaiHallucinations が裏のスレッドで呼ぶ)。
-    /// </summary>
-    public bool? IsBuiltFromMozcCandidatesNow(string hiragana, string answer) => mozc.IsBuiltFromCandidatesNow(hiragana, answer);
-
-    /// <summary>
     /// Zenzai が使えれば Zenzai の結果。Zenzai の答えは、Mozc の文節ごとの候補でつなげて作れるものだけで、その文節に分けてある (<see cref="ZenzaiConverter"/>)。
     /// Mozc の結果と同じ文字列なら、そちらの文節の区切りを使う。違う文字列でも、この変換の Mozc の文節ごとの候補で作れるなら、Mozc の文節の区切りで返す (<see cref="MozcConverter.Align"/>)。
     /// どちらでもなければ、Zenzai が文節の幅を Mozc に変えさせて作った文節で返す。

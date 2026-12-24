@@ -25,7 +25,6 @@ public sealed class MeltypeRuntime : IDisposable
 {
     private readonly string _userDirectory;
     private readonly CompositionServices _shared;
-    private readonly Lazy<ScoreEngine> _directEngine;
     private readonly INowPlayingSource? _nowPlaying;
     private readonly List<IDisposable> _converters = [];
     // 入力していない間も、ほかのプロセス (設定アプリ・エディター) による config.json・学習データの書き換えを読む
@@ -88,7 +87,6 @@ public sealed class MeltypeRuntime : IDisposable
         // dictionaries/ に置いた macOS の「ユーザ辞書」の .plist も読む (#40)
         UserDictionary = new UserDictionary(Path.Combine(dataDirectory, "userdict.txt"), importDirectory: _userDirectory);
         SnippetMigration.Run(Path.Combine(dataDirectory, "snippets.json"), UserDictionary);
-        _directEngine = new(() => ScoreEngine.CreateDefault(() => Settings.Current, _userDirectory));
         if (nowPlaying) _nowPlaying = NowPlayingSource.Create(() => Settings.Current.NowPlayingCandidates);
         _settingsCheck = _time.CreateTimer(_ =>
         {
@@ -203,10 +201,6 @@ public sealed class MeltypeRuntime : IDisposable
         var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""));
-        // 失敗はコードの誤り。入力は続けられるので、アプリを落とさずにログに書く
-        ForgetZenzaiHallucinations(converter).ContinueWith(
-            task => Diagnostics.Log.Error($"Zenzai の壊れた答えを学習から消せませんでした: {task.Exception}"),
-            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         ConnectUserDictionary(converter);
         return converter;
     }
@@ -277,8 +271,6 @@ public sealed class MeltypeRuntime : IDisposable
         };
         return new SessionParts(Detector, new ConversionService(converter), services)
         {
-            // Mac・Linux では判定しない。判定すると、判定中の英字があるときにかなキーで日本語に切り替わらない (#1724)
-            ClassifyDirect = OperatingSystem.IsWindows() ? ClassifyDirect : null,
             ReadingOf = readingOf,
             NowPlaying = () => _nowPlaying?.Read(),
             Time = _time,
@@ -314,59 +306,4 @@ public sealed class MeltypeRuntime : IDisposable
 
     /// <summary>まだファイルに書いていないログを書く (強制終了の前)。</summary>
     public void FlushLog() => _logFile?.Flush();
-
-    /// <summary>
-    /// 前の版が学習した Zenzai の壊れた答え (はーどうぇ → ハードウェアウェア、なまえは → 名前は魚のは: issue #1779) を、
-    /// 選び直した変換と予測変換の語句から消す。#1776 から壊れた答えは使わないので、新しく学習することはない。
-    /// 消すのは、かなを含み、かなが読みと合わず (<see cref="ZenzaiConverter.IsPlausible"/>)、ユーザー辞書・補助辞書・敬語 (<see cref="KeigoWordConversion"/>) の候補でもなく、
-    /// Mozc の文節ごとの候補をつないでも作れない語 (<see cref="HybridConverter"/> が Zenzai の答えを使うかと同じ決め方)。
-    /// 読みと比べるだけだと、Mozc の辞書の表記が読みと違う語 (あんはさうぇい → アン・ハサウェイ) を約 3.4 万件巻き添えにする (#1788)。
-    /// Mozc が答えないときは消さない。消したかは覚えず、起動するたびに呼ぶ (読みと合わない語は少ないので、Mozc に聞くのは数件)。
-    /// 入力スレッドから呼ぶ (ユーザー辞書は入力スレッドで読む)。Mozc に聞いて消すのは裏のスレッドで行い、その終わりを返す。
-    /// </summary>
-    // TODO: 壊れた答えを学習したのは 1.5.0 以前 (#1776 は 1.5.1 から)。1.5.0 以前から更新する人がいなくなったら、
-    // これと、これだけが使う HybridConverter.IsBuiltFromMozcCandidatesNow・PhraseHistory.Entries・PhraseHistory.Forget(reading, text) と、
-    // ConversionHistory・PhraseHistory の読むときのロックを消す
-    internal Task ForgetZenzaiHallucinations(HybridConverter converter)
-    {
-        bool Suspect(string reading, string text) =>
-            text.Any(c => KanaChars.IsHiragana(c) || KanaChars.IsKatakana(c)) && !ZenzaiConverter.IsPlausible(reading, text) &&
-            !UserDictionary.Lookup(reading).Contains(text) && _shared.Candidates?.Lookup(reading).Contains(text) != true &&
-            !KeigoWordConversion.Offers(reading, text);
-        var conversions = History.Entries().Where(e => Suspect(e.Reading, e.Text)).Select(e => (e.Reading, e.Text)).ToList();
-        // 予測変換の語句は確定した文字のまま (設定の句読点) なので、読みと同じ 、。 にして比べる
-        var phrases = Phrases.Entries().Where(e => Suspect(e.Reading, e.Text.Replace('，', '、').Replace('．', '。'))).ToList();
-        if (conversions.Count == 0 && phrases.Count == 0) return Task.CompletedTask;
-        return Task.Run(() =>
-        {
-            var brokenConversions = conversions.Where(e => converter.IsBuiltFromMozcCandidatesNow(e.Reading, e.Text) == false).ToList();
-            var brokenPhrases = phrases.Where(e => converter.IsBuiltFromMozcCandidatesNow(e.Reading, e.Text) == false).ToList();
-            if (brokenConversions.Count == 0 && brokenPhrases.Count == 0) return;
-            // Mozc に聞いている間に選び直した変換は消さない
-            foreach (var (reading, text) in brokenConversions) if (History.Get(reading) == text) History.Forget(reading);
-            // 同じ語句を正しい読みでも覚えていることがある (おせわに と おせわになっております → お世話になっております) ので、読みと語句の組で消す
-            foreach (var (reading, text) in brokenPhrases) Phrases.Forget(reading, text);
-            Diagnostics.Log.Info($"Zenzai の壊れた答えを学習から消しました (選び直した変換 {brokenConversions.Count} 件、予測変換の語句 {brokenPhrases.Count} 件)。");
-        });
-    }
-
-    private static DetectionResult Evaluate(ScoreEngine engine, string letters, bool final, Settings settings) =>
-        engine.Evaluate(new DetectionInput(letters, letters.Select(c => (int)char.ToUpperInvariant(c)).ToArray(), final), settings);
-
-    /// <summary>英数状態で打ち始めた英字 (letters) がローマ字 (日本語) かを判定する。final は、もう続きが無いか。</summary>
-    public Verdict ClassifyDirect(string letters, bool final, Settings settings) => ClassifyDirect(_directEngine.Value, letters, final, settings);
-
-    /// <summary><see cref="ClassifyDirect(string, bool, Settings)"/> を、判定器 engine で行う (テストは辞書を読み直さずに共有の判定器で行う)。</summary>
-    internal static Verdict ClassifyDirect(ScoreEngine engine, string letters, bool final, Settings settings)
-    {
-        var result = Evaluate(engine, letters, final, settings);
-        // 同梱の辞書にない英単語 (debate, potato) はローマ字としても読めるので、よく使う英単語の一覧の語なら日本語にしない。
-        if (result.Verdict == Verdict.Japanese && letters.Length >= 4 && BuiltInWordChecker.Shared.IsWord(letters.ToLowerInvariant()))
-        {
-            Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(letters, settings.LogTypedText)}はよく使う英単語なので日本語にしない");
-            return final ? Verdict.English : Verdict.Undecided;
-        }
-        if (result.Verdict == Verdict.Japanese) Diagnostics.Log.Decision($"英数状態でローマ字を検知: {result.Describe(settings.LogTypedText)}");
-        return result.Verdict;
-    }
 }

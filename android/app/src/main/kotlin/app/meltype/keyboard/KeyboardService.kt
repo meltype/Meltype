@@ -328,11 +328,7 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     private val languagePopup by lazy { LanguagePickerPopup(this) }
     private val floatingMenuPopup by lazy { FloatingMenuPopup(this) }
-    private val hardwareCompositionPopup by lazy {
-        HardwareCompositionPopup(this, ::onHardwareCandidatePicked) {
-            refreshHardwareCompositionPopup(updateContent = true)
-        }
-    }
+    private val hardwareCompositionPopup by lazy { HardwareCompositionPopup(this, ::onHardwareCandidatePicked) }
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
     private var emojiPanel: EmojiPanelView? = null

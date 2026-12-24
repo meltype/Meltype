@@ -6,7 +6,7 @@ namespace Meltype.Config;
 /// <summary>
 /// config.json の設定。<see cref="Current"/> を読んだとき、前に確かめてから <see cref="CheckInterval"/> 経っていれば
 /// 更新時刻を見て、変わっていれば読み直す (設定アプリ・エディターは、入力とは別のプロセスで config.json を書く)。
-/// 変えるときは、どのプロセスも <see cref="Edit"/> で読み直してから変える。どのスレッドから読んでもよい。
+/// 変えるときは、どのプロセスも <see cref="Edit"/> か <see cref="EditOnce"/> で読み直してから変える。どのスレッドから読んでもよい。
 /// </summary>
 /// <param name="loaded">読んだ・読み直した・変えたときに、lock の中で呼ぶ (待つ処理をしない)。</param>
 public sealed class SettingsFile(string path, Action<Settings>? loaded = null, TimeProvider? time = null)
@@ -58,6 +58,17 @@ public sealed class SettingsFile(string path, Action<Settings>? loaded = null, T
             loaded?.Invoke(next);
             return next;
         }
+    }
+
+    /// <summary>
+    /// 1 項目を変えて終わるコマンド (設定アプリの --enabled) 用: config.json を読んで change で変えて保存する。読めない・保存できないなら例外を投げる。
+    /// instance の <see cref="Edit"/> は、最初に読めなければ、config.json を既定値で上書きする (元の内容は .broken に残る)。
+    /// </summary>
+    public static void EditOnce(string path, Action<Settings> change)
+    {
+        var settings = Settings.LoadOrThrow(path);
+        change(settings);
+        settings.Save(path);
     }
 
     private Settings Read(bool force = false)

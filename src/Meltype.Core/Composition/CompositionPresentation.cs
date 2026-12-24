@@ -9,15 +9,13 @@ internal static class CompositionPresentation
 {
     /// <summary>
     /// 表示に要る値 (予測の候補・選んでいる文節の候補の一覧) を場面に入れてから、表示を作って出す。表示は場面と env だけから作る
-    /// (<see cref="TypingPresentation.TypingView"/>・<see cref="ConvertingPresentation.ConvertingView"/>)。英数状態の判定中は何も表示しない (英語ならそのまま出るだけ)。
+    /// (<see cref="TypingPresentation.TypingView"/>・<see cref="ConvertingPresentation.ConvertingView"/>)。
     /// </summary>
     internal static void UpdateView(CompositionState state, CompositionEnv env)
     {
         var view = state.Scene.Match(new CompositionScene.Cases<ComposedView?>
         {
             Idle = _ => null,
-            Judging = _ => null,
-            EnglishWord = _ => null,
             Typing = typing => TypingView(state, typing, env),
             Converting = converting => ConvertingPresentation.ConvertingView(Expanded(state, converting, env), env),
         });

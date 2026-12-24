@@ -189,8 +189,6 @@ final class CompositionPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
 
     private var content: Content?
     private var rowsKey: RowsKey?
-    private var meaningRequest: MeaningRequest?
-    private var meaningTimer: Timer?
     private var meaning: String?
 
     private struct Row {
@@ -232,14 +230,6 @@ final class CompositionPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
         let width: CGFloat
     }
 
-    private struct MeaningRequest: Equatable {
-        let clause: Int
-        let index: Int
-        let candidate: String
-        let text: String
-        let milliseconds: Int
-    }
-
     init(choose: @escaping (Int) -> Void, highlight: @escaping (Int) -> Void) {
         self.choose = choose
         self.highlight = highlight
@@ -275,44 +265,17 @@ final class CompositionPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
         window.contentView?.subviews = [guideLabel, scroll, positionLabel, meaningLabel]
     }
 
-    func show(guide: String, list: CandidateList?, converting: Bool, clause: Int, placement: CompositionPanelPlacement,
-              aboveWindowLevel: Int32) {
+    func show(guide: String, list: CandidateList?, converting: Bool, placement: CompositionPanelPlacement, aboveWindowLevel: Int32) {
         content = Content(guide: guide, list: list, converting: converting, placement: placement)
         window.level = NSWindow.Level(rawValue: max(NSWindow.Level.floating.rawValue, Int(aboveWindowLevel) + 1))
-
-        var request: MeaningRequest?
+        meaning = nil
         if let list, list.items.indices.contains(list.selected), let text = list.selectedMeaning, !text.isEmpty {
-            request = MeaningRequest(clause: clause, index: list.selected, candidate: list.items[list.selected],
-                                     text: text, milliseconds: list.meaningDelayMs)
-        }
-        if request != meaningRequest {
-            meaningTimer?.invalidate()
-            meaningTimer = nil
-            meaning = nil
-            meaningRequest = request
-            if let request {
-                if request.milliseconds <= 0 {
-                    meaning = request.text
-                } else {
-                    let timer = Timer(timeInterval: Double(request.milliseconds) / 1000, repeats: false) { [weak self] _ in
-                        guard let self else { return }
-                        self.meaningTimer = nil
-                        self.meaning = request.text
-                        self.layout()
-                    }
-                    // 候補をスクロールしている間 (eventTracking) も意味を出せるよう、common に登録する。
-                    RunLoop.main.add(timer, forMode: .common)
-                    meaningTimer = timer
-                }
-            }
+            meaning = text
         }
         layout()
     }
 
     func hide() {
-        meaningTimer?.invalidate()
-        meaningTimer = nil
-        meaningRequest = nil
         meaning = nil
         content = nil
         rowsKey = nil
