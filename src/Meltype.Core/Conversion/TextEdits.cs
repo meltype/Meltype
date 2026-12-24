@@ -12,11 +12,11 @@ namespace Meltype.Conversion;
 internal static class TextEdits
 {
     /// <summary>
-    /// 打った文字を、打ったものの並びにする (打った英字の一部を読み直す断片)。かな (゛ ゜ を含む) は読み (<see cref="TypedKey.Reading"/>) から入ったものなので読みに戻し、
-    /// ほかはローマ字入力で打った文字にする。
+    /// 打った文字を、打ったものの並びにする (打った英字の一部を読み直す断片)。゛ ゜ はかなの配列の読み (<see cref="TypedKey.Reading"/>) から入ったものなので、
+    /// 読みに戻して直前の音に付ける。ほかはローマ字入力で打った文字にする (かなの文字も、記号と同じく打った文字のまま読む)。
     /// </summary>
     public static CompositionTextState OfLetters(string raw) =>
-        new() { Keys = [.. raw.Select(c => KanaChars.IsKana(c) || c is '゛' or '゜' ? (TypedKey)new TypedKey.Reading(c) : new TypedKey.Letter(c))] };
+        new() { Keys = [.. raw.Select(c => c is '゛' or '゜' ? (TypedKey)new TypedKey.Reading(c) : new TypedKey.Letter(c))] };
 
     public static CompositionTextState Append(this CompositionTextState state, char c) => state.Add(new TypedKey.Letter(c));
 
