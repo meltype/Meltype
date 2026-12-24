@@ -167,18 +167,21 @@ const dictionaries: Record<string, Config> = {
     ]),
     keysOf: (line) => [[line.split("\t")[0]!, line]],
   },
-  // 配列<Tab>打つキー<Tab>かな (かな配列の表)。打つキーは刻印の 1 文字・L・R を空白 (並び) か + (同時) でつなぐ。S+ は Shift を押しながら打つ 1 キー
-  "kana-layouts.txt": {
-    format: tabbed(3, 3, ([layout, keys, kana]) => [
+  // 配列<Tab>打つキー<Tab>値 (配列の表)。打つキーは刻印の 1 文字・L・R の 2 つまでを空白 (並び) か + (同時) でつなぐ。S+ は Shift を押しながら打つ 1 キー。
+  // 値はかなか、英字キーの列 (a〜z , . だけ。SKY 配列)。Core の InputLayouts.ValueOf と同じ決まり
+  "input-layouts.txt": {
+    format: tabbed(3, 3, ([layout, keys, value]) => [
       /^[A-Z][A-Za-z0-9]+$/.test(layout)
         ? null
         : `配列「${layout}」が InputLayout の名前でない`,
-      /^(S\+[1-90\-^\\a-z@[;:\],./_]|([1-90\-^\\a-z@[;:\],./_LR])([ +][1-90\-^\\a-z@[;:\],./_LR])*)$/.test(
+      /^(S\+[1-90\-^\\a-z@[;:\],./_]|([1-90\-^\\a-z@[;:\],./_LR])([ +][1-90\-^\\a-z@[;:\],./_LR])?)$/.test(
         keys,
       )
         ? null
         : `打つキー「${keys}」の書き方が違う`,
-      kana.length > 0 ? null : "かなが空",
+      /^[a-z,.]+$/.test(value) || /^[^\x00-\x7f]+$/.test(value)
+        ? null
+        : `値「${value}」がかなでも英字キーの列でもない`,
     ]),
     keysOf: (line) => {
       const [layout, keys] = line.split("\t");

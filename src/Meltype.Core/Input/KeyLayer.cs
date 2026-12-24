@@ -7,7 +7,6 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
-using System.Globalization;
 
 namespace Meltype.Input;
 
@@ -23,22 +22,21 @@ internal abstract record Mapped
 
 /// <summary>
 /// 配列の表。キーはキーの位置 (<see cref="KeyLayer.Position"/>)。
-/// Sequences は前置シフトの並び (位置を , でつないだもの。単打は 1 つ)、Prefixes はその途中の並び、Chords は同時打鍵 (シフトのキー, 文字キー)、Shifted は Shift と打つキー。
+/// Singles は単打、Prefixed は前置シフト (前置のキー, 次のキー)、Chords は同時打鍵 (シフトのキー, 文字キー)、Shifted は Shift と打つキー。
 /// </summary>
-internal sealed record KeyTable(FrozenDictionary<string, Mapped> Sequences, FrozenSet<string> Prefixes, FrozenDictionary<(int Shift, int Key), Mapped> Chords,
-    FrozenDictionary<int, Mapped> Shifted)
+internal sealed record KeyTable(FrozenDictionary<int, Mapped> Singles, FrozenDictionary<(int Prefix, int Key), Mapped> Prefixed,
+    FrozenDictionary<(int Shift, int Key), Mapped> Chords, FrozenDictionary<int, Mapped> Shifted)
 {
+    /// <summary>前置シフトのキー。押しても次のキーを待つ。</summary>
+    public FrozenSet<int> Prefixes { get; } = Prefixed.Keys.Select(sequence => sequence.Prefix).ToFrozenSet();
+
     /// <summary>同時打鍵のシフトのキー (親指キー・中指NICOLA の D・K)。</summary>
     public FrozenSet<int> Shifts { get; } = Chords.Keys.Select(chord => chord.Shift).ToFrozenSet();
 
     /// <summary>同時打鍵に使うキー。押しても相手のキーを待つので、すぐには決めない。</summary>
     public FrozenSet<int> ChordKeys { get; } = Chords.Keys.SelectMany(chord => new[] { chord.Shift, chord.Key }).ToFrozenSet();
 
-    public Mapped? Single(int position) => Sequences.GetValueOrDefault(Id(position));
-
-    public bool Contains(int position) => ChordKeys.Contains(position) || Shifted.ContainsKey(position) || Sequences.ContainsKey(Id(position)) || Prefixes.Contains(Id(position));
-
-    public static string Id(int position) => position.ToString(CultureInfo.InvariantCulture);
+    public bool Contains(int position) => ChordKeys.Contains(position) || Shifted.ContainsKey(position) || Singles.ContainsKey(position) || Prefixes.Contains(position);
 }
 
 /// <summary>キーの配列。設定 (<see cref="InputLayout"/>) から作る。</summary>
@@ -53,63 +51,54 @@ internal abstract record KeyLayout
 
     public static readonly KeyLayout NoLayout = new None();
 
-    private static readonly KeyLayout SkyTable = new Table(new KeyTable(
-        SkyLayout.Keys.ToFrozenDictionary(key => KeyTable.Id(key.Key), key => (Mapped)new Mapped.Keys(key.Value)), FrozenSet<string>.Empty,
-        FrozenDictionary<(int, int), Mapped>.Empty, FrozenDictionary<int, Mapped>.Empty));
+    private static readonly Lazy<FrozenDictionary<InputLayout, KeyLayout>> Tables = new(() => InputLayouts.Load(InputLayouts.ReadEmbedded()));
 
-    private static readonly Lazy<FrozenDictionary<InputLayout, KeyLayout>> KanaTables = new(() => KanaLayouts.Load(KanaLayouts.ReadEmbedded()));
-
-    public static KeyLayout Of(InputLayout layout) => layout switch
-    {
-        InputLayout.Qwerty => NoLayout,
-        InputLayout.Sky => SkyTable,
-        InputLayout.Jis or InputLayout.Tsuki or InputLayout.Tsuki2263 or InputLayout.Hana or InputLayout.Nicola or InputLayout.NakayubiNicola or InputLayout.Tron =>
-            KanaTables.Value[layout],
-        _ => throw new InvalidOperationException($"不明な InputLayout: {layout}"),
-    };
+    public static KeyLayout Of(InputLayout layout) => layout == InputLayout.Qwerty ? NoLayout
+        : Tables.Value.GetValueOrDefault(layout) ?? throw new InvalidOperationException($"input-layouts.txt に {layout} の表が無い");
 }
 
-/// <summary>かなの配列の表 (dictionaries/special/kana-layouts.txt) を読む。</summary>
-internal static class KanaLayouts
+/// <summary>配列の表 (dictionaries/special/input-layouts.txt) を読む。</summary>
+internal static class InputLayouts
 {
     public static string ReadEmbedded()
     {
-        using var stream = typeof(KanaLayouts).Assembly.GetManifestResourceStream("Meltype.dictionaries.special.kana-layouts.txt")
-            ?? throw new InvalidOperationException("kana-layouts.txt が埋め込まれていません");
+        using var stream = typeof(InputLayouts).Assembly.GetManifestResourceStream("Meltype.dictionaries.special.input-layouts.txt")
+            ?? throw new InvalidOperationException("input-layouts.txt が埋め込まれていません");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
 
     public static FrozenDictionary<InputLayout, KeyLayout> Load(string text)
     {
-        var tables = new Dictionary<InputLayout, (Dictionary<string, Mapped> Sequences, HashSet<string> Prefixes, Dictionary<(int, int), Mapped> Chords, Dictionary<int, Mapped> Shifted)>();
+        var tables = new Dictionary<InputLayout, (Dictionary<int, Mapped> Singles, Dictionary<(int, int), Mapped> Prefixed, Dictionary<(int, int), Mapped> Chords, Dictionary<int, Mapped> Shifted)>();
         foreach (var line in text.Split('\n'))
         {
             if (line.Length == 0 || line[0] == '#') continue;
             var cells = line.TrimEnd('\r').Split('\t');
             var layout = Enum.Parse<InputLayout>(cells[0]);
-            if (!tables.TryGetValue(layout, out var table)) tables[layout] = table = (new(StringComparer.Ordinal), new(StringComparer.Ordinal), [], []);
-            var kana = new Mapped.Kana(cells[2]);
-            if (cells[1].StartsWith("S+", StringComparison.Ordinal)) table.Shifted[KeyOf(cells[1][2..])] = kana;
-            else if (cells[1].Split('+') is [var shift, var key]) table.Chords[(KeyOf(shift), KeyOf(key))] = kana;
-            else
-            {
-                var sequence = string.Join(',', cells[1].Split(' ').Select(name => KeyTable.Id(KeyOf(name))));
-                table.Sequences[sequence] = kana;
-                for (var end = sequence.IndexOf(','); end > 0; end = sequence.IndexOf(',', end + 1)) table.Prefixes.Add(sequence[..end]);
-            }
+            if (!tables.TryGetValue(layout, out var table)) tables[layout] = table = ([], [], [], []);
+            var value = ValueOf(cells[2]);
+            if (cells[1].StartsWith("S+", StringComparison.Ordinal)) table.Shifted[KeyOf(cells[1][2..])] = value;
+            else if (cells[1].Split('+') is [var shift, var key]) table.Chords[(KeyOf(shift), KeyOf(key))] = value;
+            else if (cells[1].Split(' ') is [var prefix, var next]) table.Prefixed[(KeyOf(prefix), KeyOf(next))] = value;
+            else table.Singles[KeyOf(cells[1])] = value;
         }
         return tables.ToFrozenDictionary(e => e.Key, e => (KeyLayout)new KeyLayout.Table(new KeyTable(
-            e.Value.Sequences.ToFrozenDictionary(StringComparer.Ordinal), e.Value.Prefixes.ToFrozenSet(StringComparer.Ordinal),
-            e.Value.Chords.ToFrozenDictionary(), e.Value.Shifted.ToFrozenDictionary())));
+            e.Value.Singles.ToFrozenDictionary(), e.Value.Prefixed.ToFrozenDictionary(), e.Value.Chords.ToFrozenDictionary(), e.Value.Shifted.ToFrozenDictionary())));
     }
+
+    /// <summary>a〜z , . だけなら英字キーの列 (SKY 配列)、ASCII を含まなければかな。</summary>
+    private static Mapped ValueOf(string value) =>
+        value.All(c => c is >= 'a' and <= 'z' or ',' or '.') ? new Mapped.Keys(value)
+        : !value.Any(char.IsAscii) ? new Mapped.Kana(value)
+        : throw new FormatException($"input-layouts.txt: 値 {value} が英字キーの列でもかなでもない");
 
     private static int KeyOf(string name) => name switch
     {
         "L" => VirtualKeys.NonConvert,
         "R" => VirtualKeys.Convert,
         _ when name.Length == 1 && JisKeys.Names.IndexOf(name[0], StringComparison.Ordinal) is >= 0 and var index => JisKeys.Vks[index],
-        _ => throw new FormatException($"kana-layouts.txt: 知らないキー {name}"),
+        _ => throw new FormatException($"input-layouts.txt: 知らないキー {name}"),
     };
 }
 
@@ -145,15 +134,24 @@ internal abstract record Stroke
     public sealed record Kana(string Text) : Stroke;
 }
 
-/// <summary>
-/// キー入力層の状態。Pending は保留している文字キー (単打のときの値も持つ。配列が変わっても出せるように)、
-/// HeldShift は押したままのシフトのキーと、文字に使ったか。Prefix は前置シフトの打ちかけ。
-/// </summary>
-internal sealed record KeyLayerState(KeyLayerState.PendingKey? Pending, KeyLayerState.Shift? HeldShift, string Prefix)
+/// <summary>キー入力層の状態。Typing は文字キーの打ちかけ、HeldShift は押したままのシフトのキーと、文字に使ったか。</summary>
+internal sealed record KeyLayerState(KeyLayerState.Partial Typing, KeyLayerState.Shift? HeldShift)
 {
-    public static readonly KeyLayerState Empty = new(null, null, "");
+    public static readonly KeyLayerState Empty = new(new Partial.None(), null);
 
-    public sealed record PendingKey(int Position, long Time, Mapped? Single);
+    /// <summary>文字キーの打ちかけ。</summary>
+    public abstract record Partial
+    {
+        private Partial() { }
+
+        public sealed record None : Partial;
+
+        /// <summary>同時打鍵の相手を待って保留している文字キー。Single は単打のときの値 (配列が変わっても出せるように持つ)。</summary>
+        public sealed record Chord(int Position, long Time, Mapped? Single) : Partial;
+
+        /// <summary>前置シフトのキーを打った。</summary>
+        public sealed record Prefix(int Position) : Partial;
+    }
 
     public sealed record Shift(int Position, bool Used);
 }
@@ -187,13 +185,13 @@ internal static class KeyLayer
         var next = layout switch
         {
             // 配列を使わない (英数になった・受け持たなくなったときも)。保留していたキーは出し、押したままのシフトは忘れる (離したことは配列に届かない)
-            KeyLayout.None => Flush(state with { HeldShift = null }, strokes, through: true),
+            KeyLayout.None => Through(state with { HeldShift = null }, strokes),
             KeyLayout.Table table => fact switch
             {
                 KeyFact.Press press => Press(table.Keys, state, press, strokes),
                 KeyFact.Release release => Release(table.Keys, state, release.Position, strokes),
                 // フォーカスが移ると、押したままのキーの解放は届かないことがある (フロントが前の入力欄のキーを忘れる)。押したままのシフトも忘れる
-                KeyFact.Flush => Flush(state with { HeldShift = null }, strokes, through: true),
+                KeyFact.Flush => Through(state with { HeldShift = null }, strokes),
                 _ => throw new InvalidOperationException(),
             },
             _ => throw new InvalidOperationException(),
@@ -201,21 +199,26 @@ internal static class KeyLayer
         return (next, strokes.ToImmutable());
     }
 
-    private static KeyLayerState Flush(KeyLayerState state, ImmutableArray<Stroke>.Builder strokes, bool through)
+    /// <summary>保留していた文字キーを単打で出し、打ちかけを捨てる。</summary>
+    private static KeyLayerState Flush(KeyLayerState state, ImmutableArray<Stroke>.Builder strokes)
     {
-        if (state.Pending?.Single is { } single) Add(strokes, single);
-        if (through) strokes.Add(new Stroke.Through());
-        return state with { Pending = null, Prefix = "" };
+        if (state.Typing is KeyLayerState.Partial.Chord { Single: { } single }) Add(strokes, single);
+        return state with { Typing = new KeyLayerState.Partial.None() };
+    }
+
+    /// <summary>保留していた文字キーを出してから、出来事をそのまま流す。</summary>
+    private static KeyLayerState Through(KeyLayerState state, ImmutableArray<Stroke>.Builder strokes)
+    {
+        state = Flush(state, strokes);
+        strokes.Add(new Stroke.Through());
+        return state;
     }
 
     private static KeyLayerState Press(KeyTable table, KeyLayerState state, KeyFact.Press press, ImmutableArray<Stroke>.Builder strokes)
     {
         var next = Pressed(table, state, press, strokes);
-        if (!press.Tapped) return next;
-        var released = ImmutableArray.CreateBuilder<Stroke>();
-        next = Release(table, next, press.Position, released);
-        strokes.AddRange(released.Where(stroke => stroke is not Stroke.Through));
-        return next;
+        // 押してすぐ離したとみなす。配列に無いキーは押下をそのまま流したので、解放は流さない
+        return press.Tapped ? Released(next, press.Position, strokes) : next;
     }
 
     private static KeyLayerState Pressed(KeyTable table, KeyLayerState state, KeyFact.Press press, ImmutableArray<Stroke>.Builder strokes)
@@ -223,30 +226,28 @@ internal static class KeyLayer
         var p = press.Position;
         // Ctrl などのショートカットと配列に無いキー (Enter・BackSpace など) は、保留していた文字を出してから流す。
         // 押したままのシフトのキーは、離すまで覚えておく
-        if (!press.Plain || !table.Contains(p)) return Flush(state, strokes, through: true);
+        if (!press.Plain || !table.Contains(p)) return Through(state, strokes);
         // Shift と打つキー (JIS かなの小書き文字など)。表に無ければ英字・記号にする
         if (press.Shift)
         {
-            state = Flush(state, strokes, through: false);
+            state = Flush(state, strokes);
             if (table.Shifted.GetValueOrDefault(p) is { } shifted) Add(strokes, shifted);
             else strokes.Add(new Stroke.Through());
             return state;
         }
-        if (state.Prefix.Length > 0)
+        if (state.Typing is KeyLayerState.Partial.Prefix prefix)
         {
-            var sequence = $"{state.Prefix},{KeyTable.Id(p)}";
-            if (table.Prefixes.Contains(sequence)) return state with { Prefix = sequence };
             // 前置シフトの次の、表に無いキーは何も入れない
-            if (table.Sequences.GetValueOrDefault(sequence) is { } completed) Add(strokes, completed);
-            return state with { Prefix = "" };
+            if (table.Prefixed.GetValueOrDefault((prefix.Position, p)) is { } completed) Add(strokes, completed);
+            return state with { Typing = new KeyLayerState.Partial.None() };
         }
         if (press.Repeat)
         {
             // シフトのキーの繰り返しは何もしない。文字キーの長押しは、保留を出してから、押したままのシフトの面で繰り返す
             if (state.HeldShift?.Position == p) return state;
-            state = Flush(state, strokes, through: false);
+            state = Flush(state, strokes);
             var repeated = state.HeldShift is { } held ? table.Chords.GetValueOrDefault((held.Position, p)) : null;
-            if ((repeated ?? table.Single(p)) is { } value) Add(strokes, value);
+            if ((repeated ?? table.Singles.GetValueOrDefault(p)) is { } value) Add(strokes, value);
             return state;
         }
         if (state.HeldShift is { } shift && table.Chords.GetValueOrDefault((shift.Position, p)) is { } shiftedByHeld)
@@ -254,42 +255,49 @@ internal static class KeyLayer
             Add(strokes, shiftedByHeld);
             return state with { HeldShift = shift with { Used = true } };
         }
-        if (state.Pending is { } pending)
+        if (state.Typing is KeyLayerState.Partial.Chord pending)
         {
             if (press.Time - pending.Time <= ChordWindowMs)
             {
                 if (table.Chords.GetValueOrDefault((pending.Position, p)) is { } byPending)
                 {
                     Add(strokes, byPending);
-                    return state with { Pending = null, HeldShift = new(pending.Position, Used: true) };
+                    return new(new KeyLayerState.Partial.None(), new(pending.Position, Used: true));
                 }
                 if (table.Chords.GetValueOrDefault((p, pending.Position)) is { } byPressed)
                 {
                     Add(strokes, byPressed);
-                    return state with { Pending = null, HeldShift = new(p, Used: true) };
+                    return new(new KeyLayerState.Partial.None(), new(p, Used: true));
                 }
             }
-            state = Flush(state, strokes, through: false);
+            state = Flush(state, strokes);
         }
-        var single = table.Single(p);
+        var single = table.Singles.GetValueOrDefault(p);
         // 単打の無いシフトのキー (親指キー): 押したままにする。文字に使わずに離したら、変換・無変換のキーとして流す
         if (single is null && table.Shifts.Contains(p)) return state with { HeldShift = new(p, Used: false) };
-        if (table.ChordKeys.Contains(p)) return state with { Pending = new(p, press.Time, single) };
-        if (table.Prefixes.Contains(KeyTable.Id(p))) return state with { Prefix = KeyTable.Id(p) };
+        if (table.ChordKeys.Contains(p)) return state with { Typing = new KeyLayerState.Partial.Chord(p, press.Time, single) };
+        if (table.Prefixes.Contains(p)) return state with { Typing = new KeyLayerState.Partial.Prefix(p) };
         if (single is not null) Add(strokes, single);
         return state;
     }
 
     private static KeyLayerState Release(KeyTable table, KeyLayerState state, int position, ImmutableArray<Stroke>.Builder strokes)
     {
-        if (state.Pending is { } pending && pending.Position == position) return Flush(state, strokes, through: false);
+        // 配列のキーの解放は、配列が受け持つ (押下をそのまま流したキーの解放だけを流す。左右の Alt の単独押しが見る)
+        if (table.Contains(position)) return Released(state, position, strokes);
+        strokes.Add(new Stroke.Through());
+        return state;
+    }
+
+    /// <summary>配列のキーを離した。保留していた文字キーなら単打で出し、押したままのシフトのキーなら、文字に使っていなければそのキーを押したことにする。</summary>
+    private static KeyLayerState Released(KeyLayerState state, int position, ImmutableArray<Stroke>.Builder strokes)
+    {
+        if (state.Typing is KeyLayerState.Partial.Chord pending && pending.Position == position) return Flush(state, strokes);
         if (state.HeldShift is { } shift && shift.Position == position)
         {
             if (!shift.Used) strokes.Add(new Stroke.Key(position, null));
             return state with { HeldShift = null };
         }
-        // 配列のキーの解放は、配列が受け持った (押下をそのまま流したキーの解放だけを流す。左右の Alt の単独押しが見る)
-        if (!table.Contains(position)) strokes.Add(new Stroke.Through());
         return state;
     }
 
@@ -308,12 +316,12 @@ internal static class KeyLayer
         }
     }
 
-    /// <summary>SKY 配列の表の英字・記号 (a〜z , .) のキー。</summary>
+    /// <summary>英字キーの列の英字・記号 (a〜z , .) のキー。</summary>
     private static int VirtualKeyOf(char c) => c switch
     {
         >= 'a' and <= 'z' => c - 0x20,
         ',' => VirtualKeys.OemComma,
         '.' => VirtualKeys.OemPeriod,
-        _ => throw new InvalidOperationException($"SKY 配列の表に知らない文字 {c}"),
+        _ => throw new InvalidOperationException($"英字キーの列に知らない文字 {c}"),
     };
 }

@@ -1,11 +1,43 @@
-# かなの配列の表 (設定「配列」)。Core の KeyLayer (src/Meltype.Core/Input/KeyLayer.cs) が読む
-# 形式: 配列 (InputLayout の名前)<Tab>打つキー<Tab>かな
+# 配列の表 (設定「配列」。QWERTY のローマ字入力はキーをそのまま使うので表に無い)。Core の KeyLayer (src/Meltype.Core/Input/KeyLayer.cs) が読む
+# 形式: 配列 (InputLayout の名前)<Tab>打つキー<Tab>値
 # 打つキーは日本語 106/109 キーボードの刻印 (q ; @ など。¥ は \、ろ は _)。L は左の親指キー (無変換)、R は右の親指キー (変換)
-#   d f   … d を打ってから f を打つ (前置シフト)
+#   d f   … d を打ってから f を打つ (前置シフト。2 キーまで)
 #   L+f   … 同時に押す (同時打鍵・親指シフト)
 #   S+e   … Shift を押しながら打つ (JIS かなの小書き文字など)。S+ の行が無いキーの Shift は、かなにせずに英字・記号にする
-# 表は benizara (https://github.com/k-ayaki/benizara、MIT License、Copyright (c) 2018 綾木健一郎) の定義ファイルから取った。
+# 値は、かな (読みとして入れる。英語の自動判定はしない) か、英字キーの列 (a〜z , . だけ。SKY 配列。ローマ字で打ったキーと同じく読む)
+# SKY 配列の二重母音・撥音のキーは、そのまま読めるローマ字にする (ん は nn。un + a が う + な にならないように)
+# かなの配列の表は benizara (https://github.com/k-ayaki/benizara、MIT License、Copyright (c) 2018 綾木健一郎) の定義ファイルから取った。
 # 月配列 2-263 式 (Tsuki2263) だけは、配列図 (https://jisx6004.client.jp/tsuki.html) のとおりに書いた
+Sky	q	,
+Sky	w	w
+Sky	e	r
+Sky	r	m
+Sky	t	h
+Sky	y	uu
+Sky	u	ai
+Sky	i	ou
+Sky	o	.
+Sky	p	ei
+Sky	a	n
+Sky	s	t
+Sky	d	s
+Sky	f	k
+Sky	g	y
+Sky	h	u
+Sky	j	a
+Sky	k	o
+Sky	l	i
+Sky	;	e
+Sky	z	p
+Sky	x	d
+Sky	c	z
+Sky	v	g
+Sky	b	b
+Sky	n	unn
+Sky	m	ann
+Sky	,	onn
+Sky	.	inn
+Sky	/	enn
 Jis	1	ぬ
 Jis	2	ふ
 Jis	3	あ

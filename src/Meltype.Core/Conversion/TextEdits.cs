@@ -11,8 +11,12 @@ namespace Meltype.Conversion;
 /// <summary>打ったもの (<see cref="CompositionTextState"/>) を足す・消す・カーソルを動かす操作。どれも操作した後の値を返す。</summary>
 internal static class TextEdits
 {
-    /// <summary>打った文字を、ローマ字入力で打った文字の並びにする (打った英字の一部を読み直す断片)。</summary>
-    public static CompositionTextState OfLetters(string raw) => new() { Keys = [.. raw.Select(c => (TypedKey)new TypedKey.Letter(c))] };
+    /// <summary>
+    /// 打った文字を、打ったものの並びにする (打った英字の一部を読み直す断片)。かな (゛ ゜ を含む) は読み (<see cref="TypedKey.Reading"/>) から入ったものなので読みに戻し、
+    /// ほかはローマ字入力で打った文字にする。
+    /// </summary>
+    public static CompositionTextState OfLetters(string raw) =>
+        new() { Keys = [.. raw.Select(c => KanaChars.IsKana(c) || c is '゛' or '゜' ? (TypedKey)new TypedKey.Reading(c) : new TypedKey.Letter(c))] };
 
     public static CompositionTextState Append(this CompositionTextState state, char c) => state.Add(new TypedKey.Letter(c));
 

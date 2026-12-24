@@ -75,7 +75,7 @@ internal static class JisKeys
         0x5A, 0x58, 0x43, 0x56, 0x42, 0x4E, 0x4D, 0xBC, 0xBE, 0xBF, 0xE2,
     ];
 
-    /// <summary><see cref="Vks"/> の順の、刻印 (kana-layouts.txt の打つキーの書き方)。\ は ¥ キー、_ は ろ キー。</summary>
+    /// <summary><see cref="Vks"/> の順の、刻印 (input-layouts.txt の打つキーの書き方)。\ は ¥ キー、_ は ろ キー。</summary>
     public const string Names = "1234567890-^\\qwertyuiop@[asdfghjkl;:]zxcvbnm,./_";
 
     /// <summary><see cref="Vks"/> の順の、Windows のスキャンコード (set 1、拡張キーでないもの)。</summary>

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Composition;
 using Meltype.Input;
 
 namespace Meltype.Ime;
@@ -33,45 +32,39 @@ internal static class KeyInput
         // 英数と、英数で通るコードの行では配列を使わない (キーはそのまま CodeLineKeys などに渡す)
         var layout = turn.Active && core.ShowsJapanese() && core.Settings.Enabled ? KeyLayout.Of(core.Settings.InputLayout) : KeyLayout.NoLayout;
         var (stepped, strokes) = KeyLayer.Step(layout, state, fact);
-        return (stepped, Run(after, turn.Event is ImeEvent.KeyPressed { Key.Repeat: true }, turn.Event is ImeEvent.KeyPressed, strokes, next));
+        return (stepped, Run(after, strokes, next));
     }
 
-    /// <param name="turn">出来事をそのまま渡す打鍵 (<see cref="Stroke.Through"/>) の、後ろの段の出来事。</param>
-    /// <param name="repeat">キーを押したままの繰り返しか。</param>
-    /// <param name="press">出来事がキーの押下か。</param>
-    private static TurnOutput Run(Turn turn, bool repeat, bool press, IEnumerable<Stroke> strokes, Next<Turn> next)
+    /// <summary>
+    /// 打鍵を順に後ろの段に渡し、確定をつなげた結果を返す。出来事のキーをアプリに通すか (consumed) は、出来事をそのまま渡した打鍵の結果で決め、
+    /// そのまま渡す打鍵が無ければ配列が受け持った (通さない)。
+    /// 押したキーから作った英字キー (SKY 配列) を後ろの段が通したら (コードの行・英語の自動判定で英字のまま通す所)、押したキーをそのままアプリに通し、残りの英字キーは渡さない。
+    /// </summary>
+    /// <param name="turn">出来事をそのまま渡すときの、後ろの段の出来事。</param>
+    private static TurnOutput Run(Turn turn, IEnumerable<Stroke> strokes, Next<Turn> next)
     {
-        var core = turn.Core;
-        var commits = new List<TextEdit>();
-        TurnOutput? output = null;
-        // 出来事をそのまま使う打鍵が無ければ、配列が受け持った (押したキーをアプリに通さない)
+        var outputs = new List<TurnOutput>();
         var consumed = true;
         foreach (var stroke in strokes)
         {
-            switch (stroke)
+            var output = next(stroke is Stroke.Through ? turn : turn with { Event = EventOf(stroke, turn.Key) });
+            outputs.Add(output);
+            if (stroke is Stroke.Through) consumed = output.Result.Consumed;
+            else if (stroke is Stroke.Key && turn.Key is not null && !output.Result.Consumed)
             {
-                case Stroke.Through:
-                    output = next(turn);
-                    consumed = output.Result.Consumed;
-                    break;
-                case Stroke.Key(var vk, var ch):
-                    output = next(turn with { Event = new SessionEvent.Key(new PressedKey(vk, ch ?? 0, null, false, false, false, false, repeat)) });
-                    // SKY 配列の英字キーを通した (コードの行・英語の自動判定で英字のまま通す所) なら、押したキーをそのままアプリに通す。通すかは最初の英字キーで決まる
-                    if (!output.Result.Consumed && press)
-                    {
-                        commits.AddRange(output.Result.Commits);
-                        return output with { Result = output.Result with { Commits = commits } };
-                    }
-                    break;
-                case Stroke.Kana(var kana):
-                    output = next(turn with { Event = new SessionEvent.Kana(kana) });
-                    break;
-                default:
-                    throw new InvalidOperationException();
+                consumed = false;
+                break;
             }
-            commits.AddRange(output.Result.Commits);
         }
-        var last = output ?? new TurnOutput(core.Unchanged());
-        return last with { Result = last.Result with { Consumed = consumed, Commits = commits } };
+        var last = outputs.Count > 0 ? outputs[^1] : new TurnOutput(turn.Core.Unchanged());
+        return last with { Result = last.Result with { Consumed = consumed, Commits = [.. outputs.SelectMany(output => output.Result.Commits)] } };
     }
+
+    /// <summary>配列が出した打鍵 (そのまま渡す打鍵を除く) の出来事。英字キーは、押したキー (pressed。押下の出来事でなければ null) の繰り返しを受け継ぐ。</summary>
+    private static SessionEvent EventOf(Stroke stroke, PressedKey? pressed) => stroke switch
+    {
+        Stroke.Key(var vk, var ch) => new SessionEvent.Key(new PressedKey(vk, ch ?? 0, null, false, false, false, false, pressed?.Repeat == true)),
+        Stroke.Kana(var kana) => new SessionEvent.Kana(kana),
+        _ => throw new InvalidOperationException(),
+    };
 }

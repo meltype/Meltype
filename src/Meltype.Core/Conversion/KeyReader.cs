@@ -76,9 +76,7 @@ internal static class KeyReader
     public static void ReadLetter(TextReading state, TextEnv env, char c)
     {
         if (c == '/' && ReadEllipsis(state)) return;
-        // 打った文字を読み直すとき (TypedText.Fragment) も、読みの ゛゜ を直前の音に付ける
-        if (c is '゛' or '゜') ReadReading(state, c);
-        else if (char.IsAsciiLetter(c)) ReadAsciiLetter(state, env, c);
+        if (char.IsAsciiLetter(c)) ReadAsciiLetter(state, env, c);
         else ReadSymbolOrDigit(state, env, c);
     }
 
