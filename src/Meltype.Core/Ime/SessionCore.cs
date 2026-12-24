@@ -180,6 +180,13 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         return result;
     }
 
+    /// <summary>かなの配列で打ったかなを、読みとして変換ボックスに入れる (<see cref="Features.KeyInput"/>)。</summary>
+    public SessionResult ComposeKana(string kana)
+    {
+        RefreshUserDictionary(Env.NowMs);
+        return Call(CompositionEnvFor(), c => CompositionController.TypeKana(State.Composition, c, kana));
+    }
+
     /// <summary>押したキー (<see cref="SessionKey"/>) を 1 つ処理する。</summary>
     public SessionResult ComposeKey(SessionKey key, bool slashAtStart = false) =>
         ComposeKey(key.Vk, key.Ch, key.Key.Shift, key.Key.Ctrl, key.Key.Alt, key.Key.Command, slashAtStart);

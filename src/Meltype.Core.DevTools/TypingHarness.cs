@@ -198,6 +198,8 @@ internal static class TypingHarness
         private bool _stale = true;
         // 押しているキー (自動の繰り返しを見分ける)
         private readonly HashSet<int> _held = [];
+        // 押下を本体に送ったキー (離したら解放も送る)
+        private readonly HashSet<int> _sent = [];
         public FakeHost Host { get; } = new();
 
         /// <summary>入力欄のアプリの設定。下の設定のプロパティはこれを読み書きする。</summary>
@@ -208,7 +210,7 @@ internal static class TypingHarness
 
         private bool _shiftHeld;
 
-        public RomajiLayout RomajiLayout { get => Settings.RomajiLayout; set => Settings.RomajiLayout = value; }
+        public InputLayout Layout { get => Settings.InputLayout; set => Settings.InputLayout = value; }
         public bool ZSymbols { get => Settings.ZSymbols; set => Settings.ZSymbols = value; }
         public bool NumberKeysSelectCandidates { get => Settings.NumberKeysSelectCandidates; set => Settings.NumberKeysSelectCandidates = value; }
         public bool SpaceAroundEnglish { get => Settings.SpaceAroundEnglish; set => Settings.SpaceAroundEnglish = value; }
@@ -357,8 +359,9 @@ internal static class TypingHarness
             if (VirtualKeys.IsModifier(vk) || !_state.HandlesInput) return false;
             var mods = (shift ? 1 : 0) | (_ctrlHeld ? 2 : 0);
             if (_state.Capture.Shortcuts.Any(key => ToggleShortcut.NormalizeKey(key.Vk) == ToggleShortcut.NormalizeKey(vk) && key.Modifiers == mods)) return true;
-            return !_ctrlHeld && vk is not (>= 0x60 and <= 0x6F) &&
-                Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii;
+            // 配列のキーは、出す文字によらず位置 (このキーボードは JIS 配列なので、仮想キーコードの位置のスキャンコード) で受け取る
+            return !_ctrlHeld && vk is not (>= 0x60 and <= 0x6F) && (JisKeys.Vks.IndexOf(vk) is >= 0 and var index && _state.Capture.LayoutKeys.Contains(JisKeys.WindowsScans[index]) ||
+                Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii);
         }
 
         /// <summary>キーを押す・離す。本体が受け取った (アプリに通さなかった) なら true。</summary>
@@ -372,6 +375,8 @@ internal static class TypingHarness
             {
                 HoldModifier(vk, false);
                 _held.Remove(vk);
+                // 押下を送ったキーは、解放も送る (アプリに通すかは押下の consumed で決まるので、返事の consumed は見ない)
+                if (_sent.Remove(vk)) Send(new ImeEvent.KeyReleased(new ImeKeyRelease(vk)));
                 return false;
             }
             var repeat = !_held.Add(vk);
@@ -384,6 +389,7 @@ internal static class TypingHarness
                 return false;
             }
             var ch = !_ctrlHeld && Host.CharFromKey(vk, shift) is { } c && !char.IsControl(c) ? c : 0;
+            _sent.Add(vk);
             var consumed = Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat }),
                 vk: vk, shift: shift).Consumed;
             if (!consumed) HoldModifier(vk, true);

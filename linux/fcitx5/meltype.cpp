@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -408,6 +409,13 @@ public:
     // 押している左右の Alt の仮想キーコード (0 なら無し) と、押している間にほかのキーを押したか (ImeCapture.AltKeys)
     int altDown = 0;
     bool altInterrupted = false;
+    // 本体に押下を送って、まだ離していないキー。evdev のキーコード → (押下の仮想キーコード, 押下をアプリに通したか)。
+    // 解放は押下と同じ仮想キーコードで送る (Shift を先に離すと、解放の keysym は押下と違う)
+    struct HeldKey {
+        int vk;
+        bool passed;
+    };
+    std::map<int, HeldKey> held;
     // 入力モードの表示 (A / あ) を、本体が決めた時間のあとに消すタイマー
     std::unique_ptr<fcitx::EventSourceTime> modeTimer;
     // 入力欄に入ったときの入力モードを出すまでのタイマー
@@ -483,16 +491,26 @@ public:
             altKey(ic, state, alt, key.states(), event);
             return;
         }
-        if (event.isRelease()) return;
+        // code() は XKB のキーコード (evdev のキーコード + 8)。ソフトが送ったキーは 0 で、押下と解放を対にできないので、解放は送らずにアプリに通す
+        const int code = event.rawKey().code() > 8 ? event.rawKey().code() - 8 : 0;
+        const std::string physical = code ? ",\"physical\":{\"type\":\"Evdev\",\"code\":" + std::to_string(code) + "}" : "";
+        if (event.isRelease()) {
+            const auto held = state->held.find(code);
+            if (held == state->held.end()) return;
+            const auto [pressedVk, passed] = held->second;
+            state->held.erase(held);
+            Json output;
+            send(ic, "KeyReleased", std::string(",\"key\":{\"vk\":") + std::to_string(pressedVk) + ",\"interrupted\":false" + physical + "}", output);
+            // 本体の返事を待たずに決める: 押下をアプリに通したキーの解放だけを通す
+            if (!passed) event.filterAndAccept();
+            return;
+        }
         if (state->altDown) state->altInterrupted = true;
         auto [vk, character] = virtualKey(key.sym());
         if (vk == 0 && character == 0) return;
         const auto states = key.states();
         // Shift を離したことが伝わらず shiftHeld が残っていても、Space 以外には付けない (Tab や矢印が Shift 付きにならないように)
         const bool shift = states.test(fcitx::KeyState::Shift) || (vk == 0x20 && state->shiftHeld);
-        // code() は XKB のキーコード (evdev のキーコード + 8)。ソフトが送ったキーは 0
-        const int code = event.rawKey().code();
-        const std::string physical = code > 8 ? ",\"physical\":{\"type\":\"Evdev\",\"code\":" + std::to_string(code - 8) + "}" : "";
         const std::string fields = std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"ch\":" + std::to_string(character) + physical +
             ",\"shift\":" + boolean(shift) + ",\"ctrl\":" + boolean(states.test(fcitx::KeyState::Ctrl)) +
             ",\"alt\":" + boolean(states.test(fcitx::KeyState::Alt)) + ",\"command\":" + boolean(states.test(fcitx::KeyState::Super)) +
@@ -501,7 +519,12 @@ public:
             ",\"repeat\":" + boolean(event.rawKey().states().test(fcitx::KeyState::Repeat)) + "}";
         Json output;
         // 本体が使わなかったキーは受け取らず、fcitx5 とアプリに任せる
-        if (send(ic, "KeyPressed", fields, output) && output.get("result")->flag("consumed")) event.filterAndAccept();
+        const bool consumed = send(ic, "KeyPressed", fields, output) && output.get("result")->flag("consumed");
+        if (consumed) event.filterAndAccept();
+        if (!code) return;
+        // 自動の繰り返しのどれかをアプリに通したら、アプリはキーを押している状態なので、解放も通す
+        if (const auto held = state->held.find(code); held != state->held.end()) held->second.passed |= !consumed;
+        else state->held[code] = {vk, !consumed};
     }
 
     // 左右の Alt。単独押しかは本体が決める。押下は止め、解放は本体が consumed にしたら止める。
@@ -549,9 +572,18 @@ public:
 
     // フォーカスが外れた・入力メソッドを切り替えた。Shift を離したことは届かないことがあるので忘れる (#1033)
     void deactivate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
-        event.inputContext()->propertyFor(&factory_)->shiftHeld = false;
-        event.inputContext()->propertyFor(&factory_)->enterTimer.reset();
-        leave(event.inputContext(), event.type() == fcitx::EventType::InputContextFocusOut);
+        auto *ic = event.inputContext();
+        auto *state = ic->propertyFor(&factory_);
+        // 押していたキーを離したことは、このあとほかの入力欄・入力メソッドに届く。本体には、割り込まれて離したと伝える
+        // (Reset は Enter のたびに来るクライアントがあり、離したことがこのあと届くので、押しているキーを忘れない)
+        Json output;
+        for (const auto &[code, key] : state->held)
+            send(ic, "KeyReleased", std::string(",\"key\":{\"vk\":") + std::to_string(key.vk) + ",\"interrupted\":true,\"physical\":{\"type\":\"Evdev\",\"code\":" +
+                std::to_string(code) + "}}", output);
+        state->held.clear();
+        state->shiftHeld = false;
+        state->enterTimer.reset();
+        leave(ic, event.type() == fcitx::EventType::InputContextFocusOut);
     }
 
     const fcitx::Configuration *getConfig() const override { return &config_; }

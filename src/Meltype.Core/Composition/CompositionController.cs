@@ -26,6 +26,15 @@ internal static class CompositionController
         return CompositionOutput.Result(env, consumed);
     }
 
+    /// <summary>かなを読みとして入れる (かなの配列で打ったかな)。</summary>
+    public static SessionResult TypeKana(CompositionState state, CompositionEnv env, string kana)
+    {
+        env = env.WaitingForInput();
+        CompositionKeys.TypeKana(state, env, kana);
+        CompositionPresentation.UpdateView(state, env);
+        return CompositionOutput.Result(env, consumed: true);
+    }
+
     /// <summary>キーをアプリに通す。変換ボックスの状態は変えない。</summary>
     public static SessionResult Pass(CompositionEnv env) => CompositionOutput.Result(env, consumed: false);
 

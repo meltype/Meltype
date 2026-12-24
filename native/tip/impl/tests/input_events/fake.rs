@@ -70,7 +70,7 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
         "version": 1,
         "state": {"handlesInput": fake.handles_input, "imeOpen": open, "languageMode": if open { "Japanese" } else { "Alphanumeric" },
             "modeIndicatorMs": if toggle { 1200 } else { 0 },
-            "capture": {"printableAscii": true, "shortcuts": [{"vk": 32, "modifiers": 0}],
+            "capture": {"printableAscii": true, "layoutKeys": [], "shortcuts": [{"vk": 32, "modifiers": 0}],
                 "ctrlKeysWhileComposing": [], "altKeys": false},
             "revision": fake.revision},
         "result": {"consumed": true, "commits": commits, "view": view},

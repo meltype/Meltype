@@ -86,7 +86,13 @@ public abstract record ImeEvent
         internal override T Match<T>(Cases<T> cases) => cases.KeyPressed(this);
     }
 
-    /// <summary>キーを離した。送るのは、ImeCapture.AltKeys のあいだに KeyPressed で送った左右の Alt だけ (Windows・Linux・Android のフロント)。</summary>
+    /// <summary>
+    /// キーを離した。フロントは、KeyPressed で押下を送ったキーの解放をすべて送る (端末は送らない)。
+    /// 親指シフト・同時打鍵の配列は、離したことで文字を決める (<see cref="Input.KeyLayer"/>)。
+    /// 返事は待たない。解放をアプリに通すかは、押下の consumed に合わせてフロントが決める (押下を通したキーの解放だけを通す)。
+    /// 返事の commits・view は、ほかの出来事と同じく適用する。
+    /// 左右の Alt (ImeCapture.AltKeys) だけは、解放をアプリに通すかを返事の consumed で決める (<see cref="ImeCapture.AltKeys"/>)。
+    /// </summary>
     public sealed record KeyReleased(ImeKeyRelease Key) : ImeEvent
     {
         internal override T Match<T>(Cases<T> cases) => cases.KeyReleased(this);
@@ -177,7 +183,7 @@ public sealed record ImeKey
 {
     public int Vk { get; init; }
     public int Ch { get; init; }
-    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、配列 (SKY 配列) は Vk の位置のキーとみなす。</summary>
+    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、配列 (設定「配列」) は Vk の位置のキーとみなす。</summary>
     public PhysicalKey? Physical { get; init; }
     public bool Shift { get; init; }
     public bool Ctrl { get; init; }
@@ -194,7 +200,8 @@ public sealed record ImeKey
 
 /// <summary>離したキー。</summary>
 /// <param name="Interrupted">離すまでのあいだに、ほかのキー (修飾キーを含む)・マウスのボタンを押していた (このキーより先に押していたものも含む)。</param>
-public sealed record ImeKeyRelease(int Vk, bool Interrupted = false);
+/// <param name="Physical">離した物理キー (押したときの <see cref="ImeKey.Physical"/> と同じもの)。</param>
+public sealed record ImeKeyRelease(int Vk, bool Interrupted = false, PhysicalKey? Physical = null);
 
 /// <summary>OS (・Windows のフロントが調べた) 入力欄の性質。JSON の名前はメンバー名のまま。知らない性質のある出来事は、警告をログに出して受け持たない。</summary>
 public enum ImeTrait
@@ -320,6 +327,12 @@ public sealed record ImeState
 public sealed record ImeCapture
 {
     public bool PrintableAscii { get; init; }
+    /// <summary>
+    /// 配列 (かなの配列) で使うキーの位置。Windows のスキャンコード (set 1、拡張キーでないもの)。受け取るキーを手元で決めるフロント (Windows) は、
+    /// Ctrl・Alt・Windows キーを押さずに押したこの位置のキーを、出す文字によらず受け取る (Shift と一緒でも)。
+    /// かなはキーの位置で決まり、ASCII の文字を出さないキーもある (JIS 配列の Shift+0 の を。PrintableAscii では受け取れない)。
+    /// </summary>
+    public IReadOnlyList<int> LayoutKeys { get; init; } = [];
     public IReadOnlyList<ImeShortcut> Shortcuts { get; init; } = [];
     /// <summary>変換中に Ctrl と一緒に押しても変換ボックスで使うキー (設定「Control キーの割り当て」)。ほかの Ctrl・Alt・Win と一緒のキーは、確定してアプリに通す。</summary>
     public IReadOnlyList<ImeShortcut> CtrlKeysWhileComposing { get; init; } = [];

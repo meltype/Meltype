@@ -39,10 +39,13 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private readonly System.Threading.Timer _pollTimer;
     private readonly object _gate = new();
     private readonly Queue<Input> _queue = new();
-    // 押している物理キー (自動の繰り返しを見分ける)。フックのスレッドだけが使う
-    private readonly HashSet<int> _held = [];
+    // 押している物理キー (自動の繰り返しを見分ける・ImeKeyRelease.Interrupted) と、押下・マウスのボタンの押下の通し番号。フックのスレッドだけが使う
+    private readonly Dictionary<int, Down> _held = [];
+    private long _presses;
     // 本体が使った押下 (離したこともアプリに通さない)。_gate で守る
     private readonly HashSet<int> _consumed = [];
+    // 本体に送った押下 (離したことも送る)。_gate で守る
+    private readonly HashSet<int> _sent = [];
     // 並んでいるキー・クリックの数と、UI スレッドで処理しているか (どちらかなら、後のキー・クリックも並べる)。_gate で守る。
     // アプリに通した入力の知らせ (Caret) は順番どおりに本体に送るが、後のキーを並ばせない
     private int _waiting;
@@ -67,13 +70,17 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private int _forcedCloses;
 
     /// <summary>
-    /// 並べる入力。Key だけなら離したキー、Event は押したキー、AltRelease は本体に答えを聞いて送り直す左右の Alt の解放、Caret はアプリに通した入力の知らせ。
-    /// Notice は、アプリに通した左右の Alt の押下の知らせ (Caret と同じく、後のキーを並ばせない)。
+    /// 並べる入力。Key だけなら離したキー (Release は、押下を本体に送っていたら送る解放)、Event は押したキー、AltRelease は本体に答えを聞いて送り直す左右の Alt の解放、
+    /// Caret はアプリに通した入力の知らせ。Notice は、アプリに通した左右の Alt の押下の知らせ (Caret と同じく、後のキーを並ばせない)。
     /// </summary>
-    private readonly record struct Input(KeyEvent? Key = null, MouseButtonEvent? Mouse = null, ImeKey? Event = null, ImeKeyRelease? AltRelease = null, ImeCaret? Caret = null, bool Notice = false)
+    private readonly record struct Input(KeyEvent? Key = null, MouseButtonEvent? Mouse = null, ImeKey? Event = null, ImeKeyRelease? Release = null,
+        ImeKeyRelease? AltRelease = null, ImeCaret? Caret = null, bool Notice = false)
     {
         public bool Waits => Caret is null && !Notice;
     }
+
+    /// <summary>押している物理キー。Presses は押したときの _presses、HeldOthers は押したときにほかのキーを押していたか。</summary>
+    private readonly record struct Down(long Presses, bool HeldOthers);
 
     /// <param name="createHost">入力の本体を作る (設定は本体に渡す。フロントは読まない)。</param>
     /// <param name="otherTipVersion">登録済みの、別のビルドの Meltype IME の版 (<see cref="IImeEnvironment.OtherTipVersion"/>)。</param>
@@ -122,13 +129,16 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     public bool OnKey(KeyEvent e)
     {
         var repeat = false;
+        ImeKeyRelease? release = null;
         if (e.IsDown)
         {
-            repeat = !_held.Add(e.PhysicalId);
+            repeat = _held.ContainsKey(e.PhysicalId);
+            if (!repeat) _held[e.PhysicalId] = new Down(++_presses, _held.Count > 0);
             if (_alt != 0 && e.Vk != _alt) _altInterrupted = true;
         }
-        else _held.Remove(e.PhysicalId);
-        var input = new Input(e, Event: e.IsDown ? KeyOf(e, repeat) : null);
+        else if (_held.Remove(e.PhysicalId, out var down))
+            release = new ImeKeyRelease(e.ShortcutKey, down.HeldOthers || down.Presses != _presses, Physical(e));
+        var input = new Input(e, Event: e.IsDown ? KeyOf(e, repeat) : null, Release: release);
         // 左右の Alt: 単独押しかは本体が決める。押下は知らせてからアプリに通し、解放は止めて本体の答えで送り直す (ImeCapture.AltKeys)。
         // 管理者として動くアプリには送り直した解放が届かない (UIPI) ので、知らせずにそのまま通す
         var alt = e.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu;
@@ -144,7 +154,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         lock (_gate)
         {
             if (altRelease) return Enqueue(input with { AltRelease = new ImeKeyRelease(e.Vk, _altInterrupted) });
-            if (_waiting > 0 || _busy || _composing) return Enqueue(input);
+            if (_waiting > 0 || _busy || _composing || e.IsUp && _sent.Contains(e.PhysicalId)) return Enqueue(input);
             if (e.IsUp) return UpOutside(e);
             if (announce)
             {
@@ -162,6 +172,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     public bool OnMouseButton(MouseButtonEvent e)
     {
         var down = e.Message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN;
+        if (down) _presses++;
         if (down && _alt != 0) _altInterrupted = true;
         lock (_gate)
         {
@@ -207,9 +218,10 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (state.HandlesInput && !_stale)
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
-            // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
+            // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)。配列のキーは、出す文字によらず位置で受け取る
             return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) &&
-                key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii;
+                (key.Physical is PhysicalKey.Windows { Extended: false } physical && state.Capture.LayoutKeys.Contains(physical.Scan) ||
+                    key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii);
         }
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
         return _stale || TextFocusRechecked();
@@ -304,6 +316,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         }
         if (input.Key is { } release && input.AltRelease is { } alt)
         {
+            // 変換中に押した Alt は、ほかのキーと同じく押下を送っている。解放はここで送る
+            lock (_gate) _sent.Remove(release.PhysicalId);
             // 単独押しで切り替えたら、メニューバーに移らないよう、何もしないキー (0xE8、割り当てなし) のあとに送り直す
             if (Send(new ImeEvent.KeyReleased(alt)).Result.Consumed && _injector.Inject(MaskedAltRelease(release))) return;
             _composition.Replay(release);
@@ -323,12 +337,19 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (input.Key is not { } e) return;
         if (input.Event is not { } key)
         {
-            // 離したキーは押下に合わせる (本体が使った押下なら、離したこともアプリに通さない)
-            bool consumed;
-            lock (_gate) consumed = _consumed.Remove(e.PhysicalId);
+            // 離したキーは押下に合わせる (本体が使った押下なら、離したこともアプリに通さない)。本体の答えは待たない
+            bool consumed, sent;
+            lock (_gate)
+            {
+                consumed = _consumed.Remove(e.PhysicalId);
+                sent = _sent.Remove(e.PhysicalId);
+            }
             if (!consumed) _composition.Replay(e);
+            // 変換していないときは入力欄を読まない (離すたびに UI Automation で読むと打鍵が遅れる)
+            if (sent && input.Release is { } released) Send(new ImeEvent.KeyReleased(released), readField: _composing);
             return;
         }
+        lock (_gate) _sent.Add(e.PhysicalId);
         var output = Send(new ImeEvent.KeyPressed(key));
         // Shift・Ctrl は、本体が使った押下もアプリに通す。止めた押下は GetAsyncKeyState に表れないので、通さないと
         // 押したまま打った後のキー (変換中の Shift + ←) が修飾キーなしになる (#2118)。
@@ -473,6 +494,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             _queue.Clear();
             _waiting = 0;
             _consumed.Clear();
+            // そのままアプリに通す解放は、本体に送らない
+            foreach (var input in inputs)
+                if (input.Key is { IsUp: true } up) _sent.Remove(up.PhysicalId);
         }
         foreach (var input in inputs)
         {

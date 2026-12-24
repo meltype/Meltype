@@ -41,7 +41,7 @@ internal sealed class TextReading(CompositionTextState state)
 /// <summary>
 /// 打ったもの (<see cref="TypedKey"/>) を 1 要素ずつ読みに足す処理と、確定・変換に使う読みの仕上げ (数字の後ろの単位・笑いの w)。
 /// 作っている途中の読み (<see cref="TextReading"/>) を書き換えるだけで、キャッシュは持たない。
-/// キーの位置による配列 (SKY 配列・かな) は <see cref="Input.KeyLayer"/> が受け持つ。
+/// キーの位置による配列 (SKY 配列・かなの配列) は <see cref="Input.KeyLayer"/> が受け持つ。
 /// </summary>
 internal static class KeyReader
 {
@@ -54,8 +54,16 @@ internal static class KeyReader
         return reading;
     }
 
-    /// <summary>キー以外から入った読みの 1 文字。</summary>
-    public static void ReadReading(TextReading state, char kana) => state.Units.Add(new CompositionUnit(kana.ToString(), kana.ToString()));
+    /// <summary>キー以外から入った読み (かなの配列で打ったかなも) の 1 文字。濁点・半濁点は直前の音に付ける (か + ゛ → が。かなの配列の濁点のキー)。</summary>
+    public static void ReadReading(TextReading state, char kana)
+    {
+        if (state.Units.Count > state.SettledUnits && state.Units[^1] is { Kana: [var previous] } last && KanaChars.Combine(previous, kana) is { } combined)
+        {
+            state.Units[^1] = new CompositionUnit(combined.ToString(), last.Raw + kana);
+            return;
+        }
+        state.Units.Add(new CompositionUnit(kana.ToString(), kana.ToString()));
+    }
 
     public static void ReadKept(TextReading state, TextEnv env, char raw, string kana)
     {
@@ -68,7 +76,9 @@ internal static class KeyReader
     public static void ReadLetter(TextReading state, TextEnv env, char c)
     {
         if (c == '/' && ReadEllipsis(state)) return;
-        if (char.IsAsciiLetter(c)) ReadAsciiLetter(state, env, c);
+        // 打った文字を読み直すとき (TypedText.Fragment) も、読みの ゛゜ を直前の音に付ける
+        if (c is '゛' or '゜') ReadReading(state, c);
+        else if (char.IsAsciiLetter(c)) ReadAsciiLetter(state, env, c);
         else ReadSymbolOrDigit(state, env, c);
     }
 

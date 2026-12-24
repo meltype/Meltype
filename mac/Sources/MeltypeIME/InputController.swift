@@ -59,6 +59,14 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
     /// 出来事を本体に送り、返ってきた指示を入力欄に出す。本体が処理できなければ nil。
     @discardableResult
     private func send(_ type: String, client: IMKTextInput?, _ fields: [String: Any] = [:], keyEvent: NSEvent? = nil) -> ImeOutput? {
+        var sentKey: [String: Any]?
+        return send(type, client: client, fields, keyEvent: keyEvent, sentKey: &sentKey)
+    }
+
+    /// sentKey: keyEvent を ImeKey として送ったら、その ImeKey (パスワードの入力欄では StateRequested にして送らないので nil)
+    @discardableResult
+    private func send(_ type: String, client: IMKTextInput?, _ fields: [String: Any] = [:], keyEvent: NSEvent? = nil,
+                      sentKey: inout [String: Any]?) -> ImeOutput? {
         var event: [String: Any] = ["version": 1, "type": type, "instance": "mac"]
         let app = client?.bundleIdentifier()
         if let app, Self.isPasswordInput(app: app) {
@@ -70,7 +78,11 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
             if let client {
                 event["field"] = field(of: client, app: app)
             }
-            if let keyEvent { event["key"] = key(of: keyEvent) }
+            if let keyEvent {
+                let key = key(of: keyEvent)
+                event["key"] = key
+                sentKey = key
+            }
         }
         event.merge(fields) { _, new in new }
         guard let output = NativeCore.shared.send(Self.host, event) else { return nil }
@@ -180,13 +192,49 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
 
     override func recognizedEvents(_ sender: Any!) -> Int {
         // CapsLock は keyDown にならず、flagsChanged だけで届く
-        Int(NSEvent.EventTypeMask.keyDown.rawValue | NSEvent.EventTypeMask.flagsChanged.rawValue)
+        Int(NSEvent.EventTypeMask.keyDown.rawValue | NSEvent.EventTypeMask.keyUp.rawValue | NSEvent.EventTypeMask.flagsChanged.rawValue)
     }
 
+    /// 押したキーの、解放に送る ImeKeyRelease (押下を KeyPressed で送らなかったら nil) と、押下をアプリに通さなかったか。
+    /// 押下と解放は別の入力欄に届くことがある (押したままフォーカスが移る) ので、すべての入力欄で共有する。
+    private struct PressedKey {
+        let release: [String: Any]?
+        let consumed: Bool
+    }
+
+    nonisolated(unsafe) private static var pressedKeys: [UInt16: PressedKey] = [:]
+
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
-        guard let event, event.type == .keyDown || event.type == .flagsChanged && Int(event.keyCode) == kVK_CapsLock,
-              let client = sender as? IMKTextInput else { return false }
-        return send("KeyPressed", client: client, keyEvent: event)?.result.consumed ?? false
+        guard let event, let client = sender as? IMKTextInput else { return false }
+        switch event.type {
+        case .keyDown:
+            return press(event, client: client)
+        case .keyUp:
+            return release(event.keyCode, client: client)
+        case .flagsChanged where Int(event.keyCode) == kVK_CapsLock:
+            // CapsLock の flagsChanged は押すたびに 1 回だけ届き、解放は届かないので、押下の直後に解放を送る
+            let consumed = press(event, client: client)
+            _ = release(event.keyCode, client: client)
+            return consumed
+        default:
+            return false
+        }
+    }
+
+    private func press(_ event: NSEvent, client: IMKTextInput) -> Bool {
+        var sentKey: [String: Any]?
+        let consumed = send("KeyPressed", client: client, keyEvent: event, sentKey: &sentKey)?.result.consumed ?? false
+        // 解放の vk・physical は押下と同じにする (key(of:) はどちらも必ず入れる)
+        let release = sentKey.map { ["vk": $0["vk"]!, "interrupted": false, "physical": $0["physical"]!] as [String: Any] }
+        Self.pressedKeys[event.keyCode] = PressedKey(release: release, consumed: consumed)
+        return consumed
+    }
+
+    /// 解放は返事を待たずに、押下と同じくアプリに通すか止めるかを決める。押下を見ていないキーの解放はアプリに通す。
+    private func release(_ keyCode: UInt16, client: IMKTextInput) -> Bool {
+        guard let pressed = Self.pressedKeys.removeValue(forKey: keyCode) else { return false }
+        if let release = pressed.release { send("KeyReleased", client: client, ["key": release]) }
+        return pressed.consumed
     }
 
     private func key(of event: NSEvent) -> [String: Any] {

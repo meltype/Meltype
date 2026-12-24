@@ -13,10 +13,10 @@ public static class SkyLayoutTests
     public static void SkyLayout_ConsonantVowelKeys()
     {
         // SKY: F J = か、A J = な、S L = ち、F G K I = きょう (K = o、I = ou)
-        var k = new Keyboard { RomajiLayout = RomajiLayout.Sky };
+        var k = new Keyboard { Layout = InputLayout.Sky };
         k.Type("fjajsl");
         Assert.Equal("かなち", k.Showing);
-        var j = new Keyboard { RomajiLayout = RomajiLayout.Sky };
+        var j = new Keyboard { Layout = InputLayout.Sky };
         j.Type("fgi");
         Assert.Equal("きょう", j.Showing);
     }
@@ -25,7 +25,7 @@ public static class SkyLayoutTests
     public static void SkyLayout_NasalKeysBeforeVowel()
     {
         // UN (N のキー) の後に母音のキーが来ても う + な にしない (F N J = くな ではなく くんあ)
-        var k = new Keyboard { RomajiLayout = RomajiLayout.Sky };
+        var k = new Keyboard { Layout = InputLayout.Sky };
         k.Type("fnj");
         Assert.Equal("くんあ", k.Showing);
     }
@@ -34,15 +34,15 @@ public static class SkyLayoutTests
     public static void SkyLayout_DetectionReadsReplacedLetters()
     {
         // 英語の判定は、押したキーの英字 (s h) でなく、配列で置き換えた英字 (t u) を読む
-        var k = new Keyboard { RomajiLayout = RomajiLayout.Sky };
+        var k = new Keyboard { Layout = InputLayout.Sky };
         k.Type("sh");
         Assert.Equal("つ", k.Showing);
         // 置き換えた英字が英単語 (t e s t) なら英語にする
-        var j = new Keyboard { RomajiLayout = RomajiLayout.Sky };
+        var j = new Keyboard { Layout = InputLayout.Sky };
         j.Type("s;ds");
         Assert.Equal("test", j.Showing);
         // 置き換えた英字は、ローマ字で同じ英字を打ったときと同じに見せる (N J = unna)
-        var sky = new Keyboard { RomajiLayout = RomajiLayout.Sky };
+        var sky = new Keyboard { Layout = InputLayout.Sky };
         sky.Type("nj");
         var qwerty = new Keyboard();
         qwerty.Type("unna");

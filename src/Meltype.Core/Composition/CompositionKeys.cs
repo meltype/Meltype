@@ -73,6 +73,13 @@ internal static class CompositionKeys
         else StartWith(state, env, key);
     }
 
+    /// <summary>かなを読みとして足す。変換中なら確定してから足す (英字を打ったときと同じ)。</summary>
+    internal static void TypeKana(CompositionState state, CompositionEnv env, string kana)
+    {
+        var input = state.Scene is CompositionScene.WithInput scene ? TypingKeys.CommitBeforeTyping(state, scene, env) : CompositionLifecycle.Begin(state, env);
+        CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.AppendReading(kana) });
+    }
+
     /// <summary>変換ボックスを開く記号・数字。</summary>
     internal static bool StartsWithSymbol(char c) => c is >= '!' and <= '~' && !char.IsAsciiLetter(c);
 

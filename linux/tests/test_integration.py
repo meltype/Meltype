@@ -475,6 +475,29 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual("@kuraido", self.engine.document)
         self.assertEqual(["@kuraido"], self.engine.commits)
 
+    def test_release_is_passed_only_after_a_passed_press(self):
+        # キーの解放は、押下をアプリに通したキーだけをアプリに通す (evdev の keycode)
+        release = IBus.ModifierType.RELEASE_MASK
+        self.assertFalse(self.engine.do_process_key_event(IBus.KEY_Left, 105, 0))
+        self.assertFalse(self.engine.do_process_key_event(IBus.KEY_Left, 105, release))
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_k, 37, 0))
+        # Reset (Enter のたびに来るクライアントがある) のあとに届いた解放も、押下と対にする
+        self.engine.do_reset()
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_k, 37, release))
+        # Shift を先に離すと、解放の keyval は押下と違う
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_A, 30, IBus.ModifierType.SHIFT_MASK))
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_a, 30, release))
+
+    def test_release_of_held_keys_is_sent_on_focus_out(self):
+        # フォーカスが外れると、押していたキーの解放はこのエンジンに届かない。本体には割り込まれて離したと送り、あとで届いた解放はアプリに通す
+        sent = []
+        send = self.engine.send
+        self.engine.send = lambda event_type, **fields: sent.append((event_type, fields)) or send(event_type, **fields)
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_k, 37, 0))
+        self.engine.do_focus_out()
+        self.assertIn(("KeyReleased", {"key": {"vk": 0, "interrupted": True, "physical": {"type": "Evdev", "code": 37}}}), sent)
+        self.assertFalse(self.engine.do_process_key_event(IBus.KEY_k, 37, IBus.ModifierType.RELEASE_MASK))
+
     def test_no_empty_preedit_before_commit(self):
         # 確定 (commit-text) の直前に「変換中の文字を消すだけ」の preedit 更新を送らない。
         # 送ると Chromium 系 (Wayland text-input-v3) が変換中の文字を確定と解釈し、
