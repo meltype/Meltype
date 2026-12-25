@@ -221,3 +221,9 @@ xelatex etex initex texinfo
 daw vst vsti lfo adsr ott sidechain
 # 辞書追加リクエストのメモの語 (abseil が abせil、mingw が みんgw になっていた)
 abseil abseil-cpp gguf
+# OS・開発ツール・ML 関連の技術用語
+archlinux worktree worktrees dotfiles chezmoi
+hyprctl wlroots xdg flatpak appimage makepkg paru shadcn
+ggml lora qlora vllm safetensors onnx cuda vulkan
+# 話し言葉・俗語 (チャット)
+wtf stfu gtfo lmao lmfao rofl omfg ikr imho smh irl ngl tbh idk bruh noob noobs nerf nerfed goat sus douchebag douchebags

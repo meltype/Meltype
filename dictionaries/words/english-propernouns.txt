@@ -506,14 +506,11 @@ nqrse	CLASS PROPER_NOUN	SPELLING nqrse
 # Issue #469 (VTuber グループ)
 holoX	CLASS PROPER_NOUN	SPELLING holox
 # Issue #2389 (まとめ) のサービス名・アプリ名
-Mergify	CLASS PROPER_NOUN	SPELLING mergify
-Antigravity	CLASS PROPER_NOUN	SPELLING antigravity
 Obsidian	CLASS PROPER_NOUN	SPELLING obsidian
 KonomiTV	CLASS PROPER_NOUN	SPELLING konomitv
 # 辞書追加リクエストのメモ (Linux・開発ツール)
 IBus	CLASS PROPER_NOUN	SPELLING ibus
 Xwayland	CLASS PROPER_NOUN	SPELLING xwayland
-Codex	CLASS PROPER_NOUN	SPELLING codex
 # Issue #2621
 uBlock	CLASS PROPER_NOUN	SPELLING ublock
 # 記号を含む名前 (Issue #2660)
