@@ -47,10 +47,8 @@ struct SessionResult: Decodable {
     let view: CompositionView?
 }
 
-/// キャレットの前の removeBefore (本体が照合済み) を消してから text を入れる
 struct TextEdit: Decodable {
     let text: String
-    let removeBefore: String?
     let moveCaretBack: Int?
 }
 

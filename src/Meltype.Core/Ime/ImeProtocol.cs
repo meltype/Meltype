@@ -263,9 +263,6 @@ public sealed record ImeField
     public ImeElement? Element { get; init; }
     // init にすると、source-gen の JSON は項目が無いときに初期値ではなく null を入れる
     public IReadOnlyList<ImeTrait> Traits { get; set; } = [];
-    /// <summary>キャレットの前の文字を消せる入力欄か (消せなければ確定し直さない)。</summary>
-    // init にすると、source-gen の JSON は項目が無いときに初期値ではなく false を入れる
-    public bool CanRemove { get; set; } = true;
 }
 
 public sealed record ImeCaret
@@ -345,7 +342,7 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// 出来事への応答。result (<see cref="SessionResult.ToJson"/>) をフロントはこう適用する:
 /// <list type="bullet">
 /// <item>consumed: true ならキーをアプリに通さない。</item>
-/// <item>commits: 順に text を確定する (前の確定の後ろに続ける)。removeBefore があれば、キャレットの前のその文字を消してから入れる (本体がキャレットの前と照合済み)。
+/// <item>commits: 順に text を確定する (前の確定の後ろに続ける)。
 /// moveCaretBack は確定したあとにキャレットを左へ戻す数 (UTF-16)。insertByPaste はキーを送らずに貼り付けで入れる (キーを送って入れるフロントだけが使う)。</item>
 /// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・spellingSuggestion・typedKeys は、あればそのまま出す。</item>
 /// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補の意味で、あればすぐ出す。

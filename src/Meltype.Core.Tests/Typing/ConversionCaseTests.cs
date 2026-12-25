@@ -4,7 +4,8 @@
 namespace Meltype.Tests;
 
 /// <summary>
-/// Typing/ConversionCases/ の TSV (<see cref="CaseFiles"/>) の 1 行を、Mozc で変換して確かめる。比べ方は「報告の再現」と同じ (<see cref="Checks.Verify"/>)。
+/// Typing/ConversionCases/ の TSV (<see cref="CaseFiles"/>) の 1 行を、Mozc で変換して確かめる (<see cref="Checks.Verify"/>)。
+/// Pull Request で直した挙動の例は、PR の本文ではなくここに置く (本文は PR がマージされると残らず、リグレッションを検出できないため)。
 /// 今の実装で期待どおりにならない例は *.skip.tsv に置く (skip になる)。
 /// mozc.data に語の辞書の語が入るので、このブランチでビルドした Mozc (環境変数 MELTYPE_MOZC) だけで確かめる。無ければ skip する (CI の core が用意する)。
 /// </summary>

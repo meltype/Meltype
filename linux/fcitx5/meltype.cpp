@@ -383,13 +383,6 @@ size_t byteOffset(const std::string &text, size_t chars) {
     return std::min(i, text.size());
 }
 
-size_t charLength(const std::string &text) {
-    size_t n = 0;
-    for (unsigned char c : text)
-        if ((c & 0xC0) != 0x80) n++;
-    return n;
-}
-
 // 末尾から UTF-16 で back 個戻した位置 (UTF-8 のバイト。fcitx::Text のカーソルはバイトの位置)
 int caretByte(const std::string &text, long long back) {
     size_t position = text.size();
@@ -664,7 +657,7 @@ private:
             traits += ",\"Password\"";
         return "{\"before\":" + before + ",\"after\":" + after + ",\"selection\":" + selection +
             ",\"composing\":" + boolean(ic->propertyFor(&factory_)->preeditVisible) + ",\"traits\":[" + traits + "]" +
-            (ic->program().empty() ? "" : ",\"app\":" + quote(ic->program())) + ",\"canRemove\":" + boolean(surrounding) + "}";
+            (ic->program().empty() ? "" : ",\"app\":" + quote(ic->program())) + "}";
     }
 
     // 入力モード (A / あ) をカーソル位置に、本体が決めた時間だけ出す (Mozc と同じ入力パネルの枠)
@@ -688,15 +681,8 @@ private:
     void apply(fcitx::InputContext *ic, const Json &result) {
         if (auto *commits = result.get("commits"); commits && commits->kind == Json::Kind::Array) {
             for (const auto &edit : commits->items) {
-                // 確定し直し: 本体がキャレットの前と照合した前の文字 (removeBefore) を、文字数 (コードポイント) で消してから入れる
-                if (!edit.str("removeBefore").empty()) {
-                    const size_t length = charLength(edit.str("removeBefore"));
-                    hidePreedit(ic);
-                    ic->deleteSurroundingText(-static_cast<int>(length), static_cast<unsigned int>(length));
-                } else {
-                    ic->inputPanel().reset();
-                    ic->propertyFor(&factory_)->preeditVisible = false;
-                }
+                ic->inputPanel().reset();
+                ic->propertyFor(&factory_)->preeditVisible = false;
                 if (const auto committed = edit.str("text"); !committed.empty()) ic->commitString(committed);
                 // 確定した文字の中にキャレットを戻す (空の括弧の中など)。fcitx5 からキャレットは動かせないので、← をアプリに送る
                 for (int i = 0; i < edit.integer("moveCaretBack"); i++) {

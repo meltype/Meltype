@@ -179,7 +179,11 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
 
     private static List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithCandidates(List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? segments) =>
         segments is { Count: > 0 }
-            ? segments.Select(s => (new ConversionClause(s.Reading, (s.Candidates.Count > 0 ? s.Candidates[0] : null) ?? s.Reading) { UserWord = s.UserWord }, s.Candidates)).ToList()
+            ? segments.Select(s =>
+            {
+                var text = (s.Candidates.Count > 0 ? s.Candidates[0] : null) ?? s.Reading;
+                return (new ConversionClause(s.Reading, text) { UserWord = s.UserWord || EngineFixes.Contains(s.Reading, text) }, s.Candidates);
+            }).ToList()
             : null;
 
     /// <summary>

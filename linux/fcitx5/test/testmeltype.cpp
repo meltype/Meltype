@@ -75,7 +75,7 @@ void scheduleEvent(EventDispatcher *dispatcher, Instance *instance) {
         frontend->call<ITestFrontend::pushCommitExpectation>("hello ");
         typeKeys(frontend, uuid, "hello ");
         // 日本語の中の英単語
-        frontend->call<ITestFrontend::pushCommitExpectation>("きょうはgoogleでけんさく");
+        frontend->call<ITestFrontend::pushCommitExpectation>("きょうはGoogleでけんさく");
         typeKeys(frontend, uuid, "kyouhagoogledekensaku\n");
         // Enter で、変換せずにかなのまま確定
         frontend->call<ITestFrontend::pushCommitExpectation>("かわ");

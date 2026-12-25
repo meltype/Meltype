@@ -16,6 +16,11 @@ merpay	merpay
 kyash	Kyash
 iij	IIJ
 nexco	NEXCO
+lixil	LIXIL
+# 読み (ふりー) を書かず綴りだけ入れた名前も英字のまま。free は英単語のまま、furi- は日本語のまま
+freee	freee
+free	free
+furi-	ふりー
 # 語の途中に大文字がある名前は、小文字で打っても正しい大文字小文字にする
 softbank	SoftBank
 softbanknokeitai	SoftBankのけいたい

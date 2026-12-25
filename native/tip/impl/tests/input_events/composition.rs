@@ -302,21 +302,28 @@ pub(crate) fn composition_and_focus(env: &Env, checks: &mut Checks) -> (ITfDocum
     f().commit_result.clear();
     f().composing_test = false;
 
-    // 一時停止を解いた知らせ (TipServer.NotifySettingsChanged) で、フォーカスを移さなくても次のキーから受け取る (#2675)
-    let takes_letter = || service.test_key_down(&context, 'K' as u32, 1) == Some(true);
-    f().handles_input = false;
-    service.key_focus(true);
-    checks.check(!takes_letter(), "a paused Meltype.exe leaves keys to the application");
-    f().handles_input = true;
-    // ほかのアプリの Meltype IME も同じクラスのウィンドウを持つので、このスレッドのものだけに送る
-    let mut messages = None;
-    while let Ok(found) = unsafe { FindWindowExW(Some(HWND_MESSAGE), messages, w!("Meltype.Tip.Messages"), None) } {
-        if unsafe { GetWindowThreadProcessId(found, None) } == unsafe { GetCurrentThreadId() } {
-            unsafe { SendMessageW(found, WM_APP + 4, None, None) };
+    // 一時停止した・解いた知らせ (TipServer.NotifySettingsChanged) で、フォーカスを移さなくても表示とキーの受け取りが変わる (#2675)
+    let notify_settings_changed = || {
+        // ほかのアプリの Meltype IME も同じクラスのウィンドウを持つので、このスレッドのものだけに送る
+        let mut messages = None;
+        while let Ok(found) = unsafe { FindWindowExW(Some(HWND_MESSAGE), messages, w!("Meltype.Tip.Messages"), None) } {
+            if unsafe { GetWindowThreadProcessId(found, None) } == unsafe { GetCurrentThreadId() } {
+                unsafe { SendMessageW(found, WM_APP + 4, None, None) };
+            }
+            messages = Some(found);
         }
-        messages = Some(found);
-    }
+    };
+    let takes_letter = || service.test_key_down(&context, 'K' as u32, 1) == Some(true);
+    let button = mode_button(manager);
+    checks.check(japanese(&button), "the taskbar shows Japanese before pausing");
+    f().handles_input = false;
+    notify_settings_changed();
+    checks.check(!takes_letter(), "a paused Meltype.exe leaves keys to the application");
+    checks.check(unsafe { button.GetText() }.is_ok_and(|text| text == "A"), "the taskbar shows A while input is paused");
+    f().handles_input = true;
+    notify_settings_changed();
     checks.check(takes_letter(), "resuming Meltype.exe takes keys again in the same field");
+    checks.check(japanese(&button), "resuming input restores the Japanese indicator in the same field");
 
     (document, context)
 }
