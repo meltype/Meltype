@@ -104,8 +104,6 @@ public static class ZenzaiConverterTests
         Assert.Equal("キョウ", ZenzaiConverter.Prompt("きょう", null), "文脈なし");
         Assert.Equal("この本はアツイ", ZenzaiConverter.Prompt("あつい", "この本は"), "v3 では文脈を前に置く");
         Assert.Equal("ー、。ABC", ZenzaiConverter.ToKatakana("ー、。ABC"), "かな以外はそのまま");
-        // #2231: zenz は全角の記号を読めず、＊にほんご＊ を ô日本語瑤 にする
-        Assert.Equal("10%#ハッシュハ*", ZenzaiConverter.Prompt("＃はっしゅは＊", "１０％"), "全角の英数字・記号は半角");
     }
 
     [Fact]
@@ -973,9 +971,6 @@ public static class ZenzaiConverterTests
         // 文脈の無い きょう は、何も渡すと モデルが迷って 強 になる。「。」を文脈にして 今日 にする
         Assert.Equal("今日", Text(zenzai.ConvertClauses("きょう", null)), "文脈なしでも きょう は 今日 (「。」を文脈にする: 何も渡さないと 強)");
         Assert.Equal("今日", Text(zenzai.ConvertClauses("きょう", "あしたは")), "文脈 (あしたは) で 今日");
-        // #2231: 読みの全角の記号 (ローマ字の * は ＊ になる) の位置に、読みに無い字を出さない (記号は半角で答える)
-        Assert.Equal("*日本語*", Text(zenzai.ConvertClauses("＊にほんご＊", null)), "＊にほんご＊");
-        Assert.Equal("図書館***", Text(zenzai.ConvertClauses("としょかん＊＊＊", null)), "としょかん＊＊＊");
     }
 
     [Fact]
@@ -1004,5 +999,45 @@ public static class ZenzaiConverterTests
             keyboard.Type("\n");
             Assert.Equal(expected, keyboard.Host.Document, "確定した文字: " + typed);
         }
+    }
+
+    /// <summary>
+    /// zenz は全角の記号 (＊ ％ ＋) を読めず、読みに無い字を出す (＊にほんご＊ → ô日本語瑤: #2231)。記号を打っても、読みに無い字を確定しない。
+    /// </summary>
+    [Fact]
+    public static void RealZenz_KeepsTypedSymbols()
+    {
+        var (server, model, mozcServer) = RealEngines();
+        using var records = new TempDirectory();
+        using var mozc = new MozcConverter(new MozcServer(mozcServer, records.File("mozc")));
+        using var zenzai = new ZenzaiConverter(server, model, records.Path, mozc, timeoutMs: 5000);
+        zenzai.WarmUp();
+        for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(300);
+        Assert.True(zenzai.IsReady, "llama-server が起動しなかった");
+
+        var hybrid = new HybridConverter(mozc, () => zenzai);
+        foreach (var (typed, expected) in new[]
+        {
+            ("*nihongo*", "*日本語*"),
+            ("toshokan***", "図書館***"),
+            // 数字とかなの間に打った % は、表示の規則で ％ にする
+            ("100%nihongo", "100％日本語"),
+            ("#hasshuha", "#ハッシュは"),
+            // 固有名詞の表記 (C++) は、打った小文字でなく語の表記にする
+            ("c++nyuumon", "C++入門"),
+            // かなのすぐ後ろの ? ! は、全角の ？ ！ を付けて変換エンジンに渡す (打った記号で Zenzai に届くのはこの 2 つだけ)
+            ("nanndesuka?", "なんですか？"),
+            ("sugoi!", "すごい！"),
+        })
+        {
+            var keyboard = new TypingHarness.Keyboard(converter: hybrid);
+            keyboard.Type(typed + " ");
+            Assert.Equal(expected, keyboard.Showing ?? "", "変換した表示: " + typed);
+            keyboard.Type("\n");
+            Assert.Equal(expected, keyboard.Host.Document, "確定した文字: " + typed);
+        }
+        // 全角の記号が読みに入っても、zenz の答えに読みに無い字があれば使わず、Mozc の答えにする
+        foreach (var reading in new[] { "＊にほんご＊", "１００％にほんご", "ｃ＋＋にゅうもん" })
+            Assert.Equal(Text(mozc.ConvertClauses(reading, null)), Text(hybrid.ConvertClauses(reading, null)), "全角の記号の読み: " + reading);
     }
 }
