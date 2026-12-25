@@ -104,7 +104,7 @@ public static class WordDictionaryTests
             "999\tCLASS NOUN\tREADING 999",
         ];
         var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
-            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))
+            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Variant, r.Text, r.Shortened, r.Misspelled))
                 .SelectMany(r => WordDictionary.MozcReadings(r.Text).Select(reading => $"{reading}\t{w.Surface}")));
         var python = WordsForMozc("test.txt", lines).Select(line => string.Join('\t', line.Split('\t')[..2]));
         Assert.Equal(python.Order(StringComparer.Ordinal), csharp.Order(StringComparer.Ordinal));

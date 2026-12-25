@@ -11,10 +11,10 @@ mozc.data を読ませる (MozcServer.cs)。辞書を変えても mozc_server �
 Mozc に渡す語は、語の性質で決める (#3048):
 - 活用しない日本語の語 (POS_OF_CLASS)。活用する語は Mozc の辞書に活用した形を 1 つずつ書く必要があるので、
   Mozc のユーザー辞書に渡す (UserDictionary.cs)
-- 英字の語・VARIANT と SHORTENED と MISSPELLED の読みは渡さない (かなで打っても最初の候補にしない。Meltype が候補に足す)
+- VARIANT と SHORTENED と MISSPELLED の読みは渡さない (かなで打っても最初の候補にしない。Meltype が候補に足す)
 - 読みと表記の組が Mozc の辞書にある語は渡さない (Mozc が知っているけどスコアリングを間違える語は、Zenzai・文脈のスコアリングの役割)
 
-コストは、RARE の読みが RARE_COST、ほかの読みが COST。同じ読みの語とどちらが先に出るかは、
+コストは、RARE の読みと英字の語が RARE_COST、ほかの読みが COST。同じ読みの語とどちらが先に出るかは、
 Zenzai・文脈のスコアリングで決める。
 
 使い方:
@@ -34,6 +34,7 @@ COST = 5000
 # RARE の読み (分野の辞書の語) は、同じ読みの Mozc の語より後ろに出す。
 # 5000 では 神土駅 (ごうどえき。今の駅名は 神戸駅) が Mozc の 神戸駅 に、花留 (かる) が 穫る に勝った。
 # 7000 で、分野の辞書の語は読み全体の変換の 77% で最初の候補になり、9000 では最初の候補にも候補の一覧にも出ない語が 5% から 10% に増えた
+# 英字の語も同じコストにする。5000 では GIF (ぎふ) が 岐阜 に、TAS (たす) が 足す に、Svelte (すべると) が 滑ると に勝った
 RARE_COST = 7000
 # 活用しない語の CLASS と、Mozc の品詞 (id.def)。活用する語 (動詞・形容詞) は UserDictionary.cs が Mozc のユーザー辞書に渡す。
 # CLASS SYMBOL は Mozc に渡さない
@@ -47,7 +48,7 @@ POS_OF_CLASS = {
 HIRAGANA = re.compile(r"^[ぁ-ゖゝゞー]+$")
 ASCII_LETTER = re.compile(r"[A-Za-z]")
 ASCII_ALNUM = re.compile(r"[A-Za-z0-9]")
-# 英数字とかなが混ざる読み (IgGそがいやく・みとうjr。WordDictionary.IsAsciiKana)。英字の語も入れ、英字を小文字にした読みも入れる
+# 英数字とかなが混ざる読み (IgGそがいやく・みとうjr。WordDictionary.IsAsciiKana)。英字を小文字にした読みも入れる
 # (Meltype は打った大文字・小文字のまま Mozc に頼み、Mozc は大文字・小文字を区別して引く。WordDictionary.MozcReadings)
 ASCII_KANA = re.compile(r"^[ぁ-ゖゝゞー!-~]+$")
 KANA = re.compile(r"[ぁ-ゖー]")
@@ -94,11 +95,11 @@ def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str, int]]:
                     continue
                 if is_ascii_kana(reading):
                     keys = {reading, reading.lower()}
-                elif ASCII_LETTER.search(surface) or not HIRAGANA.match(reading):
+                elif not HIRAGANA.match(reading):
                     continue
                 else:
                     keys = {reading}
-                cost = RARE_COST if "RARE" in flags else COST
+                cost = RARE_COST if "RARE" in flags or ASCII_LETTER.search(surface) else COST
                 for key in keys:
                     # 2 つの辞書にある語は、安いほうのコストにする
                     if (key, surface) not in result or cost < result[(key, surface)][1]:

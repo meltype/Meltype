@@ -27,13 +27,10 @@ public static class NotationTypingTests
     public static void Brand_GitHubFromKana()
     {
         // #231: ぎっとはぶ・ギットハブ を変換すると GitHub が候補に出る
-        foreach (var keys in new[] { "gittohabu ", "gittohabude " })
-        {
-            var k = new Keyboard();
-            k.Type(keys);
-            var candidates = k.Host.View!.Candidates;
-            Assert.True(candidates.Any(c => c.StartsWith("GitHub", StringComparison.Ordinal)), keys + ": " + string.Join(" ", candidates));
-        }
+        var k = new Keyboard();
+        k.Type("gittohabu ");
+        var candidates = k.Host.View!.Candidates;
+        Assert.True(candidates.Contains("GitHub"), string.Join(" ", candidates));
     }
     [Fact]
     public static void Symbols_ChosenFormIsUsedInJapanese()

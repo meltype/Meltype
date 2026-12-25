@@ -31,7 +31,7 @@ internal static class LiveConversion
     private static List<TypingClause.Converted> ConvertLive(CompositionTextState text, ConversionEnv env, string kana, string before)
     {
         var clauses = EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(text, env, kana, before, ConversionUse.Sentence), env, before);
-        return [.. clauses.Select(clause => LiveClause(clause, env))];
+        return [.. clauses.Select(LiveClause)];
     }
 
     /// <summary>
@@ -72,31 +72,8 @@ internal static class LiveConversion
         return null;
     }
 
-    private static TypingClause.Converted LiveClause(Clause clause, ConversionEnv env)
-    {
-        // ライブ変換は、かなで打った部分を英字にしない (#2604)。英字表記にするかは変換エンジンの辞書でなく打ち方で決まり、
-        // 英字は Space の候補で選ぶ。英字になるのは、打った英字と、Mozc がユーザー辞書の語 (登録した語・同梱の語の辞書の活用する語) にした変換だけ。
-        var text = clause.First;
-        if (clause.Reading.Any(KanaChars.IsKana) && !clause.Reading.Any(IsLatinLetter) && text.Any(IsLatinLetter) &&
-            clause is not Clause.Japanese { UserWord: true })
-        {
-            return new TypingClause.Converted(clause.Reading, null, WithoutLetters(clause, text));
-        }
-        return new TypingClause.Converted(clause.Reading, clause.Engine, text) { Clause = clause as Clause.Japanese };
-    }
-
-    /// <summary>
-    /// 英字を含まない候補。無ければ読みをカタカナにする。Haloを のように文節の終わりが読みと同じかな (助詞) なら、そこはかなのまま残す。
-    /// </summary>
-    private static string WithoutLetters(Clause clause, string text)
-    {
-        if (clause.Built.FirstOrDefault(candidate => candidate != clause.Reading && !candidate.Any(IsLatinLetter)) is { } built) return built;
-        var suffix = 0;
-        while (suffix < text.Length && suffix < clause.Reading.Length && text[^(suffix + 1)] == clause.Reading[^(suffix + 1)]) suffix++;
-        return KanaChars.ToKatakana(clause.Reading[..^suffix]) + clause.Reading[^suffix..];
-    }
-
-    private static bool IsLatinLetter(char c) => char.IsAsciiLetter(c) || c is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ';
+    private static TypingClause.Converted LiveClause(Clause clause) =>
+        new(clause.Reading, clause.Engine, clause.First) { Clause = clause as Clause.Japanese };
 
     /// <summary>
     /// ライブ変換するだけの拍があるか。小書きの母音・拗音は直前のかなと合わせて 1 拍 (きょ・ふゅ・しぃ は 1 拍)、っ・ん・ー は 1 拍と数える。

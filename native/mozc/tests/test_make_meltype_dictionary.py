@@ -78,7 +78,6 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
     def test_skips_words_meltype_adds_as_candidates_or_gives_to_the_user_dictionary(self):
         self.write_words(
             "general.txt",
-            "Union-Find\tCLASS NOUN\tSPELLING union-find\tREADING ゆにおんふぁいんど",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
             "競技プログラミング\tCLASS NOUN\tREADING きょうぷろ SHORTENED",
             "価格\tCLASS NOUN\tREADING かがく MISSPELLED",
@@ -88,6 +87,10 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
             "ー＞\tCLASS NOUN\tREADING ー＞",
         )
         self.assertEqual(self.run_script(), [])
+
+    def test_writes_words_spelled_in_letters(self):
+        self.write_words("it.txt", "Linux\tCLASS NOUN\tSPELLING linux\tREADING りなっくす")
+        self.assertEqual(self.run_script(), ["りなっくす\t1851\t1851\t7000\tLinux"])
 
     def test_writes_rare_readings_after_mozc_words(self):
         self.write_words("names.generated.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")

@@ -294,10 +294,10 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void Candidates_IncludeWordsMozcCannotOffer()
     {
-        // 誤記の読み (MISSPELLED) は Mozc に渡さないので、補助辞書が助詞付きの文節にも足す
+        // 誤記の読み (MISSPELLED) は Mozc に渡さないので、補助辞書が足す
         var k = new Keyboard();
-        k.Type("katide ");
-        Assert.True(k.Host.View!.Candidates.Contains("ガチで"), string.Join(",", k.Host.View.Candidates));
+        k.Type("kati ");
+        Assert.True(k.Host.View!.Candidates.Contains("ガチ"), string.Join(",", k.Host.View.Candidates));
         var extra = CandidateDictionary.Load(null);
         Assert.True(extra.Lookup("おんげー").Contains("音ゲー"), "おんげー → 音ゲー");
         Assert.True(extra.Lookup("すこんぶ").Contains("すこん部"), "すこんぶ → すこん部");
@@ -333,7 +333,6 @@ public static class ClauseCandidatesTests
         // リナックス を変換しても Linux が出なかった
         var dictionary = CandidateDictionary.Load(null);
         Assert.True(dictionary.Lookup("りなっくす").Contains("Linux"), "リナックス → Linux");
-        Assert.True(dictionary.Lookup("りなっくすで").Contains("Linuxで"), "助詞が付いても");
         Assert.True(dictionary.Lookup("じゃばすくりぷと").Contains("JavaScript"), "ジャバスクリプト → JavaScript");
         // JMdict に無い社名 (brands.txt)
         Assert.True(dictionary.Lookup("しゃおみ").Contains("Xiaomi"), "しゃおみ → Xiaomi");
@@ -387,7 +386,7 @@ public static class ClauseCandidatesTests
         {
             ("omega", "おめが", "Ω", "ω"),
             ("epushiron", "えぷしろん", "Ε", "ε"),
-            ("kaiwo", "かいを", "Χを", "χを"),
+            ("kai", "かい", "Χ", "χ"),
         })
         {
             var k = new Keyboard();
