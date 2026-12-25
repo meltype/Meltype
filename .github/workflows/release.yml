@@ -1,13 +1,15 @@
-# リリース。タグ (v*) の push と、bot の /release・/pre-release (タグで workflow_dispatch する) で動く。
-# windows.yml・mac.yml・linux.yml・tui.yml を呼んで配布物を作り、タグならリリースに添付する。
-#   publish             … 配布物をタグのリリースに添付して公開する (bot が作った下書きがあれば、それに付ける)
-#   homebrew            … Casks/meltype.rb の更新 PR を作る (main は PR 必須のため)
-#   winget              … winget-pkgs に新しい版の PR を出す (winget.yml。プレリリースは出さない)
-#   *-repositories      … apt と dnf のリポジトリを GitHub Pages に公開する
-# homebrew・winget・*-repositories は publish のあと (どれかの配布物が失敗したら、どこにも公開しない)。
-# タグでなく手動実行したときは、テスト版の配布物を Artifacts に置くだけ。
-# 呼ぶワークフローには書き込みの権限を渡さない。書き込みはこのファイルのジョブだけがする。
-# 秘密は、呼ぶワークフローが on.workflow_call.secrets に宣言したものだけを渡す (secrets: inherit にしない)。
+# タグ (v*) の push、または Bot の /release・/pre-release による workflow_dispatch でリリースを実行する。
+# windows.yml・mac.yml・linux.yml・tui.yml を呼び出して配布物を作成し、タグからの実行時はリリースに添付する。
+#   publish             … 配布物をリリースに添付して公開する (Bot が作成した下書きがあれば使用する)。main の Web サイトのデプロイ (web.yml) の完了を待つ。
+#   homebrew            … Casks/meltype.rb・Casks/meltype@pre.rb を更新する PR を作成する (main は PR 必須のため)
+#   winget              … winget-pkgs に新しいバージョンの PR を作成する (winget.yml)
+#   packages            … apt・dnf・pacman・Flatpak のパッケージリポジトリを https://pkg.meltype.moe で公開する (packages.yml)
+# homebrew・winget・packages は publish の完了後に実行する (配布物のビルドに失敗した場合は公開しない)。
+# プレリリース (タグ名に - を含む場合) は、プレリリースのチャンネル (Homebrew の meltype@pre と、packages.yml の pre) にのみ公開する。
+# winget にはチャンネルが無いため、プレリリースを公開しない (Windows のインストール版は、設定「プレリリース版も含める」を有効にすると Meltype がプレリリースに更新する)。
+# タグでなく手動実行したときは、テスト用の配布物を Artifacts にアップロードするだけで、公開はしない。
+# 呼び出し先のワークフローには書き込み権限を付与しない。書き込みはこのワークフロー内のジョブのみが行う。
+# シークレットは呼び出し先が on.workflow_call.secrets に宣言したものだけを渡す (secrets: inherit にしない)。
 name: release
 
 on:
@@ -22,7 +24,7 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -51,17 +53,30 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, mac, linux, tui]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # web.yml の 2 ジョブ (各 10 分) と、配布物の添付 (10 分) を考慮する。
+    timeout-minutes: 30
     permissions:
       contents: write
+      # gh run watch が、実行の状態 (actions) と注釈 (checks) を読む
+      actions: read
+      checks: read
     steps:
+      # リリース本文を正しく表示できる Web サイトのデプロイを待ってから公開する。
+      # web.yml は web/ などを変えた push でだけ動くので、タグのコミットではなく、main の最新の実行結果を確認する。デプロイに失敗している場合は公開しない。
+      - name: Wait for the website deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run="$(gh run list --workflow web.yml --branch main --event push --limit 1 --json databaseId --jq '.[0].databaseId')"
+          gh run watch "$run" --exit-status
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: meltype-*
           path: dist
           merge-multiple: true
       - run: ls -la dist
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: |
             dist/Meltype-*.zip
@@ -69,6 +84,8 @@ jobs:
             dist/Meltype-*-setup.exe
             dist/meltype_*.deb
             dist/meltype-*.rpm
+            dist/meltype-*.pkg.tar.zst
+            dist/meltype-*.flatpak
           fail_on_unmatched_files: true
 
   winget:
@@ -80,7 +97,8 @@ jobs:
     secrets:
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
-  # Homebrew の cask をこのリリースの zip の SHA-256 で作る (#863)。同じリポジトリを tap として使い、Casks/ に更新する。
+  # Homebrew の cask をこのリリースの ZIP の SHA-256 を使用して生成する (#863)。同じリポジトリを tap として使い、Casks/ に更新する。
+  # プレリリースでは meltype@pre のみ、正式版では meltype と meltype@pre を生成する (make-manifests.ts)
   homebrew:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: publish
@@ -99,123 +117,77 @@ jobs:
           path: dist
       - name: Homebrew cask
         run: |
-          node packaging/make-manifests.mjs "${GITHUB_REF_NAME#v}" "dist/Meltype-${GITHUB_REF_NAME#v}-mac.zip"
-          cat dist/manifests/homebrew/Casks/meltype.rb
-      # GitHub App のトークンなら、作成した PR の CI も起動する (bot.yml / sponsors.yml と同じ)。
+          node packaging/make-manifests.ts "${GITHUB_REF_NAME#v}" "dist/Meltype-${GITHUB_REF_NAME#v}-mac.zip"
+          for cask in dist/manifests/homebrew/Casks/*.rb; do cat "$cask"; done
+      # GitHub App のトークンなら、作成した PR の CI も起動できる (bot.yml / sponsors.yml と同じ)。
       - id: app-token
         if: vars.BOT_APP_ID != ''
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      # main は PR 必須のため、リリースごとに更新 PR を作る。
+      # main への変更には PR が必須のため、更新 PR を作成する。更新 PR は 1 つ (ブランチ homebrew-cask) にまとめ、開いている場合はそのブランチにコミットを追加する
+      # (マージ前の cask も、次のリリースの比較対象にするため。PR に追加された既存のコミットも保持する)。
+      # cask はバージョンを 1 つしか保持しないため、比較対象 (開いている更新 PR または main) より古いバージョンの cask は公開しない (1.9.0-pre.1 の後の 1.8.1 の meltype@pre)。
       - name: Create Homebrew cask update PR
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
         run: |
-          cask='dist/manifests/homebrew/Casks/meltype.rb'
           version="${GITHUB_REF_NAME#v}"
-          branch="homebrew-cask-${version}"
-          git fetch --quiet --no-tags origin main
-          if git show origin/main:Casks/meltype.rb | cmp -s - "$cask"; then
-            echo "Homebrew cask is already up to date for $version."
-            exit 0
-          fi
-
-          # 更新 PR のブランチがあれば、その上に cask だけの commit を足す (PR に後から入れた commit を残す)。
-          # push が先を越されて fast-forward でなくなったら、取り直してやり直す
+          branch=homebrew-cask
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # push が先を越されて fast-forward でなくなったら、取り直してやり直す
           for attempt in 1 2 3; do
-            base=origin/main
-            if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            open_pr="$(gh pr list --repo "$GITHUB_REPOSITORY" \
+              --head "$GITHUB_REPOSITORY_OWNER:$branch" --base main --state open \
+              --json number --jq '.[0].number // empty')"
+            if [[ -n "$open_pr" ]]; then
               git fetch --quiet --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
               base="origin/$branch"
+            else
+              git fetch --quiet --no-tags origin main
+              base=origin/main
             fi
-            if git show "$base:Casks/meltype.rb" | cmp -s - "$cask"; then break; fi
             git switch --quiet -C "$branch" "$base"
-            cp "$cask" Casks/meltype.rb
+            for cask in dist/manifests/homebrew/Casks/*.rb; do
+              target="Casks/$(basename "$cask")"
+              published=""
+              if [[ -f "$target" ]]; then published="$(sed -n 's/^  version "\(.*\)"$/\1/p' "$target")"; fi
+              publish="$(bash packaging/should-publish.sh "$version" "$published")"
+              if [[ "$publish" == true ]]; then cp "$cask" "$target"; fi
+            done
+            git add Casks/
+            if git diff --cached --quiet -- Casks/; then
+              echo "The Homebrew casks need no update for $version."
+              exit 0
+            fi
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit --quiet -m "Update Homebrew cask to $version" -- Casks/meltype.rb
-            if git push --quiet "$remote" "$branch"; then break; fi
+              commit --quiet -m "Update Homebrew casks to $version" -- Casks/
+            # PR が開いていなければ、前の PR の古いブランチが残っていても main から作り直す
+            if [[ -n "$open_pr" ]]; then push=(git push --quiet "$remote" "$branch"); else push=(git push --quiet --force "$remote" "$branch"); fi
+            if "${push[@]}"; then break; fi
             if [[ $attempt == 3 ]]; then echo "::error::$branch に push できませんでした。" >&2; exit 1; fi
           done
 
-          existing_pr="$(gh pr list --repo "$GITHUB_REPOSITORY" \
-            --head "$GITHUB_REPOSITORY_OWNER:$branch" --base main --state open \
-            --json number --jq '.[0].number // empty')"
-          if [[ -n "$existing_pr" ]]; then
-            echo "Updated Homebrew cask PR #$existing_pr."
+          if [[ -n "$open_pr" ]]; then
+            echo "Updated Homebrew cask PR #$open_pr."
           else
             gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
-              --title "Update Homebrew cask to $version" \
-              --body "Updates the Homebrew cask and SHA-256 for the $version release."
+              --title "Update Homebrew casks" \
+              --body "Updates the Homebrew casks and SHA-256 to the latest releases."
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: homebrew-cask
-          path: dist/manifests/homebrew/Casks/meltype.rb
+          path: dist/manifests/homebrew/Casks/*.rb
           retention-days: 90
 
-  # apt と dnf のリポジトリを同じ鍵で署名して、1 つの GitHub Pages の成果物にする
-  # (Pages は deploy のたびにサイト全体を置き換えるので、別々のジョブで deploy すると片方が消える)
-  build-repositories:
+  packages:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: publish
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Download Linux packages
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: meltype-linux*
-          path: ${{ runner.temp }}/meltype-artifacts
-          merge-multiple: true
-      - name: Install repository tools
-        run: |
-          sudo apt-get -o Acquire::Retries=3 update
-          sudo apt-get -o Acquire::Retries=3 install -y apt-utils gnupg rpm createrepo-c
-      - name: Build signed apt repository
-        env:
-          APT_SIGNING_KEY_B64: ${{ secrets.APT_SIGNING_KEY_B64 }}
-          APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
-        run: |
-          mapfile -d '' -t debs < <(find "$RUNNER_TEMP/meltype-artifacts" -type f -name 'meltype_*.deb' -print0 | sort -z)
-          if (("${#debs[@]}" != 2)); then
-            echo "Expected amd64 and arm64 .deb packages; found ${#debs[@]}." >&2
-            exit 1
-          fi
-          bash linux/build-apt-repository.sh "${debs[@]}" "$RUNNER_TEMP/meltype-pages"
-      - name: Build signed dnf repository
-        env:
-          APT_SIGNING_KEY_B64: ${{ secrets.APT_SIGNING_KEY_B64 }}
-          APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
-        run: |
-          mapfile -d '' -t rpms < <(find "$RUNNER_TEMP/meltype-artifacts" -type f -name 'meltype-*.rpm' -print0 | sort -z)
-          bash linux/build-rpm-repository.sh "$RUNNER_TEMP/meltype-pages" "${rpms[@]}"
-      - name: Upload apt and dnf repositories for GitHub Pages
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: ${{ runner.temp }}/meltype-pages
-
-  publish-repositories:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build-repositories
-    runs-on: ubuntu-24.04
-    concurrency:
-      group: meltype-pages
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy apt and dnf repositories to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+    uses: ./.github/workflows/packages.yml
+    secrets:
+      APT_SIGNING_KEY_B64: ${{ secrets.APT_SIGNING_KEY_B64 }}
+      APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}

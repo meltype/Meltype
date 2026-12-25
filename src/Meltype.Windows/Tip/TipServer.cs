@@ -9,8 +9,8 @@ using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
-using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 
@@ -423,9 +423,10 @@ internal sealed class TipServer : IDisposable
 
     private async Task Serve(NamedPipeServerStream pipe)
     {
-        var ownClient = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var clientProcess) && clientProcess == (uint)Environment.ProcessId;
+        var clientProcess = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var processId) ? processId : 0;
+        var ownClient = clientProcess == (uint)Environment.ProcessId;
         // このつながりの入力の本体 (UI スレッドからだけ触る。Meltype.exe 自身の UI スレッドのつながりは、UI スレッドが止まっている間に触る)
-        var host = ownClient ? Connect(null, 0) : Connect(ProcessName(clientProcess), clientProcess);
+        var host = Connect(ownClient ? null : ProcessName(clientProcess), clientProcess);
         var buffer = new byte[64 * 1024];
         using var message = new MemoryStream();
         // この接続で、別ビルドの impl に初めて応答した時刻 (0 = まだ)
@@ -477,9 +478,15 @@ internal sealed class TipServer : IDisposable
                     {
                         reply = $"{{\"generation\":{await _conversion.WaitAsync(since, ConversionWaitMs, _stop.Token).ConfigureAwait(false)}}}";
                     }
-                    else if (request.CaretOnly && request.Caret is { } caretRect)
+                    else if (request.OpenSettings)
                     {
-                        _composition.NotifyCaretRect(request.Thread, caretRect);
+                        // 開くのを待たずに返す (Meltype.exe 自身の UI スレッドからの要求では、UI スレッドが DLL の中でこの応答を待っている)
+                        if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(() => SettingsRequested?.Invoke());
+                        reply = "{}";
+                    }
+                    else if (request.Panic is { } panic)
+                    {
+                        ReportPanic(host.Process ?? "Meltype", panic);
                         reply = "{}";
                     }
                     else
@@ -541,8 +548,8 @@ internal sealed class TipServer : IDisposable
     }
 
     /// <summary>
-    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はアプリ別の判定に使う
-    /// (調べないなら 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
+    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はつないできたプロセス
+    /// (ゲームらしさの判定とクリップボードを渡すかに使う。分からなければ 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
     /// </summary>
     internal TipConnection Connect(string? process, uint processId) => new(this, process, processId);
 
@@ -557,35 +564,24 @@ internal sealed class TipServer : IDisposable
         var e = request.Event;
         if (e.Field is { } field) e = e with { Field = connection.WithFacts(field) };
         var output = connection.Host.Handle(e);
-        if (request.Thread != 0) _altKeys[request.Thread] = output.State.HandlesInput && output.State.Capture.AltKeys;
+        if (request.Thread != 0) _captures[request.Thread] = output.State.HandlesInput ? output.State.Capture : null;
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
-        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0)
+        // 入力欄に入った知らせに DLL が位置を付けられなかったら、表示しない (常駐側でキャレットも探さない)。
+        // 位置の無い知らせは入力欄でない所 (IME を使わない文書) からも来て、そこへ UI Automation・MSAA で問い合わせるとアプリが応答しなくなることがある (#2083)。
+        // 入力欄かは FocusInspector の結果でも決められない。FocusInspector はフォーカスの移動を知らせより遅れて知ることがあり、そのときは直前の欄の結果が残っている
+        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0 && (request.Anchor is not null || e is not ImeEvent.WithCaret { Caret.FocusEntered: true }))
             _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
-        if (!output.State.HandlesInput || e is ImeEvent.WithCaret { Caret.FocusLeft: true } or ImeEvent.InstanceDestroyed)
-        {
-            if (request.Thread != 0) _composition.ClearCaretThread(request.Thread);
-        }
-        else if (_composition.UsesSmoothCaret && request.Thread != 0)
-        {
-            var focusEntered = e is ImeEvent.WithCaret { Caret.FocusEntered: true };
-            var isInput = e is ImeEvent.KeyPressed or ImeEvent.CommitRequested or ImeEvent.CandidateClicked
-                or ImeEvent.ConversionFinished or ImeEvent.WithCaret { Caret.Moved: true, Caret.FocusEntered: false };
-            // KeyPressed に付く caret は編集前の位置なので、編集後の位置通知と競合して逆戻りしないよう使わない
-            var caret = e is ImeEvent.KeyPressed ? null : request.Caret;
-            _composition.NotifyImeCaret(request.Thread, caret, isInput, focusEntered);
-        }
-        var json = output.ToJson();
-        if (output.State.HandlesInput && _composition.UsesSmoothCaret)
-            json = "{\"smoothCaret\":true," + json[1..];
-        return json;
+        var (scalePercent, font) = _composition.TipCandidateAppearance();
+        return output.ToJson(scalePercent, font);
     }
 
-    // ---- 左右の Alt (ImeCapture.AltKeys) ----
-    // TSF のキーのシンクには Alt の押下・解放 (WM_SYSKEYDOWN・WM_SYSKEYUP) が届かないので、Meltype.exe の低レベルフックで見て、
-    // DLL の入力スレッドのメッセージ用のウィンドウに知らせる (DLL が本体に送り、答えを入力欄に反映する)。単独押しかは本体が決める
+    // ---- フックで見て DLL に知らせるキー: 左右の Alt (ImeCapture.AltKeys)・切り替えキーに登録した CapsLock ----
+    // TSF のキーのシンクには Alt の押下・解放 (WM_SYSKEYDOWN・WM_SYSKEYUP) が届かない。CapsLock は届くが、届いた時点で OS がロックを切り替えている。
+    // そのため Meltype.exe の低レベルフックで見て、DLL の入力スレッドのメッセージ用のウィンドウに知らせる (DLL が本体に送り、答えを入力欄に反映する)。
+    // Alt の単独押しかは本体が決める
 
-    // DLL の入力スレッド → 最後の状態で、左右の Alt を受け取るか
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, bool> _altKeys = new();
+    // DLL の入力スレッド → 最後の状態で受け取るキー (本体が受け持っていなければ null)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, ImeCapture?> _captures = new();
     // ここから下はフックのスレッドだけが使う
     private readonly HashSet<int> _held = [];
     private readonly KeyInjector _injector = new();
@@ -594,9 +590,16 @@ internal sealed class TipServer : IDisposable
     private bool _altInterrupted;
     // 最後に Alt を本体に送らなかった理由 (ログ)
     private string? _altSkipped;
+    // CapsLock の押下を止めた (押したままの繰り返しと解放も止める)
+    private bool _capsLockEaten;
+    // 最後に CapsLock を本体に送らなかった理由 (ログ)
+    private string? _capsLockSkipped;
 
     /// <summary>DLL の TextService::kAltKey。wParam は仮想キーコード、lParam は AltFlags。</summary>
     private const uint AltKeyMessage = 0x8000 + 2;
+
+    /// <summary>DLL の Message::CapsLock。wParam は押していた修飾キー (ShortcutModifiers)。</summary>
+    private const uint CapsLockMessage = 0x8000 + 5;
 
     [Flags]
     private enum AltFlags
@@ -608,15 +611,17 @@ internal sealed class TipServer : IDisposable
     public bool OnKey(KeyEvent e, Input.AppInfo foreground)
     {
         var alt = e.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu;
+        var repeat = e.IsDown && !_held.Add(e.PhysicalId);
+        if (e.IsUp) _held.Remove(e.PhysicalId);
+        if (e.Vk == ToggleShortcut.CapsLock) return OnCapsLock(e, foreground, repeat);
         if (e.IsDown)
         {
-            var repeat = !_held.Add(e.PhysicalId);
             if (_alt != 0 && e.Vk != _alt) _altInterrupted = true;
             if (!alt || repeat || _alt != 0) return false;
-            var thread = Native.GetWindowThreadProcessId(foreground.Window, out _);
+            var thread = FocusThread(foreground.Window);
             var window = MessageWindow(thread);
-            var skipped = !_altKeys.TryGetValue(thread, out var wanted) ? $"前面のウィンドウのスレッド {thread} から、Meltype IME の要求が来ていない"
-                : !wanted ? "本体が受け持っていないか、設定「左 Alt で英数 / 右 Alt で日本語」が OFF"
+            var skipped = !_captures.TryGetValue(thread, out var capture) ? $"フォーカスのあるスレッド {thread} から、Meltype IME の要求が来ていない"
+                : capture?.AltKeys != true ? "本体が受け持っていないか、設定「左 Alt で英数 / 右 Alt で日本語」が OFF"
                 : !ForegroundTracker.CanSendInputTo(foreground) ? "管理者として動くアプリには、止めた解放を送り直せない"
                 : window is null ? $"スレッド {thread} に Meltype IME のメッセージ用のウィンドウが無い"
                 : null;
@@ -636,7 +641,6 @@ internal sealed class TipServer : IDisposable
             Native.PostMessageW(target, AltKeyMessage, e.Vk, (int)flags);
             return false;
         }
-        _held.Remove(e.PhysicalId);
         if (!alt || e.Vk != _alt) return false;
         _alt = 0;
         Native.PostMessageW(_altWindow, AltKeyMessage, e.Vk, (int)(AltFlags.Released | (_altInterrupted ? AltFlags.Interrupted : 0)));
@@ -646,10 +650,69 @@ internal sealed class TipServer : IDisposable
         return !_altInterrupted && _injector.Inject(Keyboard.KeyboardFront.MaskedAltRelease(e));
     }
 
+    /// <summary>
+    /// CapsLock (true ならアプリに渡さない)。切り替えキーに登録した組み合わせなら、押下を止めて DLL に知らせる。
+    /// DLL は本体が使わなければ送り直し、送り直した CapsLock でロックが切り替わる。
+    /// 押したままの繰り返しでは OS はロックを切り替えず、本体も切り替えキーの繰り返しを使わないので、知らせずに押下と同じく止めるか通す。
+    /// </summary>
+    private bool OnCapsLock(KeyEvent e, Input.AppInfo foreground, bool repeat)
+    {
+        if (e.IsUp)
+        {
+            var eaten = _capsLockEaten;
+            _capsLockEaten = false;
+            return eaten;
+        }
+        if (repeat) return _capsLockEaten;
+        if (_alt != 0) _altInterrupted = true;
+        var modifiers = (IsDown(VirtualKeys.Shift) ? ShortcutModifiers.Shift : 0) | (IsDown(VirtualKeys.Control) ? ShortcutModifiers.Control : 0) |
+            (IsDown(VirtualKeys.Menu) ? ShortcutModifiers.Alt : 0) | (IsDown(VirtualKeys.LWin) || IsDown(VirtualKeys.RWin) ? ShortcutModifiers.Win : 0);
+        var thread = FocusThread(foreground.Window);
+        _captures.TryGetValue(thread, out var capture);
+        // 登録していない CapsLock・本体が受け持たない入力欄は、ログを書かずに通す (ふつうの CapsLock)
+        if (capture?.Shortcuts.Any(s => s.Vk == ToggleShortcut.CapsLock && s.Modifiers == (int)modifiers) != true) return _capsLockEaten = false;
+        var window = MessageWindow(thread);
+        // 管理者として動くアプリのウィンドウには、ふつうの権限から知らせを送れない (UIPI)
+        var skipped = !ForegroundTracker.CanSendInputTo(foreground) ? "管理者として動くアプリには知らせを送れない"
+            : window is not { } target ? $"スレッド {thread} に Meltype IME のメッセージ用のウィンドウが無い"
+            : !Native.PostMessageW(target, CapsLockMessage, (int)modifiers, 0) ? "知らせを送れない"
+            : null;
+        if (skipped != _capsLockSkipped && skipped is not null) Log.Info($"CapsLock を本体に送らずにアプリに通します ({foreground.ProcessName}): {skipped}");
+        _capsLockSkipped = skipped;
+        return _capsLockEaten = skipped is null;
+    }
+
     /// <summary>Meltype IME のときの低レベルフックのマウスのボタン。</summary>
     public void OnMouseButton(MouseButtonEvent e)
     {
         if (_alt != 0 && e.Message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN) _altInterrupted = true;
+    }
+
+    /// <summary>DLL の TextService::kSettingsChanged。</summary>
+    private const uint SettingsChangedMessage = 0x8000 + 4;
+
+    /// <summary>
+    /// 設定が変わったことを、前面の入力スレッドの DLL に知らせる。DLL は、フォーカスが移るまで前の状態のまま使う
+    /// (一時停止を解いても、同じ入力欄では打てないままだった: #2675)。ほかのスレッドは、フォーカスが移ったときに状態を受け取り直す。
+    /// </summary>
+    public static void NotifySettingsChanged()
+    {
+        var thread = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out _);
+        if (MessageWindow(thread) is { } window) Native.PostMessageW(window, SettingsChangedMessage, 0, 0);
+    }
+
+    /// <summary>
+    /// キーを受け取る入力スレッド (フォーカスのあるウィンドウのスレッド)。ストアアプリ (前面は ApplicationFrameHost のウィンドウ)・別のスレッドが作った子ウィンドウに
+    /// フォーカスがあるアプリ・スレッドの入力を結び付けている (AttachThreadInput) アプリでは、前面のウィンドウのスレッドと違う。フォーカスを読めなければ前面のウィンドウのスレッド。
+    /// </summary>
+    private static uint FocusThread(IntPtr foreground) =>
+        FocusedWindow() is var focus && focus != IntPtr.Zero ? Native.GetWindowThreadProcessId(focus, out _) : Native.GetWindowThreadProcessId(foreground, out _);
+
+    /// <summary>前面のスレッドでキーボードのフォーカスがあるウィンドウ。分からなければ IntPtr.Zero。</summary>
+    private static IntPtr FocusedWindow()
+    {
+        var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf<Native.GUITHREADINFO>() };
+        return Native.GetGUIThreadInfo(0, ref info) ? info.hwndFocus : IntPtr.Zero;
     }
 
     /// <summary>DLL がそのスレッドに作ったメッセージ用のウィンドウ (TextService::CreateMessageWindow)。</summary>
@@ -701,6 +764,18 @@ internal sealed class TipServer : IDisposable
     /// </summary>
     public event Action<string>? ClientOutdated;
 
+    /// <summary>タスクバーの入力モードの表示 (「あ」「A」) が右クリックされた (UI スレッド)。</summary>
+    public event Action? SettingsRequested;
+
+    /// <summary>DLL がアプリ (1 つ目の引数) の中で panic した。2 つ目の引数は場所と内容。DLL はその操作を途中でやめて動き続ける (UI スレッド)。</summary>
+    public event Action<string, string>? ClientPanicked;
+
+    private void ReportPanic(string process, string message)
+    {
+        process = Shown(process);
+        if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(() => ClientPanicked?.Invoke(process, message));
+    }
+
     private void ReportOutdated(string process)
     {
         process = Shown(process);
@@ -723,8 +798,8 @@ internal sealed class TipServer : IDisposable
     {
         private readonly TipServer _server;
         private readonly uint _processId;
-        // つながったときにはまだウィンドウが無いことがあるので、Java のアプリ (Minecraft など) は要求のたびに前面のウィンドウを見る
-        private readonly bool _java;
+        // つながったときにはまだウィンドウが無いことがあるので、ほかのアプリのゲームエンジンのウィンドウは要求のたびに前面のウィンドウを見る
+        private readonly bool _external;
         private bool _looksLikeGame;
 
         public TipConnection(TipServer server, string? process, uint processId)
@@ -732,8 +807,10 @@ internal sealed class TipServer : IDisposable
             _server = server;
             _processId = processId;
             Process = process;
-            _java = processId != 0 && ForegroundTracker.IsJava(processId);
-            _looksLikeGame = processId != 0 && ForegroundTracker.LooksLikeGame(processId);
+            // 自分の画面の接続では、PID はクリップボードの判定にだけ使う。
+            var isExternal = processId != 0 && processId != (uint)Environment.ProcessId;
+            _external = isExternal;
+            _looksLikeGame = isExternal && ForegroundTracker.LooksLikeGame(processId);
             Host = server._createHost(this);
         }
 
@@ -744,7 +821,7 @@ internal sealed class TipServer : IDisposable
         /// <summary>DLL が読めない事実を足す。</summary>
         public ImeField WithFacts(ImeField field)
         {
-            if (_java && !_looksLikeGame) _looksLikeGame = ForegroundTracker.IsForegroundJavaGame(_processId);
+            if (_external && !_looksLikeGame) _looksLikeGame = ForegroundTracker.IsForegroundGameWindow(_processId);
             var focus = _server._composition.Focus.Current;
             return field with
             {
@@ -757,9 +834,30 @@ internal sealed class TipServer : IDisposable
 
         public InputMode? InputMethod => InputMode.Tsf;
 
-        public SnippetStore Snippets => _server._composition.Snippets;
+        /// <summary>
+        /// クリップボードは、キーボードのフォーカスがこのつながりのプロセスにあるときだけ渡す。
+        /// パイプにはストアアプリ (AppContainer) や整合性レベル Low のプロセスもつなげるが、それらは Windows の上では前面でないとクリップボードを読めないので、
+        /// Meltype.exe が代わりに読んで渡すときも同じ条件にする。
+        /// ストアアプリ (UWP) の前面のウィンドウは ApplicationFrameHost のものなので、前面のスレッドのフォーカスのウィンドウ (CoreWindow はアプリのプロセス) で見る。
+        /// </summary>
+        public string? ClipboardText => ReadFocusedClipboard(_processId, FocusedProcess, static () => CompositionService.ClipboardText);
 
-        public string? ClipboardText => CompositionService.ClipboardText;
+        internal static string? ReadFocusedClipboard(uint clientProcess, Func<uint> focusedProcess, Func<string?> read)
+        {
+            if (clientProcess == 0 || clientProcess != focusedProcess()) return null;
+            // クリップボードのデータを読んでいる間にフォーカスが移ることもある。
+            var text = read();
+            return clientProcess == focusedProcess() ? text : null;
+        }
+
+        /// <summary>前面のスレッドでキーボードのフォーカスがあるウィンドウのプロセス。分からなければ 0。</summary>
+        private static uint FocusedProcess()
+        {
+            // 前面のトップレベルウィンドウを所有していても、そのプロセスに入力フォーカスがあるとは限らない。
+            var focus = FocusedWindow();
+            if (focus == IntPtr.Zero) return 0;
+            return Native.GetWindowThreadProcessId(focus, out var process) != 0 ? process : 0;
+        }
 
         // 別ビルドの impl とは通信しない (TipBuild.Matches) ので、つながっている impl はこの Meltype.exe と同じビルド
         public string? OtherTipVersion => null;
@@ -785,12 +883,13 @@ internal sealed class TipServer : IDisposable
 }
 
 /// <summary>
-/// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"caret":[l,t,r,b],"event":{ImeEvent}}、編集後の位置通知 {"thread":…,"caret":[l,t,r,b]}、
-/// または変換の結果を待つ {"wait":世代}。thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
+/// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"event":{ImeEvent}}、
+/// 変換の結果を待つ {"wait":世代}、「Meltype」を開く {"openSettings":true}、または DLL が panic した {"panic":"場所と内容"}。
+/// thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置。
 /// </summary>
-internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false)
+internal sealed record TipRequest(uint Thread, Point? Anchor, ImeEvent Event, long? WaitSince, bool OpenSettings = false, string? Panic = null)
 {
-    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : Event.GetType().Name;
+    public string Type => WaitSince is not null ? "wait" : OpenSettings ? "openSettings" : Panic is not null ? "panic" : Event.GetType().Name;
 
     /// <summary>読めない・形の違う要求なら null。</summary>
     public static TipRequest? Parse(string json)
@@ -800,37 +899,22 @@ internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, 
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
-            if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, null, Waiting, since) : null;
+            if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, Waiting, since) : null;
+            if (root.TryGetProperty("openSettings", out var open)) return open.ValueKind == JsonValueKind.True ? new(0, null, Waiting, null, OpenSettings: true) : null;
+            if (root.TryGetProperty("panic", out var panic)) return panic.ValueKind == JsonValueKind.String ? new(0, null, Waiting, null, Panic: panic.GetString()) : null;
             // 数でない値 (null・文字列) は TryGet… が例外を投げるので、先に種類を見る
             static bool Number(JsonElement root, string name, out JsonElement value) =>
                 root.TryGetProperty(name, out value) && value.ValueKind == JsonValueKind.Number;
             var thread = Number(root, "thread", out var t) && t.TryGetUInt32(out var id) ? id : 0;
-            var caret = ParseCaret(root);
-            if (!root.TryGetProperty("event", out var body))
-                return thread != 0 && caret is not null ? new(thread, null, caret, Waiting, null, CaretOnly: true) : null;
-            if (ImeHost.Parse(body.GetRawText()) is not { } e) return null;
+            if (!root.TryGetProperty("event", out var body) || ImeHost.Parse(body.GetRawText()) is not { } e) return null;
             var anchor = Number(root, "x", out var x) && x.TryGetInt32(out var left) && Number(root, "y", out var y) && y.TryGetInt32(out var bottom)
                 ? new Point(left, bottom) : (Point?)null;
-            return new(thread, anchor, caret, e, null);
+            return new(thread, anchor, e, null);
         }
         catch (JsonException)
         {
             return null;
         }
-    }
-
-    private static Rectangle? ParseCaret(JsonElement root)
-    {
-        if (!root.TryGetProperty("caret", out var arr) || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() != 4)
-            return null;
-        if (arr[0].ValueKind != JsonValueKind.Number || !arr[0].TryGetInt32(out var left) ||
-            arr[1].ValueKind != JsonValueKind.Number || !arr[1].TryGetInt32(out var top) ||
-            arr[2].ValueKind != JsonValueKind.Number || !arr[2].TryGetInt32(out var right) ||
-            arr[3].ValueKind != JsonValueKind.Number || !arr[3].TryGetInt32(out var bottom))
-            return null;
-        var height = bottom - top;
-        if (height is <= 0 or >= 200 || right < left) return null;
-        return new Rectangle(left, top, Math.Max(1, right - left), height);
     }
 
     private static readonly ImeEvent Waiting = new ImeEvent.StateRequested();

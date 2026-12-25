@@ -11,32 +11,29 @@ using Meltype.Config;
 namespace Meltype.SettingsApp;
 
 /// <summary>
-/// アプリ別設定 (<see cref="Settings.AppRules"/>) と独自の種類 (<see cref="Settings.AppKinds"/>) の表。1 行が 1 つの規則で、
-/// 行を変えるたびに表全体を保存する。
+/// アプリ別設定 (<see cref="Settings.AppRules"/>) の表。1 行が 1 つの規則で、
+/// 行を変えるたびに表全体を保存する。表には既定のアプリ別設定も並べ、保存するのは既定と違うルールだけ (<see cref="Settings.AppRulesToSave"/>)。
 /// </summary>
 internal static class AppRuleEditors
 {
-    private const string SameAsGlobal = "全体と同じ";
-
     public static Editor Rules(EditorContext context)
     {
-        var rules = context.Store.Current.AppRules.Select(r => r.Clone()).ToList();
-        // 種類の選択肢: 一般 / コード / ゲーム と、独自の種類の名前
-        var kinds = Enum.GetValues<AppProfile>().Select(p => SettingsCatalog.ChoiceName(typeof(AppProfile), p))
-            .Concat(context.Store.Current.AppKinds.Select(k => k.Name)).Distinct().ToList();
+        var rules = context.Store.Current.AppRulesWithDefaults();
+        var kinds = Enum.GetValues<AppProfile>().ToList();
         var commits = Enum.GetValues<CommitMethod>().ToList();
-        var table = new Table(["プロセス名", "有効", "種類", Name(nameof(AppRule.Commit)), Name(nameof(AppRule.TextInput))]);
-        void Save() => context.Set(rules.Where(r => r.Process.Trim().Length > 0).Select(r => r.Clone()).ToList());
+        var table = new Table(["プロセス名", Name(nameof(AppRule.Enabled)), Name(nameof(AppRule.Profile)), Name(nameof(AppRule.Commit)), Name(nameof(AppRule.TextInput))]);
+        void Save() => context.Set(Settings.AppRulesToSave(rules.Where(r => r.Process.Trim().Length > 0).Select(r => r with { }).ToList()));
         void AddRow(AppRule rule)
         {
-            var kind = rule.Kind is { Length: > 0 } name && kinds.Contains(name) ? name : SettingsCatalog.ChoiceName(typeof(AppProfile), rule.Profile);
-            var kindBox = new ComboBox { ItemsSource = kinds, SelectedItem = kind, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var kindBox = new ComboBox
+            {
+                ItemsSource = kinds.Select(k => SettingsCatalog.ChoiceName(typeof(AppProfile), k)).ToList(),
+                SelectedIndex = kinds.IndexOf(rule.Profile),
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
             kindBox.SelectionChanged += (_, _) =>
             {
-                if (kindBox.SelectedItem is not string selected) return;
-                var builtIn = Enum.GetValues<AppProfile>().Cast<AppProfile?>().FirstOrDefault(p => SettingsCatalog.ChoiceName(typeof(AppProfile), p!.Value) == selected);
-                rule.Profile = builtIn ?? AppProfile.General;
-                rule.Kind = builtIn is null ? selected : null;
+                rule.Profile = kinds[Math.Max(0, kindBox.SelectedIndex)];
                 Save();
             };
             var commit = new ComboBox
@@ -58,7 +55,8 @@ internal static class AppRuleEditors
             };
             table.AddRow(() =>
             {
-                rules.Remove(rule);
+                // AppRule は record で値で比べるので、Remove だと値の同じ別の行 (空の行など) を消す
+                rules.RemoveAll(r => ReferenceEquals(r, rule));
                 Save();
             },
                 SettingEditors.Text(rule.Process, text =>
@@ -107,62 +105,7 @@ internal static class AppRuleEditors
             };
             actions.Children.Add(running);
         }
-        return new Editor(new StackPanel { Spacing = 8, Children = { table, actions } }, Wide: true);
-    }
-
-    public static Editor Kinds(EditorContext context)
-    {
-        var kinds = context.Store.Current.AppKinds.Select(k => k.Clone()).ToList();
-        var bases = Enum.GetValues<AppProfile>().ToList();
-        string[] tristate = [SameAsGlobal, "ON", "OFF"];
-        var table = new Table(["名前 (例: チャット)", "元にする種類", "自動判定", "ライブ変換"]);
-        // 名前の重なる種類はアプリ別設定から見分けられないので、最初のものだけを残す
-        void Save() => context.Set(kinds.Where(k => k.Name.Trim().Length > 0).GroupBy(k => k.Name).Select(g => g.First().Clone()).ToList());
-        ComboBox Tristate(bool? value, Action<bool?> changed)
-        {
-            var combo = new ComboBox { ItemsSource = tristate, SelectedIndex = value is { } on ? (on ? 1 : 2) : 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-            combo.SelectionChanged += (_, _) =>
-            {
-                changed(combo.SelectedIndex switch { 1 => true, 2 => false, _ => null });
-                Save();
-            };
-            return combo;
-        }
-        void AddRow(AppKind kind)
-        {
-            var baseBox = new ComboBox
-            {
-                ItemsSource = bases.Select(b => SettingsCatalog.ChoiceName(typeof(AppProfile), b)).ToList(),
-                SelectedIndex = bases.IndexOf(kind.Base),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-            };
-            baseBox.SelectionChanged += (_, _) =>
-            {
-                kind.Base = bases[Math.Max(0, baseBox.SelectedIndex)];
-                Save();
-            };
-            table.AddRow(() =>
-            {
-                kinds.Remove(kind);
-                Save();
-            },
-                SettingEditors.Text(kind.Name, text =>
-                {
-                    kind.Name = text.Trim();
-                    Save();
-                }),
-                baseBox,
-                Tristate(kind.AutoDetection, value => kind.AutoDetection = value),
-                Tristate(kind.LiveConversion, value => kind.LiveConversion = value));
-        }
-        foreach (var kind in kinds) AddRow(kind);
-        var add = SettingEditors.Button("行を追加", () =>
-        {
-            var kind = new AppKind();
-            kinds.Add(kind);
-            AddRow(kind);
-        });
-        return new Editor(new StackPanel { Spacing = 8, Children = { table, add } }, Wide: true);
+        return new Editor(new StackPanel { Spacing = 8, Children = { Scroll(table), actions } }, Wide: true);
     }
 
     private static string Name(string property) =>
@@ -188,6 +131,17 @@ internal static class AppRuleEditors
         return names;
     }
 
+    /// <summary>
+    /// 表は列が多く、狭い窓では右の列 (削除など) が窓の外に出る。表だけを横にスクロールできるようにする
+    /// (列を縦に積み替えると、行ごとに見出しを繰り返すことになる)。
+    /// </summary>
+    private static ScrollViewer Scroll(Table table) => new()
+    {
+        Content = table,
+        HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+    };
+
     /// <summary>見出しの行と、行ごとの部品と削除のボタン。列の幅は見出しと部品で揃える。</summary>
     private sealed class Table : Grid
     {
@@ -195,13 +149,13 @@ internal static class AppRuleEditors
         {
             ColumnSpacing = 8;
             RowSpacing = 4;
-            ColumnDefinitions.Add(new ColumnDefinition(2, GridUnitType.Star) { MinWidth = 140 });
+            ColumnDefinitions.Add(new ColumnDefinition(2, GridUnitType.Star) { MinWidth = 200 });
             for (var i = 1; i < headers.Length; i++) ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
             ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
             RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             for (var i = 0; i < headers.Length; i++)
             {
-                var header = new TextBlock { Text = headers[i], Opacity = 0.7, Margin = new Thickness(0, 0, 0, 2) };
+                var header = new TextBlock { Text = headers[i], Classes = { "hint" }, Margin = new Thickness(0, 0, 0, 2) };
                 SetColumn(header, i);
                 Children.Add(header);
             }

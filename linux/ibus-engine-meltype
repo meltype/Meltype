@@ -4,7 +4,7 @@
 #
 # Meltype の Linux 版 (IBus の入力エンジン)。IBus から読んだ事実 (キー・キャレットの前後の文字・入力欄の種類) を
 # 本体 (libMeltypeNative.so の ImeHost) に渡し、返ってきた指示 (確定・変換中の表示・候補・入力モードの表示) を入力欄に出す。
-# 入力モードとモードを切り替えるキーの意味は本体が決めるので、ここでは持たない。漢字変換は Mozc の変換ヘルパーを本体が呼ぶ。
+# 入力モードとモードを切り替えるキーの意味は本体が決めるので、ここでは持たない。漢字変換は Mozc (mozc_server) を本体が呼ぶ。
 #   ibus-engine-meltype --ibus   IBus から起動されるとき (コンポーネントの <exec>)
 #   ibus-engine-meltype --version  版だけを出して終わる
 import ctypes
@@ -19,13 +19,12 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 _lib = ctypes.CDLL(os.path.join(HERE, "libMeltypeNative.so"))
 _lib.meltype_free.argtypes = [ctypes.c_void_p]
 _lib.meltype_version.restype = ctypes.c_void_p
-_lib.meltype_report_url.argtypes = [ctypes.c_char_p]
-_lib.meltype_report_url.restype = ctypes.c_void_p
 _lib.meltype_init.argtypes = [ctypes.c_char_p]
 _lib.meltype_init.restype = ctypes.c_int
 _lib.meltype_set_conversion_ready.argtypes = [ctypes.CFUNCTYPE(None)]
 _lib.meltype_set_conversion_ready.restype = None
 _lib.meltype_start_key_count.restype = None
+_lib.meltype_take_startup_screen.restype = ctypes.c_int
 _lib.meltype_ime_create.restype = ctypes.c_void_p
 _lib.meltype_ime_handle.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
 _lib.meltype_ime_handle.restype = ctypes.c_void_p
@@ -62,6 +61,13 @@ from gi.repository import GLib, GObject, IBus  # noqa: E402
 if not _lib.meltype_init(HERE.encode()):
     print("Meltype: Mozc を使えません (漢字変換はひらがなのままになります)", file=sys.stderr)
 
+def _open_settings(*arguments):
+    try:
+        subprocess.Popen([os.path.join(HERE, "meltype-settings"), *arguments])
+    except OSError as error:
+        print(f"Meltype: 設定画面を開けませんでした: {error}", file=sys.stderr)
+
+
 # 最後にフォーカスを受けたエンジン。背景の変換の結果が届いたら、この入力欄の表示を作り直す
 _focused = None
 
@@ -75,11 +81,6 @@ def _refresh_focused():
 # ワーカーのスレッドで呼ばれるので、メインループに移す。ctypes の関数オブジェクトはプロセスが終わるまで持つ
 _conversion_ready = ctypes.CFUNCTYPE(None)(lambda: GLib.idle_add(_refresh_focused) and None)
 _lib.meltype_set_conversion_ready(_conversion_ready)
-
-
-def _report_url():
-    """不具合報告を開く URL (OS・版・実行環境を入れたもの)。"""
-    return _take(_lib.meltype_report_url(b"Linux")) or "https://github.com/yksr-melt/Meltype/issues/new/choose"
 
 
 # ---- キー: 文字の無いキー (keyval) → 本体が使う Windows の仮想キーコード。文字を入力するキーは文字だけを渡す ----
@@ -101,6 +102,8 @@ SPECIAL_KEYS = {
     IBus.KEY_Eisu_toggle: 0xF0, IBus.KEY_Hiragana_Katakana: 0x15, IBus.KEY_Henkan: 0x1C, IBus.KEY_Muhenkan: 0x1D,
     # CapsLock (切り替えキーに登録したときだけ本体が使う。ほかはアプリに通す)
     IBus.KEY_Caps_Lock: 0x14,
+    # F13〜F24 (切り替えキーに登録したときだけ本体が使う。CapsLock のロックを切り替えずに CapsLock の位置で切り替えるには、CapsLock を割り当て直す)
+    **{getattr(IBus, f"KEY_F{n}"): 0x6F + n for n in range(13, 25)},
 }
 
 
@@ -166,17 +169,13 @@ class MeltypeEngine(IBus.Engine):
         # 入力欄の事実 (IBus が知らせてくる)
         self._surrounding = True
         self._traits = []
+        self._password_seen = False
         self._app = None
         # どの入力欄にもフォーカスが無いとき、IBus は仮の入力コンテキスト (クライアント名「fake」) にフォーカスを移す
         self._fake = False
-        # 確定し直しで前の文字を消したのに残っていた入力欄 (Wayland + Chromium) は、これからも消せないとみなす
-        self._delete_failed = False
-        self._replace_expect = None
         self._lookup = IBus.LookupTable.new(9, 0, True, True)
         self._lookup.set_orientation(IBus.Orientation.VERTICAL)
         self._candidates = []
-        # 候補で少し (1.5 秒) 止まったら、その候補の意味を補助テキストに出す (Windows 版と同じ)
-        self._meaning_key = None
         self._mode_shown = None
         # 入力欄に入ったときの入力モードの表示 (あ / A, 時間)。入ったあとアプリがキャレットの位置を知らせてから出す
         self._defer_mode = False
@@ -194,7 +193,7 @@ class MeltypeEngine(IBus.Engine):
                                             symbol=IBus.Text.new_from_string("あ"), sensitive=False, visible=True)
         self._properties.append(self._mode_property)
         self._properties.append(IBus.Property.new(
-            "report", IBus.PropType.NORMAL, IBus.Text.new_from_string("不具合の報告・提案…"),
+            "settings", IBus.PropType.NORMAL, IBus.Text.new_from_string("Meltype の設定…"),
             "", IBus.Text.new_from_string(""), True, True, IBus.PropState.UNCHECKED, IBus.PropList()))
 
     # ---- 本体とのやり取り ----
@@ -204,7 +203,6 @@ class MeltypeEngine(IBus.Engine):
         host = _shared_host()
         if not host:
             return None
-        self._check_replace()
         event = {"version": IME_VERSION, "type": event_type, "instance": "ibus", "field": self._field(), **fields}
         reply = _take(_lib.meltype_ime_handle(host, json.dumps(event).encode()))
         if reply is None:
@@ -234,8 +232,7 @@ class MeltypeEngine(IBus.Engine):
     def _field(self):
         before, after, selection = self._surrounding_text()
         traits = self._traits + (["NonText"] if self._fake else [])
-        field = {"before": before, "after": after, "composing": self._preedit_visible, "traits": traits,
-                 "canRemove": self._surrounding and not self._delete_failed}
+        field = {"before": before, "after": after, "composing": self._preedit_visible, "traits": traits}
         if selection:
             field["selection"] = selection
         if self._app:
@@ -335,6 +332,7 @@ class MeltypeEngine(IBus.Engine):
     def do_focus_out(self):
         self._pending_mode = None
         self._leave(focus_out=True)
+        self._password_seen = False
 
     def do_reset(self):
         # Reset は Enter のたびに来るクライアントがあるので、日本語にしていたコードの行はそのまま
@@ -344,15 +342,19 @@ class MeltypeEngine(IBus.Engine):
 
     def do_disable(self):
         self._leave(focus_out=True)
+        self._password_seen = False
 
     def do_set_capabilities(self, caps):
         self._surrounding = bool(caps & IBus.Capabilite.SURROUNDING_TEXT)
 
     def do_set_content_type(self, purpose, hints):
+        # Firefox でパスワードを表示すると同じ欄が通常の入力欄として通知される (#2472)。
+        # フォーカスが外れるまでパスワードとして扱う。Reset は同じ欄でも届くので解除しない。
+        self._password_seen |= purpose in (IBus.InputPurpose.PASSWORD, IBus.InputPurpose.PIN)
         # GNOME Terminal の VTE や Ghostty などは input-purpose: terminal を設定する
         self._traits = [trait for trait, present in (
             ("Terminal", purpose == IBus.InputPurpose.TERMINAL),
-            ("Password", purpose in (IBus.InputPurpose.PASSWORD, IBus.InputPurpose.PIN)),
+            ("Password", self._password_seen),
             # 古い IBus (RHEL 9 のもの) には InputHints.PRIVATE が無い
             ("Private", bool(hints & getattr(IBus.InputHints, "PRIVATE", 0))),
         ) if present]
@@ -362,11 +364,8 @@ class MeltypeEngine(IBus.Engine):
         self.send("CandidateClicked", index=page * self._lookup.get_page_size() + index)
 
     def do_property_activate(self, prop_name, state):
-        if prop_name == "report":
-            try:
-                subprocess.Popen(["xdg-open", _report_url()])
-            except OSError as error:
-                print(f"Meltype: 報告の画面を開けませんでした: {error}", file=sys.stderr)
+        if prop_name == "settings":
+            _open_settings()
 
     def do_destroy(self):
         global _focused
@@ -378,12 +377,6 @@ class MeltypeEngine(IBus.Engine):
 
     def _apply(self, result):
         for edit in result["commits"]:
-            # 確定し直し: 本体がキャレットの前と照合した前の文字 (removeBefore) を消してから入れる
-            if edit["removeBefore"] is not None:
-                # IBus は文字 (コードポイント) 単位で消す。消えたかどうかは送ったあとでしか分からないので、次の出来事のときに確かめる
-                length = len(edit["removeBefore"])
-                self._note_replace(length, edit["text"])
-                self.delete_surrounding_text(-length, length)
             # 消すだけの preedit 更新を確定の前に送らない。Chromium 系 (Wayland text-input-v3) は
             # それを変換中の文字の確定と解釈して挿入する (issue #486)。変換中の表示を消すのは確定のあと (下の else)
             if edit["text"]:
@@ -422,8 +415,9 @@ class MeltypeEngine(IBus.Engine):
         # IBus は「表示中の preedit」をそのまま確定する (COMMIT モード)。本体は確定される形を出すので、本体の確定と同じになる
         self.update_preedit_text_with_mode(preedit, _caret(text, view["caretBack"]), bool(text), IBus.PreeditFocusMode.COMMIT)
         self._preedit_visible = bool(text)
-        # 打ったキー・もしかして (書き間違い。Tab で直せる)・案内を、補助テキストに 1 行で出す
-        aux = "　".join(part for part in (view["typedKeys"], view["spellingSuggestion"], view["hint"]) if part)
+        # 打ったキー・もしかして (書き間違い。Tab で直せる)・案内・選んでいる候補の意味を、補助テキストに 1 行で出す
+        meaning = view["candidates"]["selectedMeaning"] if view["candidates"] else None
+        aux = "　".join(part for part in (view["typedKeys"], view["spellingSuggestion"], view["hint"], meaning) if part)
         if aux:
             self.update_auxiliary_text(IBus.Text.new_from_string(aux), True)
         else:
@@ -468,26 +462,8 @@ class MeltypeEngine(IBus.Engine):
         if 0 <= selected < len(candidates):
             self._lookup.set_cursor_pos(selected)
         self.update_lookup_table(self._lookup, True)
-        self._schedule_meaning(listed)
-
-    def _schedule_meaning(self, listed):
-        meaning = listed["selectedMeaning"]
-        key = f"{listed['selected']}:{meaning}" if meaning else None
-        if key == self._meaning_key:
-            return
-        self._meaning_key = key
-        if key is None:
-            return
-
-        def show():
-            if self._meaning_key == key and self._candidates:
-                self.update_auxiliary_text(IBus.Text.new_from_string(meaning), True)
-            return False
-
-        GLib.timeout_add(listed["meaningDelayMs"], show)
 
     def _hide_candidates(self):
-        self._meaning_key = None
         if self._candidates:
             self._lookup.clear()
             self._candidates = []
@@ -495,23 +471,12 @@ class MeltypeEngine(IBus.Engine):
 
     # ---- 入力欄の文字 ----
 
-    def _surrounding_value(self):
-        """入力欄の確定した文字列とキャレットの位置。入力欄が対応していない・読めなければ None。
-
-        IBus は、クライアントが周辺の文字を送ってこないときも空の文字列を返すので、空は入力欄の先頭と見分けられない (None にする)。
-        """
-        if not self._surrounding:
-            return None
-        try:
-            text, cursor, _anchor = self.get_surrounding_text()
-        except Exception:
-            return None
-        value = text.get_text() if text else ""
-        return (value, cursor) if value else None
-
     def _surrounding_text(self):
-        """選んでいる文字の前・後ろの文字列と、選んでいる文字。読めなければ (None, None, None)。"""
-        if not self._surrounding:
+        """選んでいる文字の前・後ろの文字列と、選んでいる文字。読めなければ (None, None, None)。
+
+        IBus は、クライアントが周辺の文字を送ってこないときも空の文字列を返すので、空は入力欄の先頭と見分けられない (読めないとする)。
+        """
+        if not self._surrounding or "Password" in self._traits:
             return None, None, None
         try:
             text, cursor, anchor = self.get_surrounding_text()
@@ -522,35 +487,6 @@ class MeltypeEngine(IBus.Engine):
             return None, None, None
         start, end = min(cursor, anchor), max(cursor, anchor)
         return value[max(0, start - BEFORE_LENGTH):start], value[end:end + AFTER_LENGTH], value[start:end]
-
-    def _note_replace(self, count, text):
-        """確定し直しのあと、実際に入力欄から消えているかを、次の入力のときに確かめるために期待する文字列を控える。"""
-        self._replace_expect = None
-        surrounding = self._surrounding_value()
-        if surrounding is None:
-            return
-        value, cursor = surrounding
-        if cursor >= count:
-            self._replace_expect = value[:cursor - count] + text
-
-    def _check_replace(self):
-        """前回の確定し直しが実際に効いていたかを確かめる。効いていなければ、この入力欄は消せないと本体に伝える。
-        入力欄の文字を読めなければ、次に読めるときまで確かめるのを待つ。
-        """
-        expected = self._replace_expect
-        if expected is None:
-            return
-        surrounding = self._surrounding_value()
-        if surrounding is None:
-            return
-        self._replace_expect = None
-        value, cursor = surrounding
-        if value[:cursor] == expected:
-            return
-        self._delete_failed = True
-        # ibus-daemon の stderr は journald に残るので、入力欄の文字は出さずに文字数だけを出す (本体の Log.Text の既定と同じ)
-        print("Meltype: この入力欄は文字を消せないため、確定し直しをやめます "
-              f"(期待 {len(expected)} 文字 / 実際 {cursor} 文字)", file=sys.stderr)
 
 
 # ---- 起動 ----
@@ -571,10 +507,16 @@ def main():
         bus.request_name("org.freedesktop.IBus.Meltype", 0)
     else:
         # 手で起動したとき (試すとき): コンポーネントを登録する
-        component = IBus.Component.new("org.freedesktop.IBus.Meltype", "Meltype", "1.2.2-pre.2", "GPL-3.0-or-later", "Yukishiro", "https://github.com/yksr-melt/Meltype", "", "")
+        component = IBus.Component.new("org.freedesktop.IBus.Meltype", "Meltype", "1.2.2-pre.2", "GPL-3.0-or-later", "Yukishiro", "https://github.com/meltype/Meltype", "", "")
         component.add_engine(IBus.EngineDesc.new("meltype", "Meltype", "Meltype", "ja", "GPL-3.0-or-later", "Yukishiro", "", "default"))
         bus.register_component(component)
     _lib.meltype_start_key_count()
+    # Core が決めた画面 (0: なし・1: 使い方・2: この版のリリースノート) を設定画面で見せる
+    screen = _lib.meltype_take_startup_screen()
+    if screen == 1:
+        _open_settings("--welcome")
+    elif screen == 2:
+        _open_settings("--release-notes")
     loop.run()
     # Zenzai の llama-server を含む変換エンジンを止める (呼ばずに終わると、次に起動した Meltype が終わらせるまで llama-server が残る)
     _lib.meltype_shutdown()

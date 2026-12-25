@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Meltype.Config;
@@ -17,9 +18,9 @@ internal static class CustomEditors
         ToggleSwitch? toggle = null;
         toggle = SettingEditors.Switch((bool)context.Value!, async on =>
         {
-            if (on && !await Dialogs.Ask(context.Owner, "プレリリース版の自動更新",
+            if (on && !await Dialogs.Ask(context.Owner, "プレリリース版の更新",
                     "プレリリース版は、正式版の前に試してもらうための版です。不具合や動作の不安定さが含まれることがあります。\n\n" +
-                    "プレリリース版も自動で更新するようにしますか？ (あとから OFF に戻せます)", ok: "有効にする"))
+                    "プレリリース版も更新の対象にしますか？ (あとから OFF に戻せます)", ok: "有効にする"))
             {
                 toggle!.IsChecked = false;
                 return;
@@ -46,48 +47,53 @@ internal static class CustomEditors
         return new Editor(combo);
     }
 
+    private const string AutoSymbol = "自動";
+
     /// <summary>
-    /// #RRGGBB の色。横に今の色の見本を出す。空なら既定の色 (項目の説明に書いてある)。
-    /// customTheme の色 (変換ボックスのカスタムの色) は「変換ボックスの色」がカスタムのときだけ使うので、色を決めたらカスタムにする。
+    /// 設定「記号の形」(<see cref="Settings.Symbols"/>): 打った記号ごとに、自動か選べる形 (<see cref="SymbolRow.Forms"/>) のどれかを選ぶ。
+    /// 対になる記号は開きと閉じを 1 つで選ぶ。自動を選んだ記号は設定の値から消す。
     /// </summary>
-    public static Editor Color(EditorContext context, bool customTheme = false)
+    public static Editor Symbols(EditorContext context)
     {
-        var swatch = new Border { Width = 28, Height = 28, CornerRadius = new(4), BorderThickness = new(1), BorderBrush = Brushes.Gray };
-        var warning = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
-        void Show(string text)
+        var symbols = new Dictionary<string, string>((Dictionary<string, string>)context.Value!);
+        var cells = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var row in SymbolRow.All)
         {
-            swatch.Background = Avalonia.Media.Color.TryParse(text, out var color) ? new SolidColorBrush(color) : null;
-            // 読みにくい組み合わせは止めずに知らせる (保存するかは利用者が決める)
-            warning.Text = customTheme ? context.Store.Current.ColorWarning() ?? "" : "";
-            warning.IsVisible = warning.Text.Length > 0;
-        }
-        var box = SettingEditors.Text((string?)context.Value ?? "", text =>
-        {
-            if (customTheme)
+            List<string?> forms = [null, .. row.Forms];
+            var choice = new ComboBox
             {
-                // 「変換ボックスの色」も変わるので、ページを出し直す
-                context.Edit(settings =>
+                ItemsSource = forms.Select(f => f is null ? AutoSymbol : string.Join(" ", f.ToCharArray())).ToList(),
+                SelectedIndex = forms.IndexOf(symbols.GetValueOrDefault(row.Typed)),
+                MinWidth = 96,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var label = string.Join(" ", row.Typed.ToCharArray());
+            Avalonia.Automation.AutomationProperties.SetName(choice, label);
+            // 打った記号は、キーキャップで囲んで出す: 引用符・バッククォート・コロンなどの小さい記号は、文字だけだと
+            // どこにあるか目立たず、どのプルダウンの記号か分かりにくい。幅をそろえ、プルダウンの列を縦にそろえる
+            var key = Pages.Keycap(label);
+            key.Width = 40;
+            key.VerticalAlignment = VerticalAlignment.Center;
+            key.SetValue(TextElement.FontFamilyProperty, new FontFamily("monospace"));
+            choice.SelectionChanged += (_, _) =>
+            {
+                if (choice.SelectedIndex < 0) return;
+                if (forms[choice.SelectedIndex] is { } form) symbols[row.Typed] = form;
+                else symbols.Remove(row.Typed);
+                context.Set(new Dictionary<string, string>(symbols));
+            };
+            cells.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Margin = new Avalonia.Thickness(0, 0, 24, 6),
+                Children =
                 {
-                    context.Item.Property.SetValue(settings, text.Trim());
-                    settings.CompositionTheme = CompositionTheme.Custom;
-                }, showAll: true);
-                return;
-            }
-            context.Set(text.Trim());
-            Show(text.Trim());
-        });
-        box.MinWidth = 120;
-        box.PlaceholderText = "既定";
-        Show(box.Text ?? "");
-        return new Editor(new StackPanel
-        {
-            Spacing = 4,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Children =
-            {
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { swatch, box } },
-                warning,
-            },
-        });
+                    key,
+                    choice,
+                },
+            });
+        }
+        return new Editor(cells, Wide: true);
     }
 }

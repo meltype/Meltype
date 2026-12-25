@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using Meltype.Detection;
 using Meltype.Libraries.Lexicon;
 
@@ -13,7 +15,7 @@ namespace Meltype.Detection;
 internal sealed class JapaneseLexicon
 {
     private readonly RomajiDetector _romaji;
-    // よく使う語の読み (Load で作ったときは、かな入力の判定と同じ CommonReadings を共有する) と、付属語・活用した形
+    // よく使う語の読み (Load で作ったときは CommonReadings.Words を共有する) と、付属語・活用した形
     private readonly PackedWordSet _readings;
     private readonly PackedWordSet _forms;
     private readonly int _maxLength;
@@ -50,19 +52,29 @@ internal sealed class JapaneseLexicon
         public static Conjugation Parse(string readingsText, Func<string, bool> isForm, IEnumerable<string> extraForms)
         {
             List<string> forms = [], inflecting = [], irrealis = [];
-            foreach (var line in Libraries.Lexicon.DictionarySource.DataLines(readingsText))
+            foreach (var (_, line) in DictionarySource.ScanDataLines(readingsText))
             {
-                var parts = line.Split('\t');
-                if (parts.Length < 2) continue;
-                inflecting.Add(parts[0]);
+                var tab = line.IndexOf('\t');
+                if (tab <= 0) continue;
+                var word = line[..tab].ToString();
+                var kindsSpan = line[(tab + 1)..];
+                var nextTab = kindsSpan.IndexOf('\t');
+                if (nextTab >= 0) kindsSpan = kindsSpan[..nextTab];
+                inflecting.Add(word);
                 // 同じ読みで活用の違う語 (くる = 繰る v5r・来る vk) は , でつないである
-                foreach (var kind in parts[1].Split(','))
+                foreach (var range in kindsSpan.Split(','))
                 {
-                    AddConjugations(parts[0], kind, forms);
-                    irrealis.AddRange(IrrealisForms(parts[0], kind));
+                    var kind = kindsSpan[range].ToString();
+                    AddConjugations(word, kind, forms);
+                    irrealis.AddRange(IrrealisForms(word, kind));
                 }
             }
-            return new(PackedWordSet.FromWords(extraForms.Concat(forms).Where(isForm)), PackedWordSet.FromWords(forms.Where(form => !isForm(form))),
+            List<string> included = [], excluded = [];
+            foreach (var extra in extraForms)
+                if (isForm(extra)) included.Add(extra);
+            foreach (var form in forms)
+                (isForm(form) ? included : excluded).Add(form);
+            return new(PackedWordSet.FromWords(included), PackedWordSet.FromWords(excluded),
                 PackedWordSet.FromWords(inflecting), PackedWordSet.FromWords(irrealis));
         }
 
@@ -72,7 +84,7 @@ internal sealed class JapaneseLexicon
     // 同梱の読み (CommonReadings) から作った付属語・活用した形。Load で作る一覧と、日英の区切り (ReadingLattice) で共有する
     private static readonly Lazy<Conjugation> CommonConjugation = new(() => ParseWithFunctionWords(CommonReadings.ReadText(), CommonReadings.Words));
 
-    // readings-rare.txt の語の活用した形 (かんれんづけ)
+    // readings-rare.generated.txt の語の活用した形 (かんれんづけ)
     private static readonly Lazy<Conjugation> RareConjugation = new(() =>
         // 短い読みを足しても、そこから 2 文字以下の活用形 (くべる → くべ = cube) は作らない。
         Conjugation.Parse(CommonReadings.RareText(), form => form.Length >= 3 && !CommonReadings.Rare.Contains(form), []));
@@ -89,13 +101,17 @@ internal sealed class JapaneseLexicon
 
     /// <summary>
     /// 動詞・形容詞の活用した形の後ろにしか付かない付属語 (名詞や英単語の後ろには付かない)。1 文字の付属語 (う・た) と、
-    /// 英単語の後ろにかなで続けやすい ん・て形に付く語 (てる・ちゃう)。ほかの 2 文字以上の付属語 (ます・ません) は、英単語を切り出した残りにはまずならず、
+    /// 英単語の後ろにかなで続けやすい ん・て形に付く語 (てる・ちゃう)・連用形に付く てえ (うたい|てえ。tee と同じ綴り)。ほかの 2 文字以上の付属語 (ます・ません) は、英単語を切り出した残りにはまずならず、
     /// なっても日本語の根拠として十分なので入れない。
     /// </summary>
-    private static readonly HashSet<string> InflectionAuxiliaries = ["う", "た", "て", "ば", "れ", "ん", "てる", "てた", "ている", "てい", "ていた", "ちゃう", "ちゃった"];
+    private static readonly FrozenSet<string> InflectionAuxiliaries = ["う", "た", "て", "ば", "れ", "ん", "てる", "てた", "ている", "てい", "ていた", "ちゃう", "ちゃった", "てえ"];
 
     /// <summary>kana が、活用した形の後ろにしか付かない付属語か。</summary>
     internal static bool IsInflectionAuxiliary(string kana) => InflectionAuxiliaries.Contains(kana);
+
+    /// <summary>kana が、活用する語の未然形 (あたら・うれ) か。</summary>
+    internal static bool IsIrrealisForm(string kana) =>
+        CommonConjugation.Value.Irrealis.Contains(kana) || RareConjugation.Value.Irrealis.Contains(kana);
 
     /// <summary>
     /// 活用した形の後ろにしか付かない付属語 kana を、直前の日本語の語 previous に付けられるか。ん は未然形・連体形の後ろ (いかん・いくん)、
@@ -126,11 +142,15 @@ internal sealed class JapaneseLexicon
     /// <summary>kana が、同梱の読み・付属語・活用した形のどれかの頭か。</summary>
     internal static bool CommonHasPrefix(ReadOnlySpan<char> kana) => CommonReadings.Words.HasPrefix(kana) || CommonConjugation.Value.Forms.HasPrefix(kana);
 
-    /// <summary>kana が、よく使う語でない語の読み (readings-rare.txt) かその活用した形か。</summary>
+    /// <summary>kana が、よく使う語でない語の読み (readings-rare.generated.txt) かその活用した形か。</summary>
     internal static bool IsRareWord(ReadOnlySpan<char> kana) => CommonReadings.Rare.Contains(kana) || RareConjugation.Value.Forms.Contains(kana);
 
     /// <summary>kana が、よく使う語でない語の読みかその活用した形の頭か。</summary>
     internal static bool RareHasPrefix(ReadOnlySpan<char> kana) => CommonReadings.Rare.HasPrefix(kana) || RareConjugation.Value.Forms.HasPrefix(kana);
+
+    /// <summary>kana を打った後に、まだ続きのある語か (じゅぎょ = じゅぎょう)。同梱の読みか、よく使う語でない語の読みか、その活用した形で見る。</summary>
+    internal static bool IsUnfinishedWord(ReadOnlySpan<char> kana) =>
+        CommonReadings.Words.HasLonger(kana) || CommonConjugation.Value.Forms.HasLonger(kana) || CommonReadings.Rare.HasLonger(kana) || RareConjugation.Value.Forms.HasLonger(kana);
 
     // 語の生起コスト。日英の区切り (ReadingLattice.cs) と共有する
     // 付属語 (が・を・て)
@@ -146,21 +166,22 @@ internal sealed class JapaneseLexicon
     internal static bool IsFunctionWord(ReadOnlySpan<char> kana) => Function.Contains(kana);
 
     // 助詞・助動詞・よく付く語。1 文字でも語として数える。
-    private static readonly string[] FunctionWords =
+    // する の て形 + る (してる) も 1 語にする: 一段・五段の動詞の て形 + る (おちてる・まってる) と同じ理由で、し|てる|ね の 3 語だと して + 英単語 (して|rune) に負ける (#3370)
+    private static readonly ImmutableArray<string> FunctionWords =
     [
         "は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "ね", "よ", "な", "わ", "さ", "ぞ", "ぜ",
         "だ", "です", "でし", "でしょ", "ます", "まし", "ませ", "ましょ", "た", "て", "で", "だっ", "ない", "なかっ", "なく", "なけれ",
         "たい", "たく", "たかっ", "れる", "れ", "られ", "られる", "せる", "せ", "させ", "させる", "ば", "う", "よう", "ん",
-        "し", "する", "さ", "しろ", "すれ", "して", "した", "しない", "こと", "もの", "ので", "から", "まで", "より", "けど", "けれど",
+        "し", "する", "さ", "しろ", "すれ", "して", "した", "してる", "しない", "こと", "もの", "ので", "から", "まで", "より", "けど", "けれど",
         "ながら", "って", "という", "では", "でも", "ください", "くださ", "ちゃ", "じゃ", "じゃない", "ちゃう", "いる", "い", "いた", "いて",
         "ある", "あり", "あっ", "おり", "おる", "ござい", "ございます", "だけ", "しか", "ほど", "くらい", "ぐらい", "など", "なら",
         "たら", "だら", "たり", "だり", "ずつ", "そう", "らしい", "みたい", "ほう", "とき", "ところ", "ため", "はず", "わけ",
-        "ました", "ません", "ましょう", "ませんでした", "でした", "でしょう", "ている", "ていた", "てい", "てる", "てた", "ちゃった", "なかった", "たかった",
+        "ました", "ません", "ましょう", "ませんでした", "でした", "でしょう", "ている", "ていた", "てい", "てる", "てた", "ちゃった", "なかった", "たかった", "てえ",
         "ないで", "なくて", "られた", "れた", "ください", "でしょうか", "ですか", "ますか", "ですね", "ますね", "ですよ", "ますよ",
     ];
 
-    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Function =
-        new HashSet<string>(FunctionWords, StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> Function =
+        FunctionWords.ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>活用する語の、付属語が続く形 (たべ、かき・かか・かい、はやく・はやかっ …)。</summary>
     private static void AddConjugations(string word, string kind, List<string> forms)
@@ -175,12 +196,11 @@ internal sealed class JapaneseLexicon
                 // み|て が英単語 mite に、き|ちゃ が kit + や に負ける
                 // 命令形 (みろ・たべろ) も、ろ が 1 文字の語にならないよう 1 語にする (みろ が英単語 miro に負ける)
                 // て形 + る (おちてる) も 1 語にする: おち|てる の 2 語だと、英単語の後ろ (main|おちてる) で まい|の… に負ける
-                foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ"]) forms.Add(stem + ending);
+                // 仮定形 (みれ|ば) も 1 語にする: み|れ|ば が英単語 mire + ば に負ける (#2857)
+                foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ", "れ"]) forms.Add(stem + ending);
                 break;
             case "i":
-                if (word[^1] != 'い') break;
-                foreach (var ending in (string[])["く", "かっ", "けれ", "さ", "そう"]) forms.Add(stem + ending);
-                if (word == "いい") foreach (var ending in (string[])["よく", "よかっ", "よけれ"]) forms.Add(ending);
+                if (word[^1] == 'い') forms.AddRange(AdjectiveForms(word));
                 break;
             case "vk":
                 if (word.EndsWith("くる", StringComparison.Ordinal)) foreach (var form in (string[])["き", "きて", "きた", "きちゃ", "きちゃっ", "こ", "く", "くれ"]) forms.Add(word[..^2] + form);
@@ -215,12 +235,21 @@ internal sealed class JapaneseLexicon
         }
     }
 
+    // い形容詞の、付属語が続く形 (はやく・はやかっ)
+    private static IEnumerable<string> AdjectiveForms(string word)
+    {
+        foreach (var ending in (string[])["く", "かっ", "けれ", "さ", "そう"]) yield return word[..^1] + ending;
+        // 〜たい で終わる形容詞のくだけた形 (ねむたい → ねむてえ)。語幹 (ねむ) は連用形でないので、付属語の てえ は付かない
+        if (word.EndsWith("たい", StringComparison.Ordinal)) yield return word[..^2] + "てえ";
+        if (word == "いい") foreach (var form in (string[])["よく", "よかっ", "よけれ"]) yield return form;
+    }
+
     // 五段の語尾 → あ段・い段・え段・お段
-    private static readonly Dictionary<char, string> Rows = new()
+    private static readonly FrozenDictionary<char, string> Rows = new Dictionary<char, string>()
     {
         ['う'] = "わいえお", ['く'] = "かきけこ", ['ぐ'] = "がぎげご", ['す'] = "さしせそ", ['つ'] = "たちてと",
         ['ぬ'] = "なにねの", ['ぶ'] = "ばびべぼ", ['む'] = "まみめも", ['る'] = "らりれろ",
-    };
+    }.ToFrozenDictionary();
 
     /// <summary>
     /// 英字の並びが、ローマ字としてよく使う日本語になるか (kyouha = きょう|は、sushi = すし)。
@@ -229,10 +258,7 @@ internal sealed class JapaneseLexicon
     public bool IsCommonJapanese(string letters)
     {
         var lower = letters.ToLowerInvariant();
-        var analysis = _romaji.AnalyzeFragment(lower);
-        if (!analysis.IsValid || analysis.Partial is { Length: > 0 } and not "n") return false;
-        var kana = analysis.Kana + (analysis.Partial == "n" ? "ん" : "");
-        if (kana.Length < 2) return false;
+        if (_romaji.AnalyzeFragment(lower, final: true) is not { IsValid: true, Partial: "", Kana: { Length: >= 2 } kana }) return false;
         return Segment(kana) <= kana.Length / 2.0;
     }
 

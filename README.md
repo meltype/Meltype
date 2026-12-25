@@ -6,8 +6,8 @@
 <p align="center"><b>雪解けのように、半角/全角の壁を溶かす日本語入力。</b></p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
-  <a href="https://github.com/yksr-melt/Meltype/releases"><img src="https://img.shields.io/github/downloads/yksr-melt/Meltype/total?color=ff8ab4" alt="downloads"></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/meltype/Meltype?color=5ec4f0" alt="release"></a>
+  <a href="https://github.com/meltype/Meltype/releases"><img src="https://img.shields.io/github/downloads/meltype/Meltype/total?color=ff8ab4" alt="downloads"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-7a96f0" alt="license"></a>
   <a href="https://discord.gg/y44wBbBgHt"><img src="https://img.shields.io/badge/Discord-参加する-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://github.com/sponsors/yksr-melt"><img src="https://img.shields.io/badge/Sponsor-応援する-ff8ab4?logo=githubsponsors&logoColor=white" alt="GitHub Sponsors"></a>
@@ -15,10 +15,10 @@
 
 <p align="center" style="display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;">
   <a href="https://trendshift.io/repositories/284759?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-284759" target="_blank" rel="noopener noreferrer">
-    <img src="https://trendshift.io/api/badge/trendshift/repositories/284759/daily?language=C%23" alt="yksr-melt%2FMeltype | Trendshift" width="250" height="55"/>
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/284759/daily?language=C%23" alt="meltype%2FMeltype | Trendshift" width="250" height="55"/>
   </a>
   <a href="https://trendshift.io/repositories/284759?utm_source=trendshift-badge&utm_medium=badge&utm_campaign=badge-trendshift-284759" target="_blank" rel="noopener noreferrer">
-    <img src="https://trendshift.io/api/badge/trendshift/repositories/284759/weekly?language=C%23" alt="yksr-melt%2FMeltype | Trendshift" width="250" height="55"/>
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/284759/weekly?language=C%23" alt="meltype%2FMeltype | Trendshift" width="250" height="55"/>
   </a>
 </p>
 
@@ -29,11 +29,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><b>ダウンロード</b></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><b>ダウンロード</b></a>
   &nbsp;·&nbsp;
   <a href="docs/USAGE.md">使い方</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/yksr-melt/Meltype/issues/new/choose">不具合の報告・提案</a>
+  <a href="https://github.com/meltype/Meltype/issues/new/choose">不具合の報告・提案</a>
   &nbsp;·&nbsp;
   <a href="https://discord.gg/y44wBbBgHt">Discord</a>
   &nbsp;·&nbsp;
@@ -85,7 +85,7 @@ VS Code やターミナルでは英数が基本で、コメントと文字列の
 
 <p align="center"><sub>カードを押すと、それぞれの OS の説明 (インストール・使い方・困ったとき) が開きます</sub></p>
 
-Windows は、[Releases](https://github.com/yksr-melt/Meltype/releases/latest) から `Meltype-<version>-setup.exe` をダウンロードして、案内どおりに進めるだけ！
+Windows は、[Releases](https://github.com/meltype/Meltype/releases/latest) から `Meltype-<version>-setup.exe` をダウンロードして、案内どおりに進めるだけ！
 Android は [Android の案内](docs/ANDROID.md)、GUI のない Linux 端末では [TTY の案内](docs/TTY.md) を参照してください。文書の一覧は [docs/README.md](docs/README.md) にあります。
 Windows のコード署名の方針は [Code signing policy](docs/CODE-SIGNING.md) にあります。
 あとは、いつもどおりローマ字で打つだけです。キー操作と機能は [docs/USAGE.md](docs/USAGE.md) にあります。
@@ -98,7 +98,7 @@ Windows のコード署名の方針は [Code signing policy](docs/CODE-SIGNING.m
 | 項目 | 扱い |
 | --- | --- |
 | 日英判定・かな漢字変換・学習 | 端末内で処理。デスクトップ・TTY は Mozc と Zenzai、Android は Mozc |
-| 自動更新 | Windows のインストール版が GitHub へ確認。設定で停止可能 |
+| 自動更新 | Windows のインストール版が GitHub へ確認。設定で停止可能。どの OS も「今すぐ更新を確認」を押したときは GitHub へ確認 (Mac・Linux でソースからビルドした版は確認しない) |
 | 不具合の報告 | 自分で開き、内容を確認して送信 |
 | 任意の連携 | 設定した GitHub のリポジトリ・番号の照会、ON にした Discord の打鍵数表示 (Windows・Mac・Linux) など |
 | 保存先 | Windows は `%LOCALAPPDATA%\Meltype`、ポータブル版・Mac・Linux・TTY・Android は [データと学習](docs/USAGE.md#データと学習) を参照 |
@@ -204,6 +204,9 @@ General Public License for more details.
   <a href="https://github.com/SamurAI-234"><img src="https://github.com/SamurAI-234.png?size=120" width="60" alt="@SamurAI-234" title="@SamurAI-234"></a>
   <a href="https://github.com/takahashikzn"><img src="https://github.com/takahashikzn.png?size=120" width="60" alt="@takahashikzn" title="@takahashikzn"></a>
   <a href="https://github.com/axasia"><img src="https://github.com/axasia.png?size=120" width="60" alt="@axasia" title="@axasia"></a>
+  <a href="https://github.com/FlaSh000-ooo"><img src="https://github.com/FlaSh000-ooo.png?size=120" width="60" alt="@FlaSh000-ooo" title="@FlaSh000-ooo"></a>
+  <a href="https://github.com/flcYtb"><img src="https://github.com/flcYtb.png?size=120" width="60" alt="@flcYtb" title="@flcYtb"></a>
+  <a href="https://github.com/leeneely744"><img src="https://github.com/leeneely744.png?size=120" width="60" alt="@leeneely744" title="@leeneely744"></a>
 </p>
 <!-- sponsors:end -->
 <sub>名前を公開にして応援してくださった方を載せています。</sub>
@@ -226,8 +229,8 @@ General Public License for more details.
 <a name="コードで協力してくださった方々"></a>
 <img src="docs/images/headings/readme/s03.svg" alt="コードで協力してくださった方々" height="40">
 
-<a href="https://github.com/yksr-melt/Meltype/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=yksr-melt/Meltype&max=60" alt="コードで協力してくださった方々">
+<a href="https://github.com/meltype/Meltype/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=meltype/Meltype&max=60" alt="コードで協力してくださった方々">
 </a>
 
 <br><br>
@@ -237,7 +240,7 @@ General Public License for more details.
 不具合の報告、辞書の追加、Pull Request、どれも大歓迎です！
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/issues/new/choose"><img src="docs/images/cards/contribute-issue.svg" alt="不具合の報告" width="32%"></a>
+  <a href="https://github.com/meltype/Meltype/issues/new/choose"><img src="docs/images/cards/contribute-issue.svg" alt="不具合の報告" width="32%"></a>
   <a href="CONTRIBUTING.md#辞書の追加"><img src="docs/images/cards/contribute-dictionary.svg" alt="辞書の追加" width="32%"></a>
   <a href="CONTRIBUTING.md"><img src="docs/images/cards/contribute-code.svg" alt="コードで協力" width="32%"></a>
 </p>
@@ -263,10 +266,10 @@ General Public License for more details.
 
 <img src="docs/images/headings/stars.svg" alt="Star History" width="480"><br>
 
-<a href="https://www.star-history.com/?repos=yksr-melt%2FMeltype&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=meltype%2FMeltype&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=yksr-melt/Meltype&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=yksr-melt/Meltype&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=yksr-melt/Meltype&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=meltype/Meltype&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=meltype/Meltype&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=meltype/Meltype&type=date&legend=top-left" />
  </picture>
 </a>

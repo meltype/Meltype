@@ -5,8 +5,18 @@ using System.Text.Json;
 
 namespace Meltype.Config;
 
+/// <summary>入力している Meltype を起動したときに、設定アプリで出す画面 (C API は数で返すので、値を変えない)。</summary>
+public enum StartupScreen
+{
+    None = 0,
+    /// <summary>使い方 (設定アプリの --welcome)。</summary>
+    Welcome = 1,
+    /// <summary>その版のリリースノート (設定アプリの --release-notes)。</summary>
+    ReleaseNotes = 2,
+}
+
 /// <summary>
-/// Meltype が覚えておく状態 (state.json)。ユーザーが選ぶ設定 (config.json) とは別のファイルで、プロファイルにも入れない。
+/// Meltype が覚えておく状態 (state.json)。ユーザーが選ぶ設定 (config.json) とは別のファイル。
 /// 変えたら <see cref="Save"/> で書く。
 /// </summary>
 public sealed class AppState
@@ -47,11 +57,32 @@ public sealed class AppState
             });
             state._path = path;
             // 読めなかったら state.json を作らない (作ると、次の起動で移行しない)
-            if (read) state.Save();
+            if (read == DataFileRead.Loaded) state.Save();
         }
         state._path = path;
         return state;
     }
+
+    /// <summary>
+    /// 入力している Meltype を起動したときに設定アプリで出す画面を決めて、出したことを state.json に残す。
+    /// 初めての起動は使い方、更新したあとの初めての起動はその版のリリースノート (issue #1207)。
+    /// 初めて起動した人・設定で自動表示を OFF にした人も、その版のリリースノートは見せたことにする (あとで ON に戻しても、その版のは自動では出さない)。
+    /// 版が分からない (開発中のビルドの "?") ときはリリースノートを出さない。
+    /// 使い方を出す前の Mac・Linux 版は <see cref="WelcomeShown"/> を書いていないので、その版から更新した人にも一度だけ使い方を出す。
+    /// </summary>
+    public StartupScreen TakeStartupScreen(string version, bool autoShowReleaseNotes)
+    {
+        if (WelcomeShown && ReleaseNotesShown == version) return StartupScreen.None;
+        var firstRun = !WelcomeShown;
+        var releaseNotes = !firstRun && autoShowReleaseNotes && ReleaseNotesShown != version && version != "?";
+        (WelcomeShown, ReleaseNotesShown) = (true, version);
+        Save();
+        return firstRun ? StartupScreen.Welcome : releaseNotes ? StartupScreen.ReleaseNotes : StartupScreen.None;
+    }
+
+    /// <summary>データフォルダーの state.json を読んで <see cref="TakeStartupScreen(string, bool)"/> を呼ぶ (Mac・Linux の IME の起動)。</summary>
+    public static StartupScreen TakeStartupScreenOf(string dataDirectory, string version, bool autoShowReleaseNotes) =>
+        Load(Path.Combine(dataDirectory, "state.json"), Path.Combine(dataDirectory, "config.json")).TakeStartupScreen(version, autoShowReleaseNotes);
 
     private static AppState Parse(string json) => JsonSerializer.Deserialize(json, AppStateJsonContext.Default.AppState) ?? new AppState();
 

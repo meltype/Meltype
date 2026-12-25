@@ -242,7 +242,6 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
         let settingsItem = menu.addItem(withTitle: "Meltype の設定…", action: #selector(openSettings(_:)), keyEquivalent: "")
         settingsItem.target = self
         menu.addItem(withTitle: "Meltype のデータフォルダを開く (設定・ユーザー辞書)", action: #selector(openDataFolder(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: "不具合の報告・提案…", action: #selector(openReport(_:)), keyEquivalent: "")
         return menu
     }
 
@@ -306,21 +305,15 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
         alert.runModal()
     }
 
-    @objc private func openReport(_ sender: Any?) {
-        guard let url = NativeCore.shared.reportUrl else { return }
-        NSWorkspace.shared.open(url)
-    }
-
-    /// 設定アプリ (Meltype Settings.app)。install.sh は ~/Applications に、Homebrew は /Applications に入れるので、場所ではなく bundle ID で探す。
     @objc private func openSettings(_ sender: Any?) {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "io.github.yksr-melt.Meltype.Settings") else {
+        guard let url = SettingsApp.url else {
             let alert = NSAlert()
-            alert.messageText = "Meltype の設定アプリが見つかりません"
+            alert.messageText = "Meltype のアプリが見つかりません"
             alert.informativeText = "Meltype をインストールし直してください (Meltype Settings.app が ~/Applications に入ります)。"
             alert.runModal()
             return
         }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        SettingsApp.open(url)
     }
 
     @objc private func openDataFolder(_ sender: Any?) {
@@ -332,22 +325,14 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
 
     private func apply(_ result: SessionResult, to client: IMKTextInput) {
         for (index, edit) in result.commits.enumerated() {
-            // 確定し直し: キャレット (変換中の文字があればその先頭) の前の remove を置き換える (本体が照合済み)
-            var range = NSRange(location: NSNotFound, length: 0)
-            if let remove = edit.removeBefore {
-                let length = (remove as NSString).length
-                let marked = client.markedRange()
-                let caret = marked.location != NSNotFound && marked.length > 0 ? marked.location : client.selectedRange().location
-                if caret != NSNotFound && caret >= length { range = NSRange(location: caret - length, length: length) }
-            }
             let caretBack = edit.moveCaretBack ?? 0
             let movesCaret = caretBack > 0 && result.view == nil && index == result.commits.count - 1
-            var insertion = range
-            if movesCaret && insertion.location == NSNotFound {
+            var insertion = NSRange(location: NSNotFound, length: 0)
+            if movesCaret {
                 insertion = client.markedRange()
                 if insertion.location == NSNotFound || insertion.length == 0 { insertion = client.selectedRange() }
             }
-            client.insertText(NSAttributedString(string: edit.text), replacementRange: range)
+            client.insertText(NSAttributedString(string: edit.text), replacementRange: NSRange(location: NSNotFound, length: 0))
             hasMarkedText = false
             if movesCaret && insertion.location != NSNotFound {
                 moveCaretBack(caretBack, after: insertion.location + (edit.text as NSString).length, in: client)
@@ -442,7 +427,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
             return
         }
 
-        Self.compositionPanel.show(guide: guide, list: view.candidates, converting: view.converting, clause: view.selectedClause, placement: placement,
+        Self.compositionPanel.show(guide: guide, list: view.candidates, converting: view.converting, placement: placement,
                    aboveWindowLevel: client.windowLevel())
     }
 

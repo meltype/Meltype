@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion.Utility;
+using Meltype.Conversion;
 using Meltype.Input;
 using Meltype.Notation;
 
@@ -9,186 +11,249 @@ namespace Meltype.Composition;
 /// <summary>変換ボックスに入力があるときのキー: 打つ・消す・Space・Enter・Tab・Esc・予測の候補。変換中のキー (ConvertingKeys) と表示の形を選ぶキー (FormKeys) は、先にそちらに渡す。</summary>
 internal static class TypingKeys
 {
-    /// <summary>変換ボックスに入力があるときのキー。vk は、Ctrl のショートカットを読み替えたキー。</summary>
-    internal static void Handle(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, KeyEvent e, int vk, int position)
+    /// <summary>変換ボックスに入力があるときのキー。変換中の行 (変換中だけ)、入力中の行の順に引き、どちらも使わなかったら打つか、確定してアプリに通す。</summary>
+    internal static void Handle(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, KeyPress key)
     {
+        var keymap = env.Keymap;
+        var chord = Keymap.ChordOf(key);
+        var action = keymap.Typing.GetValueOrDefault(chord);
         var input = scene.Input;
-        void Set(CompositionInput next)
-        {
-            scene = CompositionLifecycle.UpdateInput(state, input, next);
-            input = next;
-        }
-        if (input.Reconversion is not null && vk == VirtualKeys.Escape)
+        if (input.Reconversion is not null && action is TypingAction.Cancel or TypingAction.StepBack)
         {
             CompositionLifecycle.Finish(state);
             return;
         }
 
         // 読みの途中を直している間も、カーソルを動かす・打つ・消す以外のキーは、カーソルを末尾に戻してから処理する
-        if (CompositionText.HasTail(input.Text) && !(vk is VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Home or VirtualKeys.End or VirtualKeys.Back or VirtualKeys.Delete ||
-                                          KeyStrokes.CharOf(e) is { } typed && !char.IsControl(typed) && !state.Modifier))
-            Set(input with { Text = CompositionText.MergeTail(input.Text) });
+        if (input.Text.HasTail && !(action is TypingAction.Cursor { Key: CursorKey.Left or CursorKey.Right or CursorKey.Home or CursorKey.End } or TypingAction.DeleteBackward or TypingAction.DeleteForward or TypingAction.Nothing ||
+                                         TypedCharacter(key) is not null && !key.Modifier))
+            scene = Set(state, scene, input with { Text = input.Text.MergeTail() });
 
-        if (scene is CompositionScene.Converting converting && ConvertingKeys.Handle(state, converting, env, vk)) return;
-        if (FormKeys.Handle(state, scene, env, vk)) return;
+        if (scene is CompositionScene.Converting converting && ConvertingKeys.Handle(state, converting, env, chord)) return;
+        if (action is null || !Run(state, scene, env, action)) TypeOrPass(state, scene, env, key);
+    }
 
-        switch (vk)
+    /// <summary>入力中の行の動作をする。キーを使わなかったら false。</summary>
+    private static bool Run(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction action) => action.Match(new TypingAction.Cases<bool>
+    {
+        Form = form => FormKeys.Handle(state, scene, env, form.Action),
+        ConvertOrCommitEnglish = _ => SpaceKey(state, scene, env, separateRoles: false),
+        Convert = _ => SpaceKey(state, scene, env, separateRoles: true),
+        ConvertAsJapanese = _ =>
         {
-            case VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Home or VirtualKeys.End when EditsReading(scene):
-                // Esc でひらがなに戻した読みは、カーソルを動かして途中を直せる (打つ・消すのはカーソルの位置。日英の判定はし直さない)
-                // カーソルを動かしたら、末尾に戻しても読みを直している途中 (打っても確定して新しく始めない)
-                if (CompositionText.MoveCaret(input.Text, env, vk) is { } moved) Set(input with { Text = moved, ModeByKey = false });
-                return;
-            case VirtualKeys.Delete when CompositionText.HasTail(input.Text):
-                Set(input with { Text = CompositionText.RemoveNext(input.Text) });
-                return;
-            case VirtualKeys.Back when CompositionText.HasTail(input.Text) && input.Text.Caret == 0:
-                // カーソルが先頭なら消す文字は無い (後ろの読みは残す)
-                return;
-            case VirtualKeys.Convert or VirtualKeys.Down when env.Settings.EnglishFirstInput && input.Text.Mode == DisplayMode.HalfWidthAlphanumeric && !input.ModeByKey && !CompositionLifecycle.IsProtectedInput(scene):
-                // 設定「英字を主に入力」: 変換キー / ↓ で、打った英字をローマ字として読んで変換する (issue #839)
-                Set(input with { Text = CompositionText.Settle(input.Text with { Mode = DisplayMode.Hiragana }) });
-                ConversionStart.StartConversion(state, input, env, preferJapanese: true);
-                return;
-            case VirtualKeys.Space when env.Settings.EnglishFirstInput && input.Text.Mode == DisplayMode.HalfWidthAlphanumeric && !input.ModeByKey && !CompositionLifecycle.IsProtectedInput(scene) &&
-                                        !state.Shift:
-                // 設定「英字を主に入力」: Space は変換ではなく、ふつうの空白として入力中の文字に足す (ls -la)
-                Set(input with { Text = CompositionText.Append(input.Text, ' ') });
-                return;
-            case VirtualKeys.Convert:
-                Set(input with { Text = CompositionText.Settle(input.Text) });
-                ConversionStart.StartConversion(state, input, env, preferJapanese: true);
-                return;
-            case VirtualKeys.Return when CompositionPredictions.SelectedPrediction(input) is { } prediction:
-                // 予測変換の候補を選んでいれば、それを確定する。
-                CompositionCommit.CommitPrediction(state, input, env, prediction);
-                return;
-            case VirtualKeys.Return:
-                if (CompositionLifecycle.IsProtectedInput(scene)) { CompositionCommit.CommitProtected(state, input, env, ""); return; }
-                Set(input with { Text = CompositionText.Settle(input.Text) });
-                CompositionCommit.Commit(state, scene, env);
-                return;
-            case VirtualKeys.Space when state.Shift:
-                // Shift+Space: 英語と判定した語でも、ローマ字として読んで変換する (go → 語、camera → かめら)。
-                Set(input with { Text = CompositionText.Settle(input.Text) });
-                ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space, preferJapanese: true);
-                return;
-            case VirtualKeys.Space when env.Settings.SeparateKeyRoles && !CompositionLifecycle.IsProtectedInput(scene):
-                // 設定「入力中のキーの役割を分ける」: Space は英語・日本語の判定にかかわらず候補を開く (英字のまま確定して空白を入れない)。
-                // 英字で見えている語も、英字を最初の候補に残し、ローマ字として読めれば日本語の候補も選べる (issue #199)
-                Set(input with { Text = CompositionText.Settle(input.Text) });
-                ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
-                return;
-            case VirtualKeys.Space:
-                // 保護区間 (メンション・URL・パス) の末尾は、自動変換せず原文のまま + 半角空白で確定する。
-                if (CompositionLifecycle.IsProtectedInput(scene)) { CompositionCommit.CommitProtected(state, input, env, " "); return; }
-                Set(input with { Text = CompositionText.Settle(input.Text) });
-                // 英語と判定した語で終わっているなら、変換ではなく確定して空白を入れる
-                // (日本語の部分は、ライブ変換が ON なら漢字にして、OFF なら見えているかなのまま確定)。
-                // 数字だけ (1、12) は、前が英文なら確定して空白 (I have 2 cats)。それ以外は変換して ① 一 Ⅰ などの候補を出す。
-                if (StartsConversionDespiteEnglish(input.Text, env))
-                {
-                    ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
-                }
-                else if (SpaceCommitsMarkdownMarker(input))
-                {
-                    // Markdown の記号だけは、変換せず打った半角 + 空白で確定する
-                    CompositionCommit.CommitText(state, env, ComposedText.English(CompositionText.Raw(CompositionText.Read(input.Text, env)) + " "), english: false, preserveText: true, rule: "Space: Markdown の記号なので打ったまま");
-                }
-                else if (SpaceCommitsAlphanumeric(input.Text, env) || CompositionCommit.EndsWithEnglish(input.Text, env))
-                {
-                    CompositionCommit.Commit(state, scene, env, suffix: " ");
-                }
-                else if (SpaceCommitsAutoEnglish(input.Text, env)) CompositionCommit.CommitText(state, env, ComposedText.English(CompositionText.Raw(CompositionText.Read(input.Text, env)) + " "), english: true, CompositionText.Raw(CompositionText.Read(input.Text, env)), rule: "Space: かなにならない子音で終わる英単語");
-                else
-                {
-                    ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
-                }
-                return;
-            case VirtualKeys.Back:
-                Set(input with { Text = CompositionText.RemoveLast(input.Text, env) });
-                CompositionLifecycle.FinishIfEmpty(state, input);
-                return;
-            case 0x2E /* Delete */ when CompositionPredictions.SelectedPrediction(input) is { } prediction && env.Services.Predictor?.Phrases is { } phrases:
-                // 予測の候補を選んでいる間の Delete: その語句を学習から消す (issue #349)
-                phrases.Forget(prediction.Text);
-                Set(input with { Predictions = null });
-                return;
-            case VirtualKeys.Escape when input.Predictions is { Index: >= 0 } selecting:
-                // 予測の候補を選んでいたら、選ぶのをやめるだけ (打った内容は残す)。
-                Set(input with { Predictions = selecting with { Index = -1 } });
-                return;
-            case VirtualKeys.Escape when env.Settings.EscStepsBack && FormKeys.StepBack(state, scene, env):
-                return;
-            case VirtualKeys.Escape:
-                CompositionLifecycle.Finish(state);
-                return;
-            case VirtualKeys.Tab when CompositionSpelling.FindMisspelling(input, env) is { } typo:
-                // もしかして: 書き間違いを直す。
-                Set(CompositionSpelling.FixMisspelling(input, env, typo));
-                return;
-            case VirtualKeys.Tab when CompositionText.Suggestion(CompositionText.Read(input.Text, env), env) is not null:
-                // 自動判定を使わないとき: 提案どおり英字にする。
-                Set(input with { Text = input.Text with { SuggestionAccepted = true } });
-                return;
-            case VirtualKeys.Tab when CompositionPredictions.WithCurrentPredictions(input, env) is { Predictions: { Items.Count: > 0 } list } predicted:
-                // 予測変換の候補を選ぶ (Tab で次、Shift+Tab で前。最後の次は選ばない状態に戻る)。
-                var step = state.Shift ? -1 : 1;
-                Set(predicted with { Predictions = list with { Index = (list.Index + 1 + step + list.Items.Count + 1) % (list.Items.Count + 1) - 1 } });
-                return;
-            case VirtualKeys.Tab when scene is CompositionScene.Typing && !state.Shift && env.Settings.TabConversion && TabStartsConversion(input.Text, env):
-                // Space なら変換を始める場面の Tab は、Space と同じく変換を始める (Microsoft IME と同じ。空白を打とうとした意味ではない: issue #219)。
-                Set(input with { Text = CompositionText.Settle(input.Text) });
-                ConversionStart.StartConversion(state, input, env, ConversionTrigger.Tab);
-                return;
-            case VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Up or VirtualKeys.Down when !CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env):
-                // 変換前でも矢印キーで文節の選択に入る (Mac のライブ変換と同じ)。
-                ConvertingKeys.EnterClauseSelection(state, input, env, vk);
-                return;
-        }
-
-        if (input.Text.KanaInput && KeyStrokes.KanaOf(state, e, position) is { } key)
+            Convert(state, scene, env, scene.Input.Text, ConversionTrigger.Space, preferJapanese: true);
+            return true;
+        },
+        ConvertAsRomaji = _ => ConvertKey(state, scene, env),
+        Commit = _ => ReturnKey(state, scene, env),
+        CommitTyped = _ =>
         {
-            input = CommitBeforeTyping(state, scene, env);
-            Set(input with { Text = CompositionText.AppendKana(input.Text, key.Raw, key.Kana) });
-            return;
-        }
+            CompositionCommit.Commit(state, scene, env);
+            return true;
+        },
+        Assist = assist => TabKey(state, scene, env, assist),
+        Cancel = _ => EscapeKey(state, scene, env, stepBack: false),
+        StepBack = _ => EscapeKey(state, scene, env, stepBack: true),
+        DeleteBackward = _ => DeleteBackward(state, scene, env),
+        DeleteForward = _ => DeleteForward(state, scene, env),
+        Cursor = cursor => ArrowKey(state, scene, env, cursor),
+        Nothing = _ => true,
+    });
 
-        if (KeyStrokes.CharOf(e) is { } ch && !char.IsControl(ch) && ch != ' ')
+    /// <summary>場面の入力を next にした場面。</summary>
+    private static CompositionScene.WithInput Set(CompositionState state, CompositionScene.WithInput scene, CompositionInput next) =>
+        CompositionLifecycle.UpdateInput(state, scene.Input, next);
+
+    /// <summary>設定「英字を主に入力」で、打った英字のまま見せている入力か。</summary>
+    private static bool EnglishFirst(CompositionScene.WithInput scene, CompositionEnv env) =>
+        env.Settings.EnglishFirstInput && scene.Input.Text.Mode == DisplayMode.HalfWidthAlphanumeric && !scene.Input.ModeByKey && !CompositionLifecycle.IsProtectedInput(scene);
+
+    /// <summary>読みを固定して変換を始める。</summary>
+    private static void Convert(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, CompositionTextState text, ConversionTrigger trigger = ConversionTrigger.Other, bool preferJapanese = false)
+    {
+        var input = Set(state, scene, scene.Input with { Text = text.Settle() }).Input;
+        ConversionStart.StartConversion(state, input, env, trigger, preferJapanese);
+    }
+
+    /// <summary>Space。separateRoles (設定「入力中のキーの役割を分ける」) なら、英語・日本語の判定にかかわらず候補を開く。</summary>
+    private static bool SpaceKey(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, bool separateRoles)
+    {
+        var input = scene.Input;
+        if (EnglishFirst(scene, env))
         {
-            // 打ち始めの ・ を Space で / にしてから打った名前 (/help) は、/ を確定して半角のままアプリへ渡す。
-            if (scene is CompositionScene.Converting { Conversion.ChosenClauses: [{ Text: "/" }] } && CompositionText.IsSlashAtStart(CompositionText.Read(input.Text, env)) && SigilWord.IsNameChar(ch))
-            {
-                CompositionCommit.Commit(state, scene, env);
-                KeyStrokes.PassKey(state, env);
-                return;
-            }
-            input = CommitBeforeTyping(state, scene, env);
-            Set(input with { Text = CompositionText.Append(input.Text, ch) });
-            return;
+            // 設定「英字を主に入力」: Space は変換ではなく、ふつうの空白として入力中の文字に足す (ls -la)
+            Set(state, scene, input with { Text = input.Text.Append(' ') });
+            return true;
         }
-
-        // 矢印 (英字だけのとき)・Tab・Delete などは確定してから通す。
-        CompositionCommit.Commit(state, scene, env);
-        KeyStrokes.PassKey(state, env);
+        // 設定「入力中のキーの役割を分ける」: 英字のまま確定して空白を入れない。
+        // 英字で見えている語も、英字を最初の候補に残し、ローマ字として読めれば日本語の候補も選べる (issue #199)
+        if (separateRoles && !CompositionLifecycle.IsProtectedInput(scene)) Convert(state, scene, env, input.Text, ConversionTrigger.Space);
+        // 保護区間 (メンション・URL・パス) の末尾は、自動変換せず原文のまま + 半角空白で確定する。
+        else if (CompositionLifecycle.IsProtectedInput(scene)) CompositionCommit.CommitProtected(state, input, env, " ");
+        else SpaceCommitsOrConverts(state, Set(state, scene, input with { Text = input.Text.Settle() }), env);
+        return true;
     }
 
     /// <summary>
-    /// 変換中に次の文字を打ったとき。普通は今の候補で確定して新しい入力を始める (Microsoft IME と同じ)。
-    /// 設定「変換したあとに続けて打っても確定しない」が ON なら、変換をやめて打った文字を続けて入れる。選んでいた候補は覚えておき、
-    /// もう一度変換したときに同じ読みの文節で使う (issue #123)。
+    /// Space: 英語と判定した語で終わっているなら、変換ではなく確定して空白を入れる
+    /// (日本語の部分は、ライブ変換が ON なら漢字にして、OFF なら見えているかなのまま確定)。
+    /// 数字だけ (1、12) は、前が英文なら確定して空白 (I have 2 cats)。それ以外は変換して ① 一 Ⅰ などの候補を出す。
+    /// </summary>
+    private static void SpaceCommitsOrConverts(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
+    {
+        var input = scene.Input;
+        if (StartsConversionDespiteEnglish(input.Text, env))
+        {
+            ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
+        }
+        else if (SpaceCommitsMarkdownMarker(input))
+        {
+            // Markdown の記号だけは、変換せず打った半角 + 空白で確定する
+            CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(input.Text, env).Raw + " "), preserveText: true, rule: "Space: Markdown の記号なので打ったまま");
+        }
+        else if (SpaceCommitsAlphanumeric(input.Text, env) || SpaceCommitsEnglishOrDigits(input.Text, env))
+        {
+            CompositionCommit.Commit(state, scene, env, suffix: " ");
+        }
+        else if (SpaceCommitsAutoEnglish(input.Text, env) && TypedText.Of(input.Text, env).Raw is var raw) CompositionCommit.CommitText(state, env, ComposedText.English(raw + " "), rule: "Space: かなにならない子音で終わる英単語");
+        else
+        {
+            ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
+        }
+    }
+
+    private static bool ReturnKey(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
+    {
+        var input = scene.Input;
+        // 予測変換の候補を選んでいれば、それを確定する。
+        if (CompositionPredictions.SelectedPrediction(input) is { } prediction) CompositionCommit.CommitPrediction(state, input, env, prediction);
+        else if (CompositionLifecycle.IsProtectedInput(scene)) CompositionCommit.CommitProtected(state, input, env, "");
+        else CompositionCommit.Commit(state, Set(state, scene, input with { Text = input.Text.Settle() }), env);
+        return true;
+    }
+
+    private static bool TabKey(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction.Assist assist)
+    {
+        var input = scene.Input;
+        if (CompositionSpelling.FindMisspelling(input, env) is { } typo)
+        {
+            // もしかして: 書き間違いを直す。
+            Set(state, scene, CompositionSpelling.FixMisspelling(input, env, typo));
+            return true;
+        }
+        if (TypedText.Of(input.Text, env).Suggestion() is not null)
+        {
+            // 自動判定を使わないとき: 提案どおり英字にする。
+            Set(state, scene, input with { Text = input.Text with { SuggestionAccepted = true } });
+            return true;
+        }
+        if (CompositionPredictions.WithCurrentPredictions(input, env, state.Direct) is { Predictions: { Items.Count: > 0 } list } predicted)
+        {
+            // 予測変換の候補を選ぶ (Tab で次、Shift+Tab で前。最後の次は選ばない状態に戻る)。
+            var step = assist.Step;
+            Set(state, scene, predicted with { Predictions = list with { Index = (list.Index + 1 + step + list.Items.Count + 1) % (list.Items.Count + 1) - 1 } });
+            return true;
+        }
+        if (scene is not CompositionScene.Typing || !assist.Converts || !TabStartsConversion(input.Text, env)) return false;
+        // Space なら変換を始める場面の Tab は、Space と同じく変換を始める (Microsoft IME と同じ。空白を打とうとした意味ではない: issue #219)。
+        Convert(state, scene, env, input.Text, ConversionTrigger.Tab);
+        return true;
+    }
+
+    private static bool EscapeKey(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, bool stepBack)
+    {
+        var input = scene.Input;
+        // 予測の候補を選んでいたら、選ぶのをやめるだけ (打った内容は残す)。
+        if (input.Predictions is { Index: >= 0 } selecting) Set(state, scene, input with { Predictions = selecting with { Index = -1 } });
+        else if (!(stepBack && FormKeys.StepBack(state, scene, env))) CompositionLifecycle.Finish(state);
+        return true;
+    }
+
+    private static bool DeleteForward(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
+    {
+        var input = scene.Input;
+        if (input.Text.HasTail)
+        {
+            Set(state, scene, input with { Text = input.Text.RemoveNext() });
+            return true;
+        }
+        if (CompositionPredictions.SelectedPrediction(input) is not { } prediction || env.Services.Predictor?.Phrases is not { } phrases) return false;
+        // 予測の候補を選んでいる間の Delete: その語句を学習から消す (issue #349)
+        phrases.Forget(prediction.Text);
+        Set(state, scene, input with { Predictions = null });
+        return true;
+    }
+
+    private static bool DeleteBackward(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
+    {
+        var input = scene.Input;
+        // カーソルが先頭なら消す文字は無い (後ろの読みは残す)
+        if (input.Text.HasTail && input.Text.Caret == 0) return true;
+        input = Set(state, scene, input with { Text = input.Text.RemoveLast(env) }).Input;
+        CompositionLifecycle.FinishIfEmpty(state, input);
+        return true;
+    }
+
+    private static bool ConvertKey(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
+    {
+        // 設定「英字を主に入力」: 変換キー / ↓ で、打った英字をローマ字として読んで変換する (issue #839)
+        var text = EnglishFirst(scene, env) ? scene.Input.Text with { Mode = DisplayMode.Hiragana } : scene.Input.Text;
+        Convert(state, scene, env, text, preferJapanese: true);
+        return true;
+    }
+
+    private static bool ArrowKey(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction.Cursor cursor)
+    {
+        var (vk, input) = ((int)cursor.Key, scene.Input);
+        if (vk == VirtualKeys.Down && EnglishFirst(scene, env)) return ConvertKey(state, scene, env);
+        if (vk is VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Home or VirtualKeys.End && EditableReading(scene) is { } reading)
+        {
+            // カーソルを動かしたら、末尾に戻しても読みを直している途中 (打っても確定して新しく始めない)
+            if (reading.MoveCaret(env, vk) is { } moved) Set(state, scene, input with { Text = moved, ModeByKey = false });
+            return true;
+        }
+        if (vk is VirtualKeys.Home or VirtualKeys.End || TypedText.Of(input.Text, env).IsAlphanumeric()) return false;
+        // 変換前でも矢印キーで文節の選択に入る (Mac のライブ変換と同じ)。
+        ConvertingKeys.EnterClauseSelection(state, input, env, vk, cursor.Shift);
+        return true;
+    }
+
+    // Meltype IME は Space にも空白文字を付ける。読みの途中への挿入には使わず、後ろの読みも合わせて変換する (#2986)。
+    private static char? TypedCharacter(KeyPress key) =>
+        KeyStrokes.CharOf(key) is { } ch && !char.IsControl(ch) && ch != ' ' ? ch : null;
+
+    /// <summary>文字を打つ。文字でないキー (矢印 (英字だけのとき)・Tab・Delete など) は確定してから通す。</summary>
+    private static void TypeOrPass(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, KeyPress key)
+    {
+        if (TypedCharacter(key) is { } ch)
+        {
+            // 打ち始めの ・ を Space で / にしてから打った名前 (/help) は、/ を確定して半角のままアプリへ渡す。
+            if (scene is not CompositionScene.Converting { Conversion.ChosenClauses: [{ Text: "/" }] } || !TypedText.Of(scene.Input.Text, env).IsSlashAtStart || !SigilWord.IsNameChar(ch))
+            {
+                var input = CommitBeforeTyping(state, scene, env);
+                CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.Append(ch) });
+                return;
+            }
+        }
+        CompositionCommit.Commit(state, scene, env);
+        CompositionOutput.PassCurrent(env);
+    }
+
+    /// <summary>
+    /// 変換中に次の文字を打ったとき (<see cref="TypedAction"/>)。再変換は、続けて打たずに確定する。
+    /// 続けて打つときに選んでいた候補は、もう一度変換したときに同じ読みの文節で使う (issue #123)。
     /// </summary>
     private static CompositionInput CommitOrKeepConversion(CompositionState state, CompositionScene.Converting scene, CompositionEnv env)
     {
         var input = scene.Input;
-        if (!env.Settings.ContinueAfterConversion || input.Reconversion is not null)
+        if (env.Keymap.Typed is TypedAction.CommitAndType || input.Reconversion is not null)
         {
             CompositionCommit.Commit(state, scene, env);
             return CompositionLifecycle.Begin(state, env);
         }
         var kept = input.KeptChoices;
         foreach (var clause in scene.Conversion.ChosenClauses.Where(c => !c.IsEnglish)) kept = kept.SetItem(clause.Reading, clause.Text);
-        var next = input with { ModeByKey = false, EscReverted = false, KeptChoices = kept };
+        var next = input with { ModeByKey = false, Learning = input.Learning with { EscReverted = false }, KeptChoices = kept };
         CompositionLifecycle.StopConverting(state, next);
         return next;
     }
@@ -218,38 +283,63 @@ internal static class TypingKeys
     }
 
     /// <summary>
-    /// Space を押したときに、変換ではなく確定して空白を入れる場面か (英語で終わる 3 条件)。
+    /// Space を押したときに、変換ではなく確定して空白を入れる場面か (英語・数字で終わる 3 条件)。
     /// 例: hello (英語と判定) → true、kana → false。Tab で変換を始めるかの判定にも使う。
     /// </summary>
-    private static bool SpaceCommitsAsEnglish(CompositionTextState text, CompositionEnv env) => SpaceCommitsAlphanumeric(text, env) || CompositionCommit.EndsWithEnglish(text, env) || SpaceCommitsAutoEnglish(text, env);
+    private static bool SpaceCommitsAsEnglish(CompositionTextState text, CompositionEnv env) => SpaceCommitsAlphanumeric(text, env) || SpaceCommitsEnglishOrDigits(text, env) || SpaceCommitsAutoEnglish(text, env);
 
-    private static bool SpaceCommitsMarkdownMarker(CompositionInput input) => input.Text.Mode == DisplayMode.Auto && CompositionText.IsMarkdownMarker(input.Text);
+    private static bool SpaceCommitsMarkdownMarker(CompositionInput input) => input.Text.Mode == DisplayMode.Auto && input.Text.IsMarkdownMarker;
 
     private static bool SpaceCommitsAlphanumeric(CompositionTextState text, CompositionEnv env) =>
-        CompositionText.IsAlphanumericAt(CompositionText.Read(text, env), env, final: true) && !(text.Mode == DisplayMode.Auto && CompositionText.IsNumeric(CompositionText.Read(text, env)) && CompositionText.Raw(CompositionText.Read(text, env)).All(char.IsAsciiDigit) && env.Context().PrecedingEnglish != true);
+        TypedText.Of(text, env) is var typed && typed.IsAlphanumericAt(final: true) && !(text.Mode == DisplayMode.Auto && typed.IsNumeric && typed.Raw.All(char.IsAsciiDigit) && env.Context().PrecedingEnglish != true);
 
-    private static bool SpaceCommitsAutoEnglish(CompositionTextState text, CompositionEnv env) => text.Mode == DisplayMode.Auto && env.Detector.Words.IsEnglishAtWordEnd(CompositionText.Raw(CompositionText.Read(text, env)), !env.Settings.AutoDetection);
+    /// <summary>
+    /// 英語の区間か、その後ろの半角のままの数字 (Base64・Web2.0) で終わるか。数字・記号は日本語の区間に入るが、数字で終わるものは変換する日本語が無い (#3187)。
+    /// 記号で終わるものは、記号の候補 (MP3. の 。) や前の日本語の変換 (きょう(Go!) → 今日(Go!)) があるので変換する。
+    /// </summary>
+    private static bool SpaceCommitsEnglishOrDigits(CompositionTextState text, CompositionEnv env)
+    {
+        if (text.Mode != DisplayMode.Auto) return false;
+        var typed = TypedText.Of(text, env);
+        return typed.Segments() switch
+        {
+            [.., { IsEnglish: true }] => true,
+            [.., { IsEnglish: true }, { Kana: [.., >= '0' and <= '9'] } last] => typed.Display(final: true).TakeLast(last.Kana.Length).All(char.IsAscii),
+            _ => false,
+        };
+    }
+
+    private static bool SpaceCommitsAutoEnglish(CompositionTextState text, CompositionEnv env) => text.Mode == DisplayMode.Auto && env.Detector.Words.IsEnglishAtWordEnd(TypedText.Of(text, env).Raw, !env.Settings.AutoDetection);
 
     /// <summary>
     /// Space の分岐で変換を始める (StartConversion に行く) 場面か。Tab で始めるときも同じ場面に限る (issue #219)。
     /// </summary>
-    private static bool TabStartsConversion(CompositionTextState text, CompositionEnv env)
+    internal static bool TabStartsConversion(CompositionTextState text, CompositionEnv env)
     {
         // 保護区間が語の途中にあり、その後にかなが続く入力も Tab 変換しない。
         // IsProtectedInput は末尾が保護区間かだけを見るため、ここでは全区間を調べる。
-        if (text.Mode == DisplayMode.Auto && CompositionText.ProtectedSpans(CompositionText.Read(text, env)).Count > 0) return false;
+        if (text.Mode == DisplayMode.Auto && TypedText.Of(text, env).ProtectedSpans().Count > 0) return false;
         return StartsConversionDespiteEnglish(text, env) || !SpaceCommitsAsEnglish(text, env);
     }
 
     /// <summary>
-    /// 英語と判定しても Space・Tab で変換を始める入力: 打った英字全体を読みとして登録した語 (ユーザー辞書の zh → ←、略入力の ast → 明日) と、
+    /// 英語と判定しても Space・Tab で変換を始める入力: 打った英字全体を読みとして登録した語 (ユーザー辞書の zh → ←) と、
     /// 関数記法のユーティリティ変換 (hex(dadada)・uuid()・unix() など)。
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
-        ConversionStart.HasRegisteredReading(text, env) ||
-        (!text.KanaInput && text.Mode == DisplayMode.Auto && Utility.UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env))) is not null);
+        RegisteredReadingConversion.Words(TypedText.Of(text, env), env.Sources.UserDictionary).Count > 0 ||
+        (text.Mode == DisplayMode.Auto && UtilityConversions.Parse(TypedText.Of(text, env).Raw, env.Settings) is not null);
 
-    /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>
-    private static bool EditsReading(CompositionScene.WithInput scene) =>
-        scene is CompositionScene.Typing { Input: { EscReverted: true, Reconversion: null, Text: { Mode: DisplayMode.Hiragana, KanaInput: false } } };
+    /// <summary>Esc で戻した読み。← → で直せないときは null。</summary>
+    private static CompositionTextState? EditableReading(CompositionScene.WithInput scene)
+    {
+        if (scene is not CompositionScene.Typing { Input: { Learning.EscReverted: true, Reconversion: null, Text: var text } }) return null;
+        return text.Mode switch
+        {
+            DisplayMode.Hiragana => text,
+            // 「こんにちは」など、Esc でひらがなの段を飛ばしてローマ字に戻ったときも、読みの単位で動かす (#2986)。
+            DisplayMode.HalfWidthAlphanumeric when text.Case == LetterCase.AsTyped => text with { Mode = DisplayMode.Hiragana },
+            _ => null,
+        };
+    }
 }

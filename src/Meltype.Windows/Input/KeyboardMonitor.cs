@@ -24,6 +24,9 @@ internal sealed class KeyboardMonitor : IDisposable
     /// <summary>Meltype 自身が SendInput した打鍵に付ける印 ("MELT")。InjectedInput と PhysicalInput の区別に使う (設計書 §7)。</summary>
     public static readonly UIntPtr InjectedMarker = unchecked((UIntPtr)0x4D454C54u);
 
+    /// <summary>Meltype IME の DLL が送り直した打鍵に付ける印 ("MLTP"。native/tip/impl/src/tip/keyboard.rs の REINJECT_MARKER)。</summary>
+    public static readonly UIntPtr TipReinjectMarker = unchecked((UIntPtr)0x4D4C5450u);
+
     private readonly Func<KeyEvent, bool> _onKey;
     private readonly Func<MouseButtonEvent, bool> _onMouseButton;
     private readonly Action<IntPtr> _onForegroundChanged;
@@ -36,6 +39,16 @@ internal sealed class KeyboardMonitor : IDisposable
     private Exception? _startError;
     private uint _threadId;
     private IntPtr _keyboardHook, _mouseHook, _foregroundHook, _focusHook;
+
+    /// <summary>
+    /// 打鍵からフックが返事をするまでにかかった時間が、これ以上ならログに出す。Windows の待ち時間 (LowLevelHooksTimeout) を超えるとキーがアプリにも渡るので、
+    /// その手前で気付けるようにする。打ち始めの判定はフォーカスを調べ終わるのを 150ms ほどまで待つ (上の説明) ので、それより長くする。
+    /// </summary>
+    private const int LateHookMs = 200;
+
+    // 前の打鍵のときの GC の累計。遅れた打鍵で、その間に GC がスレッドを止めていたかを出す。このスレッドだけが使う
+    private TimeSpan _gcPause;
+    private int _gen0, _gen1, _gen2;
 
     public KeyboardMonitor(Func<KeyEvent, bool> onKey, Func<MouseButtonEvent, bool> onMouseButton, Action<IntPtr> onForegroundChanged, Action onFocusChanged)
     {
@@ -97,9 +110,9 @@ internal sealed class KeyboardMonitor : IDisposable
                 if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN or Native.WM_KEYUP or Native.WM_SYSKEYUP)
                 {
                     var data = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
-                    // 自分が再入力した打鍵は判定対象から除外する (ループ防止)。
-                    if (data.dwExtraInfo != InjectedMarker)
+                    if (!PassesThrough(data))
                     {
+                        var entered = Environment.TickCount;
                         var e = new KeyEvent(
                             Vk: (int)data.vkCode,
                             Scan: (int)data.scanCode,
@@ -112,7 +125,9 @@ internal sealed class KeyboardMonitor : IDisposable
                             var thread = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out _);
                             e = e with { UnmodifiedKey = (int)Native.MapVirtualKeyEx(0x29, 3, Native.GetKeyboardLayout(thread)) };
                         }
-                        if (_onKey(e)) return new IntPtr(1);
+                        var swallowed = _onKey(e);
+                        NoteLatency(data, entered, swallowed);
+                        if (swallowed) return new IntPtr(1);
                     }
                 }
             }
@@ -124,6 +139,36 @@ internal sealed class KeyboardMonitor : IDisposable
         }
         return Native.CallNextHookEx(_keyboardHook, code, wParam, lParam);
     }
+
+    /// <summary>
+    /// 打鍵からフックが返事をするまでの時間を調べ、長ければログに出す。打鍵の時刻 (KBDLLHOOKSTRUCT.time) と Environment.TickCount はどちらも GetTickCount の値。
+    /// 呼ばれるまでが長ければ、このスレッドが動けなかった (GC で止まった・メモリを読み戻していた・CPU を割り当てられなかった)。処理が長ければ OnKey の中で待った。
+    /// </summary>
+    private void NoteLatency(in Native.KBDLLHOOKSTRUCT data, int entered, bool swallowed)
+    {
+        var took = Environment.TickCount - entered;
+        var waited = unchecked((uint)entered - data.time);
+        var (pause, gen0, gen1, gen2) = (GC.GetTotalPauseDuration(), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+        // ほかのソフトが送った打鍵は時刻が古いことがあるので、1 分を超えるものは打鍵の時刻が当てにならないとみなす
+        if (waited + took >= LateHookMs && waited < 60000)
+        {
+            Diagnostics.Log.Warn($"キーボードフックの返事が遅れました: 打鍵から呼ばれるまで {waited} ms・処理 {took} ms " +
+                $"(vk 0x{data.vkCode:X2} {((data.flags & Native.LLKHF_UP) != 0 ? "解放" : "押下")}、{(swallowed ? "止めた" : "通した")})。" +
+                $"前の打鍵から GC で {(pause - _gcPause).TotalMilliseconds:F0} ms 停止 (gen0 +{gen0 - _gen0}・gen1 +{gen1 - _gen1}・gen2 +{gen2 - _gen2})、" +
+                $"メモリにある量 {Environment.WorkingSet / (1024 * 1024)} MB。" +
+                "Windows の待ち時間を超えると、止めたキーもアプリに渡ります");
+        }
+        (_gcPause, _gen0, _gen1, _gen2) = (pause, gen0, gen1, gen2);
+    }
+
+    /// <summary>
+    /// 判定せずにそのままアプリに通す打鍵。
+    /// Meltype 自身 (Meltype.exe と Meltype IME の DLL) が再入力した打鍵 (ループ防止) と、整合性レベルの低いプロセスが送った打鍵。
+    /// 後者を手で打ったキーとして扱うと、Meltype の整合性レベルで送り直すことになり、Windows がそのプロセスに許していない入力の制限 (UIPI) を越えてしまう。
+    /// そのため設定「ほかのソフトが送ったキーも処理する」が ON でも、遠隔操作の接続中でも通す。同じか高い整合性レベルのソフトからの入力には、この印は付かない。
+    /// </summary>
+    internal static bool PassesThrough(in Native.KBDLLHOOKSTRUCT data) =>
+        data.dwExtraInfo == InjectedMarker || data.dwExtraInfo == TipReinjectMarker || (data.flags & Native.LLKHF_LOWER_IL_INJECTED) != 0;
 
     private IntPtr MouseCallback(int code, IntPtr wParam, IntPtr lParam)
     {

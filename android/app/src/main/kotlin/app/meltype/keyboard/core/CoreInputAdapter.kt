@@ -33,6 +33,10 @@ internal class CoreInputAdapter(
     /** The Core's language mode in the last response: Japanese, or alphanumeric (which shows the English layout). */
     var japanese: Boolean = true
         private set
+
+    /** Whether Core requested Left/Right Alt press and release events (state.capture.altKeys). */
+    var altKeys: Boolean = false
+        private set
     private var latestView: ImeView? = null
 
     /** The view of the last response (null when nothing is composing). */
@@ -62,7 +66,7 @@ internal class CoreInputAdapter(
     /**
      * Facts about the editor for the next event. [before] leaves out the composing text, which this
      * adapter keeps right before the cursor. An editor that cannot be read ([readable] false: the
-     * editor has no text of its own) sends neither side and cannot remove text before the caret.
+     * editor has no text of its own) sends neither side.
      * [selected] tells that the editor reported a selection, so that it is read only then.
      */
     fun field(
@@ -70,13 +74,15 @@ internal class CoreInputAdapter(
         app: String? = null,
         readable: Boolean = true,
         selected: Boolean = false,
+        showTypingCandidates: Boolean = true,
     ): ImeFieldFacts {
         val input = connection()?.takeIf { readable }
         val text = input?.getTextBeforeCursor(BEFORE_LENGTH + shown.length, 0)?.toString()
         val before = text?.let { if (composing && it.endsWith(shown)) it.dropLast(shown.length) else if (composing) null else it }
         val after = input?.getTextAfterCursor(AFTER_LENGTH, 0)?.toString()
         val selection = if (selected && !composing) input?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } else null
-        return ImeFieldFacts(before, after, composing, traits, canRemove = readable, selection = selection, app = app)
+        return ImeFieldFacts(before, after, composing, traits, selection = selection, app = app,
+            showTypingCandidates = showTypingCandidates)
     }
 
     /** Applies a response. Returns whether the Core consumed the key. Throws for a corrupted response. */
@@ -88,17 +94,6 @@ internal class CoreInputAdapter(
             input.beginBatchEdit()
             try {
                 for (edit in result.commits) {
-                    val remove = edit.removeBefore?.length ?: 0
-                    if (remove > 0) {
-                        // removeBefore is text before the composing text: take the composing text away first.
-                        if (composing) {
-                            input.setComposingText("", 1)
-                            caret.replaced(shown.length, 0)
-                            shown = ""
-                        }
-                        input.deleteSurroundingText(remove, 0)
-                        caret.replaced(remove, 0)
-                    }
                     // While composing text is shown, commitText replaces it.
                     input.commitText(edit.text, 1)
                     caret.replaced(shown.length, edit.text.length)
@@ -126,6 +121,7 @@ internal class CoreInputAdapter(
         }
         latestView = result.view
         japanese = result.japanese
+        altKeys = result.altKeys
         refreshChoices()
         return result.consumed
     }

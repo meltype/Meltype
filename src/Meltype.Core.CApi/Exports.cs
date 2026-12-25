@@ -5,8 +5,10 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Meltype.ClipboardHistory;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 
 namespace Meltype.CApi;
@@ -22,8 +24,8 @@ namespace Meltype.CApi;
 public static unsafe class Exports
 {
     /// <summary>
-    /// 最初に 1 回呼ぶ。appDirectory は同梱の Mozc のヘルパー (mozc/meltype_mozc_helper) と Zenzai (zenzai/) を置いたフォルダー。
-    /// Mozc のヘルパーがあれば 1、無ければ 0 (変換はかなのまま)。
+    /// 最初に 1 回呼ぶ。appDirectory は同梱の Mozc (mozc/mozc_server) と Zenzai (zenzai/) を置いたフォルダー。
+    /// Mozc があれば 1、無ければ 0 (変換はかなのまま)。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_init")]
     public static int Init(byte* appDirectory)
@@ -50,7 +52,7 @@ public static unsafe class Exports
     private static bool s_lateResults;
 
     /// <summary>
-    /// Android 版の meltype_init。Mozc はアプリのプロセスで動くので、変換ヘルパーの要求 1 行 (native/mozc/meltype_mozc_helper.cc の先頭) を
+    /// Android 版の meltype_init。Mozc はアプリのプロセスで動くので、要求 1 行 (<see cref="LineMozcEngine"/>) を
     /// mozcRequest に渡し、答えの 1 行を受け取る。mozcRequest は変換のスレッドから呼ばれ、malloc した UTF-8 (失敗なら NULL) を返す。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_android_init")]
@@ -60,7 +62,7 @@ public static unsafe class Exports
         {
             if (mozcRequest == null) return 0;
             // llama-server は同梱していないので、Zenzai は使えない (変換は Mozc だけ)
-            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozcHelper(mozcRequest));
+            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozc(mozcRequest));
             return 1;
         }
         catch (Exception ex)
@@ -81,7 +83,14 @@ public static unsafe class Exports
         try
         {
             s_lateResults = true;
-            Runtime.ConversionReady += () => notify();
+            // meltype_shutdown の後は notify を呼ばない。フロントは meltype_shutdown の後に notify の先を解放する (Python のフロントは終了処理に入り、ctypes のコールバックを呼ぶと落ちる)
+            Runtime.ConversionReady += () =>
+            {
+                lock (s_notifyGate)
+                {
+                    if (s_shutDown == 0) notify();
+                }
+            };
         }
         catch (Exception ex)
         {
@@ -107,6 +116,24 @@ public static unsafe class Exports
     }
 
     /// <summary>
+    /// 起動したときに設定アプリで出す画面 (<see cref="Config.StartupScreen"/>: 0 なし・1 使い方・2 リリースノート)。出したことにして state.json に残す。
+    /// フロント (Mac・IBus・fcitx5) は 1 なら設定アプリを --welcome、2 なら --release-notes で開く。meltype_init の後に 1 回呼ぶ。失敗なら 0。
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_take_startup_screen")]
+    public static int TakeStartupScreen()
+    {
+        try
+        {
+            return (int)Config.AppState.TakeStartupScreenOf(Runtime.DataDirectory, Config.ProjectInfo.CoreVersion, Runtime.Settings.Current.ShowReleaseNotesAfterUpdate);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"起動したときに出す画面を決められませんでした: {ex}");
+            return 0;
+        }
+    }
+
+    /// <summary>
     /// 終了するときに 1 回呼ぶ。変換エンジンを止め (Zenzai の llama-server を含む)、打鍵数を保存する。
     /// 呼ばずに終わると llama-server が残り、次に起動した Meltype が終わらせるまで動き続ける。
     /// </summary>
@@ -115,6 +142,8 @@ public static unsafe class Exports
     {
         // ログアウトでは、終了の通知と SIGTERM の両方から呼ばれることがある
         if (Interlocked.Exchange(ref s_shutDown, 1) == 1) return;
+        // 呼んでいる途中の notify が終わるのを待つ
+        lock (s_notifyGate) { }
         try
         {
             s_runtime?.Dispose();
@@ -126,6 +155,8 @@ public static unsafe class Exports
     }
 
     private static int s_shutDown;
+
+    private static readonly Lock s_notifyGate = new();
 
     /// <summary>フロント 1 つ (IBus・fcitx5 のエンジン、Input Method Kit のコントローラー) の <see cref="ImeHost"/> を作る。meltype_ime_destroy で解放する。作れなければ NULL (meltype_ime_handle は NULL に何も返さない)。</summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_ime_create")]
@@ -149,7 +180,7 @@ public static unsafe class Exports
         try
         {
             if (handle == IntPtr.Zero || GCHandle.FromIntPtr(handle).Target is not ImeHost host) return null;
-            return ToUtf8(host.Handle(FromUtf8(json) ?? ""));
+            return ToUtf8(host.Handle(FromUtf8(json) ?? "", OperatingSystem.IsLinux() ? LinuxGameWindow.WithFacts : null));
         }
         catch (Exception ex)
         {
@@ -161,7 +192,14 @@ public static unsafe class Exports
     [UnmanagedCallersOnly(EntryPoint = "meltype_ime_destroy")]
     public static void ImeDestroy(IntPtr handle)
     {
-        if (handle != IntPtr.Zero) GCHandle.FromIntPtr(handle).Free();
+        try
+        {
+            if (handle != IntPtr.Zero) GCHandle.FromIntPtr(handle).Free();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"入力の本体を解放できませんでした: {ex}");
+        }
     }
 
     /// <summary>Mac・Linux の環境。設定は config.json、コードの入力欄はフロントが知らせるターミナルの印で決める。</summary>
@@ -169,37 +207,38 @@ public static unsafe class Exports
     {
         public Config.InputMode? InputMethod => null;
 
-        public SnippetStore Snippets => Runtime.Snippets;
-
         public string? ClipboardText => null;
 
         public string? OtherTipVersion => null;
     }
 
-    /// <summary>データの保存場所 (設定・学習・ユーザー辞書)。meltype_free で解放する。</summary>
+    /// <summary>データの保存場所 (設定・学習・ユーザー辞書)。meltype_free で解放する。失敗なら NULL。</summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_data_directory")]
-    public static byte* DataDirectory() => ToUtf8(Config.AppPaths.DataDirectory);
-
-    /// <summary>Meltype.Core の版 (csproj の Version)。meltype_free で解放する。</summary>
-    [UnmanagedCallersOnly(EntryPoint = "meltype_version")]
-    public static byte* Version() => ToUtf8(Config.ProjectInfo.CoreVersion);
-
-    /// <summary>
-    /// 不具合報告を開く URL (OS・版・実行環境を入れたもの)。platform は "Mac" か "Linux"。meltype_free で解放する。
-    /// </summary>
-    [UnmanagedCallersOnly(EntryPoint = "meltype_report_url")]
-    public static byte* ReportUrl(byte* platform)
+    public static byte* DataDirectory()
     {
         try
         {
-            var name = FromUtf8(platform) ?? "Mac";
-            var settings = Runtime.Settings.Current;
-            return ToUtf8(Config.ProjectInfo.GitHubReportUrl("1-bug.yml", name, Config.ProjectInfo.CoreVersion, Config.ProjectInfo.Environment(settings, $"{Config.ProjectInfo.WithCommit(Config.ProjectInfo.CoreVersion)} ({name})", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")));
+            return ToUtf8(Config.AppPaths.DataDirectory);
         }
         catch (Exception ex)
         {
-            Diagnostics.Log.Error($"報告の URL を作れませんでした: {ex}");
-            return ToUtf8($"{Config.ProjectInfo.SourceUrl}/issues/new/choose");
+            Diagnostics.Log.Error($"データの保存場所を取得できませんでした: {ex}");
+            return null;
+        }
+    }
+
+    /// <summary>Meltype.Core の版 (csproj の Version)。meltype_free で解放する。失敗なら NULL。</summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_version")]
+    public static byte* Version()
+    {
+        try
+        {
+            return ToUtf8(Config.ProjectInfo.CoreVersion);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"Meltype.Core の版を取得できませんでした: {ex}");
+            return null;
         }
     }
 
@@ -249,22 +288,39 @@ public static unsafe class Exports
         }
     }
 
+    // 設定画面・IME・定期ジョブから同じ保存先に来る要求は、一つのストアで同期する。
+    private static readonly ClipboardRequests s_clipboard = new();
+
+    /// <summary>
+    /// IME の初期化前から使えるクリップボード履歴の JSON 入口。答えは meltype_free で解放する。失敗なら NULL。
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_clipboard")]
+    public static byte* HandleClipboard(byte* dataDirectory, byte* request)
+    {
+        try
+        {
+            var directory = FromUtf8(dataDirectory);
+            if (string.IsNullOrEmpty(directory)) return null;
+            return ToUtf8(s_clipboard.Handle(directory, FromUtf8(request) ?? ""));
+        }
+        catch (Exception ex)
+        {
+            // 履歴や HTML が例外メッセージに含まれる場合があるので、診断ログにも本文を書かない。
+            Diagnostics.Log.Error($"クリップボード履歴の要求を処理できませんでした: {ex.GetType().Name}");
+            return null;
+        }
+    }
+
     [UnmanagedCallersOnly(EntryPoint = "meltype_free")]
     public static void Free(byte* text) => NativeMemory.Free(text);
 
-    /// <summary>Android: アプリのプロセスの Mozc。動かすのも止めるのもアプリなので、Start・Reset・Dispose では何もしない。</summary>
-    private sealed class CallbackMozcHelper(delegate* unmanaged<byte*, byte*> request) : IMozcHelper
+    /// <summary>
+    /// Android: アプリのプロセスの Mozc (android/app/src/main/kotlin/app/meltype/keyboard/core/CoreMozcCallbacks.kt)。
+    /// 動かすのも止めるのもアプリなので、Start・Reset・Dispose では何もしない。
+    /// </summary>
+    private sealed class CallbackMozc(delegate* unmanaged<byte*, byte*> request) : LineMozcEngine
     {
-        public bool IsInstalled => true;
-
-        // アプリの Mozc はユーザー辞書をファイルに保存している
-        public int Launches => 1;
-
-        public long WorkingSet => 0;
-
-        public bool Start() => true;
-
-        public string? Send(string line)
+        protected override string? Send(string line)
         {
             var input = ToUtf8(line);
             try
@@ -275,14 +331,6 @@ public static unsafe class Exports
             {
                 NativeMemory.Free(input);
             }
-        }
-
-        public void Reset()
-        {
-        }
-
-        public void Dispose()
-        {
         }
     }
 

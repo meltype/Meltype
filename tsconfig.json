@@ -1,8 +1,13 @@
 {
-  // 開発用のスクリプトとテスト。Node.js が型を取り除いて .ts のまま実行するので、出力しない
+  // 開発用スクリプト・テスト・web/ の本番コードを型検査する。
+  // Node.js と wrangler が .ts を直接実行するため、コンパイル結果は出力しない。
+  // web/public/assets/js はブラウザーに直接配信するため、JSDoc と checkJs で型検査する。
+  // Worker (web/src) の型は @cloudflare/workers-types/index.ts から型のみを import する。
+  // グローバルに読み込むと DOM・Node.js の型と衝突する。
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -12,7 +17,11 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true
   },
-  "include": ["mac/Tests", "android/tools", "bots", "tools"]
+  // web/ のテストが参照する typing-sentences.js は、
+  // package.json の typecheck で make-sentences.ts を実行して事前に生成する。
+  "include": ["mac/Tests", "android/tools", "bots", "tools", "web"]
 }

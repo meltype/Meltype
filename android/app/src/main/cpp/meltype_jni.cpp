@@ -20,6 +20,7 @@ void meltype_ime_destroy(void* host);
 void meltype_free(unsigned char* ptr);
 unsigned char* meltype_typed_reading(unsigned char* data_directory, unsigned char* input);
 unsigned char* meltype_user_dictionary(unsigned char* data_directory, unsigned char* request);
+unsigned char* meltype_clipboard(unsigned char* data_directory, unsigned char* request);
 }
 
 namespace {
@@ -75,7 +76,7 @@ unsigned char* malloc_java_bytes(JNIEnv* env, jbyteArray result) {
     return buffer;
 }
 
-// One Mozc helper request line in, one answer line out (native/mozc/meltype_mozc_helper.cc). NULL on failure.
+// One Mozc request line in, one answer line out (src/Meltype.Core/Conversion/Engines/LineMozcEngine.cs). NULL on failure.
 unsigned char* mozc_request(unsigned char* request) {
     CallbackEnvironment jni;
     if (!jni.env || !callback_instance) return nullptr;
@@ -242,4 +243,16 @@ Java_app_meltype_keyboard_core_NativeApi_userDictionary(
     auto json = read_utf8(env, request);
     if (env->ExceptionCheck()) return nullptr;
     return return_utf8(env, meltype_user_dictionary(path.data(), json.data()));
+}
+
+// 設定画面や定期ジョブからも使うため、IME の初期化を待たずに呼べる。
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_app_meltype_keyboard_core_NativeApi_clipboard(
+        JNIEnv* env, jobject, jbyteArray directory, jbyteArray request) {
+    if (!request) return nullptr;
+    auto path = settings_data_directory(env, directory);
+    if (path.empty()) return nullptr;
+    auto json = read_utf8(env, request);
+    if (env->ExceptionCheck()) return nullptr;
+    return return_utf8(env, meltype_clipboard(path.data(), json.data()));
 }

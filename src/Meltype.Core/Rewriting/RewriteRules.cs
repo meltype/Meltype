@@ -9,17 +9,22 @@ internal enum RewriteClauseKind { Japanese, English, Protected }
 /// <summary>
 /// 書き換えの規則に渡す文節。入口が 2 つあり、渡す文節が違う。
 /// <see cref="RewriteRules.Typed"/> は変換する前の区間 (英日の区間分けの 1 区間) で、Text は打った文字 (日本語の区間も打った英字)、Reading は空。
-/// 区間の英語の表記は、後ろの日本語の区間をライブ変換するときに前の文字として変換エンジンに渡す (<c>CompositionText.SegmentClauses</c>) ので、
-/// 変換した後の文節の並びには当てられない。固有名詞の規則が前後の語とのつながり (github.com) を見るのも、区間の打った英字。
+/// 打っている間・Enter・defocus・Space の経路はどれも区間の書き換え (<c>TextComposer.Rewritten</c>) から始まるので、経路が分かれる前の 1 か所で既定の形を作る
+/// (Notation の見せ方の規則は、Space で変換した文字と F10 の文字を通らない)。
+/// 選択 (候補・F10) は後から上書きする。変換エンジンには打った文字を渡す (<c>TextComposer.SegmentClauses</c>・<c>EngineClauses.BuildClauses</c>)。
+/// 固有名詞の規則が前後の語とのつながり (github.com) を見るのも、区間の打った文字。
 /// <see cref="RewriteRules.Converted"/> は変換エンジンが返した文節で、Text は変換した文字、Reading はかなの読み。
 /// </summary>
 internal readonly record struct RewriteClause(RewriteClauseKind Kind, string Text, string Reading = "");
 
 /// <summary>
-/// <see cref="RewriteRules.Typed"/> の規則に渡す文脈。ProperNoun は打った語を固有名詞の表記に直した形
-/// (直さない語なら null。ユーザーが小文字で確定した語・コードの文字列の中は null)。
+/// <see cref="RewriteRules.Typed"/> の規則に渡す文脈。Canonical は小文字の語を固有名詞の一覧の表記にする (一覧に無ければ null。ユーザーが小文字で確定した語も null)。
+/// Common は、小文字の綴りが普通の英単語 (固有名詞を足す前の英単語の辞書にある語: apple・zoom) か。
+/// Quoted は、文節の並びの中で語より前に打った文字を受け取り、その後ろ (語の位置) が引用符・コードの中か。
+/// Preceding・Following は、入力欄のキャレットの前・後ろの確定済みの文字。Quoted・Preceding・Following は確定済みの文字を読むので、使う規則だけが呼ぶ。
 /// </summary>
-internal sealed record TypedContext(Func<string, string?> ProperNoun);
+internal sealed record TypedContext(Func<string, string?> Canonical, Func<string, bool> Common, Func<string, bool>? Quoted = null,
+    Func<string?>? Preceding = null, Func<string?>? Following = null);
 
 /// <summary><see cref="RewriteRules.Converted"/> の規則に渡す文脈。Before は文節の並びより前に確定した文字、Keigo は敬語に書き換えるか (設定「敬語モード」)。</summary>
 internal sealed record ConvertedContext(string Before, bool Keigo);
@@ -51,7 +56,7 @@ internal sealed record Rewritten(IReadOnlyList<RewriteClause> Original, IReadOnl
 /// 規則は書き換えの案を返し、元の文節を持つ・元の文字を候補に残すのはここだけで行う。書き換えた形は学習しない。
 /// 例外: 固有名詞の規則だけは、ユーザーが元の小文字を選んで確定したことを覚え、次から直さない (<see cref="ProperNounCase"/>)。
 /// <see cref="Typed"/> の規則が文節の数を変える (Count が 2 以上) ようになったら、区間と同じ数・順で使う Composition の呼び出し元
-/// (<c>CompositionText.Rewritten</c>・<c>TypedSpans</c>・<c>EngineClauses.BuildClauses</c>・<c>ClauseCandidates.EnglishCandidates</c>) を直す。
+/// (<c>TextComposer.Rewritten</c>・<c>TypedSpans</c>・<c>EngineClauses.BuildClauses</c>・<c>ClauseCandidates.EnglishCandidates</c>) を直す。
 /// </summary>
 internal static class RewriteRules
 {

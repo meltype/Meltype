@@ -16,10 +16,24 @@ namespace Meltype.Composition;
 /// </summary>
 internal sealed class CompositionService : IDisposable
 {
+    internal (int ScalePercent, string Font) TipCandidateAppearance()
+    {
+        var settings = _settings();
+        return (FixedScalePercent(settings.CompositionSize), settings.CompositionFont);
+    }
+
+    private static int FixedScalePercent(Config.CompositionSize size) => size switch
+    {
+        Config.CompositionSize.Small => 80,
+        Config.CompositionSize.Large => 125,
+        Config.CompositionSize.ExtraLarge => 160,
+        Config.CompositionSize.Huge => 200,
+        _ => 100,
+    };
+
     private readonly Control _invoker;
     private readonly CompositionWindow _window = new();
     private readonly ModeIndicatorWindow _indicator = new();
-    private readonly SmoothCaretWindow _smoothCaret;
     private readonly Func<Config.Settings> _settings;
     private readonly KeyInjector _injector = new();
 
@@ -30,14 +44,7 @@ internal sealed class CompositionService : IDisposable
         _invoker = invoker;
         Runtime = runtime;
         _settings = settings;
-        _smoothCaret = new SmoothCaretWindow(invoker);
-        _smoothCaret.SetEnabled(settings().UsesSmoothCaret);
-        runtime.SettingsChanged += _ =>
-        {
-            if (!_invoker.IsDisposed && _invoker.IsHandleCreated)
-                _invoker.BeginInvoke(() => _smoothCaret.SetEnabled(_settings().UsesSmoothCaret));
-        };
-        // Mozc (同梱の mozc\meltype_mozc_helper.exe) と Zenzai (zenzai\)
+        // Mozc (同梱の mozc\mozc_server.exe) と Zenzai (zenzai\)
         runtime.StartConverter(AppContext.BaseDirectory);
         runtime.ConversionReady += () => ConversionReady?.Invoke();
     }
@@ -48,62 +55,31 @@ internal sealed class CompositionService : IDisposable
     /// 2 つのフロントの入力欄の本体を作る。辞書・学習データ・変換エンジンは、ほかの入力欄・変換ボックスと共有する (UI スレッドからだけ使うので排他は要らない)。
     /// </summary>
     public ImeHost CreateHost(IImeEnvironment environment, Func<Config.Settings> settings) =>
-        // 直したときの「Zenzai を使う」も覚えておく (報告を開くまでに設定を変えても、直したときの設定で報告する。issue #1197)
-        Runtime.CreateHost(environment, settings, () => true, correction => Corrections.Add(correction with { Zenzai = _settings().UseZenzai }));
+        Runtime.CreateHost(environment, settings, () => true);
 
     /// <summary>背景の変換の結果が届いた (入力欄に知らせる)。ワーカーのスレッドで呼ぶ。</summary>
     public event Action? ConversionReady;
 
-    /// <summary>ユーザー辞書 (トレイの「ユーザー辞書...」で編集する)。</summary>
+    /// <summary>ユーザー辞書 (設定アプリの「ユーザー辞書」で編集する)。</summary>
     public UserDictionary UserDictionary => Runtime.UserDictionary;
-
-    /// <summary>登録した定型文 (トレイの「定型文...」で編集する。;名前 + Space で入れる: issue #290)。</summary>
-    public SnippetStore Snippets => Runtime.Snippets;
-
-    /// <summary>最近自分で直した誤判定 (メモリの中だけ。トレイの「直した誤判定を報告...」: issue #284)。</summary>
-    public CorrectionLog Corrections { get; } = new();
 
 
     public FocusInspector Focus { get; } = new();
 
-    public bool UsesSmoothCaret => _settings().UsesSmoothCaret;
-
-    /// <summary>Meltype IME (TSF) の出来事に付随するキャレット情報をスムーズカーソルへ反映する。</summary>
-    public void NotifyImeCaret(uint thread, Rectangle? caret, bool isInput, bool focusEntered)
-    {
-        if (!UsesSmoothCaret || _invoker.IsDisposed || !_invoker.IsHandleCreated) return;
-        _invoker.BeginInvoke(() => _smoothCaret.OnImeCaret(thread, caret, isInput, focusEntered));
-    }
-
-    /// <summary>Meltype IME (TSF) の編集反映後に届いたキャレット矩形をスムーズカーソルへ反映する。</summary>
-    public void NotifyCaretRect(uint thread, Rectangle caret)
-    {
-        if (!UsesSmoothCaret || _invoker.IsDisposed || !_invoker.IsHandleCreated) return;
-        _invoker.BeginInvoke(() => _smoothCaret.OnCaretRect(thread, caret));
-    }
-
-    /// <summary>対象スレッドで Meltype IME が受け持たなくなった・フォーカスが外れたときにスムーズカーソルを消す。</summary>
-    public void ClearCaretThread(uint thread)
-    {
-        if (_invoker.IsDisposed || !_invoker.IsHandleCreated) return;
-        _invoker.BeginInvoke(() => _smoothCaret.ClearThread(thread));
-    }
-
     /// <summary>
-    /// 確定した文字を入れる: 前の count 文字を消してから text を入れる。paste なら貼り付けで入れる (貼り付けられなければキーで送る。改行は Shift+Enter)。
-    /// キーで送るときは、BackSpace と新しい文字を 1 回の SendInput でまとめて送る (間に物理キーやほかの入力が割り込まないように。issue #227)。
+    /// 確定した文字を入れる。paste なら貼り付けで入れる (貼り付けられなければキーで送る。改行は Shift+Enter)。
+    /// キーで送るときは、文字を 1 回の SendInput でまとめて送る (間に物理キーやほかの入力が割り込まないように。issue #227)。
     /// </summary>
-    public void Insert(int count, string text, bool paste)
+    public void Insert(string text, bool paste)
     {
         // 変換ボックスを出したまま確定して、続けて打っている (kyouha Space iitenki): 次に見せるときに、確定した分だけ右へずらす
         if (_window.Visible) _committedWhileVisible += text;
         EnsureSystemImeClosed();
         if (!paste)
         {
-            SendText(count, text);
+            SendText(text);
             return;
         }
-        DeleteBackward(count);
         if (TryPaste(text.ReplaceLineEndings("\r\n")))
         {
             Diagnostics.Log.Info($"確定した文字を貼り付けで入力しました ({text.Length} 文字)。");
@@ -113,20 +89,15 @@ internal sealed class CompositionService : IDisposable
         foreach (var (line, i) in text.Split('\n').Select((line, i) => (line, i)))
         {
             if (i > 0) KeyInjector.SendShortcut(VirtualKeys.Shift, VirtualKeys.Return);
-            SendText(0, line);
+            SendText(line);
         }
     }
 
-    private static void SendText(int count, string text)
+    private static void SendText(string text)
     {
-        var inputs = new List<Native.INPUT>(count * 2 + text.Length * 2);
-        for (var i = 0; i < count; i++)
-        {
-            inputs.Add(KeyInput(VirtualKeys.Back, up: false));
-            inputs.Add(KeyInput(VirtualKeys.Back, up: true));
-        }
+        var inputs = new List<Native.INPUT>(text.Length * 2);
         AddUnicodeText(inputs, text);
-        Native.SendAll(inputs.ToArray(), count > 0 ? "確定し直し" : "確定文字列の入力");
+        Native.SendAll(inputs.ToArray(), "確定文字列の入力");
     }
 
     private DataObject? _savedClipboard;
@@ -247,20 +218,6 @@ internal sealed class CompositionService : IDisposable
         }
     }
 
-    public void DeleteBackward(int count)
-    {
-        if (count <= 0) return;
-        // Microsoft IME が ON のままだと、BackSpace と後から送る文字の順番が入れ替わることがある (issue #227: wanI t)
-        EnsureSystemImeClosed();
-        var events = new List<KeyEvent>(count * 2);
-        for (var i = 0; i < count; i++)
-        {
-            events.Add(new KeyEvent(VirtualKeys.Back, 0, false, false, false, 0));
-            events.Add(new KeyEvent(VirtualKeys.Back, 0, false, true, false, 0));
-        }
-        _injector.Inject(events);
-    }
-
     public static void Replay(MouseButtonEvent e)
     {
         var (button, data) = e.Message switch
@@ -312,8 +269,6 @@ internal sealed class CompositionService : IDisposable
             // TSF の通知が届くまでに別の入力先へ移っていたら表示しない。
             if (inputThread != 0 && WindowsIme.ImeTarget.FromForeground()?.ThreadId != inputThread) return;
             var anchor = inputAnchor ?? (inputThread == 0 ? FindAnchor() : FindImeIndicatorAnchor());
-            var (jp, direct, text) = (_settings().ModeIndicatorJapaneseColor, _settings().ModeIndicatorDirectColor, _settings().ModeIndicatorTextColor);
-            _indicator.SetColors(Config.Settings.ParseColor(jp), Config.Settings.ParseColor(direct), Config.Settings.ParseColor(text));
             _indicator.Flash(japanese, new Point(anchor.X + 2, anchor.Y + 2), milliseconds);
         });
     }
@@ -325,7 +280,6 @@ internal sealed class CompositionService : IDisposable
         _invoker.BeginInvoke(() =>
         {
             var anchor = FindImeIndicatorAnchor();
-            _indicator.SetColors(null, Config.Settings.ParseColor(_settings().ModeIndicatorDirectColor), Config.Settings.ParseColor(_settings().ModeIndicatorTextColor));
             _indicator.FlashNotice(text, new Point(anchor.X + 2, anchor.Y + 2), milliseconds);
         });
     }
@@ -417,23 +371,18 @@ internal sealed class CompositionService : IDisposable
         Diagnostics.Log.Info($"変換ボックスを出す入力位置: {(caret is { } r ? $"{r.X},{r.Y} 高さ {r.Height}{(wholeField ? " (入力欄の枠)" : "")}" : "分からない")}");
         _window.SetFontFamily(_settings().CompositionFont);
         var settings = _settings();
-        _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue,
-            settings.CompositionCustomColors() is var ((br, bg, bb), (tr, tg, tb)) ? (Color.FromArgb(br, bg, bb), Color.FromArgb(tr, tg, tb)) : null);
+        _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue);
         // 出すモニターの拡大率に合わせる (入力位置のモニター。分からなければ変換ボックスを置く位置のモニター)
         var monitorScale = MonitorScale(caret?.Location ?? FindAnchor(caret, caretSearched: true));
         _window.SetMonitorScale(monitorScale);
         // 文字の大きさ: 自動なら、入力欄の文字の高さに合わせる。小さな入力欄で大きく出すぎないように。
         // 入力位置の高さはそのモニターのピクセルなので、拡大率の分を除いてから比べる
-        _window.SetScale(_settings().CompositionSize switch
+        _window.SetScale(settings.CompositionSize switch
         {
-            Config.CompositionSize.Small => 0.8F,
-            Config.CompositionSize.Large => 1.25F,
-            Config.CompositionSize.ExtraLarge => 1.6F,
-            Config.CompositionSize.Huge => 2F,
             Config.CompositionSize.Auto when textHeight is { } h && h >= 8 => Math.Clamp(h / (_window.BaseTextHeight * monitorScale), 0.7F, 1.4F),
             // 文字の高さが分からないときは、ふつうの画面の文字 (16px 前後) に近い大きさ
             Config.CompositionSize.Auto => 0.8F,
-            _ => 1F,
+            _ => FixedScalePercent(settings.CompositionSize) / 100F,
         });
         // Windows の検索・スタートメニューは、ふつうのアプリより上の特別な層に出るので、重なると変換ボックスが隠れてしまう。
         // 検索の画面の左に入れば左、上に打った行が入れば上、どちらも入らなければ右に出す。
@@ -583,21 +532,6 @@ internal sealed class CompositionService : IDisposable
 
     private static bool IsOnScreen(Rectangle bounds) => Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(bounds));
 
-    /// <summary>仮想キーの打鍵 (確定し直しの BackSpace)。KeyInjector と同じく、Meltype が送ったキーの印を付ける。</summary>
-    private static Native.INPUT KeyInput(int vk, bool up) => new()
-    {
-        type = Native.INPUT_KEYBOARD,
-        u = new Native.InputUnion
-        {
-            ki = new Native.KEYBDINPUT
-            {
-                wVk = (ushort)vk,
-                dwFlags = up ? Native.KEYEVENTF_KEYUP : 0,
-                dwExtraInfo = KeyboardMonitor.InjectedMarker,
-            },
-        },
-    };
-
     /// <summary>文字列を 1 文字ずつ (押す・離す) の打鍵にして足す。</summary>
     private static void AddUnicodeText(List<Native.INPUT> inputs, string text)
     {
@@ -625,9 +559,14 @@ internal sealed class CompositionService : IDisposable
 
     public void Dispose()
     {
+        // 貼り付けの 500ms 後の復元を待たずに戻す。戻さずに終了すると、確定文字列がクリップボードに残る
+        if (_restoreClipboard is not null)
+        {
+            _restoreClipboard.Stop();
+            RestoreClipboard(_restoreClipboard, EventArgs.Empty);
+        }
         // 変換エンジン (Mozc・Zenzai) は作った MeltypeRuntime が止める
         Focus.Dispose();
-        _smoothCaret.Dispose();
         _window.Dispose();
         _indicator.Dispose();
     }

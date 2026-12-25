@@ -5,16 +5,18 @@ using System.Diagnostics;
 
 namespace Meltype.Input;
 
-/// <summary>前面アプリの情報 (アプリ別設定と、保留してよいかの判断に使う)。</summary>
-public sealed record AppInfo(IntPtr Window, uint ProcessId, string ProcessName, bool? IsElevated, bool IsFullscreen, bool IsOwnProcess, bool LooksLikeGame = false)
+/// <summary>
+/// 前面アプリの情報 (アプリ別設定と、保留してよいかの判断に使う)。
+/// DropsTypedText は、Meltype キーボードが確定した文字 (SendInput の KEYEVENTF_UNICODE) をアプリが捨てる (<see cref="ForegroundTracker.DropsTypedTextClass"/>)。
+/// </summary>
+public sealed record AppInfo(IntPtr Window, uint ProcessId, string ProcessName, bool? IsElevated, bool IsOwnProcess, bool LooksLikeGame = false, bool DropsTypedText = false)
 {
-    public static AppInfo None { get; } = new(IntPtr.Zero, 0, "", false, false, false);
+    public static AppInfo None { get; } = new(IntPtr.Zero, 0, "", false, false);
 }
 
 /// <summary>
-/// 前面ウィンドウごとにプロセス名・権限・全画面かどうかをキャッシュする。
+/// 前面ウィンドウごとにプロセス名・権限をキャッシュする。
 /// フックのスレッドから呼ばれるので、取得は前面ウィンドウが変わったときの 1 回だけにする。
-/// 全画面かどうかだけは、同じウィンドウのまま切り替わるゲームがあるので、少し間を空けて確かめ直す。
 /// </summary>
 internal sealed class ForegroundTracker
 {
@@ -22,16 +24,14 @@ internal sealed class ForegroundTracker
     internal static readonly bool SelfElevated = QueryElevation(Process.GetCurrentProcess().Handle) ?? false;
     private readonly object _gate = new();
     private AppInfo _current = AppInfo.None;
-    private long _checkedAt;
-    private const long FullscreenRecheckMs = 500;
 
     /// <summary>
-    /// Meltype 自身のウィンドウのうち、Meltype キーボードで入力してよいもの (ユーザー辞書・定型文・プロファイルの名前など、日本語を打つ画面)。
+    /// Meltype 自身のウィンドウのうち、Meltype キーボードで入力してよいもの (ユーザー辞書など、日本語を打つ画面)。
     /// ほかの自分のウィンドウ (設定画面など) では横取りしない。
     /// </summary>
     public static System.Collections.Concurrent.ConcurrentDictionary<IntPtr, bool> TypingAllowedWindows { get; } = new();
 
-    /// <summary>入力してよい画面の中で、横取りしない欄 (英数のまま打つ定型文の名前・選ぶだけのドロップダウンなど)。</summary>
+    /// <summary>入力してよい画面の中で、横取りしない欄 (選ぶだけのドロップダウンなど)。</summary>
     public static System.Collections.Concurrent.ConcurrentDictionary<IntPtr, bool> DirectInputControls { get; } = new();
 
     /// <summary>
@@ -62,42 +62,21 @@ internal sealed class ForegroundTracker
     /// <summary>このアプリに SendInput の入力が届くか (管理者として動くアプリには、Meltype も管理者でなければ届かない: UIPI)。</summary>
     public static bool CanSendInputTo(AppInfo app) => app.IsElevated == false || SelfElevated;
 
-    public AppInfo Current => CurrentFor(Native.GetForegroundWindow(), Environment.TickCount64);
-
-    internal AppInfo CurrentFor(IntPtr window, long now)
+    public AppInfo Current
     {
-        AppInfo cached;
-        long checkedAt;
-        lock (_gate)
+        get
         {
-            cached = _current;
-            checkedAt = _checkedAt;
+            var window = Native.GetForegroundWindow();
+            AppInfo cached;
+            lock (_gate) cached = _current;
+            return cached.Window == window ? cached : Refresh(window);
         }
-        if (cached.Window != window) return Refresh(window, now);
-        if (window == IntPtr.Zero || now - checkedAt < FullscreenRecheckMs) return cached;
-        // 枠ありで起動して、同じウィンドウのまま全画面に切り替えるゲームがある
-        var info = cached with { IsFullscreen = IsFullscreen(window) };
-        lock (_gate)
-        {
-            if (ReferenceEquals(_current, cached))
-            {
-                _current = info;
-                _checkedAt = now;
-            }
-        }
-        return info;
     }
 
-    public AppInfo Refresh(IntPtr window) => Refresh(window, Environment.TickCount64);
-
-    private AppInfo Refresh(IntPtr window, long now)
+    public AppInfo Refresh(IntPtr window)
     {
         var info = Describe(window);
-        lock (_gate)
-        {
-            _current = info;
-            _checkedAt = now;
-        }
+        lock (_gate) _current = info;
         return info;
     }
 
@@ -105,11 +84,12 @@ internal sealed class ForegroundTracker
     {
         if (window == IntPtr.Zero) return AppInfo.None;
         if (Native.GetWindowThreadProcessId(window, out var processId) == 0) return AppInfo.None;
-        if (processId == OwnProcessId) return new AppInfo(window, processId, "Meltype.exe", false, false, !TypingAllowedWindows.ContainsKey(window));
+        if (processId == OwnProcessId) return new AppInfo(window, processId, "Meltype.exe", false, !TypingAllowedWindows.ContainsKey(window));
 
         var name = "";
         bool? elevated = null;
-        var looksLikeGame = false;
+        var className = ClassName(window);
+        var looksLikeGame = IsGameWindowClass(className);
         var process = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
         if (process != IntPtr.Zero)
         {
@@ -121,7 +101,7 @@ internal sealed class ForegroundTracker
                 {
                     var path = new string(buffer, 0, size);
                     name = Path.GetFileName(path);
-                    looksLikeGame = LooksLikeGame(path) || (IsJava(name) && IsJavaGameWindow(window));
+                    looksLikeGame |= LooksLikeGame(path);
                 }
                 elevated = QueryElevation(process);
             }
@@ -130,7 +110,7 @@ internal sealed class ForegroundTracker
                 Native.CloseHandle(process);
             }
         }
-        return new AppInfo(window, processId, name, elevated, IsFullscreen(window), false, looksLikeGame);
+        return new AppInfo(window, processId, name, elevated, false, looksLikeGame, DropsTypedTextClass(className));
     }
 
     /// <summary>ゲームのストアのインストール先にある実行ファイルか (Steam・Epic・Riot・EA・Ubisoft・Battle.net・Xbox)。</summary>
@@ -140,37 +120,42 @@ internal sealed class ForegroundTracker
         @"\Ubisoft Game Launcher\games\", @"\Battle.net\", @"\XboxGames\", @"\GOG Galaxy\Games\", @"\Origin Games\",
         // 専用のランチャーから入れるゲーム (PSO2 NGS: …\PHANTASYSTARONLINE2_JP\pso2_bin\pso2.exe)
         @"\pso2_bin\",
-        // Minecraft (Java 版) はフォルダーではなく、ウィンドウのクラスで見分ける (IsJavaGameWindow)
+        // ストアにないゲーム (Minecraft の Java 版など) は、フォルダーではなく、ウィンドウのクラスで見分ける (IsGameWindowClass)
     ];
 
     /// <summary>そのプロセスの実行ファイルがゲームのフォルダーにあるか。調べられなければ false。</summary>
     public static bool LooksLikeGame(uint processId) => ImagePath(processId) is { } path && LooksLikeGame(path);
 
-    /// <summary>そのプロセスが Java (java.exe / javaw.exe) か。調べられなければ false。</summary>
-    public static bool IsJava(uint processId) => ImagePath(processId) is { } path && IsJava(Path.GetFileName(path));
-
-    public static bool IsJava(string processName) =>
-        processName.Equals("javaw.exe", StringComparison.OrdinalIgnoreCase) || processName.Equals("java.exe", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Java で動くゲームのウィンドウか。Minecraft (Java 版) は、ランチャーや入れた Java の場所によらず、このウィンドウで見分ける。
-    /// LWJGL 3 (GLFW。Minecraft 1.13 から) のウィンドウのクラスは GLFW30、LWJGL 2 (Minecraft 1.12.2 まで) は LWJGL
-    /// </summary>
-    public static bool IsJavaGameWindow(IntPtr window)
+    /// <summary>ウィンドウのクラス名。読めなければ空文字列。</summary>
+    private static string ClassName(IntPtr window)
     {
-        var className = new char[16];
+        // クラス名は 256 文字まで (WNDCLASS の lpszClassName)
+        var className = new char[256];
         var length = Native.GetClassName(window, className, className.Length);
-        return length > 0 && IsJavaGameWindowClass(new string(className, 0, length));
+        return length > 0 ? new string(className, 0, length) : "";
     }
 
-    public static bool IsJavaGameWindowClass(string className) => className is "GLFW30" or "LWJGL";
+    /// <summary>
+    /// ワークアラウンド: Blender (GHOST) のウィンドウ。Meltype キーボードが確定した文字 (SendInput の KEYEVENTF_UNICODE) が届かないので、Meltype キーボードは受け持たない。
+    /// GHOST はキーを WM_INPUT で読んで WM_CHAR を捨て、文字を MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) が 0 でないキーだけ ToUnicodeEx で作るので、VK_PACKET の文字を作らない (#1289)。
+    /// 受け持たなければ、ショートカットのキーと英字はそのまま届く。日本語は Meltype IME で打てる (docs/dev/TEXT_ENTRY.md)。
+    /// </summary>
+    public static bool DropsTypedTextClass(string className) => className is "GHOST_WindowClass";
 
-    /// <summary>前面のウィンドウが、そのプロセスの Java で動くゲームのウィンドウか。</summary>
-    public static bool IsForegroundJavaGame(uint processId)
+    /// <summary>
+    /// ゲームエンジンが作るウィンドウのクラスか。ストアにないゲームも、ランチャーや入れた場所によらず、このクラスで見分ける。
+    /// GLFW30 は LWJGL 3 (GLFW。Minecraft の Java 版 1.13 から)、LWJGL は LWJGL 2 (Minecraft 1.12.2 まで)、SDL_app は SDL (Minecraft 26.3 から・Counter-Strike 2)、
+    /// UnityWndClass は Unity のプレイヤー、UnrealWindow は Unreal Engine。ゲーム以外のアプリが使っても、入力欄を開いたときに入力コンテキストを結び付けるなら、
+    /// チャット欄と同じく受け持つ (docs/dev/TEXT_ENTRY.md)。
+    /// </summary>
+    public static bool IsGameWindowClass(string className) => className is "GLFW30" or "LWJGL" or "SDL_app" or "UnityWndClass" or "UnrealWindow";
+
+    /// <summary>前面のウィンドウが、そのプロセスのゲームエンジンのウィンドウか。</summary>
+    public static bool IsForegroundGameWindow(uint processId)
     {
         var window = Native.GetForegroundWindow();
         return window != IntPtr.Zero && Native.GetWindowThreadProcessId(window, out var foreground) != 0 &&
-               foreground == processId && IsJavaGameWindow(window);
+               foreground == processId && IsGameWindowClass(ClassName(window));
     }
 
     private static string? ImagePath(uint processId)
@@ -206,22 +191,5 @@ internal sealed class ForegroundTracker
         {
             Native.CloseHandle(token);
         }
-    }
-
-    private static bool IsFullscreen(IntPtr window)
-    {
-        if (window == Native.GetShellWindow() || window == Native.GetDesktopWindow()) return false;
-        var className = new char[64];
-        var length = Native.GetClassName(window, className, className.Length);
-        if (length == 0 || new string(className, 0, length) is "Progman" or "WorkerW") return false;
-        // タイトルバーのあるウィンドウは最大化されているだけ (タスクバー自動非表示だと画面全体を覆う)。
-        const long WS_CAPTION = 0x00C00000;
-        if ((Native.GetWindowLongPtr(window, Native.GWL_STYLE).ToInt64() & WS_CAPTION) == WS_CAPTION) return false;
-        if (!Native.GetWindowRect(window, out var rect)) return false;
-        var monitor = Native.MonitorFromWindow(window, Native.MONITOR_DEFAULTTONEAREST);
-        var info = new Native.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
-        if (!Native.GetMonitorInfo(monitor, ref info)) return false;
-        return rect.Left <= info.rcMonitor.Left && rect.Top <= info.rcMonitor.Top &&
-               rect.Right >= info.rcMonitor.Right && rect.Bottom >= info.rcMonitor.Bottom;
     }
 }

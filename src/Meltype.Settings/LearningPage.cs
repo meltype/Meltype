@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
+using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Meltype.Config;
 using Meltype.Detection;
@@ -29,22 +29,19 @@ internal static class LearningPage
         var data = LearningData.OpenStandalone(AppPaths.DataDirectory);
         var message = Pages.Message();
         var filter = new TextBox { PlaceholderText = "絞り込み (語・読み)", Width = 220 };
-        var languages = new ListBox
-        {
-            SelectionMode = SelectionMode.Multiple,
-            MaxHeight = 320,
-            ItemTemplate = new FuncDataTemplate<LearnedLanguage>((e, _) => new TextBlock
-            {
-                Text = e is null ? "" : $"{e.Word}　→　{(e.English ? "英語 (英字のまま)" : "日本語 (かな)")}{(e.Context is { } context ? $"・{context}" : "")}" +
-                    $"　{e.Count} 回{(e.Active ? "" : "・もう一度で覚える")}　{Date(e.Used)}",
-            }),
-        };
-        var conversions = new ListBox
-        {
-            SelectionMode = SelectionMode.Multiple,
-            MaxHeight = 320,
-            ItemTemplate = new FuncDataTemplate<Conversion>((e, _) => new TextBlock { Text = e is null ? "" : $"{e.Reading}　→　{e.Text}　{Date(e.Used)}" }),
-        };
+        // 読み上げはプレースホルダーを名前として読まない
+        AutomationProperties.SetName(filter, "絞り込み");
+        var languages = Pages.List<LearnedLanguage>(320, e => Pages.ListRow(
+            new TextBlock { Text = e.Word },
+            Pages.Hint("→"),
+            new TextBlock { Text = e.English ? "英語 (英字のまま)" : "日本語 (かな)" },
+            new TextBlock { Text = $"{e.Count} 回{(e.Active ? "" : "・もう一度で覚える")}" },
+            Pages.Hint(Date(e.Used))));
+        var conversions = Pages.List<Conversion>(320, e => Pages.ListRow(
+            new TextBlock { Text = e.Reading },
+            Pages.Hint("→"),
+            new TextBlock { Text = e.Text },
+            Pages.Hint(Date(e.Used))));
         var languagesHeading = Pages.Heading("");
         var conversionsHeading = Pages.Heading("");
 
@@ -61,10 +58,10 @@ internal static class LearningPage
 
         void ForgetLanguages()
         {
-            var keys = languages.SelectedItems?.OfType<LearnedLanguage>().Select(e => e.EntryKey).ToList() ?? [];
-            if (keys.Count == 0) return;
-            data.ForgetLanguages(keys);
-            Pages.Show(message, $"{keys.Count} 語を忘れました。");
+            var words = languages.SelectedItems?.OfType<LearnedLanguage>().Select(e => e.Word).ToList() ?? [];
+            if (words.Count == 0) return;
+            data.ForgetLanguages(words);
+            Pages.Show(message, $"{words.Count} 語を忘れました。");
             Reload();
         }
 
@@ -79,9 +76,10 @@ internal static class LearningPage
 
         async Task ForgetSince(DateTime sinceUtc, string label)
         {
-            if (!await Dialogs.Ask(owner, "学習データを消す", $"{label}に覚えた学習データ (選び直した変換・英字 / かなに直した語・予測変換の語句) を削除します。よろしいですか？", ok: "削除")) return;
-            var count = data.ForgetSince(sinceUtc);
-            Pages.Show(message, count > 0 ? $"{label}に覚えたものを {count} 件削除しました。" : "削除するものはありませんでした。");
+            var count = data.CountSince(sinceUtc);
+            if (!await Dialogs.Ask(owner, "学習データを消す", $"{label}に覚えた学習データ {count} 件 (選び直した変換・英字 / かなに直した語・予測変換の語句) を削除します。よろしいですか？", ok: "削除")) return;
+            var deleted = data.ForgetSince(sinceUtc);
+            Pages.Show(message, deleted > 0 ? $"{label}に覚えたものを {deleted} 件削除しました。" : "削除するものはありませんでした。");
             Reload();
         }
 
@@ -97,10 +95,11 @@ internal static class LearningPage
 
         var reset = SettingEditors.Button("すべて (リセット)…", async () =>
         {
+            var count = data.Count;
             if (!await Dialogs.Ask(owner, "学習データを消す",
-                    "学習データ (選び直した変換・英字 / かなに直した語・予測変換の語句・選んだ英訳) をすべて削除します。よろしいですか？\n\nユーザー辞書と設定は消えません。", ok: "すべて削除")) return;
-            data.Reset();
-            Pages.Show(message, "学習データをすべて削除しました。");
+                    $"学習データ {count} 件 (選び直した変換・英字 / かなに直した語・予測変換の語句・選んだ英訳・ユーティリティ変換で選んだ書式) をすべて削除します。よろしいですか？\n\nユーザー辞書と設定は消えません。", ok: "すべて削除")) return;
+            var deleted = data.Reset();
+            Pages.Show(message, deleted > 0 ? $"学習データをすべて削除しました ({deleted} 件)。" : "削除するものはありませんでした。");
             Reload();
         });
 
@@ -111,17 +110,15 @@ internal static class LearningPage
             message,
             Pages.Card(
                 languagesHeading,
-                Pages.Hint("英字で打った語を、自動の判定ではなく覚えた方 (英語 / 日本語) で出します。間違えて覚えた語は、選んで「忘れる」を押してください。"),
                 languages,
                 Pages.Row(SettingEditors.Button("選んだ語を忘れる", ForgetLanguages))),
             Pages.Card(
                 conversionsHeading,
-                Pages.Hint("変換で選び直した語は、次から最初の候補になります (はし → 箸)。"),
                 conversions,
                 Pages.Row(SettingEditors.Button("選んだ語を忘れる", ForgetConversions))),
             Pages.Card(
                 Pages.Heading("学習データを消す"),
-                Pages.Hint("間違えて覚えたものを、まとめて消します。ユーザー辞書と設定は消えません。"),
+                Pages.Hint("ユーザー辞書と設定は消えません。"),
                 Pages.Row(
                     SettingEditors.Button("この 1 時間に覚えたもの…", async () => await ForgetSince(DateTime.UtcNow.AddHours(-1), "この 1 時間")),
                     SettingEditors.Button("今日覚えたもの…", async () => await ForgetSince(DateTime.Today.ToUniversalTime(), "今日")),

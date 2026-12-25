@@ -1,19 +1,21 @@
 cask "meltype" do
-  version "1.8.0-pre.2"
-  sha256 "de7c4efbfc3517e9d150b74838e3fc21ae53ee91659a8abbe4056f9981152c3b"
+  version "1.8.0"
+  sha256 "6e2c167c7f34bd6dd08ce5bfba79fa52aa9755426d2510a0ae6dff65472b305a"
 
-  url "https://github.com/yksr-melt/Meltype/releases/download/v1.8.0-pre.2/Meltype-#{version}-mac.zip"
+  url "https://github.com/meltype/Meltype/releases/download/v1.8.0/Meltype-#{version}-mac.zip"
   name "Meltype"
   desc "半角/全角を押さずに、日本語と英語をそのまま打てる日本語入力 (英単語は英字のまま、ローマ字は日本語に)"
-  homepage "https://github.com/yksr-melt/Meltype"
+  homepage "https://github.com/meltype/Meltype"
 
   livecheck do
     url :url
     strategy :github_latest
   end
 
+  conflicts_with cask: "meltype@pre"
+
   depends_on arch: :arm64
-  depends_on macos: :ventura
+  depends_on macos: :sonoma
 
   app "Meltype-mac/Meltype Settings.app"
 

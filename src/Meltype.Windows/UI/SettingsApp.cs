@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Meltype.UI;
 
@@ -11,6 +12,9 @@ namespace Meltype.UI;
 /// </summary>
 internal static class SettingsApp
 {
+    [DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+
+    /// <summary>設定アプリを起動する。もう開いていれば、起動した設定アプリが、開いている窓を前に出して終わる (Meltype.Settings の RunningWindow)。</summary>
     public static void Open(params string[] arguments)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "MeltypeSettings.exe");
@@ -18,7 +22,9 @@ internal static class SettingsApp
         {
             var start = new ProcessStartInfo(path) { UseShellExecute = false, WorkingDirectory = AppContext.BaseDirectory };
             foreach (var argument in arguments) start.ArgumentList.Add(argument);
-            Process.Start(start);
+            using var process = Process.Start(start)!;
+            // 前に出す権利は、クリックを受けた Meltype.exe にある。起動した設定アプリが、開いている窓を前に出せるように渡す
+            AllowSetForegroundWindow(process.Id);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or FileNotFoundException)
         {

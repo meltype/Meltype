@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Meltype.Config;
@@ -16,18 +16,17 @@ internal static class UserDictionaryPage
 {
     public const string Title = "ユーザー辞書";
 
-    // 同梱の語 (phrases.txt) は読まない。この画面で扱うのは userdict.txt の語だけ
+    // 同梱の語 (語の辞書の活用する語・dictionaries/special/cheap-zenzai-clone.txt・zenzai-guesses-wrong.txt) は読まない。この画面で扱うのは userdict.txt の語だけ
     private static UserDictionary Open() => new(AppPaths.UserDictionaryFile, builtIn: false);
 
-    /// <param name="newWord">登録欄に入れておく語と読み (Windows の単語の登録のホットキーで、選んでいた語)。</param>
-    public static Control Build(Window owner, UserWord? newWord = null)
+    public static Control Build(Window owner)
     {
         var typed = new TypedReading(AppPaths.DataDirectory);
 
-        var reading = new TextBox { PlaceholderText = "読み (ローマ字・ひらがな)", Width = 220, Text = newWord?.Reading };
+        var reading = new TextBox { PlaceholderText = "読み (ローマ字・ひらがな)", Width = 220 };
         var preview = Pages.Hint("");
         preview.VerticalAlignment = VerticalAlignment.Center;
-        var word = new TextBox { PlaceholderText = "単語", Width = 220, Text = newWord?.Word };
+        var word = new TextBox { PlaceholderText = "単語", Width = 220 };
         // 分類: 登録・取り込み・「分類を変える」で語に付ける名前 (Google 日本語入力の辞書を分ける使い方の代わり)
         var category = new AutoCompleteBox { PlaceholderText = "分類 (なくてもよい)", Width = 220, FilterMode = AutoCompleteFilterMode.Contains };
         const string AllCategories = "すべての分類";
@@ -35,12 +34,17 @@ internal static class UserDictionaryPage
         var categoryFilter = new ComboBox { MinWidth = 160 };
         var message = Pages.Message();
         var filter = new TextBox { PlaceholderText = "絞り込み (読み・単語)", Width = 220 };
-        var list = new ListBox
-        {
-            SelectionMode = SelectionMode.Multiple,
-            MaxHeight = 420,
-            ItemTemplate = new FuncDataTemplate<UserWord>((w, _) => new TextBlock { Text = w is null ? "" : $"{w.Reading}　→　{w.Word}" + (w.Category.Length > 0 ? $"　［{w.Category}］" : "") }),
-        };
+        // 欄の名前はプレースホルダーにしか無い。読み上げはプレースホルダーを名前として読まないので、同じ文字を名前にする
+        AutomationProperties.SetName(reading, "読み");
+        AutomationProperties.SetName(word, "単語");
+        AutomationProperties.SetName(category, "分類");
+        AutomationProperties.SetName(categoryFilter, "表示する分類");
+        AutomationProperties.SetName(filter, "絞り込み");
+        var list = Pages.List<UserWord>(420, w => Pages.ListRow(
+            new TextBlock { Text = w.Reading },
+            Pages.Hint("→"),
+            new TextBlock { Text = w.Word },
+            Pages.Hint(w.Category)));
         var count = Pages.Hint("");
         var editingHint = Pages.Hint("");
         UserWord? editing = null;
@@ -82,7 +86,14 @@ internal static class UserDictionaryPage
 
         var edit = new Button { Content = "編集" };
         var update = new Button { Content = "更新" };
+        // 登録を目立たせる: 読み・単語の欄の Enter と同じ操作 (編集中でも Enter は登録。元の語を変えるのは「更新」だけ)
+        var register = new Button { Content = "登録", Classes = { "accent" } };
         var cancel = new Button { Content = "編集を終了" };
+        register.Click += (_, e) =>
+        {
+            e.Handled = true;
+            Register();
+        };
         cancel.Click += (_, e) =>
         {
             e.Handled = true;
@@ -103,7 +114,7 @@ internal static class UserDictionaryPage
         {
             edit.IsEnabled = list.SelectedItems?.Count == 1;
             var kana = typed.ToHiragana(reading.Text ?? "").Trim();
-            var text = (word.Text ?? "").Trim();
+            var text = word.Text ?? "";
             update.IsEnabled = editing is { } target && CanUpdate(target, kana, text);
             cancel.IsVisible = editing is not null;
             editingHint.IsVisible = editing is not null;
@@ -111,7 +122,7 @@ internal static class UserDictionaryPage
         }
 
         static bool CanUpdate(UserWord target, string kana, string text) =>
-            kana.Length >= UserDictionary.MinRegisteredReadingLength && text.Length > 0
+            kana.Length >= UserDictionary.MinRegisteredReadingLength && !string.IsNullOrWhiteSpace(text)
             && (kana != target.Reading || text != target.Word);
 
         void EditSelected()
@@ -129,7 +140,7 @@ internal static class UserDictionaryPage
         {
             if (editing is not { } target) return;
             var kana = typed.ToHiragana(reading.Text ?? "").Trim();
-            var text = (word.Text ?? "").Trim();
+            var text = word.Text ?? "";
             if (!CanUpdate(target, kana, text)) return;
             if (Open().Edit(target, kana, text) is { } error)
             {
@@ -165,7 +176,7 @@ internal static class UserDictionaryPage
                 Pages.Show(message, error, error: true);
                 return;
             }
-            FinishEntry($"登録しました: {kana} → {(word.Text ?? "").Trim()}");
+            FinishEntry($"登録しました: {kana} → {word.Text ?? ""}");
         }
 
         void RemoveSelected()
@@ -238,9 +249,9 @@ internal static class UserDictionaryPage
             try
             {
                 var result = UserDictionaryFile.Parse(bytes);
-                // 取り込んだ語には、分類の欄の名前を付ける (辞書ファイルごとに分けられるように)
+                // 取り込んだ語には、分類の欄の名前を付ける (辞書ファイルごとに分けられるように)。欄が空なら、ファイルにある分類 (userdict.txt の 4 列目) のまま
                 var name = (category.Text ?? "").Trim();
-                var added = Open().AddRange(result.Words.Select(w => w with { Category = name }));
+                var added = Open().AddRange(result.Words.Select(w => name.Length > 0 ? w with { Category = name } : w));
                 var duplicates = result.Words.Count - added;
                 Pages.Show(message, $"{added} 語を登録しました。" + (duplicates > 0 ? $" 登録済みの語: {duplicates}。" : "") +
                     (result.Skipped > 0 ? $" 読みがかなでない・短すぎるなどで飛ばした行: {result.Skipped}。" : ""));
@@ -262,14 +273,14 @@ internal static class UserDictionaryPage
 
         Reload();
         RefreshButtons();
-        return Pages.Layout(Title, "登録した語は、読みを変換したときに候補の先頭に出ます。読みはローマ字でも打てます。分類を付けると、分類ごとに絞り込めます。",
+        return Pages.Layout(Title, "読みはローマ字でも打てます。",
             Pages.Card(
                 Pages.Row(reading, preview),
                 Pages.Row(word),
                 Pages.Row(category),
                 editingHint,
-                Pages.Row(update, cancel),
-                Pages.Row(SettingEditors.Button("登録", Register)),
+                // 登録・更新・編集を終了を 1 列に並べる (最小の窓でも、入力欄のすぐ下に見える)
+                Pages.Row(register, update, cancel),
                 message),
             Pages.Row(filter, categoryFilter, count),
             list,

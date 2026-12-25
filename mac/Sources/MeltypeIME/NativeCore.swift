@@ -9,11 +9,11 @@ private typealias CreateFunction = @convention(c) () -> UnsafeMutableRawPointer?
 private typealias DestroyFunction = @convention(c) (UnsafeMutableRawPointer?) -> Void
 private typealias HandleFunction = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?
 private typealias DataDirectoryFunction = @convention(c) () -> UnsafeMutablePointer<CChar>?
-private typealias ReportUrlFunction = @convention(c) (UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>?
 private typealias FreeFunction = @convention(c) (UnsafeMutableRawPointer?) -> Void
 private typealias ConversionReadyCallback = @convention(c) () -> Void
 private typealias SetConversionReadyFunction = @convention(c) (ConversionReadyCallback) -> Void
 private typealias StartKeyCountFunction = @convention(c) () -> Void
+private typealias TakeStartupScreenFunction = @convention(c) () -> Int32
 private typealias ShutdownFunction = @convention(c) () -> Void
 
 // ---- 本体から呼ばれる関数 ----
@@ -47,10 +47,8 @@ struct SessionResult: Decodable {
     let view: CompositionView?
 }
 
-/// キャレットの前の removeBefore (本体が照合済み) を消してから text を入れる
 struct TextEdit: Decodable {
     let text: String
-    let removeBefore: String?
     let moveCaretBack: Int?
 }
 
@@ -77,19 +75,16 @@ struct CandidateList: Decodable {
     let colors: [String?]?
     let numbered: Bool
     let selected: Int
-    /// 選んでいる候補の意味。候補で meaningDelayMs 止まったら注釈に出す
+    /// 選んでいる候補の意味。注釈に出す
     let selectedMeaning: String?
-    let meaningDelayMs: Int
 
-    init(items: [String], notes: [String?], colors: [String?]? = nil, numbered: Bool, selected: Int,
-         selectedMeaning: String?, meaningDelayMs: Int) {
+    init(items: [String], notes: [String?], colors: [String?]? = nil, numbered: Bool, selected: Int, selectedMeaning: String?) {
         self.items = items
         self.notes = notes
         self.colors = colors
         self.numbered = numbered
         self.selected = selected
         self.selectedMeaning = selectedMeaning
-        self.meaningDelayMs = meaningDelayMs
     }
 }
 
@@ -103,10 +98,10 @@ final class NativeCore {
     private let destroyFunction: DestroyFunction?
     private let handleFunction: HandleFunction?
     private let dataDirectoryFunction: DataDirectoryFunction?
-    private let reportUrlFunction: ReportUrlFunction?
     private let freeFunction: FreeFunction?
     private let setConversionReadyFunction: SetConversionReadyFunction?
     private let startKeyCountFunction: StartKeyCountFunction?
+    private let takeStartupScreenFunction: TakeStartupScreenFunction?
     private let shutdownFunction: ShutdownFunction?
 
     private init() {
@@ -126,14 +121,14 @@ final class NativeCore {
         destroyFunction = symbol("meltype_ime_destroy", as: DestroyFunction.self)
         handleFunction = symbol("meltype_ime_handle", as: HandleFunction.self)
         dataDirectoryFunction = symbol("meltype_data_directory", as: DataDirectoryFunction.self)
-        reportUrlFunction = symbol("meltype_report_url", as: ReportUrlFunction.self)
         freeFunction = symbol("meltype_free", as: FreeFunction.self)
         setConversionReadyFunction = symbol("meltype_set_conversion_ready", as: SetConversionReadyFunction.self)
         startKeyCountFunction = symbol("meltype_start_key_count", as: StartKeyCountFunction.self)
+        takeStartupScreenFunction = symbol("meltype_take_startup_screen", as: TakeStartupScreenFunction.self)
         shutdownFunction = symbol("meltype_shutdown", as: ShutdownFunction.self)
     }
 
-    /// 変換エンジンを用意する。Mozc のヘルパー (mozc/) と Zenzai (zenzai/) は Contents/Resources に置く (build.sh)。
+    /// 変換エンジンを用意する。Mozc (mozc_server) (mozc/) と Zenzai (zenzai/) は Contents/Resources に置く (build.sh)。
     func initialize() {
         guard let initFunction else { return }
         let resources = Bundle.main.resourcePath ?? ""
@@ -155,6 +150,15 @@ final class NativeCore {
     /// 打鍵数を数え始める。
     func startKeyCount() {
         startKeyCountFunction?()
+    }
+
+    /// 起動したときに設定アプリで出す画面の引数 (使い方は --welcome、この版のリリースノートは --release-notes。出す画面が無ければ nil)。出したことにする。
+    func takeStartupScreen() -> String? {
+        switch takeStartupScreenFunction?() ?? 0 {
+        case 1: "--welcome"
+        case 2: "--release-notes"
+        default: nil
+        }
     }
 
     /// 入力欄 (Input Method Kit のクライアント) ごとの本体 (ImeHost)。
@@ -182,12 +186,5 @@ final class NativeCore {
         guard let pointer = dataDirectoryFunction?() else { return nil }
         defer { freeFunction?(pointer) }
         return String(cString: pointer)
-    }
-
-    /// 不具合報告を開く URL (OS・版・実行環境を入れたもの)。
-    var reportUrl: URL? {
-        guard let pointer = "Mac".withCString({ reportUrlFunction?($0) }) else { return nil }
-        defer { freeFunction?(pointer) }
-        return URL(string: String(cString: pointer))
     }
 }

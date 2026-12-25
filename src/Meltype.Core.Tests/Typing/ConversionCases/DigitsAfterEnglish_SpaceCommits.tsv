@@ -1,0 +1,9 @@
+# Issue #3187: 英語の後ろの数字 (間の . も含む) の後の Space は、変換せずに空白を入れる
+T3 Code	T3 Code
+MP3	MP3
+Base64	Base64
+IPv4	IPv4
+Web2.0 Code	Web2.0 Code
+Python3.12	Python3.12
+sample3ko	sample3個
+dai3kai	第3回

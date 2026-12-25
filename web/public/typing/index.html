@@ -38,16 +38,7 @@
         <svg class="ic"><use href="/assets/img/icons.svg#i-menu"/></svg>
         <span class="sr-only">メニュー</span>
       </button>
-      <nav class="site-nav" id="site-nav" aria-label="サイト内の移動" data-nav>
-        <a href="/#features">できること</a>
-        <a href="/#install">インストール</a>
-        <a href="/guide/">使い方ガイド</a>
-        <a class="is-current" href="/typing/" aria-current="page">タイピング</a>
-        <a class="nav-report" href="/report/">問題を報告する</a>
-        <a class="btn btn-small" href="https://github.com/yksr-melt/Meltype/releases/latest">
-          <svg class="ic"><use href="/assets/img/icons.svg#i-download"/></svg>ダウンロード
-        </a>
-      </nav>
+      <nav class="site-nav" id="site-nav" aria-label="サイト内の移動" data-nav data-site-nav></nav>
     </div>
   </header>
 
@@ -143,7 +134,7 @@
         <form class="typing-send" novalidate data-send>
           <h3>打った記録を調査に送る</h3>
           <p>送ると、ローマ字入力の打ち間違いの調査に使われます。送らなくても、このまま続けて遊べます。</p>
-          <p>この調査は雪代 (Yukishiro) が Meltype のために行います。データの扱いについてのお問い合わせは、Meltype の <a href="https://discord.gg/y44wBbBgHt">Discord</a> か <a href="https://github.com/yksr-melt/Meltype/issues">GitHub の Issue</a> へどうぞ (データを消してほしいなど、人に見られたくないお問い合わせは Discord の DM で)。</p>
+          <p>この調査は雪代 (Yukishiro) が Meltype のために行います。データの扱いについてのお問い合わせは、Meltype の <a href="https://discord.gg/y44wBbBgHt">Discord</a> か <a href="https://github.com/meltype/Meltype/issues">GitHub の Issue</a> へどうぞ (人に見られたくないお問い合わせは Discord の DM で)。</p>
           <div class="typing-terms">
             <h4>送るもの</h4>
             <ul>
@@ -157,6 +148,7 @@
               <li>名前・メールアドレス・アカウントは送りません。押したキーはそのまま残るので、お手本と関係ない文字は打たないでください</li>
               <li>IP アドレスはハッシュにして、回数の制限にだけ使い、1 日で消します。調査のデータには入れません</li>
               <li>Meltype の打ち間違いの直し方・変換を良くするために使います。研究用のデータとして <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja">CC BY-SA 4.0</a> で公開することがあり、そのときも参加ごとのランダムな番号のほかに、人を特定するための手がかりは入れません</li>
+              <li>送った記録は、期限を決めずに残します。送ったのと同じブラウザーで、このページの下の「送った記録を消す」からいつでも消せます。別のブラウザーを使う場合や、ブラウザーのデータを消した場合は、このボタンでは消せません。お問い合わせを受けても、どの記録がご本人のものか確認できず、消せないことがあります。研究用に公開したデータは、公開したあとに消しても公開した分には残ります</li>
             </ul>
             <p class="hint">18 歳未満の方は、おうちの人に話してから送ってください。</p>
           </div>
@@ -186,27 +178,15 @@
       </section>
 
       <div class="typing-foot">
-        <p>調査のデータの扱いは、Meltype の <a href="https://github.com/yksr-melt/Meltype/blob/main/web/README.md">web/README.md</a> にも書いてあります。</p>
+        <p>調査のデータの扱いは、Meltype の <a href="https://github.com/meltype/Meltype/blob/main/web/README.md">web/README.md</a> にも書いてあります。</p>
+        <p hidden data-forget-wrap>
+          <button class="btn btn-ghost btn-small" type="button" data-forget>送った記録を消す</button>
+        </p>
+        <p role="status" aria-live="polite" data-forget-status></p>
       </div>
     </div>
   </main>
 
-  <footer class="site-footer">
-    <div class="wrap footer-inner">
-      <div class="footer-brand">
-        <img src="/assets/img/logo-small.png" alt="Meltype" width="120" height="60">
-        <p>雪解けのように、半角/全角の壁を溶かす日本語入力。</p>
-      </div>
-      <ul class="footer-links">
-        <li><a href="https://github.com/yksr-melt/Meltype">GitHub</a></li>
-        <li><a href="https://github.com/yksr-melt/Meltype/releases">Releases</a></li>
-        <li><a href="https://discord.gg/y44wBbBgHt">Discord</a></li>
-        <li><a href="https://github.com/sponsors/yksr-melt">応援する</a></li>
-        <li><a href="/typing/">タイピング</a></li>
-        <li><a href="/report/">問題を報告する</a></li>
-      </ul>
-      <p class="footer-copy">Copyright (C) 2026 雪代 / Yukishiro・GPL-3.0・Logo by <a href="https://github.com/Crysta1221">@Crysta1221</a></p>
-    </div>
-  </footer>
+  <footer class="site-footer" data-site-footer></footer>
 </body>
 </html>

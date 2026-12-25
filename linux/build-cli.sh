@@ -4,7 +4,7 @@
 #
 # WSL / Linux (Ubuntu・Debian・Fedora) の CLI から Meltype をビルドするための入口。
 #   linux/build-cli.sh --setup --test --package
-#   linux/build-cli.sh --install
+#   linux/build-cli.sh --install   # ビルドして apt・dnf で入れる
 # From any directory in Ubuntu/WSL:
 #   bash "$HOME/Meltype/linux/build-cli.sh" --setup --all
 # Subsequent builds:
@@ -31,10 +31,11 @@ Usage: linux/build-cli.sh [options]
 Options:
   --setup                 Install build dependencies with apt (Ubuntu, Debian, WSL) or dnf (Fedora).
   --test                  Run Meltype.Core.Tests.
-  --mozc                  Build the Linux Mozc helper.
-  --build                 Build the Mozc helper and Linux package.
-  --package               Build linux/build/Meltype-linux.
-  --install               Build a .deb (apt) or .rpm (dnf) from linux/build/Meltype-linux and install it.
+  --mozc                  Build the Linux mozc_server.
+  --build                 Build mozc_server and the Linux package.
+  --package               Build linux/build/Meltype-linux (mozc_server only when missing or built from another
+                          mozc.patch or MOZC_COMMIT, llama-server only when missing).
+  --install               Run --package, then build a .deb (apt) or .rpm (dnf) from it and install it.
   --all                   Run --test --mozc --package. This is the default.
   --mozc-source DIR       Mozc checkout directory. Default: ~/mozc.
   --bazel-cache DIR       Optional Bazel disk cache directory.
@@ -62,7 +63,7 @@ while [[ $# -gt 0 ]]; do
         --mozc) build_mozc=1; all=0 ;;
         --build) build_mozc=1; package=1; all=0 ;;
         --package) package=1; all=0 ;;
-        --install) install=1; all=0 ;;
+        --install) package=1; install=1; all=0 ;;
         --all) all=1 ;;
         --mozc-source)
             [[ $# -ge 2 ]] || { echo "--mozc-source needs a directory" >&2; exit 1; }
@@ -84,6 +85,12 @@ if [[ $all -eq 1 ]]; then
     test_core=1
     build_mozc=1
     package=1
+fi
+# mozc_server は、無いときと、ビルドした mozc.patch・MOZC_COMMIT (build-mozc.sh が隣に置く写し) が今のものと違うときだけビルドする (--mozc・--build は作り直す)
+mozc_out="$root/native/mozc/bin/linux"
+if [[ $package -eq 1 ]] && ! { [[ -x "$mozc_out/mozc_server" && -f "$mozc_out/mozc.data" ]] &&
+    cmp -s "$root/native/mozc/mozc.patch" "$mozc_out/mozc.patch" && cmp -s "$root/native/mozc/MOZC_COMMIT" "$mozc_out/MOZC_COMMIT"; }; then
+    build_mozc=1
 fi
 
 if [[ "$(uname -s)" != Linux ]]; then
@@ -136,15 +143,28 @@ if [[ $setup -eq 1 ]]; then
         export PATH="$HOME/.dotnet:$PATH"
     fi
     if ! command -v bazel >/dev/null 2>&1; then
+        # CI の .github/actions/linux-mozc と同じ Bazelisk の版・SHA-256 を使う。
         case "$(uname -m)" in
-            x86_64) bazelisk_arch=amd64 ;;
-            aarch64|arm64) bazelisk_arch=arm64 ;;
+            x86_64)
+                bazelisk_arch=amd64
+                bazelisk_sha256=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
+                ;;
+            aarch64|arm64)
+                bazelisk_arch=arm64
+                bazelisk_sha256=e20e8b0f4f240091b7a55bf17b9398bd4f40ee70ae0208dff95dd4c445fb4010
+                ;;
             *) echo "Unsupported CPU for automatic Bazelisk install: $(uname -m)" >&2; exit 1 ;;
         esac
         mkdir -p "$HOME/.local/bin"
-        curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-${bazelisk_arch}" \
-            -o "$HOME/.local/bin/bazel"
-        chmod +x "$HOME/.local/bin/bazel"
+        (
+            bazelisk_tmp="$(mktemp -d "$HOME/.local/bin/.bazelisk.XXXXXX")"
+            trap 'rm -rf "$bazelisk_tmp"' EXIT
+            cd "$bazelisk_tmp"
+            curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/download/v1.29.0/bazelisk-linux-${bazelisk_arch}" -o bazel
+            printf '%s  bazel\n' "$bazelisk_sha256" | sha256sum -c -
+            chmod +x bazel
+            mv -T bazel "$HOME/.local/bin/bazel"
+        )
         export PATH="$HOME/.local/bin:$PATH"
         echo 'Add this to your shell profile if bazel is still not found:'
         echo '  export PATH="$HOME/.local/bin:$PATH"'
@@ -162,9 +182,9 @@ if [[ $build_mozc -eq 1 ]]; then
     need clang
     need bazel
     if [[ -n "$bazel_cache" ]]; then
-        bash "$root/native/mozc/build-mozc-helper.sh" "$mozc_source" "$bazel_cache"
+        bash "$root/native/mozc/build-mozc.sh" "$mozc_source" "$bazel_cache"
     else
-        bash "$root/native/mozc/build-mozc-helper.sh" "$mozc_source"
+        bash "$root/native/mozc/build-mozc.sh" "$mozc_source"
     fi
 fi
 
@@ -182,10 +202,6 @@ if [[ $package -eq 1 ]]; then
 fi
 
 if [[ $install -eq 1 ]]; then
-    if [[ ! -f "$root/linux/build/Meltype-linux/libMeltypeNative.so" ]]; then
-        echo "Build output is missing. Run linux/build-cli.sh --package first." >&2
-        exit 1
-    fi
     # 同じ版のまま入れ直しても更新として入るように、+dev.<日時> を付ける (同じ版のリリース版よりも新しい扱いになる)
     version="$(sed -n 's|.*<version>\(.*\)</version>.*|\1|p' "$root/linux/build/Meltype-linux/meltype.xml" | head -n 1)+dev.$(date +%Y%m%d%H%M%S)"
     case "$distro" in

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+# バージョンを固定する: コンパイラーが変わると DLL の中身 (SHA-256) が変わり、インストールのたびに Meltype IME を登録し直す (UAC を出す)
+# 1.98.0 より前のバージョンは使わない: スレッドローカルの破棄に TLS コールバックを使い、ARM64X の DLL では ARM64 のコールバックが
+# x64 用の入口なしで TLS ディレクトリに入る。ARM64 の Windows で x64 のアプリが読み込むと、ARM64 の命令を x64 として実行して落ちる (#3384)。
+# 1.98.0 からは FLS で破棄し、TLS コールバックを作らない (rust-lang/rust#148799)
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-msvc", "i686-pc-windows-msvc", "aarch64-pc-windows-msvc", "arm64ec-pc-windows-msvc"]

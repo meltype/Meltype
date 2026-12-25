@@ -2,9 +2,21 @@
 // Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.app.AppOpsManager
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.Settings as SystemSettings
+import android.view.inputmethod.InputContentInfo
+import android.widget.Toast
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
 import java.lang.ref.WeakReference
@@ -13,6 +25,7 @@ import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -21,12 +34,31 @@ import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.text.InputType
+import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.view.Gravity
+import app.meltype.keyboard.clipboard.ClipboardAccess
+import app.meltype.keyboard.clipboard.ClipboardAccessState
+import app.meltype.keyboard.clipboard.ClipboardCleanupJob
+import app.meltype.keyboard.clipboard.ClipboardContentProvider
+import app.meltype.keyboard.clipboard.ClipboardEditorActivity
+import app.meltype.keyboard.clipboard.ClipboardFieldState
+import app.meltype.keyboard.clipboard.ClipboardMedia
+import app.meltype.keyboard.clipboard.ClipboardState
+import app.meltype.keyboard.clipboard.ClipboardFieldSession
+import app.meltype.keyboard.clipboard.ClipboardIconView
+import app.meltype.keyboard.clipboard.ClipboardPanelView
+import app.meltype.keyboard.clipboard.ClipboardPill
+import app.meltype.keyboard.clipboard.ClipboardPillGate
+import app.meltype.keyboard.clipboard.HistoryClip
+import app.meltype.keyboard.clipboard.clipboardPillThumbnailPx
+import app.meltype.keyboard.clipboard.decodeClipboardThumbnail
 import app.meltype.keyboard.core.CaretWatch
 import app.meltype.keyboard.core.CoreInputAdapter
 import app.meltype.keyboard.core.CoreMozcCallbacks
@@ -39,13 +71,20 @@ import app.meltype.keyboard.emoji.EmojiCatalog
 import app.meltype.keyboard.emoji.EmojiPanelView
 import app.meltype.keyboard.emoji.EmojiRecentsStore
 import app.meltype.keyboard.emoji.PrefsStore
+import app.meltype.keyboard.input.AnchorRect
 import app.meltype.keyboard.input.Direction
 import app.meltype.keyboard.input.EditorBridge
 import app.meltype.keyboard.input.FieldPolicy
+import app.meltype.keyboard.input.HardwareKeyAction
+import app.meltype.keyboard.input.HardwareKeyMapper
+import app.meltype.keyboard.input.HardwareKeyboardSession
+import app.meltype.keyboard.input.ImePresentation
 import app.meltype.keyboard.input.ShiftState
 import app.meltype.keyboard.input.enterAction
 import app.meltype.keyboard.input.enterKind
+import app.meltype.keyboard.input.extractAnchorFromCursorInfo
 import app.meltype.keyboard.input.fieldPolicy
+import app.meltype.keyboard.input.stableCompositionAnchor
 import app.meltype.keyboard.layout.KeyAction
 import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.LayoutNavigator
@@ -54,6 +93,10 @@ import app.meltype.keyboard.layout.withoutEmoji
 import app.meltype.keyboard.layout.ScreenCoordinator
 import app.meltype.keyboard.view.BottomInsets
 import app.meltype.keyboard.view.CandidateBarView
+import app.meltype.keyboard.view.FloatingMenuAction
+import app.meltype.keyboard.view.FloatingMenuPopup
+import app.meltype.keyboard.view.FloatingModeButton
+import app.meltype.keyboard.view.HardwareCompositionPopup
 import app.meltype.keyboard.view.KeyListener
 import app.meltype.keyboard.view.KeyboardView
 import app.meltype.keyboard.view.LanguagePickerPopup
@@ -67,6 +110,7 @@ import app.meltype.keyboard.mozc.MozcEngine
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.UUID
 
 /**
  * Android の入力フロント。日本語 QWERTY の入力判断は Meltype.Core/Ime が行う。
@@ -85,7 +129,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private val caretWatch = CaretWatch()
     // 変換中に選んでいる文節には、キーボードの強調の色を薄く敷く (区切りを伸び縮みさせると、どこまでかが見える)。
     private val coreInput = CoreInputAdapter(caretWatch, { currentInputConnection }) {
-        (Palette.of(this).accent and 0x00FFFFFF) or 0x59000000
+        Palette.of(this).clauseHighlight
     }
     private var core: MeltypeCoreHost? = null
     private var nativeCoreUnavailable = false
@@ -117,7 +161,14 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun fieldFacts(): ImeFieldFacts {
         val start = System.nanoTime()
         // パスワード欄の文字は読まない (Core はパスワード欄を受け持たず、文字も使わない)。
-        return coreInput.field(fieldTraits, fieldApp, fieldReadable && !policy.isPassword, selected = selStart != selEnd).also {
+        return coreInput.field(
+            fieldTraits,
+            fieldApp,
+            fieldReadable && !policy.isPassword,
+            selected = selStart != selEnd,
+            // 最後の日本語文節のライブ変換候補は、画面キーボードの候補バーで使う (#2609)。
+            showTypingCandidates = hardwareSession.presentation == ImePresentation.SOFT_KEYBOARD,
+        ).also {
             if (PerfLog.enabled) PerfLog.event("field", (System.nanoTime() - start) / 1000, it.before?.length ?: -1)
         }
     }
@@ -138,8 +189,12 @@ class KeyboardService : InputMethodService(), KeyListener {
         return try {
             val response = instance.handle(event)
                 ?: throw IllegalStateException("Native Core returned no output")
+            val previousView = coreInput.view
             val consumed = coreInput.apply(response)
+            if (coreInput.view == null) clearCursorAnchor()
             candidateBar?.show(coreInput.candidates, coreInput.selected)
+            floatingModeButton?.japanese = coreInput.japanese
+            refreshHardwareCompositionPopup(updateContent = coreInput.view != previousView)
             // The letters page shows the Core's language mode.
             if (nav.japanese != coreInput.japanese) {
                 nav.japanese = coreInput.japanese
@@ -166,6 +221,24 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun coreVirtualKey(vk: Int, shift: Boolean = false): Boolean {
         val instance = coreHost() ?: return false
         return coreSend(instance, ImeJson.virtualKey(vk, fieldFacts(), shift))
+    }
+
+    /** 物理キーボードのキーを Core (ImeHost) へ送る。消費した場合は true。 */
+    private fun handleHardwareCoreKey(action: HardwareKeyAction.CoreKey): Boolean {
+        val instance = coreHost() ?: return false
+        val event = ImeJson.hardwareKey(
+            vk = action.vk,
+            ch = action.ch,
+            scanCode = action.scanCode,
+            shift = action.shift,
+            ctrl = action.ctrl,
+            alt = action.alt,
+            command = action.command,
+            capsLock = action.capsLock,
+            repeat = action.repeat,
+            field = fieldFacts(),
+        )
+        return coreSend(instance, event)
     }
 
     /** An event that changes the language mode (あa, the language menu). */
@@ -210,6 +283,7 @@ class KeyboardService : InputMethodService(), KeyListener {
      */
     private fun caretMovedOutside() {
         outsideCaretMoves++
+        clearCursorAnchor()
         val instance = core ?: return
         if (coreInput.composing) {
             currentInputConnection?.finishComposingText()
@@ -281,10 +355,67 @@ class KeyboardService : InputMethodService(), KeyListener {
     internal fun candidateBarForSmokeTest(): CandidateBarView? = candidateBar
 
     private val languagePopup by lazy { LanguagePickerPopup(this) }
+    private val floatingMenuPopup by lazy { FloatingMenuPopup(this) }
+    private val hardwareCompositionPopup by lazy { HardwareCompositionPopup(this, ::onHardwareCandidatePicked) }
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
     private var emojiPanel: EmojiPanelView? = null
+
+    private var normalKeyboard: View? = null
+    private var keyboardSurface: View? = null
+    private var clipboardPanel: ClipboardPanelView? = null
+    private data class PillPreview(val clip: HistoryClip, val thumbnail: Bitmap?, val expiresAtMs: Long)
+    private var pillPreview: PillPreview? = null
+    // 端末のスリープ中は Handler のタイマーが進まないため、再描画時も Core が指定した表示期限に従う。
+    private val currentPill get() = pillPreview?.takeIf { it.expiresAtMs > System.currentTimeMillis() }
+    private val clipboardAccess by lazy { ClipboardAccess.get(this) }
+    @Volatile private var clipboardOsDenied = false
+    @Volatile private var clipboardSecurityDenied = false
+    @Volatile private var clipboardOsGeneration = 0L
+    @Volatile private var clipboardDestroyed = false
+    private var clipboardOpening = 0
+    private val clipboardAccessListener: () -> Unit = ::clipboardAccessChanged
+    private val clipboardOsListener = AppOpsManager.OnOpChangedListener { _, _ ->
+        mainHandler.post {
+            if (!clipboardDestroyed) {
+                clipboardOsGeneration++
+                clipboardOsDenied = !clipboardAccess.isOsAccessAllowed()
+                clipboardSecurityDenied = false
+                clipboardAccessChanged()
+            }
+        }
+    }
+    private var clipboardButton: ClipboardIconView? = null
+    // onStartInput は onStartInputView より先に来る。履歴の通知はその間にも届くので、Core の表示用の欄とは別に追う。
+    private val clipboardFieldSession = ClipboardFieldSession()
+    private val clipboardField get() = clipboardFieldSession.field
+    private val clipboardPillGate = ClipboardPillGate()
+    private val clipboardPillExpiry = Runnable {
+        pillPreview = null
+        refreshClipboardPill()
+    }
+    private var topEdgeHighlight: KeyboardTopEdgeHighlight? = null
+    private var floatingContainer: LinearLayout? = null
+    private var floatingModeButton: FloatingModeButton? = null
+    private var lastUiMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private val emojiRecents by lazy { EmojiRecentsStore(PrefsStore(this, "emoji")) }
+
+    private val hardwareSession = HardwareKeyboardSession()
+    private enum class FieldBinding { NONE, HARDWARE, INPUT_VIEW }
+    private var fieldBinding = FieldBinding.NONE
+
+    // 押下をすべて消費したキーだけ解放も消費する。キーの組は入力欄をまたぐことがある。
+    private val consumedHardwareKeys = mutableSetOf<Pair<Int, Int>>()
+    private sealed interface AltPress {
+        val vk: Int
+        data class Alone(override val vk: Int) : AltPress
+        data class Interrupted(override val vk: Int) : AltPress
+    }
+    private var altPress: AltPress? = null
+
+    private data class CursorReport(val info: CursorAnchorInfo, val anchor: AnchorRect? = null)
+    private data class CursorUpdates(val connection: InputConnection, val report: CursorReport? = null)
+    private var cursorUpdates: CursorUpdates? = null
 
     private var policy = FieldPolicy(emptyList(), symbols = false)
     private var imeOptions = 0
@@ -316,11 +447,25 @@ class KeyboardService : InputMethodService(), KeyListener {
     internal fun activeKeysForSmokeTest(): KeyboardView? =
         keyboardView?.takeIf { it.isAttachedToWindow && it.isShown && it.width > 0 && it.height > 0 }
 
+    private fun isHardwareKeyboardConnected(): Boolean {
+        val cfg = resources.configuration
+        return HardwareKeyMapper.isHardwareKeyboardConnected(cfg.keyboard, cfg.hardKeyboardHidden)
+    }
+
     override fun onCreate() {
         super.onCreate()
+        lastUiMode = resources.configuration.uiMode
         activeForSmokeTest = WeakReference(this)
         createdAtNanos = System.nanoTime()
         active = WeakReference(this)
+        clipboardAccess.addListener(clipboardAccessListener)
+        clipboardAccess.watchOsPermission(clipboardOsListener)
+        clipboardOsDenied = !clipboardAccess.isOsAccessAllowed()
+        clipboardAccess.initialize()
+        clipboardManager = getSystemService(ClipboardManager::class.java)
+        clipboardManager?.addPrimaryClipChangedListener(clipboardListener)
+        ClipboardCleanupJob.ensureScheduled(this)
+        updateLatestClipboard()
         Settings(this).registerChangeListener(settingsListener)
         // 辞書を写すので時間がかかる。開き終わるまで、Core の変換は待つ。
         val mozc = mozc(this)
@@ -330,20 +475,123 @@ class KeyboardService : InputMethodService(), KeyListener {
     // 設定が変わったら、開いているキーボードにもすぐ効かせる。弱い参照で持たれるので、フィールドで握る。
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         showLayout()
+        syncPresentation()
     }
 
     override fun onDestroy() {
         if (activeForSmokeTest?.get() === this) activeForSmokeTest = null
         if (active?.get() === this) active = null
+        clipboardDestroyed = true
+        mainHandler.removeCallbacks(clipboardPillExpiry)
+        clipboardAccess.removeListener(clipboardAccessListener)
+        clipboardAccess.stopWatchingOsPermission(clipboardOsListener)
+        applyClipboardFieldTransition(clipboardFieldSession.onFinishInput())
+        clipboardManager?.removePrimaryClipChangedListener(clipboardListener)
         Settings(this).unregisterChangeListener(settingsListener)
+        stopCursorUpdates()
         languagePopup.dismiss()
+        floatingMenuPopup.dismiss()
+        hardwareCompositionPopup.dismiss()
+        consumedHardwareKeys.clear()
+        altPress = null
         discardCore()
         worker.shutdown()
         super.onDestroy()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val nightModeChanged = Palette.nightModeChanged(lastUiMode, newConfig.uiMode)
+        lastUiMode = newConfig.uiMode
+        val palette = Palette.of(newConfig)
+        val connected = HardwareKeyMapper.isHardwareKeyboardConnected(newConfig.keyboard, newConfig.hardKeyboardHidden)
+        hardwareSession.onHardwareConnectionChanged(connected)
+        stopCursorUpdates()
+        if (nightModeChanged) {
+            languagePopup.dismiss()
+            floatingMenuPopup.dismiss()
+            applyPaletteToViews(palette)
+            if (nativeCoreUnavailable) {
+                setInputView(buildEmergencyKeyboardView(palette))
+                return
+            }
+        }
+        updateInputViewShown()
+        syncPresentation(forceWindowUpdate = nightModeChanged, palette = palette)
+    }
+
+    private fun applyPaletteToViews(palette: Palette) {
+        keyboardView?.applyPalette(palette)
+        candidateBar?.applyPalette(palette)
+        emojiPanel?.applyPalette(palette)
+        clipboardPanel?.applyPalette(palette)
+        clipboardButton?.setIconColor(palette.text)
+        topEdgeHighlight?.applyPalette(palette)
+        floatingModeButton?.applyPalette(palette)
+    }
+
+    override fun onWindowHidden() {
+        clipboardPillGate.closed()
+        applyClipboardFieldTransition(clipboardFieldSession.onFinishInputView())
+        floatingMenuPopup.dismiss()
+        hardwareCompositionPopup.dismiss()
+        stopCursorUpdates()
+        super.onWindowHidden()
+    }
+
+    override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo) {
+        super.onUpdateCursorAnchorInfo(cursorAnchorInfo)
+        val updates = cursorUpdates ?: return
+        cursorUpdates = updates.copy(report = CursorReport(cursorAnchorInfo, updates.report?.anchor))
+        refreshHardwareCompositionPopup()
+    }
+
+    /**
+     * 物理キーボード接続中も、入力前の画面キーボードと入力後のフローティング UI を出せるようにする。
+     */
+    override fun onEvaluateInputViewShown(): Boolean {
+        return super.onEvaluateInputViewShown() || wantsHardwareInputView()
+    }
+
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
+        // Android は物理キーボード接続中の暗黙的な表示要求をここでも拒否する。
+        // Meltype では入力前のキーと入力後のフローティング UI の両方に同じウィンドウを使う。
+        return super.onShowInputRequested(flags, configChange) || wantsHardwareInputView()
+    }
+
+    private fun wantsHardwareInputView(): Boolean =
+        hardwareSession.presentation == ImePresentation.FLOATING_COMPACT || isHardwareKeyboardConnected()
+
     /** 横向きでも入力欄を全画面にしない（アプリの画面を見ながら打てるようにする）。 */
     override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (nativeCoreUnavailable || hardwareSession.presentation != ImePresentation.FLOATING_COMPACT) return
+        val decorHeight = window?.window?.decorView?.height ?: 0
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.setEmpty()
+        var visibleTop = decorHeight
+        addTouchableView(outInsets, floatingModeButton)?.let { top -> visibleTop = minOf(visibleTop, top) }
+        // adjustResize と adjustPan のどちらでも、画面下部の入力欄をフローティングボタンの上に保つ。
+        // 変換候補・ローマ字は独立した PopupWindow でキャレット付近に出すため、ここではアプリの余白を揺らさない。
+        outInsets.contentTopInsets = visibleTop
+        outInsets.visibleTopInsets = visibleTop
+    }
+
+    private fun addTouchableView(outInsets: Insets, view: View?): Int? {
+        if (view == null || view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) return null
+        val loc = IntArray(2)
+        view.getLocationInWindow(loc)
+        outInsets.touchableRegion.op(
+            loc[0],
+            loc[1],
+            loc[0] + view.width,
+            loc[1] + view.height,
+            Region.Op.UNION,
+        )
+        return loc[1]
+    }
 
     override fun onCreateInputView(): View = try {
         if (nativeCoreUnavailable) buildEmergencyKeyboardView() else buildNormalKeyboardView()
@@ -368,23 +616,24 @@ class KeyboardService : InputMethodService(), KeyListener {
     /** No native converter or keyboard assets are used in this emergency UI. */
     internal fun emergencyKeyboardForSmokeTest(): View = buildEmergencyKeyboardView()
 
-    private fun buildEmergencyKeyboardView(): View {
+    private fun buildEmergencyKeyboardView(palette: Palette = Palette.of(this)): View {
         val pad = (16 * resources.displayMetrics.density).toInt()
+        styleNavigationBar(palette.solidBackground)
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(palette.solidBackground)
             addView(TextView(this@KeyboardService).apply {
                 text = "Meltype を起動できませんでした"
                 textSize = 16f
-                setTextColor(Color.BLACK)
+                setTextColor(palette.text)
             })
             addView(TextView(this@KeyboardService).apply {
                 text = "別のキーボードに切り替える"
                 contentDescription = text
                 gravity = Gravity.CENTER
                 textSize = 16f
-                setTextColor(Color.BLUE)
+                setTextColor(palette.accent)
                 minimumHeight = (48 * resources.displayMetrics.density).toInt()
                 isClickable = true
                 isFocusable = true
@@ -393,13 +642,28 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
     }
 
+    private fun onCandidatePicked(index: Int) {
+        val instance = core
+        val choice = coreInput.choices.getOrNull(index)
+        if (instance != null && choice != null) {
+            coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts(), commitThroughClause = true))
+        }
+        clipboardPillGate.edited()
+        refreshClipboardPill()
+    }
+
+    /** 物理キーボード用候補ポップアップからのタップ選択（デスクトップ版と同じく commitThroughClause = false）。 */
+    private fun onHardwareCandidatePicked(nativeIndex: Int) {
+        val instance = core ?: return
+        coreSend(instance, ImeJson.candidateClicked(nativeIndex, fieldFacts(), commitThroughClause = false))
+    }
+
     private fun buildNormalKeyboardView(): View {
         val start = System.nanoTime()
-        val bar = CandidateBarView(this).also { it.onPick = { index ->
-            val instance = core
-            val choice = coreInput.choices.getOrNull(index)
-            if (instance != null && choice != null) coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts()))
-        } }
+        val bar = CandidateBarView(this).apply {
+            onPick = ::onCandidatePicked
+            onClipboardPick = { currentPill?.clip?.let(::pasteClipboardItem) }
+        }
         val keys = KeyboardView(this).also { it.listener = this }
         // 絵文字の画面は、開いているあいだ、候補バーとキーの代わりに同じ場所に出る（高さは同じ）。
         val emoji = EmojiPanelView(this).also {
@@ -410,29 +674,126 @@ class KeyboardService : InputMethodService(), KeyListener {
         keyboardView = keys
         emojiPanel = emoji
         showLayout()
-        val background = Palette.of(this).background
-        styleNavigationBar(background)
-        ImeGlassSurface.configureWindow(window?.window, this)
+        val density = resources.displayMetrics.density
+        fun dp(number: Int) = (number * density + 0.5f).toInt()
+        val clipboardButtonLayout = LinearLayout.LayoutParams(dp(50), dp(46)).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val row = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // ボタンの表示で候補の幅が変わっても、高さと余白はキーと同じキーボード全幅を基準にする。
+                bar.sizeForKeyboardWidth(MeasureSpec.getSize(widthMeasureSpec))
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(bar, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(ClipboardIconView(this@KeyboardService, "clipboard", Palette.of(this@KeyboardService).text).apply {
+                contentDescription = "クリップボード履歴"
+                isClickable = true
+                isFocusable = true
+                visibility = if (clipboardFieldSession.showsClipboardButton) View.VISIBLE else View.GONE
+                setOnClickListener { openClipboardPanel() }
+                clipboardButton = this
+            }, clipboardButtonLayout)
+        }
+        // 履歴を閉じるボタンも、候補バーで開くボタンと同じ位置と大きさにする。
+        val clipboard = ClipboardPanelView(this, LinearLayout.LayoutParams(clipboardButtonLayout)).apply {
+            visibility = View.GONE
+            onClose = ::closeClipboardPanel
+            onPick = { if (visibility == View.VISIBLE) pasteClipboardItem(it) }
+            onAction = ::clipboardAction
+            onFilterChanged = ::updateLatestClipboard
+        }
+        clipboardPanel = clipboard
+        val normal = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        normalKeyboard = normal
+        // 構成変更で onStartInputView の後からビューだけ作り直されても、候補とボタンを取り残さない。
+        bar.show(coreInput.candidates, coreInput.selected)
+        refreshClipboardPill()
+        syncClipboardButtonVisibility()
+        val surface = object : FrameLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                // 履歴に切り替えた最初の計測から、現在の候補バーとキーで外寸を決める。
+                normal.measure(widthMeasureSpec, heightMeasureSpec)
+                setMeasuredDimension(normal.measuredWidthAndState, normal.measuredHeightAndState)
+                if (clipboard.visibility == View.VISIBLE) {
+                    clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx, keys.keyRadiusPx)
+                    clipboard.measure(
+                        MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
+                    )
+                }
+            }
+        }
+        surface.addView(normal)
+        surface.addView(clipboard)
+        keyboardSurface = surface
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            addView(keys, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(surface, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(emoji, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         keyColumn = column
+
+        val highlight = KeyboardTopEdgeHighlight(this)
+        topEdgeHighlight = highlight
+
+        val modeButton = FloatingModeButton(this).apply {
+            japanese = coreInput.japanese
+            setOnClickListener { openOrToggleFloatingMenu(this) }
+            addOnLayoutChangeListener { button, _, _, _, _, _, _, _, _ ->
+                button.post { refreshHardwareCompositionPopup() }
+            }
+        }
+        floatingModeButton = modeButton
+
+        val hPad = (12f * density).toInt()
+        val vPad = (8f * density).toInt()
+        val floatingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            clipChildren = false
+            clipToPadding = false
+            setPadding(hPad, vPad, hPad, vPad)
+            addView(modeButton, LinearLayout.LayoutParams((48f * density).toInt(), (48f * density).toInt()))
+            visibility = View.GONE
+        }
+        floatingContainer = floatingRow
+
         return FrameLayout(this).apply {
             inputRoot = this
-            this.background = ImeGlassSurface.keyboardBackground(this@KeyboardService)
-            addView(column, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            clipChildren = false
+            clipToPadding = false
+            addView(
+                column,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM,
+                ),
+            )
             // Top-only, anti-aliased 1dp hairline follows the keyboard's 28dp
             // rounded shoulders, like the user's iOS reference screenshot.
             // Decorative: does not consume touches or focus.
             addView(
-                KeyboardTopEdgeHighlight(this@KeyboardService),
+                highlight,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
-                    (30f * resources.displayMetrics.density).toInt(),
+                    (30f * density).toInt(),
                     Gravity.TOP,
+                ),
+            )
+            addView(
+                floatingRow,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM,
                 ),
             )
             // 端末が下に描くもの（ナビゲーションバー、「閉じる」と切り替えのボタン）と重ならないよう、下を空ける。
@@ -444,11 +805,219 @@ class KeyboardService : InputMethodService(), KeyListener {
             // 作り直した画面には、端末からの知らせがもう来ないことがある（ライトとダークの切り替えのあとなど）。
             // 窓に付いたところで、そのときの値で合わせ、知らせも頼んでおく。
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(view: View) = applyCurrentInsets()
-                override fun onViewDetachedFromWindow(view: View) = Unit
+                override fun onViewAttachedToWindow(view: View) {
+                    applyCurrentInsets()
+                    if (hardwareSession.presentation != ImePresentation.FLOATING_COMPACT) {
+                        styleNavigationBar(Palette.of(this@KeyboardService).solidBackground)
+                    }
+                    view.post { refreshHardwareCompositionPopup() }
+                }
+
+                override fun onViewDetachedFromWindow(view: View) {
+                    hardwareCompositionPopup.dismiss()
+                }
             })
+            syncPresentation(forceWindowUpdate = true)
             if (PerfLog.enabled) logFirstDraw(this, start)
         }
+    }
+
+    private fun openOrToggleFloatingMenu(anchor: FloatingModeButton) {
+        floatingMenuPopup.toggle(
+            anchor = anchor,
+            japanese = coreInput.japanese,
+            emojiEnabled = Settings(this).emojiEnabled,
+            onAction = ::onFloatingMenuAction,
+            onVisibilityChanged = { open -> anchor.menuOpen = open },
+        )
+    }
+
+    private fun onFloatingMenuAction(action: FloatingMenuAction) {
+        when (action) {
+            FloatingMenuAction.TOGGLE_MODE -> coreMode(ImeJson::modeToggleRequested)
+            FloatingMenuAction.SHOW_SOFT_KEYBOARD -> {
+                hardwareSession.onSoftKeyboardRequested()
+                nav.back()
+                showLayout()
+                syncPresentation()
+            }
+            FloatingMenuAction.SHOW_SYMBOLS -> {
+                hardwareSession.onSoftKeyboardRequested()
+                screens.switchTo(LayoutId.SYMBOLS)
+                syncPresentation()
+            }
+            FloatingMenuAction.SHOW_EMOJI -> {
+                hardwareSession.onSoftKeyboardRequested()
+                screens.openEmoji(SystemClock.uptimeMillis())
+                syncPresentation()
+            }
+            FloatingMenuAction.OPEN_SETTINGS -> {
+                val intent = Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+            }
+        }
+    }
+
+    /** 現在の表示形態（画面キーボード / フローティング）に合わせて View とウィンドウ背景を同期する。 */
+    private fun syncPresentation(forceWindowUpdate: Boolean = false, palette: Palette = Palette.of(this)) {
+        if (nativeCoreUnavailable) return
+        val compact = hardwareSession.presentation == ImePresentation.FLOATING_COMPACT
+        val changed = forceWindowUpdate || floatingContainer?.visibility != (if (compact) View.VISIBLE else View.GONE)
+
+        if (compact) {
+            if (nav.emojiOpen) {
+                nav.closeEmoji()
+                emojiPanel?.cancelTouch()
+            }
+            closeClipboardPanel()
+            // 分割画面では IME ウィンドウの高さを変えると、親の描画位置が収納前の位置に残ることがある。
+            keyColumn?.visibility = View.INVISIBLE
+            topEdgeHighlight?.visibility = View.GONE
+            floatingContainer?.visibility = View.VISIBLE
+            floatingModeButton?.japanese = coreInput.japanese
+            if (changed) {
+                inputRoot?.background = null
+                ImeGlassSurface.clearWindow(window?.window)
+            }
+            startCursorUpdatesIfNeeded()
+            refreshHardwareCompositionPopup(updateContent = forceWindowUpdate, palette = palette)
+            if (changed) inputRoot?.requestLayout()
+        } else {
+            floatingMenuPopup.dismiss()
+            hardwareCompositionPopup.dismiss()
+            stopCursorUpdates()
+            floatingContainer?.visibility = View.GONE
+            keyColumn?.visibility = View.VISIBLE
+            topEdgeHighlight?.visibility = View.VISIBLE
+            if (changed) {
+                styleNavigationBar(palette.solidBackground)
+                ImeGlassSurface.configureWindow(window?.window, this, palette)
+                inputRoot?.background = ImeGlassSurface.keyboardBackground(this, palette)
+            }
+            applySoftPanelVisibility()
+            if (changed) inputRoot?.requestLayout()
+        }
+    }
+
+    private fun applySoftPanelVisibility() {
+        val open = nav.emojiOpen && emojiPanel != null
+        emojiPanel?.visibility = if (open) View.VISIBLE else View.GONE
+        keyboardSurface?.visibility = if (open) View.GONE else View.VISIBLE
+    }
+
+    private fun startCursorUpdatesIfNeeded() {
+        if (cursorUpdates != null || fieldBinding == FieldBinding.NONE) return
+        val ic = currentInputConnection ?: return
+        cursorUpdates = CursorUpdates(ic)
+        val mode = InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+        // Android 13 以降の入力欄矩形も要求する。フィルターに対応しない入力欄には従来の要求で聞き直す。
+        val filtered = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ic.requestCursorUpdates(
+            mode,
+            InputConnection.CURSOR_UPDATE_FILTER_CHARACTER_BOUNDS or
+                InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER or
+                InputConnection.CURSOR_UPDATE_FILTER_EDITOR_BOUNDS,
+        )
+        if (!filtered) ic.requestCursorUpdates(mode)
+    }
+
+    private fun stopCursorUpdates() {
+        val updates = cursorUpdates ?: return
+        cursorUpdates = null
+        updates.connection.requestCursorUpdates(0)
+        hardwareCompositionPopup.resetPlacementMemory()
+    }
+
+    private fun clearCursorAnchor() {
+        val updates = cursorUpdates ?: return
+        cursorUpdates = updates.copy(report = null)
+        hardwareCompositionPopup.resetPlacementMemory()
+    }
+
+    private fun computeSafeScreenRect(): AnchorRect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = getSystemService(WindowManager::class.java)
+            if (wm != null) {
+                val metrics = wm.currentWindowMetrics
+                val bounds = metrics.bounds
+                val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+                )
+                return AnchorRect(
+                    left = (bounds.left + insets.left).toFloat(),
+                    top = (bounds.top + insets.top).toFloat(),
+                    right = (bounds.right - insets.right).toFloat(),
+                    bottom = (bounds.bottom - insets.bottom).toFloat(),
+                )
+            }
+        }
+        val dm = resources.displayMetrics
+        val rootInsets = inputRoot?.rootWindowInsets
+        @Suppress("DEPRECATION")
+        val topInset = rootInsets?.systemWindowInsetTop ?: 0
+        @Suppress("DEPRECATION")
+        val bottomInset = rootInsets?.systemWindowInsetBottom ?: 0
+        return AnchorRect(
+            left = 0f,
+            top = topInset.toFloat(),
+            right = dm.widthPixels.toFloat(),
+            bottom = (dm.heightPixels - bottomInset).toFloat(),
+        )
+    }
+
+    private fun currentAnchorRect(view: ImeView, safeRect: AnchorRect): AnchorRect? {
+        val updates = cursorUpdates ?: return null
+        val report = updates.report ?: return null
+        val previous = report.anchor?.takeIf { it.intersects(safeRect) }
+        val info = report.info
+        val fresh = extractAnchorFromCursorInfo(info, view, safeRect)
+        val anchor = stableCompositionAnchor(previous, fresh, info.composingText?.toString(), view.text)
+        cursorUpdates = updates.copy(report = report.copy(anchor = anchor))
+        return anchor
+    }
+
+    private fun refreshHardwareCompositionPopup(
+        updateContent: Boolean = false,
+        palette: Palette = Palette.of(this),
+    ) {
+        val view = coreInput.view
+        if (fieldBinding == FieldBinding.NONE || hardwareSession.presentation != ImePresentation.FLOATING_COMPACT ||
+            view?.hasPopupContent() != true) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        val anchorView = inputRoot
+        if (anchorView == null || !anchorView.isAttachedToWindow) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        val safeRect = computeSafeScreenRect()
+        val anchorRect = currentAnchorRect(view, safeRect) ?: run {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        val restoreButton = floatingModeButton
+        if (restoreButton == null || !restoreButton.isShown || !restoreButton.isLaidOut || restoreButton.isLayoutRequested) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        // IME が取得できる座標は入力欄の位置まで。画面キーへ戻れるよう、実際の復帰ボタンの上端を表示範囲の下限にする。
+        val buttonPosition = IntArray(2)
+        restoreButton.getLocationOnScreen(buttonPosition)
+        val popupBottom = minOf(safeRect.bottom, buttonPosition[1].toFloat())
+        if (popupBottom <= safeRect.top) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        hardwareCompositionPopup.showOrUpdate(
+            anchorView = anchorView,
+            view = view,
+            anchorRect = anchorRect,
+            safeRect = safeRect.copy(bottom = popupBottom),
+            updateContent = updateContent,
+            palette = palette,
+        )
     }
 
     /** [view] が最初に描かれたときに、[start] からと、サービスができてからの時間を出す。 */
@@ -490,6 +1059,13 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun applyBottomPadding(insets: WindowInsets) {
         val bottom = bottomPaddingPx(Build.VERSION.SDK_INT, bottomInsets(insets))
         keyColumn?.let { if (it.paddingBottom != bottom) it.setPadding(0, 0, 0, bottom) }
+        val density = resources.displayMetrics.density
+        val hPad = (12f * density).toInt()
+        val vPad = (8f * density).toInt()
+        val floatingBottom = vPad + bottom
+        floatingContainer?.let {
+            if (it.paddingBottom != floatingBottom) it.setPadding(hPad, vPad, hPad, floatingBottom)
+        }
     }
 
     /** いま窓が持っている値で下の余白を合わせ、端末にも知らせを頼む。 */
@@ -515,7 +1091,29 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
     }
 
+    override fun onStartInput(info: EditorInfo, restarting: Boolean) {
+        clipboardPillGate.cancelEmptyCheck()
+        // 入力欄の無い画面 (NO_FIELD) でも packageName を保持し、そこでのコピーにコピー元アプリを残す。
+        val transition = clipboardFieldSession.onStartInput(
+            info.inputType, info.imeOptions, info.packageName, restarting, info.fieldId,
+        )
+        applyClipboardFieldTransition(transition)
+        if (transition.fieldChanged && clipboardViewField() != null) {
+            updateLatestClipboard()
+        }
+        super.onStartInput(info, restarting)
+        if (nativeCoreUnavailable) return
+        hardwareSession.onFieldStarted(restarting)
+        stopCursorUpdates()
+        // 画面を開いていない間の接続は、次に実際のキーを受け取るときに作り直す。
+        if (fieldBinding == FieldBinding.HARDWARE) leaveField()
+    }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
+        // 退避キーボードを出すときも、先に保護欄の事実をコピー通知へ反映させる。
+        applyClipboardFieldTransition(clipboardFieldSession.onStartInputView(
+            info.inputType, info.imeOptions, info.packageName, restarting, info.fieldId,
+        ))
         if (nativeCoreUnavailable) {
             super.onStartInputView(info, restarting)
             setInputView(buildEmergencyKeyboardView())
@@ -532,12 +1130,9 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
     }
 
-    private fun startNormalInputView(info: EditorInfo, restarting: Boolean) {
-        super.onStartInputView(info, restarting)
+    private fun bindField(info: EditorInfo, binding: FieldBinding) {
         // A restart after an external send must not revive a composition the app deleted.
         forgetCompositionIfEditorWasCleared()
-        // Also refresh this on every editor focus, not only layout changes.
-        keyboardView?.hapticEnabled = Settings(this).hapticEnabled
         // 同じ入力欄のまま始め直されることがある（アプリが作り直されない画面の回転など）。そのとき入力欄には
         // 未確定文字が残っていて、何もしないと次の1文字がそれを置き換えて消してしまう。先に確定させる。
         // 新しい入力欄では、何も書き込まない。
@@ -553,36 +1148,67 @@ class KeyboardService : InputMethodService(), KeyListener {
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
         caretWatch.reset(selStart, selEnd)
-        coreHost()?.let { instance -> coreSend(instance, ImeJson.focusEntered(fieldFacts()), moved = true) }
-        coreInField = true
+        val instance = coreHost() ?: return
+        coreSend(instance, ImeJson.focusEntered(fieldFacts()), moved = true)
+        if (!nativeCoreUnavailable) fieldBinding = binding
+    }
+
+    private fun startNormalInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (fieldBinding == FieldBinding.HARDWARE) {
+            fieldBinding = FieldBinding.INPUT_VIEW
+        } else {
+            // Back で隠したあとに入力欄をタップすると、Android は再開扱いにせず画面を開く。
+            if (fieldBinding == FieldBinding.NONE && !restarting) hardwareSession.onSoftKeyboardRequested()
+            bindField(info, FieldBinding.INPUT_VIEW)
+        }
+        if (nativeCoreUnavailable) return
+        // Also refresh this on every editor focus, not only layout changes.
+        keyboardView?.hapticEnabled = Settings(this).hapticEnabled
+        val currentUiMode = resources.configuration.uiMode
+        val nightModeChanged = Palette.nightModeChanged(lastUiMode, currentUiMode)
+        if (nightModeChanged) {
+            lastUiMode = currentUiMode
+            applyPaletteToViews(Palette.of(resources.configuration))
+        }
         screens.fieldStarted(policy.symbols)
+        syncPresentation(forceWindowUpdate = nightModeChanged)
         applyCurrentInsets()
+        if (clipboardViewField() != null) {
+            clipboardPillGate.opened(restarting)
+            updateLatestClipboard()
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        keyboardView?.cancelTouch()
-        languagePopup.dismiss()
-        emojiPanel?.cancelTouch()
-        dropComposition()
-        leaveField()
+        clipboardPillGate.closed()
+        applyClipboardFieldTransition(clipboardFieldSession.onFinishInputView())
+        finishField()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onFinishInput() {
-        keyboardView?.cancelTouch()
-        emojiPanel?.cancelTouch()
-        dropComposition()
-        leaveField()
+        clipboardPillGate.closed()
+        applyClipboardFieldTransition(clipboardFieldSession.onFinishInput())
+        finishField()
         super.onFinishInput()
     }
 
-    /** Between onStartInputView and leaving it (both onFinishInputView and onFinishInput come). */
-    private var coreInField = false
+    private fun finishField() {
+        keyboardView?.cancelTouch()
+        languagePopup.dismiss()
+        floatingMenuPopup.dismiss()
+        stopCursorUpdates()
+        emojiPanel?.cancelTouch()
+        dropComposition()
+        leaveField()
+    }
 
     /** The keyboard leaves the editor: the editor keeps the composing text as shown (focusLeft). */
     private fun leaveField() {
-        if (!coreInField) return
-        coreInField = false
+        altPress = null
+        if (fieldBinding == FieldBinding.NONE) return
+        fieldBinding = FieldBinding.NONE
         if (coreInput.composing) currentInputConnection?.finishComposingText()
         leaveCore(focusLeft = true)
     }
@@ -593,6 +1219,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart
         selEnd = newSelEnd
+        if (fieldBinding == FieldBinding.NONE) return
         // An app-level send can clear the entire editor while leaving IME focus here.
         if (forgetCompositionIfEditorWasCleared()) return
         // Core の書き換えでないキャレットの移動は、Core に知らせる（変換中なら、出ている文字のまま確定させる）。
@@ -602,6 +1229,140 @@ class KeyboardService : InputMethodService(), KeyListener {
     /** Core owns composition; the view merely forgets stale candidate presentation. */
     private fun dropComposition() {
         candidateBar?.show(emptyList(), null)
+        hardwareCompositionPopup.dismiss()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val consumed = !nativeCoreUnavailable && handleHardwareKeyDown(keyCode, event)
+        val key = event.deviceId to keyCode
+        // アプリに押下の一部でも届いたら、対応する解放も通す。未確定を消し終えた Backspace のリピートなど。
+        if (!consumed) consumedHardwareKeys.remove(key)
+        else if (event.repeatCount == 0) consumedHardwareKeys.add(key)
+        return consumed || super.onKeyDown(keyCode, event)
+    }
+
+    private fun handleHardwareKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && floatingMenuPopup.isShowing) {
+            floatingMenuPopup.dismiss()
+            return true
+        }
+        val connection = currentInputConnection ?: return false
+        val editorInfo = currentInputEditorInfo ?: return false
+        if (!HardwareKeyMapper.acceptsHardwareImeInput(editorInfo.inputType)) return false
+        val action = HardwareKeyMapper.map(event)
+        if (action === HardwareKeyAction.PassThrough) {
+            interruptAltPress()
+            return false
+        }
+
+        // Back で IME を隠したあとや、アプリが画面キーボードを開かないときも、物理キーは処理する。
+        if (fieldBinding == FieldBinding.NONE) bindField(editorInfo, FieldBinding.HARDWARE)
+        if (nativeCoreUnavailable) return false
+
+        // 左右の Alt 押下は、Core が ImeCapture.AltKeys で要求しているときだけ通知し、アプリへも通す (画面キーボードは隠さない)。
+        if (action is HardwareKeyAction.AltKey) {
+            if (coreInput.altKeys && !action.repeat && altPress?.vk != action.vk) {
+                altPress = if (altPress == null) AltPress.Alone(action.vk) else AltPress.Interrupted(action.vk)
+                coreHost()?.let { instance ->
+                    coreSend(
+                        instance,
+                        ImeJson.hardwareKey(
+                            vk = action.vk,
+                            ch = 0,
+                            scanCode = event.scanCode,
+                            shift = action.shift,
+                            ctrl = action.ctrl,
+                            alt = action.alt,
+                            command = action.command,
+                            capsLock = false,
+                            repeat = false,
+                            field = fieldFacts(),
+                        ),
+                    )
+                }
+            }
+            return false
+        }
+
+        interruptAltPress()
+
+        // 物理キー入力を受けたらメニューを閉じ、画面キーボードを隠してフローティング表示へ切り替える。
+        floatingMenuPopup.dismiss()
+        val wasCompact = hardwareSession.presentation == ImePresentation.FLOATING_COMPACT
+        hardwareSession.onHardwareKeyInput()
+        if (!wasCompact) syncPresentation() else startCursorUpdatesIfNeeded()
+        if (!isInputViewShown) {
+            showInputViewWindow()
+        }
+
+        if (action === HardwareKeyAction.ConsumeOnly) return true
+
+        forgetCompositionIfEditorWasCleared()
+        val consumed = try {
+            connection.beginBatchEdit()
+            when (action) {
+                HardwareKeyAction.ModeToggle -> {
+                    coreMode(ImeJson::modeToggleRequested)
+                    true
+                }
+                is HardwareKeyAction.CoreKey -> handleHardwareCoreKey(action)
+                HardwareKeyAction.PassThrough, HardwareKeyAction.ConsumeOnly, is HardwareKeyAction.AltKey -> false
+            }
+        } finally {
+            connection.endBatchEdit()
+        }
+
+        if (consumed) {
+            // アプリからは修飾キーの単独押しに見える。ALPHA 配列で次の文字に Alt や Shift が残らないようにする。
+            val modifiers = event.metaState and (KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON)
+            if (modifiers != 0) connection.clearMetaKeyStates(modifiers)
+            return true
+        }
+
+        // Core が消費しなかったキーは OS / アプリへ通す。文字キーなら 1 文字分だけ caretWatch を進める。
+        if (action is HardwareKeyAction.CoreKey && action.ch > 0 && !action.ctrl && !action.alt && !action.command) {
+            caretWatch.replaced(0, Character.charCount(action.ch))
+        } else {
+            caretWatch.lose()
+        }
+        return false
+    }
+
+    private fun interruptAltPress() {
+        val press = altPress as? AltPress.Alone ?: return
+        altPress = AltPress.Interrupted(press.vk)
+    }
+
+    /** API 28 未満では requestShowSelf が無いため、showSoftInputFromInputMethod へフォールバックする。 */
+    private fun showInputViewWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            requestShowSelf(0)
+        } else {
+            val token = window?.window?.attributes?.token ?: return
+            @Suppress("DEPRECATION")
+            (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.showSoftInputFromInputMethod(token, 0)
+        }
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val altVk = when (keyCode) {
+            KeyEvent.KEYCODE_ALT_LEFT -> HardwareKeyMapper.VK_LMENU
+            KeyEvent.KEYCODE_ALT_RIGHT -> HardwareKeyMapper.VK_RMENU
+            else -> 0
+        }
+        val press = altPress
+        if (press != null && press.vk == altVk) {
+            altPress = null
+            val instance = core
+            if (instance != null && fieldBinding != FieldBinding.NONE) {
+                if (coreSend(instance, ImeJson.keyReleased(altVk, press is AltPress.Interrupted, fieldFacts()))) {
+                    currentInputConnection?.clearMetaKeyStates(KeyEvent.META_ALT_ON)
+                }
+            }
+        }
+        if (consumedHardwareKeys.remove(event.deviceId to keyCode)) return true
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onKey(action: KeyAction, direction: Direction, timeMs: Long) {
@@ -609,13 +1370,17 @@ class KeyboardService : InputMethodService(), KeyListener {
         forgetCompositionIfEditorWasCleared()
         // 1つのキーで確定と入力の両方が起きることがある。入力欄には、まとめて1回の操作として届ける。
         val connection = currentInputConnection
+        val field = clipboardViewField()
         val start = System.nanoTime()
         connection?.beginBatchEdit()
         try {
+            // 文字・空白・確定・変換は、コピーしたものを出すのをやめる。出し直すのは、削除で入力欄が空になったときだけ。
+            if (field != null && action != KeyAction.Delete && action != KeyAction.Shift) clipboardPillGate.edited()
             handleKey(action, direction, timeMs)
         } finally {
             connection?.endBatchEdit()
         }
+        refreshClipboardPill()
         if (PerfLog.enabled) {
             // key: 指を離した（または繰り返しが起きた）ときから、入力欄への書き込みを呼び終えるまで。
             PerfLog.event("key", (SystemClock.uptimeMillis() - timeMs) * 1000)
@@ -642,9 +1407,21 @@ class KeyboardService : InputMethodService(), KeyListener {
                 typeCharacter((if (shifted) action.char.uppercaseChar() else action.char).code, shift = shifted)
                 setShift(shift.onCharTyped())
             }
-            KeyAction.Delete -> if (!coreVirtualKey(0x08) && core != null) {
-                if (selStart != selEnd) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) else bridge.deleteBeforeCursor()
-                caretWatch.lose()
+            KeyAction.Delete -> {
+                clipboardPillGate.cancelEmptyCheck()
+                val wasComposing = coreInput.composing
+                val mayHaveEmptied = if (coreVirtualKey(0x08)) {
+                    wasComposing && !coreInput.composing
+                } else if (core != null) {
+                    val mayHaveEmptied = if (selStart != selEnd) {
+                        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                        true
+                    } else bridge.deleteBeforeCursor()
+                    caretWatch.lose()
+                    mayHaveEmptied
+                } else false
+                // 選択通知を省く入力先もある。バッチ編集が終わった後にこの削除の結果を一度だけ照会する。
+                if (mayHaveEmptied) checkClipboardPillAfterEdit()
             }
             KeyAction.Space -> typeCharacter(' '.code)
             KeyAction.Enter -> if (!coreVirtualKey(ImeJson.VK_RETURN) && core != null) {
@@ -667,6 +1444,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         if (!Settings(this).emojiEnabled) return false
         val panel = emojiPanel ?: return false
         keyboardView?.cancelTouch()   // 絵文字キーから別のキーへ指を移していても、隠れるキーボードには入力させない
+        closeClipboardPanel()
         // パスワードの欄では、覚えてある絵文字を見せない（spec 04・09）。
         panel.open(nav.current, enterKind(imeOptions), policy.showsRecentEmoji, timeMs)
         swapEmojiPanel(panel, open = true)
@@ -681,9 +1459,9 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private fun swapEmojiPanel(panel: EmojiPanelView, open: Boolean) {
+        if (hardwareSession.presentation == ImePresentation.FLOATING_COMPACT) return
         panel.visibility = if (open) View.VISIBLE else View.GONE
-        candidateBar?.visibility = if (open) View.GONE else View.VISIBLE
-        keyboardView?.visibility = if (open) View.GONE else View.VISIBLE
+        keyboardSurface?.visibility = if (open) View.GONE else View.VISIBLE
     }
 
     /** 絵文字の画面で選ばれた絵文字を入れる。「最近使ったもの」に足すかどうかは、入力欄の種類で決まる（spec 04・09）。 */
@@ -697,6 +1475,427 @@ class KeyboardService : InputMethodService(), KeyListener {
             connection?.endBatchEdit()
         }
         emojiRecents.used(emoji, policy.recordsEmoji)
+        clipboardPillGate.edited()
+        refreshClipboardPill()
+    }
+
+    private fun editorIsCompletelyEmpty(): Boolean {
+        val connection = currentInputConnection ?: return false
+        return connection.getTextBeforeCursor(1, 0)?.isEmpty() == true &&
+            connection.getTextAfterCursor(1, 0)?.isEmpty() == true &&
+            !coreInput.composing
+    }
+
+    private fun clipboardEmptyCheckCandidate(operation: ClipboardOperation): HistoryClip? {
+        val clip = currentPill?.clip ?: return null
+        if (nativeCoreUnavailable || clipboardPillGate.visible() || coreInput.composing ||
+            !canUseClipboardItem(clip, operation) || !editorAcceptsClipboard(clip)) return null
+        return clip
+    }
+
+    private fun checkClipboardPillAfterEdit(copiedAt: Long? = null) {
+        val operation = clipboardOperation()
+        val field = clipboardViewField() ?: return
+        val candidate = clipboardEmptyCheckCandidate(operation) ?: return
+        if (copiedAt != null && candidate.createdAt != copiedAt) return
+        val connection = currentInputConnection ?: return
+        val ticket = clipboardPillGate.beginEmptyCheck()
+        mainHandler.post {
+            clipboardTask {
+                    fun active() = clipboardPillGate.isPending(ticket) && clipboardAllowed(operation) &&
+                        clipboardViewField() === field
+                    // 先頭への移動や全選択と空欄を区別する。同期 IPC は打鍵スレッドから外す。
+                    val empty = active() && runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            connection.getSurroundingText(1, 1, 0)?.let { return@runCatching it.text.isEmpty() }
+                        }
+                        if (!active() || !connection.getSelectedText(0).isNullOrEmpty() || !active()) return@runCatching false
+                        connection.getTextBeforeCursor(1, 0)?.isEmpty() == true && active() &&
+                            connection.getTextAfterCursor(1, 0)?.isEmpty() == true
+                    }.getOrDefault(false)
+                    mainHandler.post {
+                        val stillCurrent = active() && clipboardEmptyCheckCandidate(operation) == candidate
+                        if (clipboardPillGate.finishEmptyCheck(ticket, empty && stillCurrent)) refreshClipboardPill()
+                    }
+            }
+        }
+    }
+
+    private fun applyClipboardFieldTransition(transition: ClipboardFieldSession.Transition) {
+        if (transition.fieldChanged) clipboardPillGate.cancelEmptyCheck()
+        if (transition.clearTransientUi) clearClipboardView()
+        syncClipboardButtonVisibility()
+    }
+
+    private fun clearClipboardView() {
+        pillPreview = null
+        refreshClipboardPill()
+        closeClipboardPanel()
+    }
+
+    private fun syncClipboardButtonVisibility() {
+        clipboardButton?.visibility = if (clipboardFieldSession.showsClipboardButton) View.VISIBLE else View.GONE
+    }
+
+    private fun clipboardViewField(): ClipboardFieldState? = clipboardFieldSession.viewField
+
+    private fun editorAcceptsClipboard(clip: HistoryClip): Boolean =
+        !clip.isMedia || currentInputEditorInfo?.contentMimeTypes.orEmpty().any { ClipDescription.compareMimeTypes(clip.mime, it) }
+
+    /** コピーしてから 5 分以内で、まだ打っていない (または消して空にした) 入力欄なら、候補バーにコピーしたものを出す。 */
+    private fun refreshClipboardPill() {
+        val bar = candidateBar ?: return
+        val preview = currentPill
+        val clip = preview?.clip
+        val pill = if (clip == null || !canUseClipboardItem(clip) || selStart != selEnd || coreInput.composing ||
+            !editorAcceptsClipboard(clip) || !clipboardPillGate.visible()) null
+        else ClipboardPill(clip.text.take(70), clip.kind == "image", preview.thumbnail)
+        bar.showClipboard(pill)
+    }
+
+    private fun loadPillThumbnail(clip: HistoryClip?): Bitmap? =
+        if (clip?.kind == "image") {
+            clipboardMedia.mediaFile(clip)?.absolutePath?.let {
+                val size = clipboardPillThumbnailPx(resources.displayMetrics.density)
+                decodeClipboardThumbnail(size, size) { options -> BitmapFactory.decodeFile(it, options) }
+            }
+        } else null
+
+    private data class ClipboardOperation(
+        val permission: ClipboardState,
+        val osGeneration: Long,
+        val permissionRevision: Int,
+        val opening: Int,
+        val filter: String,
+    )
+
+    private fun clipboardOperation() = ClipboardOperation(
+        clipboardAccess.current, clipboardOsGeneration, clipboardAccess.permissionRevision, clipboardOpening,
+        clipboardPanel?.filter ?: "all",
+    )
+
+    private fun clipboardOsAllowed(operation: ClipboardOperation): Boolean =
+        !clipboardDestroyed && operation.osGeneration == clipboardOsGeneration &&
+            operation.permissionRevision == clipboardAccess.permissionRevision &&
+            !clipboardSecurityDenied && !clipboardOsDenied
+
+    private fun clipboardAllowed(operation: ClipboardOperation): Boolean =
+        operation.permission.enabled == true && operation.permission.generation == clipboardAccess.current.generation &&
+            clipboardAccess.current.enabled == true &&
+            clipboardOsAllowed(operation)
+
+    private fun canUseClipboardItem(clip: HistoryClip, operation: ClipboardOperation = clipboardOperation()): Boolean =
+        clipboardViewField() != null && clipboardAllowed(operation) && clip.isRetained(
+            System.currentTimeMillis(), clipboardAccess.current.retentionMs,
+        )
+
+    private fun clipboardAccessChanged() {
+        clipboardPillGate.cancelEmptyCheck()
+        pillPreview = null
+        refreshClipboardPill()
+        clipboardPanel?.display(null)
+        updateLatestClipboard()
+    }
+
+    private fun refreshClipboardOsPermission(): Boolean {
+        val denied = !clipboardAccess.isOsAccessAllowed()
+        if (clipboardOsDenied != denied) {
+            clipboardOsGeneration++
+            clipboardOsDenied = denied
+            clipboardSecurityDenied = false
+            clipboardAccessChanged()
+        }
+        return !denied
+    }
+
+    private fun updateLatestClipboard() {
+        val operation = clipboardOperation()
+        if (operation.permission.enabled == null ||
+            (!clipboardAllowed(operation) && clipboardPanel?.visibility != View.VISIBLE)) return
+        val field = clipboardViewField()
+        clipboardTask { clipboardChanged(field, operation) }
+    }
+
+    /** 履歴の I/O とコピー通知を同じキューで処理する。 */
+    private fun clipboardTask(task: () -> Unit) {
+        clipboardAccess.execute { if (!clipboardDestroyed) task() }
+    }
+
+    private val clipboardCore get() = clipboardAccess.core
+    private val clipboardMedia by lazy { ClipboardMedia(applicationContext) }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        val info = currentInputEditorInfo
+        val transition = clipboardFieldSession.onWindowShown(
+            isInputViewShown, info?.inputType, info?.imeOptions, info?.packageName, info?.fieldId,
+        )
+        applyClipboardFieldTransition(transition)
+        refreshClipboardOsPermission()
+        if (clipboardViewField() != null) {
+            clipboardPillGate.windowShown(transition.activatedView, ::editorIsCompletelyEmpty)
+            if (transition.activatedView || transition.fieldChanged) updateLatestClipboard()
+        }
+    }
+
+    private var clipboardManager: ClipboardManager? = null
+    private var lastInternalMediaCopy: Pair<String, Uri>? = null
+
+    // クリップを読むのは通知を受けたときだけ。許可ボタンや入力欄の移動で既存クリップを取り込まない。
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        val field = clipboardField
+        if (clipboardAccess.current.enabled != true || field?.isBlocked == true || !refreshClipboardOsPermission()) {
+            return@OnPrimaryClipChangedListener
+        }
+        val clip = try {
+            clipboardManager?.primaryClip
+        } catch (_: SecurityException) {
+            if (!clipboardSecurityDenied) {
+                clipboardOsGeneration++
+                clipboardSecurityDenied = true
+                clipboardAccessChanged()
+            }
+            return@OnPrimaryClipChangedListener
+        } ?: return@OnPrimaryClipChangedListener
+        if (clipboardSecurityDenied) {
+            clipboardOsGeneration++
+            clipboardSecurityDenied = false
+            clipboardAccessChanged()
+        }
+        val observed = clipboardOperation()
+        val extras = clip.description.extras
+        val sensitive = extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
+        val token = extras?.getString(INTERNAL_COPY_TOKEN)
+        val ownCopy = lastInternalMediaCopy?.takeIf { it.first == token }?.second
+        val copiedAt = clip.description.timestamp
+        clipboardTask {
+            fun canRead() = clipboardAccess.current.enabled == true && clipboardOsAllowed(observed) &&
+                clipboardField?.isBlocked != true
+            if (!canRead() || !clipboardAccess.isOsAccessAllowed()) return@clipboardTask
+            val saved = if (sensitive) {
+                clipboardCore.capture(observed.permission, org.json.JSONArray(), copiedAt, field, clipboardField,
+                    packageName, token, osAllowed = true, sensitive = true)
+            } else {
+                clipboardMedia.transfer(clip, ::canRead, ownCopy = ownCopy) { items ->
+                    clipboardCore.capture(observed.permission, items, copiedAt, field, clipboardField,
+                        packageName, token, canRead() && clipboardAccess.isOsAccessAllowed())
+                }
+            }
+            if (saved == true) {
+                val operation = observed.copy(permission = clipboardAccess.current)
+                val currentField = clipboardField
+                clipboardChanged(currentField, operation, copiedAt.takeIf { field === currentField })
+            }
+        }
+    }
+
+    /** Core が選んだ候補と履歴を、読み取りを始めた入力欄にだけ表示する。 */
+    private fun clipboardChanged(field: ClipboardFieldState?, operation: ClipboardOperation, copiedAt: Long? = null) {
+        if (field == null || clipboardViewField() !== field) return
+        val access = clipboardCore.access(!clipboardOsDenied, clipboardSecurityDenied)
+        if (access != ClipboardAccessState.ALLOWED) {
+            mainHandler.post {
+                if (clipboardDestroyed || clipboardViewField() !== field || clipboardOperation() != operation) return@post
+                clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.apply {
+                    onRequestPermission = { requestClipboardPermission(access) }
+                    display(null, permissionRequired = true)
+                }
+            }
+            return
+        }
+        if (!clipboardAllowed(operation)) return
+        val result = clipboardCore.list(operation.filter)
+        val expires = result.pillExpiresAtMs
+        val preview = result.pill?.let { latest ->
+            expires?.let { PillPreview(latest, loadPillThumbnail(latest), it) }
+        }
+        mainHandler.post {
+            if (!clipboardAllowed(operation) || clipboardViewField() !== field || clipboardOpening != operation.opening) return@post
+            mainHandler.removeCallbacks(clipboardPillExpiry)
+            // サムネイルのデコード中にも Core が指定した表示期限に達することがある。
+            val remaining = expires?.minus(System.currentTimeMillis()) ?: 0L
+            pillPreview = if (remaining > 0) preview else null
+            if (pillPreview != null) mainHandler.postDelayed(clipboardPillExpiry, remaining)
+            // 履歴の読み直しや同じ入力欄の再起動では復帰させず、実際のコピー通知だけで空欄を確認する。
+            if (copiedAt != null) checkClipboardPillAfterEdit(copiedAt)
+            refreshClipboardPill()
+            clipboardPanel?.takeIf { it.visibility == View.VISIBLE && it.filter == operation.filter }?.display(result.items)
+        }
+    }
+
+    /** 履歴は、入力欄の上に重ねず、候補バーとキーの代わりに出す。 */
+    private fun openClipboardPanel() {
+        if (clipboardViewField() == null) return
+        val panel = clipboardPanel ?: return
+        commitComposing()
+        keyboardView?.cancelTouch()
+        closeEmojiPanel()
+        refreshClipboardOsPermission()
+        clipboardOpening++
+        normalKeyboard?.visibility = View.INVISIBLE
+        panel.visibility = View.VISIBLE
+        panel.display(null)
+        updateLatestClipboard()
+    }
+
+    private fun requestClipboardPermission(access: ClipboardAccessState) {
+        if (clipboardViewField() == null) return
+        when (access) {
+            ClipboardAccessState.APP_DISABLED -> {
+                clipboardSecurityDenied = false
+                val field = clipboardViewField()
+                clipboardAccess.setEnabled(true) {
+                    if (clipboardViewField() !== field) return@setEnabled
+                    val granted = clipboardOperation()
+                    clipboardTask {
+                        val accessAfterGrant = clipboardCore.access(clipboardAccess.isOsAccessAllowed(), clipboardSecurityDenied)
+                        mainHandler.post {
+                            if (accessAfterGrant == ClipboardAccessState.OS_DENIED && !clipboardDestroyed &&
+                                clipboardViewField() === field && clipboardOperation() == granted &&
+                                clipboardPanel?.visibility == View.VISIBLE) openClipboardAppSettings()
+                        }
+                    }
+                }
+            }
+            ClipboardAccessState.OS_DENIED -> openClipboardAppSettings()
+            ClipboardAccessState.ALLOWED -> Unit
+        }
+    }
+
+    private fun openClipboardAppSettings() {
+        runCatching {
+            startActivity(
+                Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.fromParts("package", packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        closeClipboardPanel()
+    }
+
+    private fun closeClipboardPanel() {
+        clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.apply {
+            visibility = View.GONE
+            close()
+        }
+        normalKeyboard?.visibility = View.VISIBLE
+    }
+
+    /** 貼り付けたコピーは、入力欄を空にしても開き直しても、もう候補バーに出さない。覚えるのは番号とコピーした時刻だけ。 */
+    private fun rememberSuccessfulClipboardPaste(clip: HistoryClip) {
+        clipboardPillGate.edited()
+        // 貼り付け前にキューに入った描画を破棄し、次に欄が開いたときは消費後の Core を読む。
+        clipboardOpening++
+        pillPreview = null
+        clipboardAccess.execute { clipboardCore.consumePill(clip) }
+        updateLatestClipboard()
+        refreshClipboardPill()
+    }
+
+    private fun notice(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun pasteClipboardItem(clip: HistoryClip) {
+        if (!canUseClipboardItem(clip) || !clipboardAccess.isOsAccessAllowed()) return
+        commitComposing()
+        if (!clip.isMedia) {
+            if (currentInputConnection?.commitText(clip.text, 1) == true) {
+                rememberSuccessfulClipboardPaste(clip)
+                closeClipboardPanel()
+            } else notice("貼り付けできませんでした")
+            return
+        }
+        val supported = currentInputEditorInfo?.contentMimeTypes.orEmpty()
+            .any { ClipDescription.compareMimeTypes(clip.mime, it) }
+        if (!supported) {
+            notice("この入力欄には貼り付けられません")
+            return
+        }
+        val content = InputContentInfo(
+            ClipboardContentProvider.uri(this, clip.id),
+            ClipDescription(clip.fileName ?: "Clipboard", arrayOf(clip.mime)),
+        )
+        val done = currentInputConnection?.commitContent(
+            content, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null
+        ) == true
+        if (done) {
+            rememberSuccessfulClipboardPaste(clip)
+            closeClipboardPanel()
+        } else notice("貼り付けできませんでした")
+    }
+
+    private fun clipboardAction(clip: HistoryClip, action: String) {
+        val field = clipboardViewField() ?: return
+        val operation = clipboardOperation()
+        if (clipboardPanel?.visibility != View.VISIBLE || !canUseClipboardItem(clip, operation) ||
+            !clipboardAccess.isOsAccessAllowed()) return
+        fun canWrite() = clipboardField === field && clipboardAllowed(operation) &&
+            clipboardAccess.isOsAccessAllowed() &&
+            clip.isRetained(System.currentTimeMillis(), clipboardAccess.current.retentionMs)
+        when (action) {
+            "copy" -> {
+                val data = if (clip.isMedia) {
+                    ClipData(ClipDescription(clip.fileName ?: "Clipboard", arrayOf(clip.mime)),
+                        ClipData.Item(ClipboardContentProvider.uri(this, clip.id)))
+                } else if (clip.html != null) {
+                    ClipData.newHtmlText("Meltype", clip.text, clip.html)
+                } else {
+                    ClipData.newPlainText("Meltype", clip.text)
+                }
+                publishClipboardCopy(data, clip.sourcePackage, field, operation)
+                closeClipboardPanel()
+            }
+            "clean" -> {
+                if (!clip.canCleanUrl) return
+                clipboardTask {
+                    if (!canWrite()) return@clipboardTask
+                    val cleaned = clipboardCore.cleanLink(clip.id, operation.permission.generation) ?: return@clipboardTask
+                    clipboardChanged(field, operation)
+                    mainHandler.post {
+                        if (!canWrite()) return@post
+                        publishClipboardCopy(ClipData.newPlainText("Meltype", cleaned.text), cleaned.sourcePackage, field, operation) {
+                            notice("パラメータを除去してコピーしました")
+                        }
+                    }
+                }
+            }
+            "delete" -> clipboardTask {
+                if (!canWrite()) return@clipboardTask
+                if (clipboardCore.delete(clip.id, operation.permission.generation)) clipboardChanged(field, operation)
+            }
+            "edit" -> {
+                startActivity(Intent(this, ClipboardEditorActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(ClipboardEditorActivity.EXTRA_ID, clip.id))
+                closeClipboardPanel()
+            }
+        }
+    }
+
+    private fun publishClipboardCopy(
+        data: ClipData, source: String?, field: ClipboardFieldState,
+        operation: ClipboardOperation, onCopied: () -> Unit = {},
+    ) {
+        val token = UUID.randomUUID().toString()
+        data.description.extras = PersistableBundle(data.description.extras ?: PersistableBundle()).apply {
+            putString(INTERNAL_COPY_TOKEN, token)
+        }
+        clipboardTask {
+            // Core がトークンを認識してから OS に書く。通知も同じキューで処理する。
+            clipboardCore.registerInternalCopy(token, source)
+            mainHandler.post {
+                if (clipboardField !== field || !clipboardAllowed(operation) || !clipboardAccess.isOsAccessAllowed()) return@post
+                try {
+                    lastInternalMediaCopy = data.getItemAt(0).uri?.let { token to it }
+                    clipboardManager?.setPrimaryClip(data)
+                    onCopied()
+                } catch (_: SecurityException) {
+                    lastInternalMediaCopy = null
+                    notice("クリップボードにコピーできませんでした")
+                }
+            }
+        }
     }
 
     /** 言語のメニューを出す。未確定文字があるあいだは出さない (空白キーの長押しで文節・カーソルを動かす)。 */
@@ -789,6 +1988,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     companion object {
+        private const val INTERNAL_COPY_TOKEN = "app.meltype.clipboard.INTERNAL_COPY_TOKEN"
         @Volatile internal var activeForSmokeTest: WeakReference<KeyboardService>? = null
         private const val TAG = "KeyboardService"
 

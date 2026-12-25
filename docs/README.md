@@ -28,10 +28,9 @@ Android はプレビュー版です。Android の APK は、デスクトップ�
 | TTY 版のビルド | [tui/README.md](../tui/README.md) |
 | Android の実装・ビルド | [android/README.md](../android/README.md) |
 | Android の署名・公開 | [Android の署名と配布](../android/docs/SIGNING-DISTRIBUTION.md) |
-| Mozc ヘルパー・辞書の組み込み | [native/mozc/README.md](../native/mozc/README.md) |
-| 任意の Mozc-UT 辞書 | [Mozc-UT](dev/MOZC-UT.md) / [英語版](dev/MOZC-UT.en.md) |
-| 性能計測 | [tools/performance/README.md](../tools/performance/README.md) |
-| ブラウザーでの実 IME テスト | [tools/ime-tests/README.md](../tools/ime-tests/README.md) |
+| Mozc (mozc_server)・辞書 (Mozc-UT の辞書を含む) の組み込み | [native/mozc/README.md](../native/mozc/README.md) |
+| 性能計測 | [src/Meltype.Core.DevTools/PERFORMANCE.md](../src/Meltype.Core.DevTools/PERFORMANCE.md) |
+| ブラウザーでの実 IME テスト | [linux/ime-tests/README.md](../linux/ime-tests/README.md) |
 | 公式サイト・報告フォーム・ガイドの生成 | [web/README.md](../web/README.md) |
 | 版を出す・パッケージマネージャー | [リリース手順](dev/RELEASE.md) |
 | Windows の署名 | [コード署名](CODE-SIGNING.md) / [SignPath のテスト設定](SIGNPATH-SETUP.md) |

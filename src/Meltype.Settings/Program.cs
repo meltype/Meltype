@@ -5,11 +5,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Controls.Primitives;
-using Avalonia.Layout;
-using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
-using Avalonia.Styling;
 using FluentAvalonia.Styling;
 using Meltype.Config;
 using Meltype.Diagnostics;
@@ -24,10 +20,34 @@ internal static class Program
         // OS の設定 (GNOME の入力ソースなど) から開くと、標準エラー出力はどこにも残らない
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             CrashLog.Write($"Meltype の設定 {ProjectInfo.WithCommit(ProjectInfo.CoreVersion)}", e.ExceptionObject);
+        // --setup <setup.exe> <setup.exe の引数>: インストールのウィザード (setup.exe が一時フォルダーに展開したこの exe を起動する)
+        if (OperatingSystem.IsWindows() && SetupWindow.FromArgs(args) is { } setup) return Run(args, setup);
+        return StartupCommand.Parse(args) switch
+        {
+            StartupCommand.Open open => OperatingSystem.IsWindows() && RunningWindow.Show(open.Screen) ? 0 : Run(args, () => SettingsWindow(open.Screen)),
+            StartupCommand.SetEnabled enabled => ConsoleCommands.SetEnabled(enabled.Change),
+            StartupCommand.Help => ConsoleCommands.Help(),
+            StartupCommand.Invalid invalid => ConsoleCommands.Invalid(invalid.Given),
+            _ => throw new UnreachableException(),
+        };
+    }
+
+    private static int Run(string[] args, Func<Window> window)
+    {
         FamilylessFonts.Exclude();
-        return AppBuilder.Configure<App>().UsePlatformDetect()
+        return AppBuilder.Configure(() => new App(window)).UsePlatformDetect()
             .With(new FontManagerOptions { DefaultFamilyName = JapaneseFont() })
             .StartWithClassicDesktopLifetime(args);
+    }
+
+    private static MainWindow SettingsWindow(StartScreen screen)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            WindowsCards.StartMeltype();
+            WindowsCards.CloseWithMeltype();
+        }
+        return new MainWindow(screen);
     }
 
     /// <summary>
@@ -53,82 +73,24 @@ internal static class Program
     }
 }
 
-/// <summary>見た目は WinUI 3 の Fluent 2 (FluentAvalonia)。ライト / ダークとアクセントの色は OS に合わせる。</summary>
-internal sealed class App : Application
+/// <summary>見た目は WinUI 3 の Fluent 2 (FluentAvalonia) に、Meltype の色と丸い角を重ねる (<see cref="MeltypeTheme"/>)。ライト / ダークは OS に合わせる。</summary>
+/// <param name="window">最初の窓 (設定アプリか、インストールのウィザード) を作るもの。</param>
+internal sealed class App(Func<Window> window) : Application
 {
     public override void Initialize()
     {
         Name = "Meltype";
         // UseSystemFontOnWindows: 既定のフォントを Segoe UI にしない (Segoe UI に漢字が無い。JapaneseFont を参照)
+        // PreferSystemTheme: Windows のハイコントラストを読み、FluentAvaloniaTheme.HighContrastTheme にする (Avalonia の既定はライト / ダークしか見ない)。
         // ワークアラウンド: FluentAvalonia 3.1.0 は、PreferSystemTheme・PreferUserAccentColor で Linux の OS の設定を gsettings で読み、gsettings が無いと起動時に例外を投げる (GUI の無い環境など)。
-        // ライト / ダークは Avalonia の既定 (RequestedThemeVariant = Default) で OS に合わせ、アクセントの色は Avalonia が OS から読んだ色を渡す
-        var theme = new FluentAvaloniaTheme { UseSystemFontOnWindows = false };
-        if (PlatformSettings is { } platform)
-        {
-            theme.CustomAccentColor = platform.GetColorValues().AccentColor1;
-            platform.ColorValuesChanged += (_, colors) => theme.CustomAccentColor = colors.AccentColor1;
-        }
-        Styles.Add(theme);
-        // 窓の背景の上に、項目ごとのカードを少し明るく浮かせる (Windows 11 の設定と同じ形)。色は WinUI 3 のテーマのリソース
-        Styles.Add(new Style(x => x.OfType<Window>())
-        {
-            Setters = { new Setter(TemplatedControl.BackgroundProperty, new DynamicResourceExtension("SolidBackgroundFillColorBaseBrush")) },
-        });
-        Styles.Add(new Style(x => x.OfType<Border>().Class("card"))
-        {
-            Setters =
-            {
-                new Setter(Border.PaddingProperty, new Thickness(16, 14)),
-                new Setter(Border.CornerRadiusProperty, new CornerRadius(8)),
-                new Setter(Border.BorderThicknessProperty, new Thickness(1)),
-                new Setter(Border.BackgroundProperty, new DynamicResourceExtension("CardBackgroundFillColorDefaultBrush")),
-                new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("CardStrokeColorDefaultBrush")),
-            },
-        });
-        // ページの中身: 広い窓でも 1 行が長くなりすぎないように、幅に上限を付けて左に寄せる
-        Styles.Add(new Style(x => x.OfType<StackPanel>().Class("page"))
-        {
-            Setters =
-            {
-                new Setter(Layoutable.MarginProperty, new Thickness(32, 24)),
-                new Setter(Layoutable.MaxWidthProperty, 880.0),
-                new Setter(Layoutable.HorizontalAlignmentProperty, HorizontalAlignment.Left),
-            },
-        });
-        // 上のページがスクロールしても境目が分かるように、背景をカードの色にして線で区切る (ダークでは、線の色と窓の背景がほぼ同じ)。左右の余白は page にそろえる
-        Styles.Add(new Style(x => x.OfType<Border>().Class("preview"))
-        {
-            Setters =
-            {
-                new Setter(Border.PaddingProperty, new Thickness(32, 12)),
-                new Setter(Border.BorderThicknessProperty, new Thickness(0, 1, 0, 0)),
-                new Setter(Border.BackgroundProperty, new DynamicResourceExtension("CardBackgroundFillColorDefaultBrush")),
-                new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("CardStrokeColorDefaultBrush")),
-            },
-        });
-        Styles.Add(new Style(x => x.OfType<Border>().Class("sidebar").Descendant().OfType<ListBox>())
-        {
-            Setters = { new Setter(ListBox.BackgroundProperty, Brushes.Transparent) },
-        });
-        // 項目の高さを WinUI 3 の NavigationViewItem の 36 にする (ListBoxItem の既定の 40 だと、既定の窓の高さで全ページが入らずスクロールする)
-        Styles.Add(new Style(x => x.OfType<Border>().Class("sidebar").Descendant().OfType<ListBoxItem>())
-        {
-            Setters = { new Setter(Layoutable.MinHeightProperty, 36.0) },
-        });
-        Styles.Add(new Style(x => x.OfType<TextBlock>().Class("pageHeader"))
-        {
-            Setters =
-            {
-                new Setter(TextBlock.FontSizeProperty, 24.0),
-                new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold),
-                new Setter(Layoutable.MarginProperty, new Thickness(0, 0, 0, 8)),
-            },
-        });
+        // そのため PreferSystemTheme は Windows だけにし、Mac・Linux のライト / ダークは Avalonia の既定 (RequestedThemeVariant = Default) で OS に合わせる。アクセントの色は OS ではなく Meltype の水色にする
+        Styles.Add(new FluentAvaloniaTheme { UseSystemFontOnWindows = false, CustomAccentColor = MeltypeTheme.Brand, PreferSystemTheme = OperatingSystem.IsWindows() });
+        MeltypeTheme.Apply(this);
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.MainWindow = new MainWindow(desktop.Args ?? []);
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.MainWindow = window();
         base.OnFrameworkInitializationCompleted();
     }
 }

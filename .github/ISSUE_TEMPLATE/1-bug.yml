@@ -28,6 +28,8 @@ body:
         - macOS
         - Linux (fcitx5)
         - Linux (IBus)
+        - 端末版 (meltype-tty)
+        - Android
         - 分からない・まだ入れていない
     validations:
       required: true
@@ -37,7 +39,7 @@ body:
     attributes:
       label: Meltype の版
       description: 「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください
-      placeholder: 1.4.0
+      placeholder: 1.9.0
     validations:
       required: true
 
@@ -53,9 +55,17 @@ body:
     attributes:
       label: ログ (あれば)
       description: |
-        Windows: トレイのアイコンを右クリック →「ログ / 判定理由...」→「コピー」
+        設定「ファイルにログを書く」を ON にしてから操作し、「Meltype」→「打鍵数・ログ」→「ログ」→「コピー」
         Windows の更新の不具合: %LOCALAPPDATA%\Meltype\update\install.log の中身
         Mac: ターミナルで log stream --predicate 'process == "Meltype"' --level debug を実行してから操作
-        「Meltype の設定」が開かない・落ちる: crash.log の中身 (Windows は %LOCALAPPDATA%\Meltype、Mac は ~/Library/Application Support/Meltype、Linux は ~/.local/share/Meltype にあります)
+        「Meltype」が開かない・落ちる: crash.log の中身 (Windows は %LOCALAPPDATA%\Meltype、Mac は ~/Library/Application Support/Meltype、Linux は ~/.local/share/Meltype にあります)
         見られて困る部分は消してください。
       render: text
+
+  - type: checkboxes
+    id: ai
+    attributes:
+      label: AI の利用
+      description: 報告の文章・調査に AI を使ったときはチェックしてください。使ったこと自体は問題ありません ([AI の利用について](https://github.com/meltype/Meltype/blob/main/CONTRIBUTING.md#ai-の利用について))
+      options:
+        - label: AI を使った (内容を理解し、自分で確かめた)

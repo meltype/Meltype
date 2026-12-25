@@ -4,7 +4,8 @@
 using System.Diagnostics;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.WindowsIme;
 
@@ -90,14 +91,23 @@ public static class WindowsTests
     }
 
     [StaFact]
-    public static void JavaGames_AreDetectedFromWindowClass()
+    public static void Games_AreDetectedFromWindowClass()
     {
-        Assert.True(ForegroundTracker.IsJava("javaw.exe") && ForegroundTracker.IsJava("java.exe"), "Java");
-        Assert.True(!ForegroundTracker.IsJava("javaws.exe"), "ほかのアプリ");
-        Assert.True(ForegroundTracker.IsJavaGameWindowClass("GLFW30"), "LWJGL 3 (Minecraft 1.13 から)");
-        Assert.True(ForegroundTracker.IsJavaGameWindowClass("LWJGL"), "LWJGL 2 (Minecraft 1.12.2 まで)");
-        Assert.True(!ForegroundTracker.IsJavaGameWindowClass("SunAwtFrame"), "ふつうの Java のアプリ (Swing)");
-        Assert.True(!ForegroundTracker.IsJavaGameWindowClass("GLFW3 Helper"), "GLFW の見えないウィンドウ");
+        Assert.True(ForegroundTracker.IsGameWindowClass("GLFW30"), "LWJGL 3 (Minecraft 1.13 から)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("LWJGL"), "LWJGL 2 (Minecraft 1.12.2 まで)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("SDL_app"), "SDL (Minecraft 26.3 から・Counter-Strike 2)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("UnityWndClass"), "Unity のプレイヤー");
+        Assert.True(ForegroundTracker.IsGameWindowClass("UnrealWindow"), "Unreal Engine");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("SunAwtFrame"), "ふつうの Java のアプリ (Swing)");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("GLFW3 Helper"), "GLFW の見えないウィンドウ");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("Chrome_WidgetWin_1"), "ふつうのアプリ");
+    }
+
+    [StaFact]
+    public static void Blender_DropsTypedText()
+    {
+        Assert.True(ForegroundTracker.DropsTypedTextClass("GHOST_WindowClass"), "Blender (#1289)");
+        Assert.True(!ForegroundTracker.DropsTypedTextClass("Chrome_WidgetWin_1"), "ふつうのアプリ");
     }
 
     [StaFact]
@@ -112,27 +122,8 @@ public static class WindowsTests
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files (x86)\Steam\steam.exe"), "Steam のクライアントは除く");
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe"), "ランチャーは除く");
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files\Microsoft VS Code\Code.exe"), "ふつうのアプリ");
-
-        var settings = new Settings();
-        Assert.True(settings.IsGame("r5apex.exe", looksLikeGame: true), "ゲームのフォルダーなら止める");
-        settings.StopInGames = false;
-        Assert.True(!settings.IsGame("r5apex.exe", looksLikeGame: true), "設定で OFF にしたら止めない");
-        settings.AppRules.Add(new AppRule { Process = "minecraft.exe", Enabled = true, Profile = AppProfile.Game });
-        Assert.True(settings.IsGame("minecraft.exe", looksLikeGame: false), "アプリ別設定で「ゲーム」にしたら止める");
     }
 
-    [StaFact]
-    public static void Foreground_RechecksFullscreenOnTheSameWindow()
-    {
-        // 枠ありで起動して、同じウィンドウのまま全画面に切り替えるゲーム。表示はしない
-        var screen = Screen.PrimaryScreen!.Bounds;
-        using var form = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(screen.X, screen.Y, 200, 100) };
-        var tracker = new ForegroundTracker();
-        Assert.True(!tracker.CurrentFor(form.Handle, 1000).IsFullscreen, "枠あり");
-        form.Bounds = screen;
-        Assert.True(!tracker.CurrentFor(form.Handle, 1100).IsFullscreen, "すぐには確かめ直さない");
-        Assert.True(tracker.CurrentFor(form.Handle, 2000).IsFullscreen, "少し経つと全画面と分かる");
-    }
 
     [StaFact]
     public static void AllowTyping_FollowsRecreatedHandles()
@@ -168,21 +159,21 @@ public static class WindowsTests
     [StaFact]
     public static void Mozc_DoesNotRestartAfterDispose()
     {
-        // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。ヘルパーを起動し直さない
-        var helper = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
-            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "meltype_mozc_helper.exe"));
-        if (!File.Exists(helper)) return; // Mozc の変換ヘルパーが無い環境
+        // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。mozc_server を起動し直さない
+        var server = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
+            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
+        if (!File.Exists(server)) return; // mozc_server が無い環境
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-dispose-{Environment.ProcessId}");
-        static int Helpers() => System.Diagnostics.Process.GetProcessesByName("meltype_mozc_helper").Length;
-        var mozc = new MozcConverter(new MozcHelperProcess(helper, profile));
+        static int Servers() => System.Diagnostics.Process.GetProcessesByName("mozc_server").Length;
+        var mozc = new MozcConverter(new MozcServer(server, profile));
         try
         {
             if (mozc.Convert(new ConversionRequest("てすと", null)) is null) return; // 起動できない環境
             mozc.Dispose();
-            var before = Helpers();
-            Assert.Equal(before, Helpers(), "Dispose のあとで覚えさせても、ヘルパーを起動しない");
+            var before = Servers();
+            Assert.Equal(before, Servers(), "Dispose のあとで覚えさせても、mozc_server を起動しない");
             Assert.True(mozc.Convert(new ConversionRequest("てすと", null)) is null, "Dispose のあとは変換しない");
-            Assert.Equal(before, Helpers(), "Dispose のあとで変換しても、ヘルパーを起動しない");
+            Assert.Equal(before, Servers(), "Dispose のあとで変換しても、mozc_server を起動しない");
         }
         finally
         {
@@ -205,7 +196,7 @@ public static class WindowsTests
     [StaFact]
     public static void SettingsChange_ActivatesTsfOnlyWhenSwitchingToIt()
     {
-        // トレイでも設定アプリでも、動作モードを Meltype IME に変えたら入力方式も Meltype IME にする。
+        // 設定アプリで動作モードを Meltype IME に変えたら入力方式も Meltype IME にする。
         Assert.True(MeltypeEngine.SwitchesToTsf(InputMode.Keyboard, InputMode.Tsf), "Meltype キーボードから");
         Assert.True(!MeltypeEngine.SwitchesToTsf(InputMode.Tsf, InputMode.Tsf), "ほかの設定だけ変えたときは切り替えない");
         Assert.True(!MeltypeEngine.SwitchesToTsf(InputMode.Keyboard, InputMode.Keyboard), "Meltype IME を使えずに元のモードに戻したときは切り替えない");
@@ -261,6 +252,19 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void Hook_PassesThroughKeysFromLowerIntegrityLevel()
+    {
+        // 整合性レベルの低いプロセスが送ったキーを Meltype が送り直すと、UIPI を越える。設定や遠隔操作の接続にかかわらず通す
+        static Native.KBDLLHOOKSTRUCT Key(uint flags, UIntPtr extra = default) => new() { vkCode = 0x41, flags = flags, dwExtraInfo = extra };
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED)), "低い整合性レベルから送られたキー");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED | Native.LLKHF_UP)), "低い整合性レベルから送られたキーの解放");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.InjectedMarker)), "Meltype 自身が送り直したキー");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.TipReinjectMarker)), "Meltype IME の DLL が送り直したキー");
+        Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED)), "同じ整合性レベルのソフト (遠隔操作など) が送ったキーは判定する");
+        Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(0)), "手で打ったキー");
+    }
+
+    [StaFact]
     public static void AltTap_ReleaseIsSentAfterMaskKey()
     {
         // 右 Alt (拡張キー) の単独押しの解放: 0xE8 の押下・解放のあとに、解放をそのまま送り直す (先に解放が届くとメニューバーに移る)
@@ -298,6 +302,18 @@ public static class WindowsTests
         Assert.Equal(fits, FocusInspector.TrimElementName(fits), "上限内の補助平面文字はそのまま残す");
         Assert.Equal(fits + "…", FocusInspector.TrimElementName(fits + "入力欄"), "切り詰めても上限内のサロゲートペアは残す");
         Assert.Equal(crossesBoundary + "…", FocusInspector.TrimElementName(crossesBoundary + supplementary + "入力欄"), "上限をまたぐペアは途中で切らない");
+    }
+
+    [StaFact]
+    public static void FirefoxText_KeepsTheLineBreakBeforeTheCurrentParagraph()
+    {
+        // #2154: Firefox が返した、キャレットの前の文字と、今の段落のキャレットまでの文字
+        const string url = "https://example.com/abc";
+        Assert.Equal(url + "\n", UiAutomation.Element.WithLineBreak(url, ""), "URL の次の、まだ打っていない行");
+        Assert.Equal(url + "\nxy", UiAutomation.Element.WithLineBreak(url + "xy", "xy"), "URL の次の行で打った文字の後ろ");
+        Assert.Equal(url + "\n", UiAutomation.Element.WithLineBreak(url + "\n", ""), "改行があれば足さない");
+        Assert.Equal(url, UiAutomation.Element.WithLineBreak(url, url), "URL と同じ行");
+        Assert.Equal("", UiAutomation.Element.WithLineBreak("", ""), "空の欄");
     }
 
     [StaFact]
@@ -352,7 +368,7 @@ public static class WindowsTests
     public static void StartupTask_IsLogonTriggerWithoutDelayAndAdmin()
     {
         // #283: サインインしたらすぐ起動するタスク。& などを含むユーザー名・パスでも XML として読める
-        var xml = Startup.TaskXml(@"PC\R&D <user>", @"C:\Users\R&D\AppData\Local\Programs\Meltype\Meltype.exe");
+        var xml = WindowsStartup.TaskXml(@"PC\R&D <user>", @"C:\Users\R&D\AppData\Local\Programs\Meltype\Meltype.exe");
         var document = System.Xml.Linq.XDocument.Parse(xml);
         System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         Assert.Equal(@"PC\R&D <user>", document.Descendants(ns + "LogonTrigger").Single().Element(ns + "UserId")!.Value);
@@ -507,6 +523,36 @@ public static class WindowsTests
         }
     }
 
+    [StaFact]
+    public static void TipConnection_GivesClipboardOnlyToTheFocusedProcess()
+    {
+        uint focused = 100;
+        var reads = 0;
+        const string text = "コピーした語";
+        string Read()
+        {
+            reads++;
+            return text;
+        }
+
+        string? ClipboardFor(uint process) => Tip.TipServer.TipConnection.ReadFocusedClipboard(process, () => focused, Read);
+        Assert.Equal<string?>(null, ClipboardFor(104), "前面でないプロセスには渡さない");
+        Assert.Equal<string?>(null, ClipboardFor(0), "つないできたプロセスが分からなければ渡さない");
+        focused = 0;
+        Assert.Equal<string?>(null, ClipboardFor(100), "フォーカスのあるプロセスが分からなければ渡さない");
+        Assert.Equal(0, reads, "渡せないときはクリップボードを読まない");
+
+        focused = 100;
+        Assert.Equal(text, ClipboardFor(100), "フォーカスのあるプロセスには渡す");
+        Assert.Equal(1, reads, "クリップボードは一度だけ読む");
+        var afterFocusChange = Tip.TipServer.TipConnection.ReadFocusedClipboard(100, () => focused, () =>
+        {
+            focused = 104;
+            return Read();
+        });
+        Assert.Equal<string?>(null, afterFocusChange, "読んでいる間にフォーカスが移ったら渡さない");
+    }
+
     private static IEnumerable<Control> Descendants(Control root)
     {
         foreach (Control child in root.Controls)
@@ -516,35 +562,13 @@ public static class WindowsTests
         }
     }
     [StaFact]
-    public static void Updater_StopsScriptThatDoesNotFinish()
-    {
-        static Process Start(string command)
-        {
-            var start = new ProcessStartInfo(Updater.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-            foreach (var arg in new[] { "-NoProfile", "-Command", command }) start.ArgumentList.Add(arg);
-            return Process.Start(start)!;
-        }
-        using (var process = Start("Write-Output 'ready 9.9.9'"))
-            Assert.Equal("ready 9.9.9", Updater.ReadOutput(process, 30_000)?.Trim(), "終わったら出力を返す");
-
-        // 出力の途中で止まった PowerShell を、ReadToEnd で待ち続けずに時間で終了させる
-        using (var process = Start("Write-Output 'start'; Start-Sleep 30; Write-Output 'none'"))
-        {
-            var watch = Stopwatch.StartNew();
-            Assert.Equal(null, Updater.ReadOutput(process, 2_000), "時間切れなら null");
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"時間で区切る: {watch.Elapsed}");
-            Assert.True(process.WaitForExit(5_000), "PowerShell を終了させる");
-        }
-    }
-
-    [StaFact]
     public static void UpdateReadyMessage_FollowsAutoUpdateSetting()
     {
         // 自動更新が OFF だと次のサインインでは更新しない (Updater.ApplyStagedAtStartup) ので、そう案内しない
         Assert.True(UI.TrayApplicationContext.UpdateReadyMessage("1.2.3", autoUpdate: true).Contains("次に Windows にサインインしたときに更新します"), "ON はサインイン時に更新する");
         var off = UI.TrayApplicationContext.UpdateReadyMessage("1.2.3", autoUpdate: false);
         Assert.True(!off.Contains("サインイン"), "OFF はサインイン時に更新しない");
-        Assert.True(off.Contains("「Meltype 1.2.3 に更新して再起動」"), "OFF はトレイのメニューの項目名で案内する");
+        Assert.True(off.Contains("「今すぐ更新を確認」"), "OFF は設定アプリの項目名で案内する");
     }
 
     [StaFact]
@@ -575,6 +599,48 @@ public static class WindowsTests
                     if (p.R == r && p.G == g && p.B == b) return true;
                 }
             return false;
+        }
+    }
+
+    [StaFact]
+    public static void Meaning_IsPlacedAtSelectedCandidateRow()
+    {
+        // 打ったキーの行を出していると、意味の枠だけがその行の分だけ上にずれていた (#2351)
+        using var window = new CompositionWindow();
+        foreach (var (typed, suggestion) in new (string?, string?)[] { (null, null), ("kawa", null), ("kawa", "かわ") })
+        {
+            var view = new CompositionView("川", ["川", "河", "皮", "革"], 2, true, "", ["川"], 0, Meaning: "皮膚", Suggestion: suggestion, Typed: typed);
+            window.ShowView(view, new Point(100, 100));
+            var popup = Application.OpenForms.Cast<Form>().Single(f => f.GetType().Name == "MeaningPopup" && f.Visible);
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(0, 0, window.Width, window.Height));
+            // 選んでいる候補の背景は左の端 (x = 4 から) まで塗る。x = 5 の列にはほかに何も描かない
+            var background = image.GetPixel(5, 2);
+            var highlightTop = Enumerable.Range(3, image.Height - 6).First(y => image.GetPixel(5, y) != background);
+            var popupTop = popup.Top - window.Top;
+            Assert.True(Math.Abs(popupTop - highlightTop) <= 4, $"打ったキー {typed ?? "なし"}・もしかして {suggestion ?? "なし"}: 意味の枠 {popupTop} と選んでいる候補 {highlightTop}");
+            window.Hide();
+        }
+    }
+
+    [StaFact]
+    public static void LongInput_ShowsCaretAndSelectedClause()
+    {
+        // 変換ボックスの幅の上限 (900px) を超えると、右側のキャレットと選択中の文節が見えなかった (#2249)
+        using var window = new CompositionWindow();
+        var clauses = Enumerable.Repeat("長い文節です", 20).ToArray();
+        var text = string.Concat(clauses);
+        AssertAccentInside(new CompositionView(text, [], -1, false, "", CaretBack: 1), "末尾の近くのキャレット");
+        AssertAccentInside(new CompositionView(text, [], -1, true, "", clauses, clauses.Length - 1), "最後の文節の下線");
+
+        void AssertAccentInside(CompositionView view, string name)
+        {
+            window.ShowView(view, new Point(-5000, -5000));
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(0, 0, window.Width, window.Height));
+            // 枠も同じ色なので、内側だけを調べる
+            var found = Enumerable.Range(3, image.Width - 6).Any(x => Enumerable.Range(3, image.Height - 6).Any(y => image.GetPixel(x, y) == Color.FromArgb(76, 160, 255)));
+            Assert.True(found, name);
         }
     }
 }

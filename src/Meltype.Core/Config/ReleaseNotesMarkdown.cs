@@ -2,15 +2,19 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Meltype.Config;
 
 /// <summary>
 /// 同梱したリリースノート (docs/release-notes/&lt;版&gt;.md) を、画面に出すための行に分ける。
-/// 見出しの #、強調の **、インラインコードの `、リンクの URL を外す (リンクは文字だけ残す)。
+/// 見出しの #、強調の **、インラインコードの `、リンクの URL を外す (リンクは文字だけ残す)。ロゴと版の HTML の行は捨て、見出しの画像 (&lt;img alt="…"&gt;) は alt の文字に、OS のタグの画像 (docs/images/tags/) は <see cref="OsTag"/> の付いた文字にする。
 /// </summary>
-public static class ReleaseNotesMarkdown
+public static partial class ReleaseNotesMarkdown
 {
+    [GeneratedRegex("""\G<img (?:src="[^"]*/images/tags/(?<tag>[a-z-]+)\.svg" )?[^>]*?alt="(?<alt>[^"]*)"[^>]*>""")]
+    private static partial Regex Image();
+
     public enum LineKind
     {
         Text,
@@ -18,8 +22,19 @@ public static class ReleaseNotesMarkdown
         Bullet,
     }
 
-    /// <summary>1 行の中で、同じ書式が続く文字。</summary>
-    public readonly record struct Span(string Text, bool Bold = false, bool Code = false);
+    /// <summary>箇条書きの頭に置く OS のタグの種類。画面ではこれで色を選ぶ。</summary>
+    public enum OsTag
+    {
+        Windows,
+        Mac,
+        MacLinux,
+        Linux,
+        Android,
+        Tty,
+    }
+
+    /// <summary>1 行の中で、同じ書式が続く文字。Tag があれば OS のタグで、Text はその名前 (Windows など)。</summary>
+    public readonly record struct Span(string Text, bool Bold = false, bool Code = false, OsTag? Tag = null);
 
     /// <summary>1 行。見出しの大きさは HeadingLevel (1〜6)、箇条書きの字下げは Indent (空白の数)。</summary>
     public sealed record Line(LineKind Kind, int HeadingLevel, int Indent, IReadOnlyList<Span> Spans);
@@ -31,6 +46,8 @@ public static class ReleaseNotesMarkdown
         foreach (var raw in lines)
         {
             var line = raw.TrimEnd();
+            // 先頭のロゴと版の画像 (<p align="center">…</p>)。GitHub のリリースのページのための HTML で、画面では出せない
+            if (line.StartsWith("<p ", StringComparison.Ordinal)) continue;
             if (Heading(line) is { } heading)
                 result.Add(new(LineKind.Heading, heading.Level, 0, Inline(heading.Text)));
             else if (Bullet(line) is { } bullet)
@@ -64,7 +81,19 @@ public static class ReleaseNotesMarkdown
             : null;
     }
 
-    /// <summary>強調の **、インラインコードの `、リンクの [文字](URL) を、書式付きの文字に分ける。</summary>
+    /// <summary>タグの画像のファイル名 (docs/images/make-headings.py の TAG_COLORS) を OS にする。知らない名前は null で、alt の文字のまま出す。</summary>
+    private static OsTag? Tag(string file) => file switch
+    {
+        "windows" or "windows-ime" => OsTag.Windows,
+        "mac" => OsTag.Mac,
+        "mac-linux" => OsTag.MacLinux,
+        "linux" => OsTag.Linux,
+        "android" => OsTag.Android,
+        "tty" => OsTag.Tty,
+        _ => null,
+    };
+
+    /// <summary>強調の **、インラインコードの `、画像、リンクの [文字](URL) を、書式付きの文字に分ける。</summary>
     private static List<Span> Inline(string text)
     {
         var spans = new List<Span>();
@@ -79,7 +108,7 @@ public static class ReleaseNotesMarkdown
         void Add(Span span)
         {
             if (span.Text.Length == 0) return;
-            if (spans.Count > 0 && spans[^1] is { Bold: var bold, Code: var code } last && bold == span.Bold && code == span.Code)
+            if (spans.Count > 0 && spans[^1] is var last && last with { Text = span.Text } == span && span.Tag is null)
                 spans[^1] = last with { Text = last.Text + span.Text };
             else
                 spans.Add(span);
@@ -87,6 +116,22 @@ public static class ReleaseNotesMarkdown
 
         for (var i = 0; i < text.Length; i++)
         {
+            if (text[i] == '<' && Image().Match(text, i) is { Success: true } image)
+            {
+                var alt = image.Groups["alt"].Value;
+                if (Tag(image.Groups["tag"].Value) is { } tag)
+                {
+                    Flush();
+                    // alt の末尾の : は、画像を出せない所で文字だけになったときの区切り
+                    Add(new Span(alt.TrimEnd(':'), Tag: tag));
+                }
+                else
+                {
+                    plain.Append(alt);
+                }
+                i += image.Length - 1;
+                continue;
+            }
             if (text[i] == '*' && i + 1 < text.Length && text[i + 1] == '*')
             {
                 var end = text.IndexOf("**", i + 2, StringComparison.Ordinal);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
 using Meltype.Libraries.Lexicon;
@@ -8,8 +9,8 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Detection;
 
 /// <summary>
-/// よく使う語の読み (dictionaries/readings.txt と readings-extra.txt の「読み [TAB] 活用の種類」の読み)。
-/// 読みの集合を一度だけ構築し、かな入力の判定と日英の区切り・よく使う語の一覧 (JapaneseLexicon) で共有する。
+/// よく使う語の読み (dictionaries/special/readings.generated.txt の「読み [TAB] 活用の種類」の読みと、語の辞書の日本語の語の読み)。
+/// 読みの集合を一度だけ構築し、日英の区切り・よく使う語の一覧 (JapaneseLexicon) などで共有する。
 /// </summary>
 internal static class CommonReadings
 {
@@ -28,16 +29,21 @@ internal static class CommonReadings
     /// <summary>一段動詞の語幹 (負け・褒め・しゃれ)。させる が使役形か する の活用かを見分ける。</summary>
     public static PackedWordSet IchidanStems => SharedIchidanStems.Value;
 
-    private static readonly Lazy<PackedWordSet> SharedKatakana = new(() => PackedWordSet.FromLines(DictionarySource.ReadEmbedded("katakana.txt")));
+    private static readonly Lazy<PackedWordSet> SharedKatakana = new(() => PackedWordSet.FromLines(DictionarySource.ReadEmbedded("katakana.generated.txt")));
 
-    /// <summary>カタカナで書く語の読み (dictionaries/katakana.txt)。よく使う語の印が無い語も含む。</summary>
+    /// <summary>カタカナで書く語の読み (dictionaries/special/katakana.generated.txt)。よく使う語の印が無い語も含む。</summary>
     public static PackedWordSet Katakana => SharedKatakana.Value;
 
     private static readonly Lazy<PackedWordSet> SharedNames = new(() => PackedWordSet.FromWords(
-        DictionarySource.DataLines(DictionarySource.ReadEmbedded("names.txt")).Select(WithoutLongVowels)));
+        DictionarySource.DataLines(DictionarySource.ReadEmbedded("names.generated.txt")).Select(WithoutLongVowels)));
 
-    /// <summary>日本人の姓・名の読み (dictionaries/names.txt)。長音を除いた形 (さとう → さと) で入れる。<see cref="WithoutLongVowels"/> で引く。</summary>
+    /// <summary>日本人の姓・名の読み (dictionaries/special/names.generated.txt)。長音を除いた形 (さとう → さと) で入れる。<see cref="WithoutLongVowels"/> で引く。</summary>
     public static PackedWordSet Names => SharedNames.Value;
+
+    private static readonly Lazy<PackedWordSet> SharedNameReadings = new(() => PackedWordSet.FromLines(DictionarySource.ReadEmbedded("names.generated.txt")));
+
+    /// <summary>日本人の姓・名の読み (dictionaries/special/names.generated.txt) を、書いてあるとおりの形で入れたもの。小文字で打った名前 (yukihide) を日英の区切りで 1 つの日本語の語にする。</summary>
+    public static PackedWordSet NameReadings => SharedNameReadings.Value;
 
     /// <summary>
     /// お段の後ろの う・お と、う段の後ろの う を除く (さとう・おおの・ゆうき → さと・おの・ゆき)。
@@ -57,26 +63,45 @@ internal static class CommonReadings
         return result.ToString();
     }
 
-    private static readonly Lazy<PackedWordSet> SharedBrands = new(() => PackedWordSet.FromLines(
-        string.Join('\n', DictionarySource.ReadEmbedded("brands.txt").Split('\n').Select(line => line.Split(' ')[0]))));
+    private static readonly Lazy<PackedWordSet> SharedCounters = new(() => PackedWordSet.FromLines(DictionarySource.ReadEmbedded("counters.generated.txt")));
 
-    /// <summary>英字で書く社名・サービス名の読み (dictionaries/brands.txt の ぎっとはぶ)。</summary>
+    /// <summary>助数詞の読み (dictionaries/special/counters.generated.txt の ぷん・ぽん)。日英の区切りで、数字の直後だけに使う。</summary>
+    public static PackedWordSet Counters => SharedCounters.Value;
+
+    private static readonly Lazy<PackedWordSet> SharedBrands = new(() => PackedWordSet.FromWords(
+        WordDictionary.SpelledWords.Where(w => w.Class == WordClass.ProperNoun).SelectMany(w => w.Readings)));
+
+    /// <summary>英字の固有名詞 (CLASS PROPER_NOUN で SPELLING のある語) の読み (GitHub の ぎっとはぶ)。</summary>
     public static PackedWordSet Brands => SharedBrands.Value;
 
-    private static readonly Lazy<PackedWordSet> SharedPhrases = new(() => PackedWordSet.FromLines(
-        string.Join('\n', DictionarySource.DataLines(DictionarySource.ReadEmbedded("phrases.txt")).Select(line => line.Split('\t')[0]))));
+    private static readonly Lazy<ImmutableArray<string>> SharedAsciiKana = new(() => [.. WordDictionary.AsciiKanaReadings().SelectMany(WordDictionary.MozcReadings).Distinct()]);
 
-    /// <summary>同梱の語句の読み (dictionaries/phrases.txt の どしたの)。</summary>
-    public static PackedWordSet Phrases => SharedPhrases.Value;
+    /// <summary>
+    /// 語の辞書の、ASCII とかなが混ざる読み (IgGそがいやく・みとうjr・み=ご) と、英字を小文字にした読み (iggそがいやく)。Mozc のデータにある読みと同じ。
+    /// 日英の区切りで、打った英字とかなにまたがる日本語の語にする。
+    /// </summary>
+    public static ImmutableArray<string> AsciiKana => SharedAsciiKana.Value;
+
+    /// <summary>text の文字ごとの、<see cref="AsciiKana"/> の読み (み=ご) の中の文字か。</summary>
+    public static bool[] InAsciiKana(string text)
+    {
+        var inside = new bool[text.Length];
+        foreach (var reading in AsciiKana)
+        {
+            for (var at = text.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = text.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
+                Array.Fill(inside, true, at, reading.Length);
+        }
+        return inside;
+    }
 
     private static readonly Lazy<PackedWordSet> SharedRare = new(() => PackedWordSet.FromLines(RareText(), firstField: true));
 
-    /// <summary>よく使う語でない語の 3 文字以上の読み (dictionaries/readings-rare.txt の ろんぱ・かんれんづける)。日英の区切りだけで使う。</summary>
+    /// <summary>よく使う語でない語の読み (dictionaries/special/readings-rare.generated.txt の 3 文字以上の ろんぱ・かんれんづける と、語の辞書の分野の辞書の語)。日英の区切りだけで使う。</summary>
     public static PackedWordSet Rare => SharedRare.Value;
 
-    /// <summary>readings-rare.txt の本文を読み直す (活用形の生成に使う)。</summary>
-    public static string RareText() => DictionarySource.ReadEmbedded("readings-rare.txt");
+    /// <summary>readings-rare.generated.txt と語の辞書の重い日本語の語 (<see cref="WordDictionary.JudgingTexts"/>) の本文 (活用形の生成に使う)。</summary>
+    public static string RareText() => DictionarySource.ReadEmbedded("readings-rare.generated.txt") + WordDictionary.JudgingTexts.Rare;
 
-    /// <summary>活用形の生成に使う本文を読み直す。共有するのは読みの集合だけで、本文は保持しない。</summary>
-    public static string ReadText() => DictionarySource.ReadEmbedded("readings.txt") + "\n" + DictionarySource.ReadEmbedded("readings-extra.txt");
+    /// <summary>readings.generated.txt と語の辞書の日本語の語 (<see cref="WordDictionary.JudgingTexts"/>) の本文 (活用形の生成に使う)。</summary>
+    public static string ReadText() => DictionarySource.ReadEmbedded("readings.generated.txt") + WordDictionary.JudgingTexts.Common;
 }

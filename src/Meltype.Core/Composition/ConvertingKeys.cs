@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Input;
 
 namespace Meltype.Composition;
@@ -8,98 +9,107 @@ namespace Meltype.Composition;
 /// <summary>変換中のキー: 文節の移動・候補を選ぶ・区切りを動かす・文節までの確定・選んだ文節だけの F6〜F10 と Esc。</summary>
 internal static class ConvertingKeys
 {
-    /// <summary>変換中だけ意味を持つキー。処理したら true。</summary>
-    internal static bool Handle(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int vk)
+    /// <summary>変換中の行のキーと、変換中の 1〜9。処理したら true。</summary>
+    internal static bool Handle(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, Chord chord)
+    {
+        var keymap = env.Keymap;
+        if (keymap.Converting.TryGetValue(chord, out var action)) return Run(state, scene, env, action);
+        // 候補の一覧の番号 (1〜9) で選ぶ。番号の無い候補 (一覧より後ろ) なら、普通に打った数字として扱う。
+        var row = chord switch
+        {
+            { Modifiers: ShortcutModifiers.None, Vk: >= 0x31 and <= 0x39 } => chord.Vk - 0x31,
+            { Modifiers: ShortcutModifiers.None, Vk: >= 0x61 and <= 0x69 } => chord.Vk - 0x61,
+            _ => -1,
+        };
+        return row >= 0 && keymap.Digits is DigitsAction.SelectCandidate && SelectByNumber(state, scene, env, row);
+    }
+
+    private static bool Run(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, ConvertingAction action)
     {
         var (input, conversion) = (scene.Input, scene.Conversion);
-        void Set(Conversion changed) => CompositionLifecycle.Update(state, scene, changed);
-        var shift = state.Shift;
-        if (env.Settings.AtokConversionKeys)
+        bool Move(Conversion moved)
         {
-            // ATOK と同じ: ← → で文節の区切りを変え、Shift + ← → で文節を移る。↓ で選んだ文節までを確定する
-            if (vk is VirtualKeys.Left or VirtualKeys.Right) shift = !shift;
-            if (vk == VirtualKeys.Down)
+            CompositionLifecycle.Update(state, scene, moved);
+            return true;
+        }
+        return action.Match(new ConvertingAction.Cases<bool>
+        {
+            NextCandidate = _ => Move(CandidateChoice.NextCandidate(input, conversion, env, +1)),
+            PreviousCandidate = _ => Move(CandidateChoice.NextCandidate(input, conversion, env, -1)),
+            NextPage = _ => Move(CandidateChoice.NextCandidatePage(input, conversion, env, +1)),
+            PreviousPage = _ => Move(CandidateChoice.NextCandidatePage(input, conversion, env, -1)),
+            NextClause = _ => Move(SelectClause(conversion, +1)),
+            PreviousClause = _ => Move(SelectClause(conversion, -1)),
+            ExtendClause = _ => Move(ClauseResize.Resize(input, conversion, env, +1)),
+            ShrinkClause = _ => Move(ClauseResize.Resize(input, conversion, env, -1)),
+            Commit = _ =>
+            {
+                CompositionCommit.Commit(state, scene, env);
+                return true;
+            },
+            CommitThroughClause = _ =>
             {
                 CompositionCommit.ThroughSelectedClause(state, scene, env);
                 return true;
-            }
-        }
-        switch (vk)
-        {
-            case VirtualKeys.Space when shift:
-                // Shift+Space: 前の候補へ (Microsoft IME と同じ。Mac でも Shift を押したまま Space で戻れるように: issue #140)
-                Set(ClauseCandidates.NextCandidate(scene.Input, conversion, env, -1));
-                return true;
-            case VirtualKeys.Convert:
-            case VirtualKeys.Space:
-            case VirtualKeys.Down:
-                Set(ClauseCandidates.NextCandidate(scene.Input, conversion, env, +1));
-                return true;
-            case VirtualKeys.Up:
-                Set(ClauseCandidates.NextCandidate(scene.Input, conversion, env, -1));
-                return true;
-            case VirtualKeys.PageDown:
-                // 候補の一覧のページ送り (Microsoft IME と同じ。アプリに通すと確定してしまっていた: issue #1016)
-                Set(ClauseCandidates.NextCandidatePage(scene.Input, conversion, env, +1));
-                return true;
-            case VirtualKeys.PageUp:
-                Set(ClauseCandidates.NextCandidatePage(scene.Input, conversion, env, -1));
-                return true;
-            case VirtualKeys.Right when shift:
-                Set(ClauseResize.Resize(input, conversion, env, +1));
-                return true;
-            case VirtualKeys.Left when shift:
-                Set(ClauseResize.Resize(input, conversion, env, -1));
-                return true;
-            case VirtualKeys.Right:
-                conversion = ConversionStart.SplitWholeSentence(conversion);
-                Set(conversion.WithSelected(Math.Min(conversion.Selected + 1, conversion.Clauses.Count - 1)));
-                return true;
-            case VirtualKeys.Left:
-                conversion = ConversionStart.SplitWholeSentence(conversion);
-                Set(conversion.WithSelected(Math.Max(conversion.Selected - 1, 0)));
-                return true;
-            case VirtualKeys.Return when shift && env.Settings.PartialCommit:
-                CompositionCommit.ThroughSelectedClause(state, scene, env);
-                return true;
-            case VirtualKeys.Return:
-                CompositionCommit.Commit(state, scene, env);
-                return true;
-            case VirtualKeys.F6 or VirtualKeys.F7 or VirtualKeys.F8 or VirtualKeys.F9 or VirtualKeys.F10
-                when env.Settings.FunctionKeysAffectSelectedClause && conversion.Clauses.Count > 1:
-                // 書き換えた文節 (敬語) は、候補で元の文字に戻すか書き換えたまま確定するだけで、形を変えない
-                if (conversion.SelectedClause.Clause is not Clause.Rewritten && ApplyFunctionKeyToClause(conversion, vk) is { } applied) Set(applied);
-                return true;
-            case VirtualKeys.Tab when CompositionSpelling.FindMisspelling(input, env) is { } typo:
-                // もしかして: 書き間違いを直して変換し直す。
-                ConversionStart.StartConversion(state, CompositionSpelling.FixMisspelling(input, env, typo), env);
-                return true;
-            case VirtualKeys.Tab when conversion.StartedBy == ConversionTrigger.Tab:
-                // Tab で始めた変換の中では、Tab が次の候補、Shift+Tab が前の候補 (issue #219)。
-                Set(ClauseCandidates.NextCandidate(scene.Input, conversion, env, shift ? -1 : +1));
-                return true;
-            case VirtualKeys.Escape when env.Settings.EscRevertsSelectedClause && conversion.Clauses.Count > 1 && conversion.SelectedClause.Clause is Clause.Rewritten:
-                // 書き換えた文節 (敬語) は、かなに戻さない
-                return true;
-            case VirtualKeys.Escape when env.Settings.EscRevertsSelectedClause && conversion.Clauses.Count > 1 &&
-                                         conversion.SelectedClause is { IsEnglish: false } clause && clause.Text != clause.Reading:
-                // 設定「変換中の Esc は選んだ文節だけをかなに戻す」: 選んでいる文節だけをひらがなにして、変換は続ける (issue #670)
-                Set(ChooseForm(conversion, clause.Reading));
-                return true;
-            case VirtualKeys.Back:
-            case VirtualKeys.Escape:
-                // 変換を取り消して、かなの入力に戻る。
+            },
+            ClauseForm = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, form.Mode),
+            ClauseHalfWidth = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) &&
+                FunctionKey(state, scene, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
+            BackToTyping = _ =>
+            {
                 CompositionLifecycle.StopConverting(state, input);
                 return true;
-            case >= 0x31 and <= 0x39 when !shift && !input.Text.KanaInput && env.Settings.NumberKeysSelectCandidates:
-            case >= 0x61 and <= 0x69 when !shift && env.Settings.NumberKeysSelectCandidates:
-                // 候補の一覧の番号 (1〜9) で選ぶ。番号の無い候補 (一覧より後ろ) なら、普通に打った数字として扱う。
-                // かな入力では数字の段のキーは ぬふあうえおやゆよ なので、テンキーだけで選ぶ。
-                // 設定「変換中の数字キーで候補を選ぶ」が OFF なら、上の段もテンキーも普通に打った数字 (今の候補で確定して入力する: issue #989)。
-                return SelectByNumber(state, scene, env, vk >= 0x61 ? vk - 0x61 : vk - 0x31);
-            default:
-                return false;
+            },
+            RevertClauseToKana = _ => RevertClauseToKana(state, scene),
+            TabInConversion = tab => TabKey(state, scene, env, tab.Step),
+        });
+    }
+
+    /// <summary>文全体の文節は文節に分けてから、step だけ隣の文節を選ぶ (端では止まる)。</summary>
+    private static Conversion SelectClause(Conversion conversion, int step)
+    {
+        var split = ConversionStart.SplitWholeSentence(conversion);
+        return split.WithSelected(Math.Clamp(split.Selected + step, 0, split.Clauses.Count - 1));
+    }
+
+    /// <summary>設定「変換中の F6〜F10 は選んだ文節だけに効かせる」。書き換えた文節 (敬語) は、候補で元の文字に戻すか書き換えたまま確定するだけで、形を変えない。</summary>
+    private static bool FunctionKey(CompositionState state, CompositionScene.Converting scene, DisplayMode mode)
+    {
+        if (scene.Conversion.SelectedClause.Clause is not Clause.Rewritten && ApplyFunctionKeyToClause(scene.Conversion, mode) is { } applied) CompositionLifecycle.Update(state, scene, applied);
+        return true;
+    }
+
+    private static bool TabKey(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int step)
+    {
+        var (input, conversion) = (scene.Input, scene.Conversion);
+        if (CompositionSpelling.FindMisspelling(input, env) is { } typo)
+        {
+            // もしかして: 書き間違いを直して変換し直す。
+            ConversionStart.StartConversion(state, CompositionSpelling.FixMisspelling(input, env, typo), env);
+            return true;
         }
+        if (conversion.StartedBy != ConversionTrigger.Tab) return false;
+        // Tab で始めた変換の中では、Tab が次の候補、Shift+Tab が前の候補 (issue #219)。
+        CompositionLifecycle.Update(state, scene, CandidateChoice.NextCandidate(input, conversion, env, step));
+        return true;
+    }
+
+    private static bool RevertClauseToKana(CompositionState state, CompositionScene.Converting scene)
+    {
+        var conversion = scene.Conversion;
+        if (conversion.Clauses.Count > 1)
+        {
+            // 書き換えた文節 (敬語) は、かなに戻さない
+            if (conversion.SelectedClause.Clause is Clause.Rewritten) return true;
+            // 選んでいる文節だけをひらがなにして、変換は続ける (issue #670)
+            if (conversion.SelectedClause is { IsEnglish: false } clause && clause.Text != clause.Reading)
+            {
+                CompositionLifecycle.Update(state, scene, ChooseForm(conversion, clause.Reading));
+                return true;
+            }
+        }
+        CompositionLifecycle.StopConverting(state, scene.Input);
+        return true;
     }
 
     /// <summary>
@@ -108,35 +118,34 @@ internal static class ConvertingKeys
     /// </summary>
     private static bool SelectByNumber(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int row)
     {
-        var conversion = ClauseCandidates.ExpandSelected(scene.Conversion, env);
+        var conversion = CandidateChoice.ExpandSelected(scene.Conversion, env);
         var clause = conversion.SelectedClause;
         var candidates = clause.Candidates;
-        var index = Math.Max(0, clause.Index) / ClauseCandidates.CandidatePageSize * ClauseCandidates.CandidatePageSize + row;
+        var index = Math.Max(0, clause.Index) / CandidateChoice.CandidatePageSize * CandidateChoice.CandidatePageSize + row;
         if (index >= candidates.Count)
         {
             CompositionLifecycle.Update(state, scene, conversion);
             return false;
         }
-        conversion = ClauseCandidates.Choose(scene.Input, conversion, env, candidates[index]);
+        conversion = CandidateChoice.Choose(scene.Input, conversion, env, candidates[index]);
         if (conversion.Selected + 1 < conversion.Clauses.Count) CompositionLifecycle.Update(state, scene, conversion.WithSelected(conversion.Selected + 1));
         else CompositionCommit.Commit(state, CompositionLifecycle.Update(state, scene, conversion), env);
         return true;
     }
 
     /// <summary>変換前に矢印キーを押したとき: 文節に区切って、← なら最後の文節、→ なら最初の文節、↑ ↓ なら変換を始めたときの文節を選ぶ。</summary>
-    internal static void EnterClauseSelection(CompositionState state, CompositionInput input, CompositionEnv env, int vk)
+    internal static void EnterClauseSelection(CompositionState state, CompositionInput input, CompositionEnv env, int vk, bool shift)
     {
         if (ConversionStart.StartConversion(state, input, env) is not { } scene) return;
         var conversion = ConversionStart.SplitWholeSentence(scene.Conversion);
-        var shift = state.Shift;
         conversion = conversion.WithSelected(vk switch
         {
             VirtualKeys.Left => conversion.Clauses.Count - 1,
             VirtualKeys.Right => 0,
-            _ => ConversionStart.InitialClause(env, conversion.Clauses),
+            _ => Sentences.InitialClause(env, conversion.Clauses),
         });
         if (shift && vk is VirtualKeys.Left or VirtualKeys.Right) conversion = ClauseResize.Resize(input, conversion, env, vk == VirtualKeys.Left ? -1 : +1);
-        else if (vk == VirtualKeys.Up) conversion = ClauseCandidates.NextCandidate(scene.Input, conversion, env, -1);
+        else if (vk == VirtualKeys.Up) conversion = CandidateChoice.NextCandidate(scene.Input, conversion, env, -1);
         CompositionLifecycle.Update(state, scene, conversion);
     }
 
@@ -153,22 +162,7 @@ internal static class ConvertingKeys
 
     /// <summary>
     /// 設定「変換中の F6〜F10 は選んだ文節だけに効かせる」: 選んでいる文節だけを、ひらがな / カタカナ / 半角カタカナ / 全角英数 / 半角英数にする。
-    /// 英語の文節は、打った英字 (Reading) を英数に、ローマ字として読んだかな (Kana) をかなにする。
-    /// 打った英字や読みが分からない文節 (かな入力、1 音の途中で区切れた文節) では、文全体に効かせずに何もしない (null)。issue #678
+    /// 打った英字や読みが分からない文節 (<see cref="ClauseCandidates.Form"/> が null) では、文全体に効かせずに何もしない (null)。issue #678
     /// </summary>
-    private static Conversion? ApplyFunctionKeyToClause(Conversion conversion, int vk)
-    {
-        var clause = conversion.SelectedClause.Clause;
-        var reading = clause.IsEnglish ? clause.Kana : clause.Reading;
-        var raw = clause.IsEnglish ? clause.Reading : clause.Raw;
-        var text = vk switch
-        {
-            VirtualKeys.F6 => reading,
-            VirtualKeys.F7 => reading is null ? null : CompositionText.ToKatakana(reading),
-            VirtualKeys.F8 => reading is null ? null : CompositionText.ToHalfWidthKatakana(CompositionText.ToKatakana(reading)),
-            VirtualKeys.F9 => raw is null ? null : CompositionText.ToFullWidth(raw),
-            _ => raw,
-        };
-        return text is null ? null : ChooseForm(conversion, text);
-    }
+    private static Conversion? ApplyFunctionKeyToClause(Conversion conversion, DisplayMode mode) => ClauseCandidates.Form(conversion.SelectedClause.Clause, mode) is { } text ? ChooseForm(conversion, text) : null;
 }

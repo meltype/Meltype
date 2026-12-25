@@ -9,7 +9,8 @@ namespace Meltype.Config;
 /// <summary>Windows 版・Mac 版・Linux 版で共通の、プロジェクトの情報と不具合報告の URL。</summary>
 public static class ProjectInfo
 {
-    public const string SourceUrl = "https://github.com/yksr-melt/Meltype";
+    public const string SourceUrl = "https://github.com/meltype/Meltype";
+    public const string Contact = "ibutya0319@gmail.com";
 
     /// <summary>Meltype.Core の版 (Mac 版・Linux 版の版)。</summary>
     public static string CoreVersion =>
@@ -33,7 +34,7 @@ public static class ProjectInfo
 
     /// <summary>
     /// 版 (1.3.1・1.3.1-pre.3) を比べる (Semantic Versioning の順。プレリリースは同じ数字の正式版より前)。
-    /// left が新しければ正、同じなら 0、古ければ負。読めない版があれば null。packaging/update.ps1 の Compare-MeltypeVersion と同じ順。
+    /// left が新しければ正、同じなら 0、古ければ負。読めない版があれば null。
     /// </summary>
     public static int? CompareVersions(string left, string right)
     {
@@ -66,49 +67,45 @@ public static class ProjectInfo
     public const string ReleasesUrl = SourceUrl + "/releases";
 
     /// <summary>
-    /// 更新したあとの初めての起動で、リリースノートを見せるか (issue #1207)。最後に見せた版と今の版が違えば見せる。
-    /// 初めて起動したとき (新しく入れたとき) は、更新ではないので見せない。autoShow が OFF なら見せない。
-    /// </summary>
-    public static bool ShouldShowReleaseNotes(string? shownVersion, string currentVersion, bool firstRun, bool autoShow = true) =>
-        autoShow && !firstRun && currentVersion != "?" && shownVersion != currentVersion;
-
-    /// <summary>
-    /// GitHub の Issue の作成画面を、OS・版・実行環境を入れた状態で開く URL。
+    /// GitHub の Issue の作成画面を、版・実行環境を入れた状態で開く URL。
     /// template は .github/ISSUE_TEMPLATE のファイル名 (1-bug.yml / 2-misdetection.yml / 4-idea.yml)。欄は id で入れる。
+    /// OS の欄の id はひな形ごとに違う (1-bug.yml は frontend、2-misdetection.yml は os) ので、呼ぶ側が足す。
     /// ひな形を選ぶ画面 (issues/new/choose) を開くと、選んだあとの画面に URL の値が引き継がれず空欄になる (issue #877)。
     /// </summary>
-    public static string GitHubReportUrl(string template, string os, string version, string environment) =>
-        $"{SourceUrl}/issues/new?template={Uri.EscapeDataString(template)}&os={Uri.EscapeDataString(os)}" +
+    public static string GitHubReportUrl(string template, string version, string environment) =>
+        $"{SourceUrl}/issues/new?template={Uri.EscapeDataString(template)}" +
         $"&version={Uri.EscapeDataString(version)}&environment={Uri.EscapeDataString(environment)}";
 
-    /// <summary>
-    /// 自分で直した誤判定を、「変換・判定の間違い」のひな形 (2-misdetection.yml) に入れた状態で開く URL (issue #284)。
-    /// 欄の id (typed・actual・expected・key・zenzai・context) は、ひな形と合わせる。
-    /// Zenzai の欄は、直したときの「Zenzai を使う」の設定 (Correction.Zenzai) で入れる。分からなければ空のまま (issue #1197)。
-    /// </summary>
-    public static string MisdetectionReportUrl(Meltype.Diagnostics.Correction correction, string os, string version, string environment) =>
-        GitHubReportUrl("2-misdetection.yml", os, version, environment) +
-        $"&title={Uri.EscapeDataString("[誤判定] " + correction.Typed)}" +
-        $"&typed={Uri.EscapeDataString(correction.Typed)}" +
-        $"&actual={Uri.EscapeDataString(correction.Shown)}" +
-        $"&expected={Uri.EscapeDataString(correction.Corrected)}" +
-        $"&key={Uri.EscapeDataString(correction.LastKey)}" +
-        (correction.Zenzai is { } on ? $"&zenzai={Uri.EscapeDataString(on ? "使っている" : "使っていない")}" : "") +
-        $"&context={Uri.EscapeDataString(correction.Before)}";
+    /// <summary>不具合報告 (1-bug.yml) を開く URL (設定アプリの「GitHub で報告…」)。</summary>
+    public static string BugReportUrl(Settings settings) =>
+        GitHubReportUrl("1-bug.yml", CoreVersion, Environment(settings)) + $"&frontend={Uri.EscapeDataString(BugReportOs(settings))}";
+
+    /// <summary>「変換・判定の間違い」(2-misdetection.yml) を開く URL (設定アプリの「誤判定を報告…」)。OS の値はひな形の選択肢と同じ文字列にする。</summary>
+    public static string MisdetectionReportUrl(Settings settings) =>
+        GitHubReportUrl("2-misdetection.yml", CoreVersion, Environment(settings)) +
+        $"&os={(OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "Mac" : "Linux")}" +
+        $"&zenzai={Uri.EscapeDataString(settings.UseZenzai ? "使っている" : "使っていない")}";
 
     /// <summary>
-    /// 実行環境 (不具合報告に入れる。1 行ずつ「項目: 値」。入力した文字は入れない)。version は「Meltype:」の値、os は「OS:」の値。
-    /// osLines は、その OS でだけ分かる項目 (Windows の動作モード・画面など)。
+    /// 1-bug.yml の OS の選択肢 (ひな形の選択肢と同じ文字列でないと選ばれない)。
+    /// Linux は fcitx5 か IBus かを設定アプリから知る方法が無いので空にして、報告する人に選んでもらう。
     /// </summary>
-    public static string Environment(Settings settings, string version, string os, IEnumerable<string>? osLines = null) => string.Join("\n",
+    private static string BugReportOs(Settings settings) =>
+        OperatingSystem.IsWindows() ? (settings.Mode == InputMode.Tsf ? "Windows (Meltype IME)" : "Windows (Meltype キーボード)")
+        : OperatingSystem.IsMacOS() ? "macOS"
+        : "";
+
+    /// <summary>
+    /// 実行環境 (不具合報告に入れる。1 行ずつ「項目: 値」。入力した文字は入れない)。
+    /// </summary>
+    public static string Environment(Settings settings) => string.Join("\n",
     [
-        $"Meltype: {version}",
-        $"OS: {os}",
+        $"Meltype: {WithCommit(CoreVersion)}",
+        $"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})",
         $".NET: {System.Environment.Version}",
-        .. osLines ?? [],
+        .. OperatingSystem.IsWindows() ? WindowsEnvironment.Lines(settings) : [],
         $"Zenzai: {(settings.UseZenzai ? "ON" : "OFF")}",
         $"自動判定: {(settings.AutoDetection ? "ON" : "OFF")}",
-        $"入力方式: {settings.InputStyle}",
         $"ライブ変換: {(settings.LiveConversion ? "ON" : "OFF")}",
         $"言語: {System.Globalization.CultureInfo.CurrentUICulture.Name}",
     ]);

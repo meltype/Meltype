@@ -1,0 +1,422 @@
+diff --git a/src/base/system_util.cc b/src/base/system_util.cc
+index 0981fa1..2a6b0dc 100644
+--- a/src/base/system_util.cc
++++ b/src/base/system_util.cc
+@@ -168,6 +168,11 @@ void UserProfileDirectoryImpl::SetDir(const std::string& dir) {
+ }
+ 
+ std::string UserProfileDirectoryImpl::GetUserProfileDirectory() const {
++  // Meltype: the profile (and the IPC key file in it) is Meltype's own, not
++  // that of a Mozc the user installed.
++  if (std::string dir = Environ::GetEnv("MELTYPE_MOZC_PROFILE"); !dir.empty()) {
++    return dir;
++  }
+   if constexpr (port::IsChromeos()) {
+     // TODO(toka): Must use passed in user profile dir which passed in. If mojo
+     // platform the user profile is determined on runtime.
+diff --git a/src/engine/BUILD.bazel b/src/engine/BUILD.bazel
+index 40a1058..021bed8 100644
+--- a/src/engine/BUILD.bazel
++++ b/src/engine/BUILD.bazel
+@@ -215,6 +215,7 @@ mozc_cc_library(
+         "//converter:converter_interface",
+         "//converter:immutable_converter",
+         "//converter:immutable_converter_interface",
++        "//converter:segments",
+         "//data_manager",
+         "//dictionary:user_dictionary",
+         "//prediction:predictor",
+@@ -223,6 +224,7 @@ mozc_cc_library(
+         "//protocol:engine_builder_cc_proto",
+         "//rewriter",
+         "//rewriter:rewriter_interface",
++        "@com_google_absl//absl/container:flat_hash_set",
+         "@com_google_absl//absl/log",
+         "@com_google_absl//absl/log:check",
+         "@com_google_absl//absl/status",
+diff --git a/src/engine/engine.cc b/src/engine/engine.cc
+index 70719c9..aecd5d2 100644
+--- a/src/engine/engine.cc
++++ b/src/engine/engine.cc
+@@ -38,10 +38,14 @@
+ #include "absl/status/status.h"
+ #include "absl/status/statusor.h"
+ #include "absl/strings/string_view.h"
++#include "absl/container/flat_hash_set.h"
++#include "absl/strings/str_cat.h"
++#include "converter/candidate.h"
+ #include "converter/converter.h"
+ #include "converter/converter_interface.h"
+ #include "converter/immutable_converter.h"
+ #include "converter/immutable_converter_interface.h"
++#include "converter/segments.h"
+ #include "data_manager/data_manager.h"
+ #include "dictionary/user_dictionary.h"
+ #include "engine/data_loader.h"
+@@ -49,6 +53,7 @@
+ #include "engine/modules.h"
+ #include "engine/supplemental_model_interface.h"
+ #include "prediction/predictor.h"
++#include "protocol/commands.pb.h"
+ #include "protocol/engine_builder.pb.h"
+ #include "rewriter/rewriter.h"
+ #include "rewriter/rewriter_interface.h"
+@@ -195,4 +200,54 @@ void Engine::ImportUserDictionary(std::string name, std::string tsv) {
+   }
+ }
+ 
++// Meltype: the realtime conversion of the predictor (ImmutableConverter with
++// PREDICTION) ranks the whole sentence, combining the segmentation and the
++// candidates of each segment. Rewriters are not applied.
++bool Engine::ConvertSentences(absl::string_view key, int max_sentences,
++                              commands::Output* output) const {
++  if (!converter_ || key.empty() || max_sentences <= 0) {
++    return false;
++  }
++  ConversionOptions options;
++  options.request_type = RequestType::PREDICTION;
++  options.max_conversion_candidates_size = max_sentences;
++  options.create_partial_candidates = false;
++  Segments segments;
++  segments.InitForConvert(key);
++  if (!converter_->immutable_converter().Convert(options, &segments) ||
++      segments.conversion_segments_size() != 1) {
++    return false;
++  }
++  const Segment& segment = segments.conversion_segment(0);
++  // Candidates that differ only in the POS have the same segments.
++  absl::flat_hash_set<std::string> seen;
++  for (size_t i = 0; i < segment.candidates_size(); ++i) {
++    const converter::Candidate& candidate = segment.candidate(i);
++    commands::Output::SentenceCandidate sentence;
++    std::string keys;
++    for (const auto& inner : candidate.inner_segments()) {
++      auto* added = sentence.add_segment();
++      added->set_key(inner.GetKey());
++      added->set_value(inner.GetValue());
++      absl::StrAppend(&keys, inner.GetKey());
++    }
++    // A candidate without inner segments (or with ones that do not cover the
++    // key) is returned as one segment.
++    if (keys != candidate.key) {
++      sentence.clear_segment();
++      auto* whole = sentence.add_segment();
++      whole->set_key(candidate.key);
++      whole->set_value(candidate.value);
++    }
++    std::string signature;
++    for (const auto& s : sentence.segment()) {
++      absl::StrAppend(&signature, s.key(), "\t", s.value(), "\n");
++    }
++    if (seen.insert(signature).second) {
++      *output->add_sentence_candidates() = std::move(sentence);
++    }
++  }
++  return true;
++}
++
+ }  // namespace mozc
+diff --git a/src/engine/engine.h b/src/engine/engine.h
+index 73aad22..22fa011 100644
+--- a/src/engine/engine.h
++++ b/src/engine/engine.h
+@@ -131,6 +131,9 @@ class Engine : public EngineInterface {
+ 
+   void ImportUserDictionary(std::string name, std::string tsv) override;
+ 
++  bool ConvertSentences(absl::string_view key, int max_sentences,
++                        commands::Output* output) const override;
++
+   void SetAlwaysWaitForTesting(bool value) { always_wait_for_testing_ = value; }
+ 
+  private:
+diff --git a/src/engine/engine_interface.h b/src/engine/engine_interface.h
+index eaac03d..28d8d64 100644
+--- a/src/engine/engine_interface.h
++++ b/src/engine/engine_interface.h
+@@ -113,6 +113,13 @@ class EngineInterface {
+ 
+   virtual void ImportUserDictionary(std::string name, std::string tsv) {}
+ 
++  // Meltype: fills output->sentence_candidates with the whole-sentence N-best
++  // of key (at most max_sentences). Returns false if it cannot convert.
++  virtual bool ConvertSentences(absl::string_view key, int max_sentences,
++                                commands::Output* output) const {
++    return false;
++  }
++
+  protected:
+   EngineInterface() = default;
+ };
+diff --git a/src/ipc/ipc.h b/src/ipc/ipc.h
+index 5ce8650..34ada2d 100644
+--- a/src/ipc/ipc.h
++++ b/src/ipc/ipc.h
+@@ -168,10 +168,10 @@ class IPCClient : public IPCClientInterface {
+   // Windows
+   wil::unique_hfile pipe_handle_;
+   wil::unique_event_nothrow pipe_event_;
+-#elif defined(__APPLE__)
+-  std::string name_;
+-  MachPortManagerInterface* mach_port_manager_;
+-#else   // _WIN32
++#else   // _WIN32 (Meltype: macOS uses unix_ipc.cc too)
++#ifdef __APPLE__
++  MachPortManagerInterface* mach_port_manager_ = nullptr;
++#endif  // __APPLE__
+   int socket_;
+ #endif  // _WIN32
+   bool connected_;
+@@ -277,9 +277,10 @@ class IPCServer {
+ #ifdef _WIN32
+   wil::unique_hfile pipe_handle_;
+   wil::unique_event_nothrow pipe_event_;
+-#elif defined(__APPLE__)
+-  MachPortManagerInterface* mach_port_manager_;
+-#else   // _WIN32
++#else   // _WIN32 (Meltype: macOS uses unix_ipc.cc too)
++#ifdef __APPLE__
++  MachPortManagerInterface* mach_port_manager_ = nullptr;
++#endif  // __APPLE__
+   int socket_;
+   std::string server_address_;
+ #endif  // _WIN32
+diff --git a/src/ipc/ipc_path_manager.cc b/src/ipc/ipc_path_manager.cc
+index 40db9a4..c723d38 100644
+--- a/src/ipc/ipc_path_manager.cc
++++ b/src/ipc/ipc_path_manager.cc
+@@ -122,8 +122,11 @@ bool IsValidKey(absl::string_view name) {
+ std::string CreateIPCKey() {
+   // key is 128 bit
+ #ifdef _WIN32
++  // Meltype: the profile is in the key, so the pipe name is not shared with a
++  // Mozc the user installed.
+   const std::string sid = SystemUtil::GetUserSidAsString();
+-  const std::string buf = internal::UnverifiedSHA1::MakeDigest(sid);
++  const std::string buf = internal::UnverifiedSHA1::MakeDigest(
++      absl::StrCat(sid, "\n", SystemUtil::GetUserProfileDirectory()));
+ #else   // _WIN32
+   // get 128 bit key: Note that collision will happen.
+   Random random;
+@@ -273,9 +276,7 @@ bool IPCPathManager::GetPathName(std::string *ipc_name) const {
+ 
+ #ifdef _WIN32
+   *ipc_name = mozc::kIPCPrefix;
+-#elif defined(__APPLE__)
+-  ipc_name->assign(MacUtil::GetLabelForSuffix(""));
+-#else   // not _WIN32 nor __APPLE__
++#else   // not _WIN32 (Meltype: macOS uses unix_ipc.cc too)
+   // GetUserIPCName("<name>") => "/tmp/.mozc.<key>.<name>"
+   constexpr char kIPCPrefix[] = "/tmp/.mozc.";
+   *ipc_name = kIPCPrefix;
+diff --git a/src/ipc/mach_ipc.cc b/src/ipc/mach_ipc.cc
+index 0513938..ce5f5b1 100644
+--- a/src/ipc/mach_ipc.cc
++++ b/src/ipc/mach_ipc.cc
+@@ -28,7 +28,9 @@
+ // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
+ // The IPC implementation using core Mach APIs.
+-#ifdef __APPLE__
++// Meltype: disabled. macOS uses unix_ipc.cc so that mozc_server runs without
++// launchd and its IPC name is not shared with a Mozc the user installed.
++#if 0
+ 
+ #include <launch.h>
+ #include <mach/mach.h>
+diff --git a/src/ipc/unix_ipc.cc b/src/ipc/unix_ipc.cc
+index 1fa9e25..86d89b7 100644
+--- a/src/ipc/unix_ipc.cc
++++ b/src/ipc/unix_ipc.cc
+@@ -28,7 +28,7 @@
+ // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
+ // __linux__ only. Note that __ANDROID__/__wasm__ don't reach here.
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__APPLE__)  // Meltype: macOS too
+ 
+ #include <fcntl.h>
+ #include <sys/select.h>
+@@ -59,6 +59,14 @@
+ #define UNIX_PATH_MAX 108
+ #endif  // UNIX_PATH_MAX
+ 
++#ifdef __APPLE__
++#include <sys/ucred.h>  // LOCAL_PEERPID
++
++#include <csignal>
++// Meltype: macOS has no MSG_NOSIGNAL. IPCServer ignores SIGPIPE instead.
++#define MSG_NOSIGNAL 0
++#endif  // __APPLE__
++
+ namespace mozc {
+ namespace {
+ 
+@@ -121,6 +129,23 @@ bool IsWriteTimeout(int socket, absl::Duration timeout) {
+ bool IsPeerValid(int socket, pid_t *pid) {
+   *pid = 0;
+ 
++#ifdef __APPLE__
++  // Meltype: macOS has no SO_PEERCRED.
++  uid_t uid;
++  gid_t gid;
++  if (::getpeereid(socket, &uid, &gid) < 0) {
++    LOG(ERROR) << "cannot get peer credential. Not a Unix socket?";
++    return false;
++  }
++  if (uid != ::geteuid()) {
++    LOG(WARNING) << "uid mismatch." << uid << "!=" << ::geteuid();
++    return false;
++  }
++  socklen_t pid_len = sizeof(*pid);
++  if (getsockopt(socket, SOL_LOCAL, LOCAL_PEERPID, pid, &pid_len) < 0) {
++    *pid = 0;
++  }
++#else   // __APPLE__
+   struct ucred peer_cred;
+   int peer_cred_len = sizeof(peer_cred);
+   if (getsockopt(socket, SOL_SOCKET, SO_PEERCRED, &peer_cred,
+@@ -135,6 +160,7 @@ bool IsPeerValid(int socket, pid_t *pid) {
+   }
+ 
+   *pid = peer_cred.pid;
++#endif  // __APPLE__
+ 
+   return true;
+ }
+@@ -265,7 +291,10 @@ void IPCClient::Init(absl::string_view name,
+     address.sun_family = AF_UNIX;
+     absl::SNPrintF(address.sun_path, sizeof(address.sun_path), "%s",
+                    server_address);
+-    const size_t sun_len = sizeof(address.sun_family) + server_address_length;
++    // Meltype #3214: macOS has a sun_len byte before sun_family.
++    // Use the actual offset so the final character is not truncated.
++    const size_t sun_len = offsetof(sockaddr_un, sun_path) +
++                           server_address_length;
+     pid_t pid = 0;
+     if (::connect(socket_, reinterpret_cast<const sockaddr *>(&address),
+                   sun_len) != 0 ||
+@@ -342,6 +371,9 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
+       connected_(false),
+       socket_(kInvalidSocket),
+       timeout_(timeout) {
++#ifdef __APPLE__
++  ::signal(SIGPIPE, SIG_IGN);
++#endif  // __APPLE__
+   IPCPathManager *manager = IPCPathManager::GetIPCPathManager(name);
+   if (!manager->CreateNewPathName() && !manager->LoadPathName()) {
+     LOG(ERROR) << "Cannot prepare IPC path name";
+@@ -381,7 +413,10 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
+   int on = 1;
+   ::setsockopt(socket_, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char *>(&on),
+                sizeof(on));
+-  const size_t sun_len = sizeof(addr.sun_family) + server_address_.size();
++  // Meltype #3214: include sun_len on macOS; Linux keeps the same length.
++  // Do not truncate the final character of the filesystem socket path.
++  const size_t sun_len = offsetof(sockaddr_un, sun_path) +
++                         server_address_.size();
+   if (is_file_socket) {
+     // Linux does not use files for IPC.
+     ::chmod(server_address_.c_str(), 0600);
+@@ -481,4 +516,4 @@ void IPCServer::Terminate() {
+ 
+ }  // namespace mozc
+ 
+-#endif  // __linux__
++#endif  // __linux__ || __APPLE__
+diff --git a/src/protocol/commands.proto b/src/protocol/commands.proto
+index b0c1e6c..f85a94d 100644
+--- a/src/protocol/commands.proto
++++ b/src/protocol/commands.proto
+@@ -1134,9 +1134,18 @@ message Input {
+     // When new command is added, the command should use below number
+     // and NUM_OF_COMMANDS should be incremented.
+     NUM_OF_COMMANDS = 33;
++
++    // Meltype: returns the whole-sentence N-best of sentences_key in
++    // Output.sentence_candidates. No session is used.
++    CONVERT_SENTENCES = 1001;
+   }
+   required CommandType type = 1;
+ 
++  // Meltype: the reading (hiragana) and the maximum number of sentences for
++  // CONVERT_SENTENCES.
++  optional string sentences_key = 1001;
++  optional int32 max_sentences = 1002;
++
+   // Session ID created by CREATE_SESSION.
+   optional uint64 id = 2 [jstype = JS_STRING];
+ 
+@@ -1353,6 +1362,17 @@ message DeletionRange {
+ message Output {
+   optional uint64 id = 1 [jstype = JS_STRING];
+ 
++  // Meltype: the result of CONVERT_SENTENCES. Each sentence is a list of
++  // segments (the reading and the value), in the order of the ranking.
++  message SentenceCandidate {
++    message Segment {
++      optional string key = 1;
++      optional string value = 2;
++    }
++    repeated Segment segment = 1;
++  }
++  repeated SentenceCandidate sentence_candidates = 1001;
++
+   // This variable is going to be obsolete. Please use status(13) instead.
+   optional CompositionMode mode = 2;
+ 
+diff --git a/src/session/session_handler.cc b/src/session/session_handler.cc
+index 0d8dd6f..8eedfbb 100644
+--- a/src/session/session_handler.cc
++++ b/src/session/session_handler.cc
+@@ -268,6 +268,12 @@ bool SessionHandler::AddUserHistory(commands::Command* command) {
+                                  user_history_data.value());
+ }
+ 
++bool SessionHandler::ConvertSentences(commands::Command* command) {
++  return engine_->ConvertSentences(command->input().sentences_key(),
++                                   command->input().max_sentences(),
++                                   command->mutable_output());
++}
++
+ bool SessionHandler::GetConfig(commands::Command* command) {
+   MOZC_VLOG(1) << "Getting config";
+   *command->mutable_output()->mutable_config() =
+@@ -383,6 +389,9 @@ bool SessionHandler::EvalCommand(commands::Command* command) {
+     case commands::Input::GET_SERVER_VERSION:
+       eval_succeeded = GetServerVersion(command);
+       break;
++    case commands::Input::CONVERT_SENTENCES:
++      eval_succeeded = ConvertSentences(command);
++      break;
+     default:
+       eval_succeeded = false;
+   }
+diff --git a/src/session/session_handler.h b/src/session/session_handler.h
+index b6dd277..87f10af 100644
+--- a/src/session/session_handler.h
++++ b/src/session/session_handler.h
+@@ -114,6 +114,7 @@ class SessionHandler {
+   bool Cleanup(commands::Command* command);
+   bool ImportUserDictionary(commands::Command* command);
+   bool AddUserHistory(commands::Command* command);
++  bool ConvertSentences(commands::Command* command);
+   bool SendEngineReloadRequest(commands::Command* command);
+   bool NoOperation(commands::Command* command);
+   bool ReloadSupplementalModel(commands::Command* command);
+diff --git a/src/session/session_server.cc b/src/session/session_server.cc
+index 8a50a0b..da4069b 100644
+--- a/src/session/session_server.cc
++++ b/src/session/session_server.cc
+@@ -69,8 +69,9 @@ SessionServer::SessionServer()
+     : IPCServer(kSessionName, kNumConnections, kTimeOut),
+       session_handler_(
+           std::make_unique<SessionHandler>(EngineFactory::Create().value())) {
+-  // start session watch dog timer
+-  session_handler_->StartWatchDog();
++  // Meltype: the watch dog is not started. It connects only to the mozc_server
++  // in Mozc's own install directory, so with Meltype's mozc_server its Cleanup
++  // and pings always fail and it aborts the server after 3 minutes (#3281).
+ 
+   // Send a notification event to the UI.
+   NamedEventNotifier notifier(kEventName);

@@ -3,9 +3,6 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Meltype.Composition;
-using Meltype.Detection;
-using Meltype.Learning;
 
 namespace Meltype.Config;
 
@@ -47,31 +44,10 @@ internal abstract class RemovedChoiceJsonConverter<T>(string removed, T replacem
 /// <summary>動作モードの IME 自動切替 (消した) は、初期値の Meltype IME として読む (使えない PC では Meltype キーボードで動かす)。</summary>
 internal sealed class InputModeJsonConverter() : RemovedChoiceJsonConverter<InputMode>("AutoSwitch", InputMode.Tsf);
 
-/// <summary>入力方式の「両方を判定」(IME 自動切替でしか効かなかったので消した) は、ローマ字入力として読む。</summary>
-internal sealed class InputStyleJsonConverter() : RemovedChoiceJsonConverter<InputStyle>("Both", InputStyle.Romaji);
-
-/// <summary>学習データ (languages.json・translations.json・utility-formats.json・fieldmodes.json) の JSON の読み書き (issue #151)。</summary>
-[JsonSerializable(typeof(Dictionary<string, LanguageMemory.Entry>), TypeInfoPropertyName = "Languages")]
-[JsonSerializable(typeof(Dictionary<string, Dictionary<string, int>>), TypeInfoPropertyName = "Translations")]
-[JsonSerializable(typeof(Dictionary<string, bool>), TypeInfoPropertyName = "FieldModes")]
-internal sealed partial class LearningJsonContext : JsonSerializerContext;
-
-/// <summary>変換の学習 (conversions.json) の JSON の読み書き。Entry の名前が LanguageMemory と重なるので分けている。</summary>
-[JsonSerializable(typeof(Dictionary<string, ConversionHistory.Entry>), TypeInfoPropertyName = "Conversions")]
-internal sealed partial class ConversionJsonContext : JsonSerializerContext;
-
-/// <summary>定型文 (snippets.json) の JSON の読み書き (issue #290)。手で読み書きしやすいように字下げする。</summary>
-[JsonSourceGenerationOptions(WriteIndented = true, ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
-[JsonSerializable(typeof(Dictionary<string, string>), TypeInfoPropertyName = "Snippets")]
-internal sealed partial class SnippetJsonContext : JsonSerializerContext;
+/// <summary>変換ボックスの色の「カスタム」(利用者が決めた背景と文字の色。消した) は、既定のダークとして読む。</summary>
+internal sealed class CompositionThemeJsonConverter() : RemovedChoiceJsonConverter<CompositionTheme>("Custom", CompositionTheme.Dark);
 
 /// <summary>打鍵数 (keycount.json) の JSON の読み書き。</summary>
 [JsonSourceGenerationOptions(WriteIndented = true, AllowTrailingCommas = true)]
 [JsonSerializable(typeof(Meltype.Input.KeyCounter.Data))]
 internal sealed partial class KeyCountJsonContext : JsonSerializerContext;
-
-/// <summary>ユーザー辞書の一覧・登録・編集・削除 (Android の設定画面。<see cref="Dictionary.UserDictionaryRequests"/>) の JSON の受け渡し。</summary>
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
-[JsonSerializable(typeof(Dictionary.UserDictionaryRequest))]
-[JsonSerializable(typeof(Dictionary.UserDictionaryResponse))]
-internal sealed partial class UserDictionaryJsonContext : JsonSerializerContext;

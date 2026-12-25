@@ -4,52 +4,42 @@
 namespace Meltype.DevTools;
 
 /// <summary>
-/// Windows 版の調査・パッケージ作成の CLI。OS に依存しない調査 (--repro・--explain・--eval など) は Meltype.Core.DevTools。
+/// Windows 版の調査・パッケージ作成の CLI。OS に依存しない調査 (--repro・--eval など) は Meltype.Core.DevTools。
 /// </summary>
 internal static class WindowsDevTools
 {
     [STAThread]
     public static int Main(string[] args)
     {
-        // 不具合報告のフォームに自動で入れる実行環境 (Meltype の「不具合の報告・提案...」と同じもの)
-        if (args.FirstOrDefault() == "--report-info")
-        {
-            var environment = Diagnostics.ReportInfo.Environment(Config.Settings.Load(Config.AppPaths.ConfigFile));
-            Console.WriteLine(environment);
-            Console.WriteLine();
-            Console.WriteLine(AppInfo.GitHubReportUrl("2-misdetection.yml", environment));
-            return 0;
-        }
-        // henkan-test / japanese-henkan-test を Windows で。Mozc は MELTYPE_MOZC、無ければ native\mozc\bin のもの。
+        // henkan-test / japanese-henkan-test を Windows で
         if (args.FirstOrDefault() is "--henkan" or "--jht" or "--jht-batch")
         {
-            if (MozcHelper() is { } helper) Environment.SetEnvironmentVariable("MELTYPE_MOZC", helper);
+            var henkan = new Henkan(judgeOnly: false);
             if (args[0] == "--jht-batch")
             {
-                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName);
-                Henkan.Shutdown();
+                Jht.Batch(henkan, args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : Jht.MaxPatterns);
+                henkan.Shutdown();
                 return 0;
             }
             var text = string.Join(" ", args.Skip(1));
             if (args[0] == "--henkan")
             {
-                Henkan.Run(text);
-                Henkan.Shutdown();
+                henkan.Run(text);
+                henkan.Shutdown();
                 return 0;
             }
             var slash = text.IndexOf(" / ", StringComparison.Ordinal);
-            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName);
-            Henkan.Shutdown();
+            Jht.Run(henkan, slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null);
+            henkan.Shutdown();
             return 0;
         }
         if (args.FirstOrDefault() == "--type")
         {
             // dotnet run --project src/Meltype.Windows.DevTools -- --type "ke-kiwotabeta "
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
-            // Mozc は MELTYPE_MOZC、無ければ native\mozc\bin のもの (Zenzai は使わない)。
-            using var mozc = new Engine.MozcConverter(new Engine.MozcHelperProcess(MozcHelper() ?? "", Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
-            var converter = new Engine.HybridConverter(mozc);
-            Console.WriteLine($"変換エンジン: {(mozc.IsInstalled ? "Mozc" : "なし (かなのまま)")}");
+            // Zenzai は使わない
+            using var mozc = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+            var converter = new Conversion.Engines.HybridConverter(mozc);
             var translations = Dictionary.TranslationDictionary.Load();
             foreach (var text in args.Skip(1))
             {
@@ -57,7 +47,7 @@ internal static class WindowsDevTools
                 var bar = text.IndexOf('|');
                 // MELTYPE_DIRECT=1 なら英数 (直接入力) の状態から打ち始める。
                 var direct = Environment.GetEnvironmentVariable("MELTYPE_DIRECT") == "1";
-                var keyboard = new TypingHarness.Keyboard(live: true, direct: direct, converter: converter, moreCandidates: reading => converter.Candidates(reading, long.MaxValue), userDictionary: new Dictionary.UserDictionary(null), translations: translations);
+                var keyboard = new TypingHarness.Keyboard(live: true, direct: direct, converter: converter, userDictionary: new Dictionary.UserDictionary(null), translations: translations);
                 if (bar >= 0) keyboard.Host.PrecedingText = text[..bar];
                 foreach (var c in bar >= 0 ? text[(bar + 1)..] : text)
                 {
@@ -77,7 +67,7 @@ internal static class WindowsDevTools
         if (args.FirstOrDefault() == "--winmd") { WinMdProbe.Run(args[1], args.Skip(2)); return 0; }
         if (args.FirstOrDefault() == "--gen-emoji") { EmojiGenerator.Run(args[1], args[2], args[3]); return 0; }
         if (args.FirstOrDefault() == "--tip-server") return TipHarness.Server(int.TryParse(args.ElementAtOrDefault(1), out var seconds) ? seconds : 600);
-        if (args.FirstOrDefault() == "--focus-e2e") return FocusEndToEnd.Run();
+        if (args.FirstOrDefault() == "--focus-e2e") return FocusEndToEnd.Run(args.ElementAtOrDefault(1) == "--pending-only");
         if (args.FirstOrDefault() == "--tip-e2e")
         {
             TipEndToEnd.ShotDirectory = args.ElementAtOrDefault(1);
@@ -86,14 +76,14 @@ internal static class WindowsDevTools
         if (args.FirstOrDefault() == "--tip-client") return TipHarness.Client(args[1].Replace("\\n", "\n"));
         if (args.FirstOrDefault() == "--render-forms")
         {
-            // 調査用: Meltype.exe の画面 (報告・使い方・入力モードの表示・変換ボックス) を表示せずに画像にする。
+            // 調査用: Meltype.exe の画面 (入力モードの表示・変換ボックス) を表示せずに画像にする。
             Application.EnableVisualStyles();
             var composition = new Composition.CompositionWindow();
             // 候補が 9 個より多いとき (ページに分けて出す) の見た目。2 ページ目の候補を選んでいる。
             composition.ShowView(new Composition.CompositionView("ぶれすれっど", ["ブレスレッド", "ぶれすれっど", "buresureddo"], 0, true, "Space/↓ 候補", Suggestion: "もしかして: ブレスレット　<Tab>で修正"), new Point(-5000, -5000));
             var indicator = new Composition.ModeIndicatorWindow();
             indicator.Flash(true, new Point(-5000, -5000), 1200);
-            foreach (var form in new Form[] { new UI.ReportDialog(new Config.Settings()), new UI.WelcomeForm(), indicator, composition })
+            foreach (var form in new Form[] { indicator, composition })
             {
                 using (form)
                 {
@@ -122,14 +112,6 @@ internal static class WindowsDevTools
         // テストはここに無い (dotnet test src/Meltype.Windows.Tests)
         Console.Error.WriteLine($"コマンドが分かりません: {string.Join(" ", args)} (使えるコマンドは src/Meltype.Windows.DevTools/WindowsDevTools.cs)");
         return 2;
-    }
-
-    /// <summary>Mozc の変換ヘルパー (MELTYPE_MOZC、無ければ native\mozc\bin のもの)。どちらも無ければ null。</summary>
-    internal static string? MozcHelper()
-    {
-        if (Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } configured) return configured;
-        var bundled = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "meltype_mozc_helper.exe"));
-        return File.Exists(bundled) ? bundled : null;
     }
 
     /// <summary>画面の中から条件に合うコントロールを探す (--render-forms 用)。</summary>

@@ -1,0 +1,394 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+
+using System.Text.Json;
+using Meltype.Config;
+
+namespace Meltype.Tests;
+
+public static class SettingsJsonTests
+{
+    [Fact]
+    public static void SettingsJson_CommentChoicesDefaultOnAndRoundTrip()
+    {
+        string[] keys = [nameof(Settings.CodeCommentSlash), nameof(Settings.CodeCommentHash), nameof(Settings.CodeCommentDash),
+            nameof(Settings.CodeCommentBlock), nameof(Settings.CodeCommentHtml), nameof(Settings.CodeCommentRem)];
+        static void Check(Settings settings, string[] keys, bool[] expected)
+        {
+            using var json = JsonDocument.Parse(settings.ToJson());
+            for (var i = 0; i < keys.Length; i++)
+                Assert.Equal(expected[i], json.RootElement.GetProperty(keys[i]).GetBoolean(), keys[i]);
+        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        // 旧設定・一部だけ書いた設定でも、省略した記号はすべて ON。
+        foreach (var json in new[] { "{}", "{\"SettingsVersion\":12}", "{\"SettingsVersion\":13}", "{\"CodeCommentDash\":false}" })
+        {
+            File.WriteAllText(path, json);
+            var settings = Settings.Load(path);
+            bool[] expected = [true, true, !json.Contains("CodeCommentDash"), true, true, true];
+            Check(settings, keys, expected);
+            settings.Clone().Save(path);
+            Check(Settings.Load(path), keys, expected);
+        }
+    }
+
+    [Fact]
+    public static void SettingsJson_ShowGuideDefaultsOnAndRoundTrips()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        foreach (var (json, expected) in new[] { ("{}", true), ("{\"ShowGuide\":true}", true), ("{\"ShowGuide\":false}", false) })
+        {
+            File.WriteAllText(path, json);
+            var settings = Settings.Load(path);
+            using var saved = JsonDocument.Parse(settings.ToJson());
+            Assert.Equal(expected, saved.RootElement.GetProperty("ShowGuide").GetBoolean(), "省略時はガイドを表示し、明示した値を読む");
+            settings.Clone().Save(path);
+            using var loaded = JsonDocument.Parse(Settings.Load(path).ToJson());
+            Assert.Equal(expected, loaded.RootElement.GetProperty("ShowGuide").GetBoolean(), "複製・保存・再読込で表示設定を保つ");
+        }
+    }
+
+    [Fact]
+    public static void Display_DefaultsFollowEachFrontBeforeTheyWereUnified()
+    {
+        // 表示を揃える前 (1.5.0) の、フロントごとの既定
+        foreach (var mode in new[] { InputMode.Keyboard, InputMode.Tsf })
+        {
+            var settings = new Settings { Mode = mode };
+            var (indicator, guide) = OperatingSystem.IsWindows()
+                ? mode == InputMode.Keyboard ? (ModeIndicatorTiming.OnSwitchAndFocus, true) : (ModeIndicatorTiming.Never, false)
+                : (ModeIndicatorTiming.OnSwitch, !OperatingSystem.IsMacOS());
+            Assert.Equal(indicator, settings.EffectiveModeIndicator, mode.ToString());
+            Assert.Equal(guide, settings.ShowsGuide, mode.ToString());
+        }
+        Assert.Equal(ModeIndicatorTiming.Never, new Settings { ModeIndicator = ModeIndicatorTiming.Never }.EffectiveModeIndicator, "選んだ値はそのまま");
+    }
+
+    [Fact]
+    public static void SettingsJson_GitHubCandidatesFollowTheRepository()
+    {
+        // v11: GitHubIssueCandidates を消した。OFF のままリポジトリだけ書いてあった人は、問い合わせが始まらないようリポジトリを空にする
+        foreach (var (json, expected) in new[]
+        {
+            ("{\"GitHubIssueCandidates\":true,\"GitHubRepository\":\"a/b\"}", "a/b"),
+            ("{\"GitHubIssueCandidates\":false,\"GitHubRepository\":\"a/b\"}", null),
+            ("{\"GitHubRepository\":\"a/b\"}", null),
+        })
+        {
+            var values = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            Settings.MigrateToV11(values);
+            Assert.Equal(expected, values["GitHubRepository"]?.GetValue<string>(), json);
+            Assert.True(!values.ContainsKey("GitHubIssueCandidates"), "消した項目は残さない: " + json);
+        }
+    }
+
+    [Fact]
+    public static void SettingsJson_SymbolSettingsMoveToSymbolForms()
+    {
+        // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) の行にした。既定の値は行にしない
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """{ "SettingsVersion": 14, "FullWidthParentheses": true, "SquareBrackets": true, "Slash": "MiddleDot" }""");
+        var loaded = Settings.Load(path);
+        Assert.Equal("()=（）,/=・,[]=［］", string.Join(",", loaded.Symbols.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}")));
+
+        File.WriteAllText(path, "{ \"SettingsVersion\": 14, \"FullWidthParentheses\": false, \"Slash\": \"Slash\" }");
+        Assert.Empty(Settings.Load(path).Symbols);
+
+        // 選べない形・行の無い記号は、Meltype が決める形にする
+        File.WriteAllText(path, $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Symbols\": {{ \"*\": \"*\", \"!\": \"?\", \"a\": \"a\", \"(\": \"（\" }} }}");
+        Assert.Equal("*=*", string.Join(",", Settings.Load(path).Symbols.Select(p => $"{p.Key}={p.Value}")));
+    }
+
+    [Fact]
+    public static void SettingsJson_ShowTypedKeysMovesToTheChoice()
+    {
+        // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        foreach (var (json, expected) in new[]
+        {
+            ("{\"SettingsVersion\":12,\"ShowTypedKeys\":false}", TypedKeysStyle.Off),
+            ("{\"SettingsVersion\":12,\"ShowTypedKeys\":true}", TypedKeysStyle.Keys),
+            ("{\"SettingsVersion\":12}", TypedKeysStyle.Keys),
+        })
+        {
+            File.WriteAllText(path, json);
+            Assert.Equal(expected, Settings.Load(path).TypedKeys, json);
+        }
+    }
+
+    [Fact]
+    public static void SettingsJson_TsfIndicatorMovesToTheSharedSetting()
+    {
+        // v10: Meltype IME だけの ShowTsfModeIndicator を ModeIndicator に移す。Meltype キーボードの人の ModeIndicator はそのまま。
+        // Mac・Linux の ModeIndicator は前は読んでいなかったので既定に戻し、Mac のメニューで OFF にしていたら出さない
+        foreach (var (json, windows, keyboard, expected) in new[]
+        {
+            ("{\"ModeIndicator\":\"OnSwitchAndFocus\"}", true, false, "Never"),
+            ("{\"ShowTsfModeIndicator\":true}", true, false, "OnSwitch"),
+            ("{\"ModeIndicator\":\"OnSwitch\",\"ShowTsfModeIndicator\":true}", true, true, "OnSwitch"),
+            ("{\"ModeIndicator\":\"OnSwitchAndFocus\"}", false, false, null),
+            ("{\"ShowTsfModeIndicator\":true}", false, false, null),
+            ("{\"ModeIndicator\":\"OnSwitchAndFocus\",\"MacShowModeIndicator\":false}", false, false, "Never"),
+            ("{\"MacShowModeIndicator\":true}", false, false, null),
+        })
+        {
+            var values = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            Settings.MigrateToV10(values, windows, keyboard);
+            Assert.Equal(expected, values["ModeIndicator"]?.GetValue<string>(), $"{json} (Windows: {windows}・キーボード: {keyboard})");
+            Assert.True(!values.ContainsKey("ShowTsfModeIndicator") && !values.ContainsKey("MacShowModeIndicator"), "移した項目は消す: " + json);
+        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        foreach (var (json, expected) in new[]
+        {
+            ("{\"SettingsVersion\":9,\"Mode\":\"Tsf\",\"ModeIndicator\":\"OnSwitchAndFocus\"}", OperatingSystem.IsWindows() ? ModeIndicatorTiming.Never : ModeIndicatorTiming.Default),
+            ("{\"SettingsVersion\":9,\"Mode\":\"Keyboard\",\"ModeIndicator\":\"OnSwitch\",\"ShowTsfModeIndicator\":true}", OperatingSystem.IsWindows() ? ModeIndicatorTiming.OnSwitch : ModeIndicatorTiming.Default),
+            ($"{{\"SettingsVersion\":{Settings.CurrentVersion},\"Mode\":\"Tsf\",\"ModeIndicator\":\"OnSwitchAndFocus\"}}", ModeIndicatorTiming.OnSwitchAndFocus),
+        })
+        {
+            File.WriteAllText(path, json);
+            Assert.Equal(expected, Settings.Load(path).ModeIndicator, json);
+            Assert.True(!File.ReadAllText(path).Contains("ShowTsfModeIndicator"), "移した項目を保存し直して消す: " + json);
+        }
+    }
+
+    [Fact]
+    public static void SettingsJson_PreservesEnumsAndSpacingAcrossSaveLoad()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        var original = new Settings
+        {
+            SpaceAroundEnglish = true,
+            AutoDetection = false,
+            Mode = InputMode.Keyboard,
+        }.Normalize();
+        original.Save(path);
+        Assert.True(original.ToJson().Contains("\"Keyboard\""), "enum の文字列表現を維持する");
+        var loaded = Settings.Load(path);
+        Assert.True(loaded.SpaceAroundEnglish, "空白設定を読み込む");
+        Assert.True(!loaded.AutoDetection, "自動判定 OFF を読み込む");
+        Assert.Equal(InputMode.Keyboard, loaded.Mode);
+        Assert.True(!File.Exists(path + ".broken"), "有効な設定を壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_StillAcceptsCommentsTrailingCommasAndNumericEnums()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ /* synthetic */ \"SettingsVersion\": 5, \"SpaceAroundEnglish\": true, \"Mode\": 0, }");
+        var loaded = Settings.Load(path);
+        Assert.True(loaded.SpaceAroundEnglish, "コメント・末尾カンマを受け入れる");
+        Assert.Equal(InputMode.Keyboard, loaded.Mode, "旧形式の数値 enum を受け入れる");
+        Assert.True(!File.Exists(path + ".broken"), "有効な旧形式を壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_KeepsMigratedSettingsWhenSaveFails()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"SettingsVersion\": 4, \"Mode\": \"Keyboard\", \"SpaceAroundEnglish\": true }");
+        try
+        {
+            // 移行のあとの保存を失敗させる。Windows は読み取り専用のファイルに置き換えられない。
+            // Mac・Linux は読み取り専用でも置き換えられるので、.tmp の場所にフォルダーを置いて書けなくする
+            if (OperatingSystem.IsWindows()) File.SetAttributes(path, FileAttributes.ReadOnly);
+            else Directory.CreateDirectory(path + ".tmp");
+            var loaded = Settings.Load(path);
+            Assert.Equal(InputMode.Keyboard, loaded.Mode, "保存に失敗しても読み込んだ値を使う");
+            Assert.True(loaded.SpaceAroundEnglish, "保存に失敗しても既定値に戻さない");
+            Assert.Equal(Settings.CurrentVersion, loaded.SettingsVersion, "移行は済ませる");
+            Assert.True(!File.Exists(path + ".broken"), "保存の失敗を壊れたファイルとして扱わない");
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(directory.Path)) File.SetAttributes(file, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public static void SettingsJson_ReadsRemovedChoicesAsCurrentOnes()
+    {
+        // 消した動作モード「IME 自動切替」は Meltype IME として読む。
+        // ほかの設定は既定値に戻さない (知らない名前で読めないと、設定がすべて既定値に戻る)
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"SettingsVersion\": 5, \"Mode\": \"AutoSwitch\", \"TsfIntroduced\": true, \"SpaceAroundEnglish\": true, \"IdleFlushMs\": 900 }");
+        var statePath = directory.File("state.json");
+        var state = AppState.Load(statePath, path);
+        Assert.True(!state.TsfIntroduced, "初めて起動したときと同じく、Meltype IME を使えれば入力方式も Meltype IME にする (TrayApplicationContext.IntroduceTsf)");
+        var loaded = Settings.Load(path);
+        Assert.Equal(InputMode.Tsf, loaded.Mode);
+        Assert.True(loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+        Assert.True(File.ReadAllText(path).Contains("\"Mode\": \"Tsf\""), "読んだときに移した内容を保存する");
+        Assert.True(Settings.Load(path).Mode == InputMode.Tsf && !AppState.Load(statePath, path).TsfIntroduced, "次に読んだときも同じ");
+        Assert.True(loaded.ToJson().Contains("\"Mode\": \"Tsf\""), "保存するときは今の名前で書く");
+
+        // ほかのモードの人と、プロファイルの中に前の版の "Mode" が残っているだけの人は、TsfIntroduced を変えない
+        File.WriteAllText(path, "{ \"Mode\": \"Keyboard\", \"TsfIntroduced\": true, \"Profiles\": [ { \"Name\": \"標準\", \"Values\": { \"Mode\": \"AutoSwitch\" } } ] }");
+        File.Delete(statePath);
+        Assert.True(AppState.Load(statePath, path).TsfIntroduced, "TsfIntroduced はそのまま");
+        Assert.Equal(InputMode.Keyboard, Settings.Load(path).Mode, "動作モードは Meltype キーボードのまま");
+
+        // 数値で書いたもの: 1 は消した IME 自動切替
+        File.WriteAllText(path, "{ \"SettingsVersion\": 5, \"Mode\": 1 }");
+        Assert.Equal(InputMode.Tsf, Settings.Load(path).Mode, "初期値にする");
+        File.WriteAllText(path, "{ \"SettingsVersion\": 5, \"Mode\": 2 }");
+        Assert.Equal(InputMode.Tsf, Settings.Load(path).Mode, "Meltype IME の番号は前の版のまま");
+    }
+
+    [Fact]
+    public static void SettingsJson_IgnoresRemovedKanaInput()
+    {
+        // 消した入力方式 (InputStyle の かな入力・両方を判定) とかな配列 (KanaLayout) は、名前でも数値でも読み飛ばし、ローマ字入力で打つ。
+        // 知らない値で読めないと、設定がすべて既定値に戻る
+        foreach (var (style, layout) in new[] { ("\"Kana\"", "\"Nicola\""), ("\"Both\"", "\"Tsuki2263\""), ("1", "3"), ("2", "6") })
+        {
+            using var directory = new TempDirectory();
+            var path = directory.Write("config.json", $"{{ \"InputStyle\": {style}, \"KanaLayout\": {layout}, \"SpaceAroundEnglish\": true, \"LiveConversion\": false }}");
+            var loaded = Settings.Load(path);
+            Assert.True(loaded is { SpaceAroundEnglish: true, LiveConversion: false } && !File.Exists(path + ".broken"), $"ほかの設定を読む: {style}");
+            Assert.True(!loaded.ToJson().Contains("InputStyle") && !loaded.ToJson().Contains("KanaLayout"), $"消した項目は保存しない: {style}");
+        }
+    }
+
+    [Fact]
+    public static void SettingsJson_RemovedCustomCompositionThemeIsReadAsDark()
+    {
+        // 前の版の変換ボックスの色「カスタム」と、その色の項目。知らない選択肢があると config.json 全体を読めなくなる
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"CompositionTheme\": \"Custom\", \"CompositionCustomBackColor\": \"#303030\", \"ZSymbols\": false }");
+        Assert.True(Settings.Load(path) is { CompositionTheme: CompositionTheme.Dark, ZSymbols: false }, "ダークとして読み、ほかの設定も読む");
+    }
+
+    [Fact]
+    public static void SettingsJson_ReadsRemovedAutoCorrectAfterCommit()
+    {
+        // 消した「確定後も直す」(AutoCorrectAfterCommit) が書いてあっても、ほかの設定を既定値に戻さずに読む
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"AutoCorrectAfterCommit\": true, \"SpaceAroundEnglish\": false }");
+        var loaded = Settings.Load(path);
+        Assert.True(!loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_ReadsRemovedDirectModeAutoDetect()
+    {
+        // 消した「英数状態でもローマ字を検知」(DirectModeAutoDetect) が書いてあっても、ほかの設定を既定値に戻さずに読む
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"DirectModeAutoDetect\": true, \"SpaceAroundEnglish\": false }");
+        var loaded = Settings.Load(path);
+        Assert.True(!loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_RemovedSnippetMarkIsIgnored()
+    {
+        // 前の版の定型文の記号。定型文はユーザー辞書に移したので読まない (ほかの設定は読む)
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"SnippetMark\": \";\", \"ZSymbols\": false }");
+        Assert.True(Settings.Load(path) is { ZSymbols: false }, "ほかの設定も読む");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_RemovedHotkeysAreIgnored()
+    {
+        // 前の版の一時停止 / 再開と単語の登録のホットキー (Windows)
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"PauseHotkey\": \"Ctrl+Alt+Shift+A\", \"RegisterWordHotkey\": \"\", \"ZSymbols\": false }");
+        Assert.True(Settings.Load(path) is { ZSymbols: false }, "ほかの設定も読む");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_V7ValuesMoveToV8Choices()
+    {
+        // v8 で 1 つの選択肢にまとめた項目・アプリ別設定に移したアプリの一覧を移す。消した項目は保存で消える
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """
+            {
+              "SettingsVersion": 7, "Mode": "Keyboard",
+              "SlashAsMiddleDot": true, "FullWidthSlash": true,
+              "ShiftSpaceHalfWidth": true, "FullWidthSpaceByDefault": false,
+              "CompatibleShortcuts": true, "MacControlKeys": false,
+              "ShowModeIndicator": true, "ShowModeIndicatorOnFocus": false,
+              "PasteApps": "Resolve.exe, foo.exe", "NoPasteApps": "LINE.exe", "TextInputApps": "Adobe Premiere Pro.exe;a.exe b.exe",
+              "AppRules": [ { "Process": "line.exe", "Enabled": false, "Profile": "General" } ],
+              "JapaneseThreshold": 12, "TypoEnabled": false, "CorrectTypos": false, "ExcludeFullscreen": true, "MaxPendingKeys": 3, "ImeTimeoutMs": 500, "LogKeyIntervals": true,
+              "DetectionLevel": "Conservative"
+            }
+            """);
+        var loaded = Settings.Load(path);
+        Assert.Equal("・", loaded.Symbols["/"], "中黒が ON なら中黒 (前も中黒が優先)");
+        Assert.Equal(SpaceWidth.HalfWidth, loaded.SpaceWidth, "Shift + Space で半角 → どちらも半角");
+        Assert.Equal(ControlKeyLayout.Atok, loaded.ControlKeys, "Ctrl + K / L → ATOK 風");
+        // Mac・Linux では、v10 で Meltype キーボードだけの設定だった ModeIndicator を既定に戻す
+        Assert.Equal(OperatingSystem.IsWindows() ? ModeIndicatorTiming.OnSwitch : ModeIndicatorTiming.Default, loaded.ModeIndicator, "入力欄に入ったときは出さない → 切り替えたとき");
+        Assert.Equal(CommitMethod.Paste, loaded.CommitMethodFor("foo.exe"), "貼り付けで入力するアプリ → 貼り付け");
+        Assert.Equal(CommitMethod.Paste, loaded.CommitMethodFor("Resolve.exe"));
+        Assert.Equal(CommitMethod.Keys, loaded.CommitMethodFor("LINE.exe"), "貼り付けを使わないアプリ → 1 文字ずつ");
+        Assert.True(!loaded.IsAppEnabled("LINE.exe"), "前からあったアプリ別設定 (大文字小文字の違う名前) に足し、OFF のまま");
+        Assert.True(loaded.TreatsAsTextInput("Adobe Premiere Pro.exe") && loaded.TreatsAsTextInput("a.exe") && loaded.TreatsAsTextInput("b.exe"), "入力欄とみなすアプリ (空白区切りの .exe の並びも分ける)");
+        Assert.True(!loaded.TreatsAsTextInput("foo.exe"), "書いていないアプリは入力欄とみなさない");
+        Assert.True(loaded.AutoDetection, "慎重 → 自動判定 ON (#1232)");
+
+        var saved = File.ReadAllText(path);
+        foreach (var key in new[] { "SlashAsMiddleDot", "FullWidthSlash", "ShiftSpaceHalfWidth", "FullWidthSpaceByDefault", "CompatibleShortcuts", "MacControlKeys",
+                     "ShowModeIndicator\"", "ShowModeIndicatorOnFocus", "PasteApps", "NoPasteApps", "TextInputApps", "JapaneseThreshold", "TypoEnabled", "CorrectTypos", "ExcludeFullscreen", "MaxPendingKeys", "ImeTimeoutMs", "LogKeyIntervals", "DetectionLevel" })
+            Assert.True(!saved.Contains(key), $"移した・消した項目は保存しない: {key}");
+        Assert.True(saved.Contains($"\"SettingsVersion\": {Settings.CurrentVersion}"), "版を上げて保存する");
+        Assert.Equal(loaded.ToJson(), Settings.Load(path).ToJson(), "保存したものを読み直しても同じ");
+    }
+
+    [Fact]
+    public static void SettingsJson_V8DoesNotReadOldNames()
+    {
+        // v8 の config.json に前の項目名を手で書いても、移さない (移すのは版を上げる前の 1 回だけ)
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"SettingsVersion\": 8, \"SlashAsMiddleDot\": true, \"Slash\": \"FullWidth\" }");
+        Assert.Equal("／", Settings.Load(path).Symbols["/"]);
+    }
+
+    [Fact]
+    public static void SettingsJson_V16MovesQuoteFormsToPairs()
+    {
+        // v16 で「記号の形」の引用符の行を 1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """{ "SettingsVersion": 15, "Symbols": { "\"": "”", "'": "'", "!": "！" } }""");
+        var loaded = Settings.Load(path);
+        Assert.Equal("””", loaded.Symbols["\"\""]);
+        Assert.Equal("''", loaded.Symbols["''"]);
+        Assert.Equal("！", loaded.Symbols["!"]);
+        Assert.Equal(3, loaded.Symbols.Count);
+    }
+
+    [Fact]
+    public static void AppState_MovesOutOfConfigJson()
+    {
+        // v8 より前は Meltype の状態も config.json に入っていた。state.json が無ければ config.json から読んで state.json に書き、config.json からは消す
+        using var directory = new TempDirectory();
+        var config = directory.Write("config.json", "{ \"SettingsVersion\": 7, \"WelcomeShown\": true, \"TsfIntroduced\": true, \"TsfOffered\": true, \"ReleaseNotesShown\": \"1.4.0\" }");
+        var statePath = directory.File("state.json");
+        var state = AppState.Load(statePath, config);
+        Assert.True(state is { WelcomeShown: true, TsfIntroduced: true, TsfOffered: true, ReleaseNotesShown: "1.4.0" }, "config.json の値を引き継ぐ");
+        Assert.True(File.Exists(statePath), "すぐに state.json に書く");
+
+        Settings.Load(config);
+        Assert.True(!File.ReadAllText(config).Contains("TsfIntroduced"), "config.json の移行で消える");
+        Assert.True(AppState.Load(statePath, config) is { TsfIntroduced: true, ReleaseNotesShown: "1.4.0" }, "次からは state.json を読む");
+
+        state.ReleaseNotesShown = "1.5.0";
+        state.Save();
+        Assert.Equal("1.5.0", AppState.Load(statePath, config).ReleaseNotesShown, "変えた値を保存する");
+
+        File.Delete(statePath);
+        File.Delete(config);
+        Assert.True(AppState.Load(statePath, config) is { WelcomeShown: false, TsfIntroduced: false }, "初めて起動したときは既定値");
+    }
+}

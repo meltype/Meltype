@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace Meltype.Input;
@@ -53,13 +54,11 @@ public sealed record ToggleShortcut
     /// - 1〜255 の有効な仮想キーコードであること (IME 予約キー 0xE5 やダミーキー 0xE7/0xE8/0xFF を除く)
     /// - 修飾キーフラグが 0〜15 の範囲内であること (Shift=1, Ctrl=2, Alt=4, Win=8)
     /// - 通常キー自身が修飾キー (Shift/Ctrl/Alt/Win) 単独でないこと
-    /// - Meltype 全体の有効/無効の切り替えに予約されている Ctrl + 半角/全角 でないこと
     /// </summary>
     [JsonIgnore]
     public bool IsValid => Key is > 0 and < 256 && Key is not (0xE5 or 0xE7 or 0xE8 or 0xFF) &&
         ((int)Modifiers & ~15) == 0 &&
-        !IsModifier(Key) &&
-        !(NormalizeKey(Key) == Hankaku && (Modifiers & ShortcutModifiers.Control) != 0);
+        !IsModifier(Key);
 
     public bool Overlaps(ToggleShortcut other) => Modifiers == other.Modifiers &&
         (Matches(other.Key, other.Modifiers) || other.Matches(Key, Modifiers));
@@ -93,7 +92,7 @@ public sealed record ToggleShortcut
     };
 
     /// <summary>設定画面で選べるキー (上の名前を付けたもの)。</summary>
-    public static IReadOnlyList<int> SelectableKeys { get; } =
+    public static ImmutableArray<int> SelectableKeys { get; } =
         [Hankaku, Grave, CapsLock, VirtualKeys.OemAttn, VirtualKeys.Kana, 0x1C, 0x1D, 0x20, .. Enumerable.Range(0x41, 26), .. Enumerable.Range(0x30, 10), .. Enumerable.Range(0x70, 24)];
 
     // デフォルトの切り替えキー

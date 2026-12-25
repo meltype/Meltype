@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+
+using Meltype.Detection;
+using Meltype.Learning;
+using Meltype.Libraries.CodeText;
+using Meltype.Libraries.Lexicon;
+using Meltype.Rewriting;
+
+namespace Meltype.Conversion;
+
+/// <summary>打ったものを読む処理 (<see cref="TypedText"/>) が使う、入力欄の状態でないもの (判定器・入力欄のアプリの設定)。</summary>
+internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, LanguageMemory? Languages = null)
+{
+    /// <summary>打った英字を読み直す断片なら、読み直す元の入力 (<see cref="ForFragment"/>)。断片でなければ null。</summary>
+    public FragmentOrigin? Fragment { get; init; }
+
+    /// <summary>判定に使う英語 / 日本語の学習。打った英字を読み直す断片は、読み直す元の入力のものを使う。null なら学習を使わない (設定 Settings.LearningEnabled が OFF)。</summary>
+    public LanguageMemory? LearnedLanguages => Fragment is { } origin ? origin.Languages : Languages;
+
+    /// <summary>
+    /// 打った英字の一部を読み直すために作る断片に渡すもの。この env は読み直す元の入力のもの。
+    /// 断片は設定によらず既定の設定 (自動判定・z の記号・/ のまま) で読む。英語 / 日本語の学習は元の入力のもの。
+    /// </summary>
+    public TextEnv ForFragment() =>
+        new(Detector, new Config.Settings()) { Fragment = new FragmentOrigin(LearnedLanguages), Context = () => TextContext.None };
+
+    /// <summary>入力欄の文脈。使うたびに、そのときの入力欄の文字と自分の確定の記録から決める (Composition の CompositionContext.ContextOf)。</summary>
+    public required Func<TextContext> Context { get; init; }
+
+    /// <summary>小文字の語 word を固有名詞の一覧の表記にする (一覧に無ければ null)。学習を持つ <see cref="ConversionEnv"/> は、ユーザーが小文字で確定した語を null にする。</summary>
+    protected virtual string? ProperNounCanonical(string word) => Detector.ProperNouns.Canonical(word);
+
+    /// <summary>
+    /// 書き換えの規則に渡す文脈。引用符・コードの中かは、入力欄の種類によらず、キャレットの前の確定済みの文字と打った文字だけで決める
+    /// (チャット・Markdown に書くコードも同じ)。決まりはコードの入力欄の文字列の判定と共通。
+    /// </summary>
+    internal TypedContext Rewriting => new(ProperNounCanonical, word => DictionarySource.CommonEnglishWords.Contains(word),
+        typed => CodeText.Classify(Context().PrecedingText + typed, Settings) == LineKind.String, () => Context().PrecedingText, () => Context().FollowingText);
+}
+
+/// <summary>
+/// 入力欄の文脈。PrecedingText・FollowingText はキャレットの前後の確定済みの文字列 (変換エンジンに渡す・英単語の前後の空白を決める)。
+/// PrecedingEnglish・FollowingEnglish は、前・後ろの文字が英語なら true、日本語なら false、分からなければ null。英語とも日本語とも読める語 (sushi など) の扱いを決める。
+/// PrecedingEnglishSentence は、キャレットの前が英文の途中 ("I want ") か。日本語の文の中の英単語 (GitHub の) より強い英語の根拠。
+/// PrecedingEnglishName は、キャレットの前が名前を言う英文 ("my name is ") か。
+/// </summary>
+internal sealed record TextContext(string? PrecedingText, bool? PrecedingEnglish, bool PrecedingEnglishSentence, bool PrecedingEnglishName, string? FollowingText, bool? FollowingEnglish)
+{
+    public static readonly TextContext None = new(null, null, false, false, null, null);
+
+    /// <summary>キャレットの前が空白で終わる英語 ("Hello "・"GitHub ") か。英単語を確定したすぐ後 ("GitHub") は含まない。</summary>
+    public bool EndsWithEnglishAndSpace => PrecedingEnglish == true && PrecedingText is [.., ' '];
+}
+
+/// <summary>打った英字を読み直す断片が、読み直す元の入力から引き継ぐもの。Languages は元の入力で使う英語 / 日本語の学習。</summary>
+internal sealed record FragmentOrigin(LanguageMemory? Languages);
