@@ -35,6 +35,15 @@ internal static class CompositionController
         return CompositionOutput.Result(env, consumed: true);
     }
 
+    /// <summary>最後に入れた読みを置き換える (か + ゛ → が)。最後が previous の読みでなければ otherwise を入れる。</summary>
+    public static SessionResult ReplaceLast(CompositionState state, CompositionEnv env, string previous, string next, string otherwise)
+    {
+        env = env.WaitingForInput();
+        CompositionKeys.ReplaceLast(state, env, previous, next, otherwise);
+        CompositionPresentation.UpdateView(state, env);
+        return CompositionOutput.Result(env, consumed: true);
+    }
+
     /// <summary>キーをアプリに通す。変換ボックスの状態は変えない。</summary>
     public static SessionResult Pass(CompositionEnv env) => CompositionOutput.Result(env, consumed: false);
 

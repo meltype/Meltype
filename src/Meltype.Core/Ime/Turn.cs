@@ -32,6 +32,7 @@ internal abstract record SessionEvent
     {
         public required Func<Key, T> Key { get; init; }
         public required Func<Kana, T> Kana { get; init; }
+        public required Func<ReplaceLast, T> ReplaceLast { get; init; }
         public required Func<Released, T> Released { get; init; }
         public required Func<Other, T> Other { get; init; }
     }
@@ -46,6 +47,15 @@ internal abstract record SessionEvent
     public sealed record Kana(string Text) : SessionEvent
     {
         internal override T Match<T>(Cases<T> cases) => cases.Kana(this);
+    }
+
+    /// <summary>
+    /// 前に出したかな Previous を Next に打ち直す (か + ゛ → が)。キー入力層は変換ボックスの今の状態を知らないので、
+    /// 変換ボックスの最後の読みが Previous でなければ (消した・確定した) Next でなく Otherwise を入れる。
+    /// </summary>
+    public sealed record ReplaceLast(string Previous, string Next, string Otherwise) : SessionEvent
+    {
+        internal override T Match<T>(Cases<T> cases) => cases.ReplaceLast(this);
     }
 
     /// <summary>配列が受け持たないキーを離した。Vk はフロントが送った仮想キーコード、Interrupted は <see cref="ImeKeyRelease.Interrupted"/>。</summary>

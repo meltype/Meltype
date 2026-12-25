@@ -7,6 +7,7 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Input;
 
@@ -133,12 +134,18 @@ internal abstract record Stroke
 
     /// <summary>かなを読みとして入れる。</summary>
     public sealed record Kana(string Text) : Stroke;
+
+    /// <summary>前に出したかな Previous を Next に打ち直す。受け取った側の最後の読みが Previous でなければ、Next でなく Otherwise を入れる。</summary>
+    public sealed record ReplaceLast(string Previous, string Next, string Otherwise) : Stroke;
 }
 
-/// <summary>キー入力層の状態。Typing は文字キーの打ちかけ、HeldShift は押したままのシフトのキーと、文字に使ったか。</summary>
-internal sealed record KeyLayerState(KeyLayerState.Partial Typing, KeyLayerState.Shift? HeldShift)
+/// <summary>
+/// キー入力層の状態。Typing は文字キーの打ちかけ、HeldShift は押したままのシフトのキーと、文字に使ったか。
+/// LastKana は最後に出したかな (その後にかな以外の打鍵を出したら null)。
+/// </summary>
+internal sealed record KeyLayerState(KeyLayerState.Partial Typing, KeyLayerState.Shift? HeldShift, string? LastKana)
 {
-    public static readonly KeyLayerState Empty = new(new Partial.None(), null);
+    public static readonly KeyLayerState Empty = new(new Partial.None(), null, null);
 
     /// <summary>文字キーの打ちかけ。</summary>
     public abstract record Partial
@@ -197,7 +204,31 @@ internal static class KeyLayer
             },
             _ => throw new InvalidOperationException(),
         };
-        return (next, strokes.ToImmutable());
+        var last = state.LastKana;
+        for (var i = 0; i < strokes.Count; i++) strokes[i] = CombineSoundMark(strokes[i], ref last);
+        return (next with { LastKana = last }, strokes.ToImmutable());
+    }
+
+    /// <summary>
+    /// ゛ ゜ のかなを、最後に出したかな last の最後の音に付ける置き換え (<see cref="Stroke.ReplaceLast"/>) にする。付かなければ ゛ ゜ のまま出す。
+    /// 濁点のキー (JIS かなの @・NICOLA など) は直前の音に付くので、それを知っているのは打鍵の並びを見るこの層だけ。
+    /// かな以外の打鍵 (流した打鍵・英字キー) の後は、変換ボックスで何が起きたか分からないので last を忘れる。
+    /// </summary>
+    private static Stroke CombineSoundMark(Stroke stroke, ref string? last)
+    {
+        switch (stroke)
+        {
+            case Stroke.Kana { Text: [var mark and ('゛' or '゜')] } when last is [.., var previous] && KanaChars.Combine(previous, mark) is { } joined:
+                var replace = new Stroke.ReplaceLast(last, last[..^1] + joined, mark.ToString());
+                last = replace.Next;
+                return replace;
+            case Stroke.Kana kana:
+                last = kana.Text;
+                return stroke;
+            default:
+                last = null;
+                return stroke;
+        }
     }
 
     /// <summary>保留していた文字キーを単打で出し、打ちかけを捨てる。</summary>
@@ -263,12 +294,12 @@ internal static class KeyLayer
                 if (table.Chords.GetValueOrDefault((pending.Position, p)) is { } byPending)
                 {
                     Add(strokes, byPending);
-                    return new(new KeyLayerState.Partial.None(), new(pending.Position, Used: true));
+                    return state with { Typing = new KeyLayerState.Partial.None(), HeldShift = new(pending.Position, Used: true) };
                 }
                 if (table.Chords.GetValueOrDefault((p, pending.Position)) is { } byPressed)
                 {
                     Add(strokes, byPressed);
-                    return new(new KeyLayerState.Partial.None(), new(p, Used: true));
+                    return state with { Typing = new KeyLayerState.Partial.None(), HeldShift = new(p, Used: true) };
                 }
             }
             state = Flush(state, strokes);

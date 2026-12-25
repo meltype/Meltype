@@ -54,16 +54,8 @@ internal static class KeyReader
         return reading;
     }
 
-    /// <summary>キー以外から入った読み (かなの配列で打ったかなも) の 1 文字。濁点・半濁点は直前の音に付ける (か + ゛ → が。かなの配列の濁点のキー)。</summary>
-    public static void ReadReading(TextReading state, char kana)
-    {
-        if (state.Units.Count > state.SettledUnits && state.Units[^1] is { Kana: [var previous] } last && KanaChars.Combine(previous, kana) is { } combined)
-        {
-            state.Units[^1] = new CompositionUnit(combined.ToString(), last.Raw + kana);
-            return;
-        }
-        state.Units.Add(new CompositionUnit(kana.ToString(), kana.ToString()));
-    }
+    /// <summary>キー以外から入った読みの 1 文字。</summary>
+    public static void ReadReading(TextReading state, char kana) => state.Units.Add(new CompositionUnit(kana.ToString(), kana.ToString()));
 
     public static void ReadKept(TextReading state, TextEnv env, char raw, string kana)
     {

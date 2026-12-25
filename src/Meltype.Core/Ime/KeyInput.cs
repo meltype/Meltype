@@ -67,6 +67,7 @@ internal static class KeyInput
     {
         Stroke.Key(var vk, var ch) => new SessionEvent.Key(new PressedKey(vk, ch ?? 0, null, false, false, false, false, pressed?.Repeat == true)),
         Stroke.Kana(var kana) => new SessionEvent.Kana(kana),
+        Stroke.ReplaceLast(var previous, var next, var otherwise) => new SessionEvent.ReplaceLast(previous, next, otherwise),
         _ => throw new InvalidOperationException(),
     };
 }

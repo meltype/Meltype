@@ -80,6 +80,17 @@ internal static class CompositionKeys
         CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.AppendReading(kana) });
     }
 
+    /// <summary>
+    /// 最後に打ったものが未確定の読み previous なら next に置き換える。違えば (消した・確定した・変換に進んだ) otherwise を読みとして足す。
+    /// 入力層は Composition の状態を見ずに前に出したかなを覚えているので、ここで今の状態と突き合わせる。
+    /// </summary>
+    internal static void ReplaceLast(CompositionState state, CompositionEnv env, string previous, string next, string otherwise)
+    {
+        if (state.Scene is CompositionScene.Typing { Input: var input } && input.Text.ReplaceLastReading(previous, next) is { } replaced)
+            CompositionLifecycle.UpdateInput(state, input, input with { Text = replaced });
+        else TypeKana(state, env, otherwise);
+    }
+
     /// <summary>変換ボックスを開く記号・数字。</summary>
     internal static bool StartsWithSymbol(char c) => c is >= '!' and <= '~' && !char.IsAsciiLetter(c);
 

@@ -119,6 +119,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         {
             Key = key => active ? core.ComposeKey(key.Pressed) : core.Leave(),
             Kana = kana => active ? core.ComposeKana(kana.Text) : core.Leave(),
+            ReplaceLast = replace => active ? core.ReplaceLast(replace) : core.Leave(),
             Released = _ => core.Unchanged(),
             Other = other => Dispatch(core, active, other.Event),
         });
@@ -191,6 +192,13 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     {
         RefreshUserDictionary(Env.NowMs);
         return Call(CompositionEnvFor(), c => CompositionController.TypeKana(State.Composition, c, kana));
+    }
+
+    /// <summary>最後に入れた読みの置き換え (<see cref="SessionEvent.ReplaceLast"/>)。</summary>
+    public SessionResult ReplaceLast(SessionEvent.ReplaceLast replace)
+    {
+        RefreshUserDictionary(Env.NowMs);
+        return Call(CompositionEnvFor(), c => CompositionController.ReplaceLast(State.Composition, c, replace.Previous, replace.Next, replace.Otherwise));
     }
 
     /// <summary>

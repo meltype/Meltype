@@ -11,17 +11,26 @@ namespace Meltype.Conversion;
 /// <summary>打ったもの (<see cref="CompositionTextState"/>) を足す・消す・カーソルを動かす操作。どれも操作した後の値を返す。</summary>
 internal static class TextEdits
 {
-    /// <summary>
-    /// 打った文字を、打ったものの並びにする (打った英字の一部を読み直す断片)。゛ ゜ はかなの配列の読み (<see cref="TypedKey.Reading"/>) から入ったものなので、
-    /// 読みに戻して直前の音に付ける。ほかはローマ字入力で打った文字にする (かなの文字も、記号と同じく打った文字のまま読む)。
-    /// </summary>
-    public static CompositionTextState OfLetters(string raw) =>
-        new() { Keys = [.. raw.Select(c => c is '゛' or '゜' ? (TypedKey)new TypedKey.Reading(c) : new TypedKey.Letter(c))] };
+    /// <summary>打った文字を、ローマ字入力で打った文字の並びにする (打った英字の一部を読み直す断片)。</summary>
+    public static CompositionTextState OfLetters(string raw) => new() { Keys = [.. raw.Select(c => (TypedKey)new TypedKey.Letter(c))] };
 
     public static CompositionTextState Append(this CompositionTextState state, char c) => state.Add(new TypedKey.Letter(c));
 
     /// <summary>キー以外から入った読み (選んだ候補の読みなど) を足す。</summary>
     public static CompositionTextState AppendReading(this CompositionTextState state, string kana) => kana.Aggregate(state, (s, c) => s.Add(new TypedKey.Reading(c)));
+
+    /// <summary>
+    /// カーソルの前の最後の読み previous (<see cref="TypedKey.Reading"/> の並び) を、読み next にする。
+    /// 最後が previous でない・確定や変換に進んだ範囲 (<see cref="CompositionTextState.Settled"/>) にかかるなら null。
+    /// </summary>
+    public static CompositionTextState? ReplaceLastReading(this CompositionTextState state, string previous, string next)
+    {
+        var before = state.BeforeCaret();
+        var start = before.Keys.Count - previous.Length;
+        if (start < (state.Settled?.Count ?? 0) || !before.Keys.Skip(start).SequenceEqual(previous.Select(c => (TypedKey)new TypedKey.Reading(c)))) return null;
+        var replaced = before with { Keys = before.Keys.RemoveRange(start, previous.Length).AddRange(next.Select(c => (TypedKey)new TypedKey.Reading(c))) };
+        return state.Caret is null ? replaced : state.WithBeforeCaret(replaced);
+    }
 
     private static CompositionTextState Add(this CompositionTextState state, TypedKey key) =>
         state.Caret is null ? state with { Keys = state.Keys.Add(key) } : state.WithBeforeCaret(state.BeforeCaret().Add(key));

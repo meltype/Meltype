@@ -43,9 +43,9 @@ public static class KanaInputTests
     }
 
     [Fact]
-    public static void Jis_BackspaceRereadsSoundMarks()
+    public static void Jis_BackspaceDeletesTheLastSound()
     {
-        // BackSpace は最後の音を読み直して消す。半濁点を付けた音 (F [ = ぱ) は 1 音で消し、付かない ゛ (E @ = い゛) は ゛ だけを消す
+        // BackSpace は最後の音を消す。半濁点を付けた音 (F [ = ぱ) は 1 音で消し、付かない ゛ (E @ = い゛) は ゛ だけを消す
         var k = new Keyboard { Layout = InputLayout.Jis };
         k.Type("tf[");
         Assert.Equal("かぱ", k.Showing);
@@ -56,6 +56,17 @@ public static class KanaInputTests
         Assert.Equal("い゛", j.Showing);
         j.Press(VirtualKeys.Back);
         Assert.Equal("い", j.Showing);
+    }
+
+    [Fact]
+    public static void Jis_SoundMarkAfterBackspaceStaysAlone()
+    {
+        // BackSpace で消した音にも、その前に残った音にも付けない (U T = なか、BackSpace、@ = な゛)
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type("ut");
+        k.Press(VirtualKeys.Back);
+        k.Type("@");
+        Assert.Equal("な゛", k.Showing);
     }
 
     [Fact]
