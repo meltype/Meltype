@@ -249,17 +249,20 @@ public static class ClauseResizeTests
         Assert.Equal("この|hotel|Xyz", string.Join("|", k.Host.View.Clauses!), "次の文節がかなに読めないので伸ばせない");
         k.Key(VirtualKeys.LShift, up: true);
     }
-    private sealed class MutableZenzaiConverter : IKanjiConverter
+    private sealed class MutableZenzaiConverter : SyncConverter
     {
         public bool Zenzai { get; set; }
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => request.Hiragana switch
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Answer(hiragana, Zenzai);
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Answer(hiragana, zenzai: false);
+        // Zenzai を切り替えたら、控えた答えを使わない
+        public override int Generation => Zenzai ? 1 : 0;
+        private static List<ConversionClause>? Answer(string hiragana, bool zenzai) => hiragana switch
         {
-            "きのうは" => [new("きのうは", "昨日は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
-            "きのう" => [new("きのう", "昨日", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
-            "は" => [new("は", "は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
+            "きのうは" => [new("きのうは", "昨日は", zenzai)],
+            "きのう" => [new("きのう", "昨日", zenzai)],
+            "は" => [new("は", "は", zenzai)],
             _ => null,
         };
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
     }
     [Fact]
     public static void Clauses_ResizedClausesReflectCurrentZenzaiAttribution()

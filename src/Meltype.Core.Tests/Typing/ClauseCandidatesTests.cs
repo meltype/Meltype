@@ -852,28 +852,31 @@ public static class ClauseCandidatesTests
         Assert.True(k.Host.View!.Candidates.Contains("今日は負け"), string.Join(" ", k.Host.View.Candidates));
     }
 
-    /// <summary>Zenzai を使える変換エンジンの代わり。Zenzai にも頼む依頼と頼まない依頼 (<see cref="ConversionRequest.Zenzai"/>) の読みを記録する。</summary>
-    private sealed class RecordingStandaloneConverter : IKanjiConverter
+    /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IKanjiConverter.LookupAsync"/>) の読みを記録する。</summary>
+    private sealed class RecordingStandaloneConverter : SyncConverter
     {
         private readonly FakeConverter _inner = new();
         public List<string> WithZenzai { get; } = [];
         public List<string> WithoutZenzai { get; } = [];
 
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
         {
-            (request.Zenzai != ZenzaiUse.MozcOnly ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
-            return _inner.Convert(request);
+            lock (WithZenzai) WithZenzai.Add(hiragana);
+            return ((IKanjiConverter)_inner).Convert(hiragana, before);
         }
 
-        // 控えを見るだけの問い合わせは、頼んだ読みに数えない
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before)
+        {
+            lock (WithoutZenzai) WithoutZenzai.Add(hiragana);
+            return ((IKanjiConverter)_inner).Convert(hiragana, before);
+        }
     }
 
     // #1737
     [Fact]
     public static void OtherAlternativesDoNotAskZenzai()
     {
-        // Zenzai は最後に頼まれた 1 件だけを裏で処理するので、2 番目以降の区切りの案 (きょうはぼっと) は Zenzai に頼まない。
+        // 2 番目以降の区切りの案 (きょうはぼっと) は、辞書を引く変換で作り、Zenzai に頼まない (案ごとに推論を待たない)。
         // いちばん良い案 (今日は|bot|と) の日本語は、今までどおり Zenzai に頼む
         var converter = new RecordingStandaloneConverter();
         var k = new Keyboard(converter: converter);

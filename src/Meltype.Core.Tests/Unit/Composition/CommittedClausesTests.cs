@@ -172,7 +172,15 @@ public static class CommittedClausesTests
 
     private sealed class LateItteConverter : TestConverter
     {
-        public bool Answered { get; set; }
+        public bool Answered
+        {
+            get;
+            set
+            {
+                field = value;
+                Generation++;
+            }
+        }
 
         public override string? Convert(string hiragana, string? before) => Answered && hiragana == "いって" ? "言って" : null;
     }

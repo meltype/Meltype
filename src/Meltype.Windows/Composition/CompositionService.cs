@@ -57,7 +57,7 @@ internal sealed class CompositionService : IDisposable
     public ImeHost CreateHost(IImeEnvironment environment, Func<Config.Settings> settings) =>
         Runtime.CreateHost(environment, settings, () => true);
 
-    /// <summary>背景の変換の結果が届いた (入力欄に知らせる)。ワーカーのスレッドで呼ぶ。</summary>
+    /// <summary>背景の変換の結果が届いた (入力欄に知らせる)。thread pool のスレッドで呼ぶ。</summary>
     public event Action? ConversionReady;
 
     /// <summary>ユーザー辞書 (設定アプリの「ユーザー辞書」で編集する)。</summary>

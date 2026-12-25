@@ -36,8 +36,13 @@ public static class ImeContractTests
         private ImeHost Create()
         {
             MeltypeRuntime.Connect(Detection.CompositionDetector.CreateDefault(), Services);
-            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { LateResults = () => LateResults }, () => Settings);
+            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), Conversion, Services) { LateResults = () => LateResults }, () => Settings);
         }
+
+        private ConversionService? _conversion;
+
+        /// <summary>変換エンジンに頼む変換サービス。答えが後から届いたら <see cref="ConversionService.ResultReady"/> で知らせる。</summary>
+        public ConversionService Conversion => _conversion ??= new ConversionService(Converter);
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
         public bool LateResults { get; set; }
@@ -398,7 +403,7 @@ public static class ImeContractTests
         // 別のアプリから戻ったときに最初の英数に戻っていた。逆の切り替えでも確かめる。
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
+        var parts = runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()), _ => null);
         var front = new Front
         {
             InputMethod = InputMode.Tsf,
@@ -865,14 +870,14 @@ public static class ImeContractTests
         {
             using var release = new ManualResetEventSlim();
             using var ready = new ManualResetEventSlim();
-            using var converter = new BackgroundCallbackConverter((reading, _) =>
+            var converter = new BackgroundCallbackConverter((reading, _) =>
             {
                 if (reading != "にほんご" || !release.Wait(5000)) return null;
                 return [new ConversionClause(reading, "日本語")];
             });
-            converter.ResultReady += ready.Set;
             var phrases = new PhraseHistory(null);
             var front = new Front { Converter = converter, LateResults = true, Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) } };
+            front.Conversion.ResultReady += ready.Set;
             front.Settings.LiveConversion = true;
             front.Settings.PredictiveCandidates = true;
             Assert.Equal("にほんご", View(front.Type("nihongo")[^1]).GetProperty("text").GetString(), front.Trace);
@@ -890,11 +895,23 @@ public static class ImeContractTests
         }
     }
 
-    private sealed class TypingCandidatesConverter : IKanjiConverter
+    private sealed class TypingCandidatesConverter : SyncConverter
     {
         private readonly TypingHarness.FakeConverter _inner = new();
         public List<string> Requested { get; } = [];
-        public string? Standalone { get; set; }
+        public string? Standalone
+        {
+            get;
+            set
+            {
+                field = value;
+                _generation++;
+            }
+        }
+
+        public override int Generation => _generation;
+
+        private int _generation;
 
         /// <summary>Zenzai にも頼んだ変換 (ライブ変換・Space の変換) では、先頭の文節を Mozc だけの答え (にほん語を) と違う答え (日本語を) にする。</summary>
         public bool ZenzaiDiffers { get; set; }
@@ -902,27 +919,25 @@ public static class ImeContractTests
         /// <summary>かく の文節の答え。描く にすると、候補も 描く・書く の順になる。</summary>
         public string Kaku { get; set; } = "書く";
 
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Ask(hiragana, before, lookup: false);
+
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Ask(hiragana, before, lookup: true);
+
+        private List<ConversionClause>? Ask(string hiragana, string? before, bool lookup)
         {
-            Requested.Add(request.Hiragana);
-            return Cached(request);
+            lock (Requested) Requested.Add(hiragana);
+            if (hiragana == "かく" && Standalone is { } text) return [new ConversionClause(hiragana, text)];
+            return Answer(hiragana, before, lookup);
         }
 
-        // 控えを見るだけの問い合わせは、頼んだ読み (Requested) に数えない
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
+        private List<ConversionClause>? Answer(string hiragana, string? before, bool lookup)
         {
-            if (request.Hiragana == "かく" && Standalone is { } text) return [new ConversionClause(request.Hiragana, text)];
-            return Answer(request);
-        }
-
-        private List<ConversionClause>? Answer(ConversionRequest request)
-        {
-            if (request.Hiragana == "にほん") return [new ConversionClause("にほん", "日本") { Candidates = ["日本", "二本"] }];
-            if (request.Hiragana == "にほんごをかく。")
-                return [.. Answer(request with { Hiragana = "にほんごをかく" })!, new ConversionClause("。", "。") { Candidates = ["。", "．"] }];
-            return _inner.Convert(request)?.Select(c => c.Reading switch
+            if (hiragana == "にほん") return [new ConversionClause("にほん", "日本") { Candidates = ["日本", "二本"] }];
+            if (hiragana == "にほんごをかく。")
+                return [.. Answer("にほんごをかく", before, lookup)!, new ConversionClause("。", "。") { Candidates = ["。", "．"] }];
+            return ((IKanjiConverter)_inner).Convert(hiragana, before)?.Select(c => c.Reading switch
             {
-                "にほんごを" => c with { Text = ZenzaiDiffers && request.Zenzai == ZenzaiUse.MozcOnly ? "にほん語を" : c.Text, Candidates = ["日本語を", "にほん語を"] },
+                "にほんごを" => c with { Text = ZenzaiDiffers && lookup ? "にほん語を" : c.Text, Candidates = ["日本語を", "にほん語を"] },
                 "かく" => c with { Text = Kaku, Candidates = Kaku == "描く" ? ["描く", "書く"] : ["書く", "描く"] },
                 _ => c,
             }).ToList();
@@ -1128,10 +1143,10 @@ public static class ImeContractTests
         using var release = new ManualResetEventSlim();
         using var ready = new ManualResetEventSlim();
         ConversionClause[] answer = [new("かわいい", "かわいい") { Candidates = ["かわいい", "可愛い"] }];
-        using var converter = new BackgroundCallbackConverter((reading, _) =>
+        var converter = new BackgroundCallbackConverter((reading, _) =>
             reading == "かわいい" && release.Wait(5000) ? answer : null);
-        converter.ResultReady += ready.Set;
         var front = new Front { Converter = converter, LateResults = true, ShowTypingCandidates = true };
+        front.Conversion.ResultReady += ready.Set;
         front.Settings.LiveConversion = true;
 
         var pending = front.Type("kawaii")[^1];
@@ -1163,7 +1178,7 @@ public static class ImeContractTests
     {
         // fcitx5 は入力欄を作ってから、答えを後から受け取ると知らせる (meltype_set_conversion_ready)。その後のキーは答えを待たない
         using var release = new ManualResetEventSlim();
-        using var converter = new BackgroundCallbackConverter((reading, _) =>
+        var converter = new BackgroundCallbackConverter((reading, _) =>
         {
             if (reading != "にほんご" || !release.Wait(5000)) return null;
             return [new ConversionClause(reading, "日本語")];

@@ -18,7 +18,7 @@ internal static class LiveConversion
 
     /// <summary>
     /// ライブ変換: Space を押したときと同じく、文脈・手がかり辞書・学習を使って、変換していない入力の日本語の区間を文節ごとに変換する。
-    /// wait なら変換エンジンの答えを env.Deadline まで待つ (答えを後から受け取れるフロントの確定)。待たないときは、打つたびに呼ばれるので、見せる答え (<see cref="Shown"/>) にする。
+    /// wait なら変換エンジンの答えを待つ (答えを後から受け取れるフロントの確定)。待たないときは、打つたびに呼ばれるので、見せる答え (<see cref="Shown"/>) にする。
     /// </summary>
     internal static IReadOnlyList<TypingClause.Japanese> LiveAnswer(CompositionTextState text, ConversionEnv env, string kana, string before, bool wait)
     {
@@ -125,7 +125,7 @@ internal static class LiveConversion
     internal static string CurrentDisplay(CompositionTextState text, ConversionEnv env, bool final) => CurrentComposed(text, env, final).Text;
 
     /// <summary>
-    /// 変換していないときに確定する文字。答えを後から受け取れるフロントでは、ライブ変換の答えが間に合っていなくても env.Deadline までは答えを待つ
+    /// 変換していないときに確定する文字。答えを後から受け取れるフロントでは、ライブ変換の答えが間に合っていなくても答えを待つ
     /// (受け取れないフロントは、表示のときから待っている)。
     /// </summary>
     internal static ComposedText CommittedDisplay(CompositionTextState text, ConversionEnv env) =>

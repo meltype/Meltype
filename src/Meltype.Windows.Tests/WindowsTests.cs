@@ -168,11 +168,11 @@ public static class WindowsTests
         var mozc = new MozcConverter(new MozcServer(server, profile));
         try
         {
-            if (mozc.Convert(new ConversionRequest("てすと", null)) is null) return; // 起動できない環境
+            if (mozc.Convert("てすと", null) is null) return; // 起動できない環境
             mozc.Dispose();
             var before = Servers();
             Assert.Equal(before, Servers(), "Dispose のあとで覚えさせても、mozc_server を起動しない");
-            Assert.True(mozc.Convert(new ConversionRequest("てすと", null)) is null, "Dispose のあとは変換しない");
+            Assert.True(mozc.Convert("てすと", null) is null, "Dispose のあとは変換しない");
             Assert.Equal(before, Servers(), "Dispose のあとで変換しても、mozc_server を起動しない");
         }
         finally

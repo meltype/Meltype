@@ -299,8 +299,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             After = state.Field?.After,
             LateResults = lateResults,
             ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
-            Deadline = lateResults ? Deadline.Expired : Deadline.Unbounded,
-            Time = env.Parts.Time,
+            WaitsForAnswers = !lateResults,
             Shown = state.ShownView,
             Context = () => CompositionContext.ContextOf(state.Composition, composition),
         };

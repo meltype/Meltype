@@ -96,6 +96,6 @@ public static class MozcServerTests
         Assert.SkipWhen(string.IsNullOrEmpty(server), "MELTYPE_MOZC が無い");
         using var directory = new TempDirectory();
         using var mozc = new MozcConverter(new MozcServer(server, directory.File("mozc")));
-        Assert.Equal("F1", mozc.ConvertClauses("えふわん", null)?[0].Text);
+        Assert.Equal("F1", mozc.Convert("えふわん", null)?[0].Text);
     }
 }

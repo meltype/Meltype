@@ -84,15 +84,15 @@ public static class UserDictionaryEngineTests
         // Mozc は、ユーザー辞書の語を含む候補 (活用した形も) の頭に GS を付けて返す
         var helper = new FakeHelper("OK") { Conversion = "とった\x1f\x1d撮った\x1f取った\x1eから\x1fから" };
         using var mozc = new MozcConverter(helper);
-        var took = mozc.ConvertWithCandidatesNow("とったから")!;
+        var took = mozc.Segments("とったから")!;
         Assert.Equal("撮った:True:撮った,取った|から:False:から", string.Join("|", took.Select(s => $"{s.Clause.Text}:{s.Clause.UserWord}:{string.Join(",", s.Candidates)}")), "印を外した候補と、登録語の文節か");
-        Assert.Equal("撮った|から", Text(HybridConverter.Choose(took, [new("とったから", "取ったから")])), "Mozc が選んだ登録語は、Zenzai の答えで置き換えない");
+        Assert.True(HybridConverter.Build(mozc, "とったから", "取ったから", took) is null, "Mozc が選んだ登録語は、Zenzai の答えで置き換えない");
 
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> plain = [(new("しの", "篠"), ["篠", "紫乃"])];
-        Assert.Equal("紫乃", Text(HybridConverter.Choose(plain, [new("しの", "紫乃")])), "登録語でなければ Zenzai の答え");
+        Assert.Equal("紫乃", Text(HybridConverter.Build(mozc, "しの", "紫乃", plain)), "登録語でなければ Zenzai の答え");
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> sentence = [(new("しのが", "紫乃が") { UserWord = true }, ["紫乃が", "篠が"]), (new("きた", "来た"), ["来た", "北"])];
-        Assert.Equal("紫乃が|北", Text(HybridConverter.Choose(sentence, [new("しのがきた", "紫乃が北")])), "ほかの文節は Zenzai の答え");
-        Assert.Equal("紫乃が|来た", Text(HybridConverter.Choose(sentence, [new("しのがきた", "篠が北")])), "登録語を残して作れなければ Mozc の結果");
+        Assert.Equal("紫乃が|北", Text(HybridConverter.Build(mozc, "しのがきた", "紫乃が北", sentence)), "ほかの文節は Zenzai の答え");
+        Assert.True(HybridConverter.Build(mozc, "しのがきた", "篠が北", sentence) is null, "登録語を残して作れなければ使わない (Mozc の結果)");
 
         static string Text(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => c.Text) ?? []);
     }
@@ -118,11 +118,12 @@ public static class UserDictionaryEngineTests
     public static void Zenzai_KeepsTheMozcCandidatesOfEachClause()
     {
         // 入力中の文節の候補は、変換と一緒に返る候補から作る。Zenzai の答えに合わせた文節も、登録語の文節も、Mozc の候補の一覧を持つ
+        using var mozc = new MozcConverter(new FakeHelper("OK"));
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> sentence = [(new("しのが", "紫乃が") { UserWord = true }, ["紫乃が", "篠が"]), (new("きた", "来た"), ["来た", "北"])];
-        Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Choose(sentence, [new("しのがきた", "紫乃が北")])), "Zenzai の答えに合わせた文節");
-        Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Choose(sentence, [new("しのがきた", "紫乃が来た")])), "Mozc と同じ答え");
+        Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Build(mozc, "しのがきた", "紫乃が北", sentence)), "Zenzai の答えに合わせた文節");
+        Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Build(mozc, "しのがきた", "紫乃が来た", sentence)), "Mozc と同じ答え");
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> plain = [(new("しの", "篠"), ["篠", "紫乃"])];
-        Assert.Equal("篠,紫乃", Candidates(HybridConverter.Choose(plain, [new("しの", "紫乃")])), "登録語でない文節");
+        Assert.Equal("篠,紫乃", Candidates(HybridConverter.Build(mozc, "しの", "紫乃", plain)), "登録語でない文節");
 
         static string Candidates(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => string.Join(",", c.Candidates ?? [])) ?? []);
     }
@@ -149,7 +150,7 @@ public static class UserDictionaryEngineTests
         // Mozc が落ちて起動し直し、送り直したユーザー辞書に答えなかった
         helper.LaunchCount++;
         helper.Next.Enqueue(null);
-        Assert.True(mozc.ConvertClauses("しの", null) is null, "ユーザー辞書の無い Mozc には変換を頼まない");
+        Assert.True(mozc.Convert("しの", null) is null, "ユーザー辞書の無い Mozc には変換を頼まない");
         Assert.Equal("紫乃", mozc.ConvertText("しの", null) ?? "", "次の変換で送り直してから頼む");
         Assert.Equal("D|D|D|C", string.Join("|", helper.Requests.Select(r => r[..1])));
     }

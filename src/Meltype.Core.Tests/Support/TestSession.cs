@@ -31,15 +31,17 @@ internal sealed class TestSession : IImeEnvironment
     {
     }
 
-    /// <summary>見るたびに、入力が変換エンジンの答えを待てる時間 (InputBudget) だけ進む時計。答えが届いていなければ、Space などは待てる時間を過ぎて返る。</summary>
-    public static Microsoft.Extensions.Time.Testing.FakeTimeProvider ImpatientTime() => new() { AutoAdvanceAmount = CompositionEnv.InputBudget };
 
     /// <param name="parts">入力欄の本体を作る部品 (<see cref="MeltypeRuntime.SessionParts"/> で作ったもの)。</param>
     public TestSession(SessionParts parts, Func<Settings> settings)
     {
+        Conversion = parts.Conversion;
         MeltypeRuntime.Connect(parts.Detector, parts.Services);
         _host = new ImeHost(this, parts, settings);
     }
+
+    /// <summary>変換エンジンに頼む変換サービス。答えが後から届いたら <see cref="ConversionService.ResultReady"/> で知らせる。</summary>
+    public ConversionService Conversion { get; }
 
     public InputMode? InputMethod => null;
 

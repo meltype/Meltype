@@ -278,7 +278,7 @@ internal static class TypingHarness
             Func<string, IReadOnlyList<string>>? moreCandidates = null, UserDictionary? userDictionary = null, LanguageMemory? languages = null,
             TranslationDictionary? translations = null, ChoiceCounts? translationHistory = null, ChoiceCounts? utilityFormats = null, Predictor? predictor = null,
             Func<DateTime>? now = null, Meltype.Config.TypedKeysStyle typedKeys = Meltype.Config.TypedKeysStyle.Off, bool tabConversion = false, bool englishNamePredictions = false,
-            CompositionDetector? detector = null)
+            CompositionDetector? detector = null, ConversionService? conversion = null)
         {
             detector ??= CompositionDetector.CreateDefault();
             Settings = new Meltype.Config.Settings
@@ -309,7 +309,7 @@ internal static class TypingHarness
             };
             MeltypeRuntime.Connect(detector, services);
             _ime = new ImeHost(this, new SessionParts(detector,
-                new ConversionService(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates)), services)
+                conversion ?? new ConversionService(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates)), services)
             {
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
                 NowPlaying = () => Host.NowPlaying,
