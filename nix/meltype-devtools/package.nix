@@ -2,11 +2,13 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Meltype.Core の調査の CLI (src/Meltype.Core.DevTools。--repro・--jht など)。Discord の bot (meltype/meltype-discord-bot) が、ビルド済みの版で打つのに使う。
-# 同じ版の Mozc・Zenzai で打つよう、mozc_server・llama-server・モデルの場所を環境変数の既定値に入れる (--set-default なので呼ぶ側で上書きできる)。
+# リポジトリの外で動くので、同じ版の Mozc・Zenzai で打つよう、mozc_server・llama-server・モデルの場所を --engines の JSON で渡す
+# (native/engines.py が出力するものと同じ形。src/Meltype.Core.DevTools/Engines.cs)。
 # deps.json は NuGet のパッケージの lock。Core・DevTools の PackageReference を変えたら作り直す:
 #   nix build .#meltype-devtools.fetch-deps && ./result nix/meltype-devtools/deps.json
 {
   lib,
+  writeText,
   buildDotnetModule,
   dotnetCorePackages,
   meltypeVersion,
@@ -40,16 +42,20 @@ buildDotnetModule {
   dotnetFlags = [ "-p:TreatWarningsAsErrors=true" ];
   executables = [ "Meltype.Core.DevTools" ];
 
+  # makeWrapperArgs は空白で分けられるので、フラグと値を別々に足す
   makeWrapperArgs = [
-    "--set-default"
-    "MELTYPE_MOZC"
-    "${mozc-server}/mozc_server"
-    "--set-default"
-    "MELTYPE_ZENZAI_SERVER"
-    (lib.getExe' llama-server "llama-server")
-    "--set-default"
-    "MELTYPE_ZENZAI_MODEL"
-    "${zenz-model}"
+    "--add-flags"
+    "--engines"
+    "--add-flags"
+    (writeText "meltype-engines.json" (
+      builtins.toJSON {
+        mozc = "${mozc-server}/mozc_server";
+        zenzai = {
+          server = lib.getExe' llama-server "llama-server";
+          model = "${zenz-model}";
+        };
+      }
+    ))
   ];
 
   postFixup = ''

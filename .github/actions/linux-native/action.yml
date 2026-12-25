@@ -7,7 +7,7 @@ description: Build mozc_server and llama-server for Linux, and prepare the Nativ
 runs:
   using: composite
   steps:
-    # NATIVE_ASSET・NATIVE_MANYLINUX_IMAGE も設定する
+    # NATIVE_ASSET・NATIVE_MANYLINUX_IMAGE も設定する (linux-container)
     - uses: ./.github/actions/linux-mozc
     - uses: ./.github/actions/linux-zenzai
     # NativeAOT (本体・設定アプリ) は、同じ manylinux のコンテナの中身を sysroot にしてリンクする (MELTYPE_SYSROOT は src/Directory.Build.props が読む)。

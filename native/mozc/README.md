@@ -11,17 +11,17 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の�
 | `mozc.patch` | Mozc に当てるパッチ (下の「パッチ」) |
 | `src/` | Mozc の `src/` のうち、Core が使う命令の定義 (`.proto`) と品詞の表の写し (`MOZC_COMMIT` の版にパッチを当てたもの) |
 | `MOZC_COMMIT` | ビルドする Mozc の commit (動作を確かめた版に固定)。版を上げるときは、`mozc.patch` を当てられることと `src/` が同じことを確かめ (ビルドスクリプトが止める)、`src/data/dictionary_oss/BUILD.bazel` に `"dictionary09.txt",` の行が 1 か所だけあることを確かめる (`dictionary_ut.txt` を足す処理が目印にしている。直す場所は `build-mozc.sh` のコメントに書いてある)。Nix のパッケージのハッシュ (`MOZC_COMMIT.hash.nix`) も、そのファイルのコメントに従って更新する |
-| `MOZC_RELEASE` | 開発の道具 (`src/Meltype.Core.DevTools`) が使う `mozc_server` のリリースのタグ。`node tools/fetch-mozc.ts` がそのリリースの zip から `bin/release/<タグ>/` に取り出す。`mozc.patch` や `MOZC_COMMIT` を変えたら、その変更を含むリリースのタグに上げる。リリースの `mozc.data` はそのリリースのときの語の辞書で作ったもので、`dictionaries/words/` の変更は入っていない (語の辞書を変えたら `build-mozc.sh` でビルドして `MELTYPE_MOZC` に指定する) |
 | `BAZEL_SHA256` | Bazelisk が取得する Bazel の SHA-256。`MOZC_COMMIT` を上げて Mozc の Bazel の版が変わったら、ファイルの先頭のコメントに従って置き換える (無いとビルドが止まる) |
 | `Build-Mozc.ps1` | Mozc を取得してパッチを当て、`mozc_server.exe` と `mozc.data` (下の「Mozc のデータ」) をビルドし、`bin\` にライセンスと一緒に置く |
-| `build-mozc.sh` | 同じことを Linux・macOS で行う (`bin/linux/`・`bin/mac/` に置く) |
+| `build-mozc.sh` | 同じことを Linux・macOS で行う (`bin/linux/`・`bin/mac/` に置く)。テストと DevTools が使う Mozc のキット (下の「Mozc のデータ」) もキャッシュに置く |
 | `make-meltype-dictionary.py` | Meltype の語の辞書 (`dictionaries/words/`) から、Mozc の辞書に無い語を Mozc の辞書の形にする (下の「Mozc のデータ」) |
+| `make-mozc-kit.py` | `build-mozc.sh` がビルドした Mozc から、テストと DevTools が使う Mozc のキットを作る (下の「Mozc のデータ」) |
 | `merge-ut-dictionary.py` | `UT_DICTIONARIES` の Mozc-UT の辞書を取ってきて、Mozc の辞書の形にする (下の「Mozc のデータ」) |
 | `UT_DICTIONARIES` | `mozc.data` に入れる Mozc-UT の辞書の版 (commit と SHA-256) |
 | `MOZC-UT-NOTICE.txt` | Mozc-UT の辞書のライセンスと帰属の表示。`bin\` に置き、配布物で `mozc_server` の隣に同梱する |
 | `bazel-downloader.cfg` | Linux・macOS の Bazel が、GitHub Releases の依存ファイルを公式ミラーからも取得するための設定 |
 | `tests/` | `merge-ut-dictionary.py`・`make-meltype-dictionary.py` のテスト。本物の Mozc も Mozc-UT の辞書も要らない |
-| `bin\` | ビルドした `mozc_server` と `mozc.data` (Git には入れない)。`build-mozc.sh` は、ビルドした `mozc.patch`・`MOZC_COMMIT` の写しも置き、`linux/build-cli.sh`・`mac/build.sh` が今のものと比べる。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する。`bin/release/` は `tools/fetch-mozc.ts` が取り出したもの |
+| `bin\` | ビルドした `mozc_server` と `mozc.data` (Git には入れない)。`build-mozc.sh` は、ビルドした `mozc.patch`・`MOZC_COMMIT` の写しも置き、`linux/build-cli.sh`・`mac/build.sh` が今のものと比べる。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する |
 
 ## Mozc のデータ
 
@@ -34,6 +34,8 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の�
 Core は `mozc_server` につないだら、Mozc の命令 `SEND_ENGINE_RELOAD_REQUEST` で `mozc.data` を読ませます (`MozcServer.LoadData`)。
 `mozc_server` は語を空にしてビルドし、`mozc.data` は Mozc のデータのターゲット (`//data_manager/oss:mozc_dataset_for_oss`) だけをビルドするので、語の辞書を変えても `mozc_server` は変わりません。
 `mozc.data` は、同じ Mozc (`MOZC_COMMIT`) から作った `mozc_server` でしか読めません。ビルドスクリプトは、Mozc-UT の辞書を Mozc を置く場所の `ut-dictionaries/` に取ってきて、次のビルドで使い回します。
+
+テストと DevTools は、Bazel を使わずに `mozc.data` を組み立てます (`native/engines.py`)。`mozc.data` のビルドのうち、辞書に依存するのは `dictionary_meltype.txt` に依存する段 (Bazel の action) だけです。`build-mozc.sh` は、ビルドした後に `make-mozc-kit.py` で、Bazel の action graph (`bazel aquery`) からその段のコマンドと入力・道具を集めて、Mozc のキットにします。`native/engines.py` はキットの段を worktree の辞書で実行し、Bazel でビルドしたものとバイト単位で同じ `mozc.data` を作ります (40 秒ほど。Bazel のキャッシュが無いと Mozc のビルドは 10 分かかる)。
 
 Mozc のユーザー辞書の語のコストには、語の数に応じた値 (500 × ln(語数 + 1)) が足されるので、語が増えるほど語が効かなくなります (#3047)。ユーザー辞書には、利用者の登録した語のほかは、語の辞書と誤変換を直す語句の活用する語だけを渡します (`UserDictionary.cs`)。
 

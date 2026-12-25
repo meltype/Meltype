@@ -112,6 +112,24 @@ const GITHUB: Record<string, () => unknown> = {
         },
       ],
     },
+    // テストが使う変換エンジンの開発用のプレリリース。表示せず、ダウンロード数にも数えない
+    {
+      tag_name: "engines",
+      name: "変換エンジン (開発用)",
+      draft: false,
+      prerelease: true,
+      published_at: "2026-12-25T00:00:00Z",
+      html_url: "https://github.com/meltype/Meltype/releases/tag/engines",
+      body: "",
+      assets: [
+        {
+          name: "mozc-kit-0123456789abcdef-linux-x64.tar.gz",
+          size: 1,
+          download_count: 100,
+          browser_download_url: "https://example.com/kit.tar.gz",
+        },
+      ],
+    },
   ],
   "https://api.github.com/repos/meltype/Meltype/contributors?per_page=100":
     () => [

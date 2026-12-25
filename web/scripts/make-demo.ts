@@ -4,7 +4,7 @@
 // トップの見本 (打ったキーと、出てくる文字) の 1 キーごとの表示を、Meltype で実際に打って public/assets/demo.generated.json に書く。
 // 見本の表示は手で書かず、例 (EXAMPLES) を直してから作り直す。判定・変換を変えて表示が変わったときも作り直す。
 //   node web/scripts/make-demo.ts
-// DevTools の --repro で打つので、.NET と mozc_server (MELTYPE_MOZC か tools/fetch-mozc.ts) が要る。Web サイトのビルドでは作らないので、作った JSON をコミットする。
+// DevTools の --repro で打つので、.NET と、native/engines.py が変換エンジンを用意する Python 3 が要る。Web サイトのビルドでは作らないので、作った JSON をコミットする。
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

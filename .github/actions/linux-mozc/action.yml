@@ -1,31 +1,15 @@
 # Linux 向けの mozc_server をランナーの CPU に合わせてビルドし、native/mozc/bin/linux/ に配置する。
-# linux-native・core.yml (テストと精度比較)・bot.yml から利用する。
+# テストと DevTools が使う Mozc のキットも、ランナーの ~/.cache/meltype (native/engines.py のキャッシュ) に置く。
+# linux-native・core.yml (キットが公開されていないとき)・engines.yml から利用する。
 # Bazel のビルドキャッシュはワークフロー間で共有する。
 name: linux-mozc
 description: Build mozc_server for Linux
 
-inputs:
-  # 辞書の入力先とビルド成果物の出力先 (リポジトリ相対パス)。
-  # 未指定時はそれぞれ dictionaries、native/mozc/bin/linux/ を使用する。
-  dictionaries:
-    default: ''
-  out:
-    default: ''
-
 runs:
   using: composite
   steps:
-    # CPU に応じてキャッシュ名・Bazelisk・manylinux イメージを選択する。
-    # manylinux イメージはタグの変更に備えて digest で固定する。
-    # タグを更新する際は digest も更新する。
-    - name: Select architecture
-      shell: bash
-      run: |
-        case "$RUNNER_ARCH" in
-          X64) echo "NATIVE_ASSET=linux NATIVE_BAZELISK=amd64 NATIVE_BAZELISK_SHA256=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992 NATIVE_BAZELISK_ASSET_ID=406879103 NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_x86_64:2026.11.01-2@sha256:e0b7a1bdb4a0b7d519b29b301e2d3c626a33ea78e9bb5bb1590ce2d99d0ae62f" ;;
-          ARM64) echo "NATIVE_ASSET=linux-arm64 NATIVE_BAZELISK=arm64 NATIVE_BAZELISK_SHA256=e20e8b0f4f240091b7a55bf17b9398bd4f40ee70ae0208dff95dd4c445fb4010 NATIVE_BAZELISK_ASSET_ID=406879161 NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_aarch64:2026.11.01-2@sha256:453a065b44f8dc9fe9da95e132f9cddc4ec850804f3f3f47d744a96c5db61622" ;;
-          *) echo "対応していない CPU です: $RUNNER_ARCH" >&2; exit 1 ;;
-        esac | tr ' ' '\n' >> "$GITHUB_ENV"
+    # NATIVE_ASSET・NATIVE_BAZELISK*・NATIVE_MANYLINUX_IMAGE
+    - uses: ./.github/actions/linux-container
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -54,12 +38,11 @@ runs:
     - name: Build mozc_server
       shell: bash
       run: |
-        mkdir -p "$HOME/mozc" "$HOME/bazel-cache"
+        # XDG_CACHE_HOME はランナーの ~/.cache。make-mozc-kit.py がキットを置く ~/.cache/meltype をコンテナの外に残す
+        # (Bazel の作業フォルダー (XDG_CACHE_HOME/bazel) も置かれる。コンテナの中のマウント先の親は root のものになり、Bazel が書けないので、~/.cache ごとマウントする)
+        mkdir -p "$HOME/mozc" "$HOME/bazel-cache" "$HOME/.cache"
         docker run --rm --user "$(id -u):$(id -g)" -e USER -e HOME=/tmp/home -e BAZEL=/tools/bazelisk -e PYTHON=/opt/python/cp312-cp312/bin/python3 \
-          ${DICTIONARIES:+-e MELTYPE_DICTIONARIES=/repo/$DICTIONARIES} ${OUT:+-e MELTYPE_MOZC_OUT=/repo/$OUT} \
-          -v "$PWD:/repo" -v "$HOME/mozc:/mozc" -v "$HOME/bazel-cache:/cache" -v "$HOME/tools:/tools:ro" -w /repo \
+          -e XDG_CACHE_HOME=/xdg-cache \
+          -v "$PWD:/repo" -v "$HOME/mozc:/mozc" -v "$HOME/bazel-cache:/cache" -v "$HOME/tools:/tools:ro" -v "$HOME/.cache:/xdg-cache" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
           native/mozc/build-mozc.sh /mozc /cache
-      env:
-        DICTIONARIES: ${{ inputs.dictionaries }}
-        OUT: ${{ inputs.out }}

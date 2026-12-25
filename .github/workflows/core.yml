@@ -9,8 +9,8 @@
 #   辞書の形式   … dictionaries/ または tools/ に変更がある場合: 不正な行・ひらがな以外の読み・重複などを検出する。tools/ のテストも実行する。
 #   精度の比較   … Pull Request・マージキューの統合結果とベースの精度評価結果 (--accuracy) を比較し、新たに不正解となった事例があれば失敗とする。
 #                  期待値が設定されていない事例 (よく使う語の判定) は、main から結果が変化した事例を参考情報として一覧表示する。
-#                  ベース側も統合結果の Mozc (mozc_server) を使う (MOZC_COMMIT の変更による影響は比較対象外とする)。Mozc のデータ (mozc.data) は
-#                  語の辞書と変換エンジンの補正の語句を入れるので、ベース側はベースの辞書で作る (辞書の変更による影響は比較対象とする)
+#                  ベース側はベースの変換エンジン (native/engines.py。ベースの Mozc の版とベースの辞書) を使う
+#                  (Mozc の版・mozc.patch・辞書の変更による影響も比較対象とする)
 #                  関連する変更が無いときだけ計測を省略する。変更内容の検出に失敗した場合は必須チェックを失敗にする。
 # このワークフローは Pull Request の本文の編集 (edited) では実行しない。
 # (承認待ちのフォークの Pull Request で、編集のたびにワークフローが実行待ちとなり、互いにキャンセルされ、必須チェックが報告されないまま残るため)。
@@ -41,10 +41,8 @@ defaults:
 jobs:
   core:
     runs-on: ubuntu-latest
-    # Mozc・llama-server のキャッシュが無ければ (MOZC_COMMIT を変えた Pull Request など)、初めからビルドする
+    # Mozc のキットが公開されていなければ (MOZC_COMMIT を変えた Pull Request など)、Mozc をビルドする
     timeout-minutes: 120
-    env:
-      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/mozc_server
     steps:
       # 精度の比較がベースのワークツリー (.base) を作るので、履歴をすべて取得する。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,15 +81,17 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - uses: ./.github/actions/linux-mozc
-      - uses: ./.github/actions/linux-zenzai
-      - name: Test
+      # テストと DevTools が使う変換エンジン (native/engines.py)。Mozc のキットがリリース engines に無ければ、Mozc をビルドしてキットを作る
+      - id: kit
         run: |
-          # RealZenz_* は環境変数が無いと skip になるので、環境変数の指すファイルがあるかを先に確かめる
-          test -x "$MELTYPE_MOZC"
-          test -x "$MELTYPE_ZENZAI_SERVER"
-          test -f "$MELTYPE_ZENZAI_MODEL"
-          dotnet test --project src/Meltype.Core.Tests -c Release
+          if python3 native/engines.py kit; then echo "build=false" >> "$GITHUB_OUTPUT"; else echo "build=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.kit.outputs.build == 'true'
+        uses: ./.github/actions/linux-mozc
+      - uses: ./.github/actions/linux-zenzai
+      - name: 変換エンジン
+        run: python3 native/engines.py
+      - name: Test
+        run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: Linux Unicode key mapping (without IBus)
         run: python3 linux/tests/test_virtual_key.py
       # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。Mozc 本体と Mozc-UT の辞書は不要。
@@ -100,6 +100,9 @@ jobs:
       # Meltype の語の辞書から Mozc の辞書を作る (native/mozc/make-meltype-dictionary.py)。Mozc 本体は不要。
       - name: Test Meltype dictionary for Mozc
         run: python3 native/mozc/tests/test_make_meltype_dictionary.py
+      # 変換エンジンの用意 (native/engines.py) の mozc.data の組み立てと鍵。Mozc 本体と Bazel は不要。
+      - name: Test engines
+        run: python3 native/tests/test_engines.py
       # 統合結果とベースの差分から、辞書の形式検証と精度の計測の実行要否を判定する。
       # main への push・手動実行では比べるベースが無いので、どちらも実行しない (出力が空になり、以降のステップが飛ぶ)。
       - id: diff
@@ -120,7 +123,7 @@ jobs:
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; else echo "dictionaries=false" >> "$GITHUB_OUTPUT"; fi
           # 比較処理 (このワークフロー、pr-checks.ts、markdown.ts、依存関係を定義する package.json) の変更時も実行し、比較処理自体の変更を検証する。 (#1842)
-          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/linux-mozc/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then
+          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|native/engines\.py$|\.github/actions/linux-mozc/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then
             echo "core=true" >> "$GITHUB_OUTPUT"
           else
             echo "core=false" >> "$GITHUB_OUTPUT"
@@ -135,34 +138,31 @@ jobs:
       - name: 精度 (統合結果)
         if: steps.diff.outputs.core == 'true'
         run: dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
-      # Mozc のコンテナから参照できるよう、ベースをリポジトリ内の .base に展開する。
       - name: ベースのワークツリーを作成する
         if: steps.diff.outputs.core == 'true'
         env:
           BASE: ${{ steps.diff.outputs.base }}
         run: git worktree add .base "$BASE"
-      - uses: ./.github/actions/linux-mozc
-        if: steps.diff.outputs.core == 'true'
-        with:
-          dictionaries: .base/dictionaries
-          out: .base-mozc
       - name: 精度 (ベース)
         if: steps.diff.outputs.core == 'true'
         env:
           BASE: ${{ steps.diff.outputs.base }}
-          MELTYPE_MOZC: ${{ github.workspace }}/.base-mozc/mozc_server
         run: |
-          # main のビルドに失敗した場合は比較を省略する (pr-checks.ts が「比べられません」と出す)。
-          # 失敗にすると、main を直す Pull Request もこのチェックでマージできなくなる (#1453)
+          # main のビルドに失敗した場合と、main の Mozc のキットがまだ公開されていない場合 (Mozc を変えた Pull Request のマージの直後) は
+          # 比較を省略する (pr-checks.ts が「比べられません」と出す)。失敗にすると、main を直す Pull Request もこのチェックでマージできなくなる (#1453)
           if ! dotnet build ".base/src/Meltype.Core.DevTools" -c Release; then
             echo "::warning::main ($BASE) をビルドできないため、精度の比較を省略します。"
             exit 0
           fi
-          # ワークアラウンド: main が Mozc の変換ヘルパーを使う版 (native/mozc/mozc.patch が無い) なら、Pull Request の mozc_server とは
-          # 通信できないため、main の取得スクリプトでリリース済みの変換ヘルパーを取得して使用する。mozc_server への移行が main に反映されたら削除する。
-          if [ ! -f ".base/native/mozc/mozc.patch" ]; then
-            node ".base/tools/fetch-mozc-helper.ts"
-            unset MELTYPE_MOZC
+          if [ -f .base/native/engines.py ] && ! python3 .base/native/engines.py kit; then
+            echo "::warning::main ($BASE) の Mozc のキットが公開されていないため、精度の比較を省略します。"
+            exit 0
+          fi
+          # ワークアラウンド: main が native/engines.py の前の版なら、DevTools は環境変数 MELTYPE_MOZC の mozc_server を使う。
+          # 統合結果の変換エンジンで測る (辞書の変更による影響は比較しない)。native/engines.py が main に入ったら削除する。
+          if [ ! -f .base/native/engines.py ]; then
+            MELTYPE_MOZC="$(python3 native/engines.py | jq -r .mozc)"
+            export MELTYPE_MOZC
           fi
           # Pull Request で追加された評価事例も比較対象に含める。
           # DevTools は例のファイルを作業フォルダーからの相対パスで読み込むため、ベースのフォルダーで実行する。

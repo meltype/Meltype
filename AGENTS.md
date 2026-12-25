@@ -125,7 +125,7 @@ dotnet build Meltype.sln
 # コアのテスト（Linux / macOS / Windows どれでも。xUnit）
 dotnet test --project src/Meltype.Core.Tests
 dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests' # クラスの名前で絞る (--filter-method でメソッドの名前)
-MELTYPE_MOZC="$PWD/native/mozc/bin/linux/mozc_server" dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests' # Mozc の変換の例 (MELTYPE_MOZC が無いと skip)
+dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests' # Mozc の変換の例
 
 # Windows 専用のテストも含めたすべてのテスト（Windows）
 dotnet test --solution Meltype.sln
@@ -146,7 +146,7 @@ node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
-`--repro`・`--perf` など打って変換するコマンドは `mozc_server` を使う。`node tools/fetch-mozc.ts` で取得するか、環境変数 `MELTYPE_MOZC` で指定する。`mozc.patch`・`MOZC_COMMIT` を変えたときと、`dictionaries/words/`・`dictionaries/special/cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt` の変更を手元の Mozc の変換で確かめるとき (この変更は公開版の `mozc_server` (`mozc.data`) には入っていない) は、`native/mozc/build-mozc.sh` でビルドしたものを指定する。判定だけで打つならコマンドの前に `--judge-only` を付ける。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すると、Zenzai も使って打った結果を `zenzai` に出力する。どちらもリリースに同梱の `zenzai/` にある。
+テストと、`--repro`・`--perf` など打って変換するコマンドは、`native/engines.py` が用意する変換エンジンを使う。Mozc はこの worktree の辞書で組み立てた `mozc.data` を読み、Linux では Zenzai も使う (`--repro` は Zenzai も使って打った結果を `zenzai` に出力する)。辞書を変えた後の初回は、`mozc.data` の組み立てに 40 秒ほどかかる。`mozc.patch`・`MOZC_COMMIT` などを変えた worktree は、先に `native/mozc/build-mozc.sh` でビルドする (Windows は `native/mozc/Build-Mozc.ps1` でビルドした `mozc_server.exe` を使い、変換エンジンを使うテストは skip する)。判定だけで打つならコマンドの前に `--judge-only` を付ける。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 

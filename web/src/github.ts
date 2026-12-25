@@ -94,7 +94,10 @@ async function fetchSummary(env: Env) {
     readme(repo).catch(() => ""),
     packageDownloads(env),
   ]);
-  const published = releases.filter((release) => !release.draft);
+  // 版のタグ (v1.3.1) のリリースだけ。開発用のプレリリース engines (テストが使う変換エンジン。.github/workflows/engines.yml) は数えない
+  const published = releases.filter(
+    (release) => !release.draft && /^v\d/.test(release.tag_name),
+  );
   // GitHub のリリースと、apt・dnf・pacman のリポジトリ (pkg.meltype.moe) から取られた回数の合計
   const totalDownloads =
     packages +

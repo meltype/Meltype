@@ -1,13 +1,14 @@
-# Zenzai の llama-server をランナーの CPU 向けにビルドして native/zenzai/bin/linux-<版>/ に、zenz のモデルを native/zenzai/cache/ に置き、
-# 環境変数 MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL に設定する。
-# コンテナ (NATIVE_ASSET・NATIVE_MANYLINUX_IMAGE) は linux-mozc が設定するので、linux-mozc の後に使う。
-# linux-native・core.yml (core) が使う。
+# Zenzai の llama-server をランナーの CPU 向けにビルドして native/zenzai/bin/linux-<版>/ に、zenz のモデルを native/zenzai/cache/ に置く。
+# 配布物 (native/build-core-linux.sh) と native/engines.py が使う。
+# linux-native・core.yml (core)・engines.yml が使う。
 name: linux-zenzai
 description: Build llama-server for Linux and fetch the zenz model
 
 runs:
   using: composite
   steps:
+    # NATIVE_ASSET・NATIVE_MANYLINUX_IMAGE
+    - uses: ./.github/actions/linux-container
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: llama-cache
       with:
@@ -25,7 +26,7 @@ runs:
       with:
         path: native/zenzai/cache/*.gguf
         key: zenz-${{ hashFiles('native/zenzai/zenzai.env') }}
-    # native/build-core-linux.sh も、ハッシュが合えばこのモデルを取り直さずに同梱する
+    # native/build-core-linux.sh・native/engines.py も、ハッシュが合えばこのモデルを取り直さずに使う
     - name: zenz model
       shell: bash
       run: |
@@ -36,5 +37,3 @@ runs:
           curl -fsSL --retry 3 -o "$model" "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/$ZENZ_COMMIT/ggml-model-Q5_K_M.gguf"
         fi
         echo "$ZENZ_SHA256  $model" | sha256sum -c -
-        echo "MELTYPE_ZENZAI_SERVER=$PWD/native/zenzai/bin/linux-$LLAMA_BUILD/llama-server" >> "$GITHUB_ENV"
-        echo "MELTYPE_ZENZAI_MODEL=$PWD/$model" >> "$GITHUB_ENV"

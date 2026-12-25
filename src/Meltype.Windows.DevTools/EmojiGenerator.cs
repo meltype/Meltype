@@ -9,7 +9,7 @@ namespace Meltype.DevTools;
 
 /// <summary>
 /// Unicode CLDR の絵文字の日本語の名前・キーワード (common/annotations/ja.xml, annotationsDerived/ja.xml) から、
-/// 絵文字の辞書 dictionaries/special/emoji-cldr.generated.txt を作る道具。読みは Mozc の逆変換で求める (<see cref="MozcServerPath"/>)。
+/// 絵文字の辞書 dictionaries/special/emoji-cldr.generated.txt を作る道具。読みは Mozc の逆変換で求める (<see cref="Engines"/>)。
 ///
 ///   dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji ja.xml ja-derived.xml emoji-cldr.tsv
 ///   node tools/to-word-dictionary.ts &lt; emoji-cldr.tsv &gt; dictionaries/special/emoji-cldr.generated.txt
@@ -22,7 +22,7 @@ internal static class EmojiGenerator
 
     public static void Run(string annotations, string derived, string output)
     {
-        using var converter = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+        using var converter = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(Engines.Current.Mozc, Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
         var readingCache = new Dictionary<string, string?>();
         string? ReadingOf(string term)
         {

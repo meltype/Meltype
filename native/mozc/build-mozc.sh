@@ -8,9 +8,8 @@
 #   native/mozc/build-mozc.sh [Mozc を置く場所 (既定: ~/mozc)] [Bazel のディスクキャッシュ]
 # 必要なもの: git、Bazelisk (bazel、環境変数 BAZEL で場所を指定できる)、perl、Python 3.10 以降 (PYTHON で場所を指定できる)、
 # Linux は clang と Mozc の Linux のビルドに要るライブラリ (README.md)、macOS は Xcode。
-# できたもの (mozc_server・mozc.data) は native/mozc/bin/linux/ (macOS は bin/mac/) に置く。
-# 環境変数 MELTYPE_DICTIONARIES に辞書のフォルダー (dictionaries)、MELTYPE_MOZC_OUT に置く場所を指定できる
-# (「精度の比較」が main の辞書で main の側の mozc.data を作る。core.yml)。
+# できたもの (mozc_server・mozc.data) は native/mozc/bin/linux/ (macOS は bin/mac/) に置き、配布物に同梱する。
+# テストと DevTools が使う Mozc のキットも作り、キャッシュに置く (native/engines.py)。
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 mozc="${1:-$HOME/mozc}"
@@ -21,9 +20,8 @@ case "$(uname -s)" in
     Darwin) platform=mac; bazel_config=oss_macos ;;
     *) echo "対応していない OS です: $(uname -s)" >&2; exit 1 ;;
 esac
-out="${MELTYPE_MOZC_OUT:-$here/bin/$platform}"
-# 後で Mozc のソースに cd するので、相対パスを今のフォルダーから解決しておく (無いフォルダーならここで止まる)
-dictionaries="$(cd "${MELTYPE_DICTIONARIES:-$here/../../dictionaries}" && pwd)"
+out="$here/bin/$platform"
+dictionaries="$(cd "$here/../../dictionaries" && pwd)"
 
 # src の有無ではなく .git で見る (GitHub Actions のキャッシュが src/third_party_cache だけを先に戻すため)。
 if [[ ! -d "$mozc/.git" ]]; then
@@ -122,4 +120,5 @@ cp -f "$here/MOZC-UT-NOTICE.txt" "$out/"
 # ビルドした mozc.patch・MOZC_COMMIT の写し。linux/build-cli.sh・mac/build.sh が今のものと比べ、
 # パッチや版を変えた後に前の mozc_server を同梱しない (Core の使う Mozc の命令が無いことがある)
 cp -f "$here/mozc.patch" "$here/MOZC_COMMIT" "$out/"
+"$python" "$here/make-mozc-kit.py" --mozc-src "$src" --bazel "${BAZEL:-bazel}" --built "$out" -- "${data_options[@]:2}"
 echo "作成しました: $out/mozc_server・$out/mozc.data"

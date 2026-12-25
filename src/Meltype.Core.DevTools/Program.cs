@@ -8,14 +8,17 @@ namespace Meltype.DevTools;
 /// OS に依存しない部分 (Meltype.Core) の調査・計測の CLI。どの OS でも動く。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
-/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する。
+/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく Mozc (<see cref="Engines"/>) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
+/// コマンドの前の --engines &lt;JSON のファイル&gt; は、native/engines.py の代わりに使う変換エンジン (リポジトリの外で動かすとき)。
 /// </summary>
 internal static class Program
 {
     public static int Main(string[] args)
     {
         // コマンドの前だけで読む (--repro の打ったキーなど、コマンドの引数に --judge-only が来ても読まない)
+        // --engines は Engines が読む
+        if (args.FirstOrDefault() == "--engines") args = args[2..];
         var judgeOnly = args.FirstOrDefault() == "--judge-only";
         if (judgeOnly) args = args[1..];
         var henkan = new Henkan(judgeOnly);

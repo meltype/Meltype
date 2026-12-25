@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# テストと DevTools が使う変換エンジン (native/engines.py) のうち、ビルドに時間のかかる Mozc のキットと llama-server を、
+# main の版ごとにプレリリース engines の asset として公開する。asset の名前の鍵は、元にしたファイルの中身で決まる (native/engines.py)。
+# 公開済みの鍵の asset は作り直さない。main で鍵が変わった直後の Pull Request は、公開されるまで core が Mozc をビルドする。
+name: engines
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/engines.py'
+      - 'native/mozc/**'
+      - 'native/zenzai/**'
+      - '.github/actions/linux-container/**'
+      - '.github/actions/linux-mozc/**'
+      - '.github/actions/linux-zenzai/**'
+      - '.github/workflows/engines.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engines
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: kit
+        run: |
+          if python3 native/engines.py kit; then echo "build=false" >> "$GITHUB_OUTPUT"; else echo "build=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.kit.outputs.build == 'true'
+        uses: ./.github/actions/linux-mozc
+      - uses: ./.github/actions/linux-zenzai
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view engines --repo "$GITHUB_REPOSITORY" > /dev/null; then
+            gh release create engines --repo "$GITHUB_REPOSITORY" --prerelease --target "$GITHUB_SHA" --title "変換エンジン (開発用)" \
+              --notes "テストと DevTools が使う Mozc のキットと llama-server です (native/engines.py)。Meltype の配布物ではありません。"
+          fi
+          published="$(gh release view engines --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          python3 native/engines.py pack "$RUNNER_TEMP/engines" | while read -r asset; do
+            if grep -qxF "$(basename "$asset")" <<< "$published"; then continue; fi
+            gh release upload engines "$asset" --repo "$GITHUB_REPOSITORY"
+          done
