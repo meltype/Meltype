@@ -102,6 +102,7 @@ public static class WordDictionaryTests
             "IgG\tCLASS NOUN\tREADING IgG",
             "銀狼LV.999\tCLASS PROPER_NOUN\tREADING ぎんろうれべる999\tREADING 9ろう SHORTENED",
             "999\tCLASS NOUN\tREADING 999",
+            "ミ＝ゴ\tCLASS PROPER_NOUN\tREADING み=ご RARE\tREADING みご RARE",
         ];
         var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
             .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))

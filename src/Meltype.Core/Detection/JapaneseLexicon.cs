@@ -101,10 +101,10 @@ internal sealed class JapaneseLexicon
 
     /// <summary>
     /// 動詞・形容詞の活用した形の後ろにしか付かない付属語 (名詞や英単語の後ろには付かない)。1 文字の付属語 (う・た) と、
-    /// 英単語の後ろにかなで続けやすい ん・て形に付く語 (てる・ちゃう)。ほかの 2 文字以上の付属語 (ます・ません) は、英単語を切り出した残りにはまずならず、
+    /// 英単語の後ろにかなで続けやすい ん・て形に付く語 (てる・ちゃう)・連用形に付く てえ (うたい|てえ。tee と同じ綴り)。ほかの 2 文字以上の付属語 (ます・ません) は、英単語を切り出した残りにはまずならず、
     /// なっても日本語の根拠として十分なので入れない。
     /// </summary>
-    private static readonly FrozenSet<string> InflectionAuxiliaries = ["う", "た", "て", "ば", "れ", "ん", "てる", "てた", "ている", "てい", "ていた", "ちゃう", "ちゃった"];
+    private static readonly FrozenSet<string> InflectionAuxiliaries = ["う", "た", "て", "ば", "れ", "ん", "てる", "てた", "ている", "てい", "ていた", "ちゃう", "ちゃった", "てえ"];
 
     /// <summary>kana が、活用した形の後ろにしか付かない付属語か。</summary>
     internal static bool IsInflectionAuxiliary(string kana) => InflectionAuxiliaries.Contains(kana);
@@ -176,7 +176,7 @@ internal sealed class JapaneseLexicon
         "ながら", "って", "という", "では", "でも", "ください", "くださ", "ちゃ", "じゃ", "じゃない", "ちゃう", "いる", "い", "いた", "いて",
         "ある", "あり", "あっ", "おり", "おる", "ござい", "ございます", "だけ", "しか", "ほど", "くらい", "ぐらい", "など", "なら",
         "たら", "だら", "たり", "だり", "ずつ", "そう", "らしい", "みたい", "ほう", "とき", "ところ", "ため", "はず", "わけ",
-        "ました", "ません", "ましょう", "ませんでした", "でした", "でしょう", "ている", "ていた", "てい", "てる", "てた", "ちゃった", "なかった", "たかった",
+        "ました", "ません", "ましょう", "ませんでした", "でした", "でしょう", "ている", "ていた", "てい", "てる", "てた", "ちゃった", "なかった", "たかった", "てえ",
         "ないで", "なくて", "られた", "れた", "ください", "でしょうか", "ですか", "ますか", "ですね", "ますね", "ですよ", "ますよ",
     ];
 
@@ -200,9 +200,7 @@ internal sealed class JapaneseLexicon
                 foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ", "れ"]) forms.Add(stem + ending);
                 break;
             case "i":
-                if (word[^1] != 'い') break;
-                foreach (var ending in (string[])["く", "かっ", "けれ", "さ", "そう"]) forms.Add(stem + ending);
-                if (word == "いい") foreach (var ending in (string[])["よく", "よかっ", "よけれ"]) forms.Add(ending);
+                if (word[^1] == 'い') forms.AddRange(AdjectiveForms(word));
                 break;
             case "vk":
                 if (word.EndsWith("くる", StringComparison.Ordinal)) foreach (var form in (string[])["き", "きて", "きた", "きちゃ", "きちゃっ", "こ", "く", "くれ"]) forms.Add(word[..^2] + form);
@@ -235,6 +233,15 @@ internal sealed class JapaneseLexicon
                 if (kind == "v5aru") forms.Add(stem + "い");
                 break;
         }
+    }
+
+    // い形容詞の、付属語が続く形 (はやく・はやかっ)
+    private static IEnumerable<string> AdjectiveForms(string word)
+    {
+        foreach (var ending in (string[])["く", "かっ", "けれ", "さ", "そう"]) yield return word[..^1] + ending;
+        // 〜たい で終わる形容詞のくだけた形 (ねむたい → ねむてえ)。語幹 (ねむ) は連用形でないので、付属語の てえ は付かない
+        if (word.EndsWith("たい", StringComparison.Ordinal)) yield return word[..^2] + "てえ";
+        if (word == "いい") foreach (var form in (string[])["よく", "よかっ", "よけれ"]) yield return form;
     }
 
     // 五段の語尾 → あ段・い段・え段・お段

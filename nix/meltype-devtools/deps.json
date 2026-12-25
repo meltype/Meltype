@@ -15,6 +15,11 @@
     "hash": "sha256-1ORS5ARLZNQiXjdcOgnbreyeB2NMrgWkKiLyayvEY2E="
   },
   {
+    "pname": "System.IO.Hashing",
+    "version": "11.0.1",
+    "hash": "sha256-EJGghGkkkd9tieNlBXW3lX5R2sHfg2L7chzmoUdT+zc="
+  },
+  {
     "pname": "xunit.v3.assert",
     "version": "4.0.3",
     "hash": "sha256-Rsv+3W+JcMzNSeEXMPBFuPIBeHL883DEYyJOQfO6uqk="

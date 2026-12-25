@@ -60,8 +60,8 @@ unsafe extern "system" fn list_proc(hwnd: HWND, message: u32, wparam: WPARAM, lp
             WM_DPICHANGED => LRESULT(0),
             WM_PAINT if !busy(&owner) => {
                 let mut paint = PAINTSTRUCT::default();
-                unsafe { BeginPaint(hwnd, &mut paint) };
-                owner.paint(hwnd, Pane::List);
+                let dc = unsafe { BeginPaint(hwnd, &mut paint) };
+                owner.paint(hwnd, dc, Pane::List);
                 let _ = unsafe { EndPaint(hwnd, &paint) };
                 LRESULT(0)
             }
@@ -95,8 +95,8 @@ unsafe extern "system" fn meaning_proc(hwnd: HWND, message: u32, wparam: WPARAM,
             WM_ERASEBKGND => LRESULT(1),
             WM_PAINT if !busy(&owner) => {
                 let mut paint = PAINTSTRUCT::default();
-                unsafe { BeginPaint(hwnd, &mut paint) };
-                owner.paint(hwnd, Pane::Meaning);
+                let dc = unsafe { BeginPaint(hwnd, &mut paint) };
+                owner.paint(hwnd, dc, Pane::Meaning);
                 let _ = unsafe { EndPaint(hwnd, &paint) };
                 LRESULT(0)
             }
