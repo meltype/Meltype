@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Threading.Channels;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
@@ -67,8 +68,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private IntPtr _lastLayout;
     private long _lastForcedClose;
     private int _forcedCloses;
-    // VRChat に見せる「入力中」。UI スレッドだけが使う
-    private readonly VrChatTyping _vrChatTyping = new(SendToVrChat);
+    // VRChat に見せる「入力中」。UI スレッドだけが使う。キーを処理するスレッドでは I/O をしないので、送るのは VrChatMessages の 1 本のタスク
+    private readonly VrChatTyping _vrChatTyping = new(message => VrChatMessages.Writer.TryWrite(message));
     private readonly System.Windows.Forms.Timer _typingIdle = new() { Interval = VrChatTyping.IdleMs };
 
     /// <summary>
@@ -475,18 +476,30 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         _vrChatTyping.Stop();
     }
 
-    private static void SendToVrChat(byte[] message)
+    // VRChat に送る OSC のメッセージ。ON・OFF の順を保つため、1 本のタスクが順に送る
+    private static readonly Channel<byte[]> VrChatMessages = StartVrChatSender();
+
+    private static Channel<byte[]> StartVrChatSender()
     {
-        try
+        var channel = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+        _ = Task.Run(async () =>
         {
-            // この PC への UDP なので、相手が受け取るのを待たない (VRChat の OSC が OFF なら捨てられる)
             using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            socket.SendTo(message, new IPEndPoint(IPAddress.Loopback, VrChatTyping.Port));
-        }
-        catch (SocketException ex)
-        {
-            Log.Warn($"VRChat に「入力中」を送れませんでした: {ex.Message}");
-        }
+            var vrChat = new IPEndPoint(IPAddress.Loopback, VrChatTyping.Port);
+            await foreach (var message in channel.Reader.ReadAllAsync().ConfigureAwait(false))
+            {
+                try
+                {
+                    // この PC への UDP なので、相手が受け取るのを待たない (VRChat の OSC が OFF なら捨てられる)
+                    await socket.SendToAsync(message, SocketFlags.None, vrChat).ConfigureAwait(false);
+                }
+                catch (SocketException ex)
+                {
+                    Log.Warn($"VRChat に「入力中」を送れませんでした: {ex.Message}");
+                }
+            }
+        });
+        return channel;
     }
 
     /// <summary>入れる先が無くなった: 変換中の文字を捨て、並んでいた入力をそのままアプリに通す。</summary>
