@@ -218,9 +218,21 @@ internal static class ClauseCandidates
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
     internal static string? RomajiReading(ConversionEnv env, string raw)
     {
-        // 大文字だけで打った語 (TEN) は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の英文の中の語 (pen) は日本語にしない
+        // 大文字だけで打った語 (TEN) は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の語 (pen) は、語だけでは最後の n を ん と読まない
+        // (英文の中の pen を日本語にしない)。英語の文節の候補には、文の中で読んだかなを使う EnglishReading を使う
         return env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant(), final: raw.All(char.IsAsciiLetterUpper)) is { IsValid: true, Partial: "", Kana: { Length: > 0 } kana } ? kana : null;
     }
+
+    /// <summary>
+    /// 英語の文節 (打った英字 raw) を日本語の候補にするときの読み。文の中でローマ字として読んだかな kana
+    /// (<see cref="Clause.English.RomajiKana"/>) を使う。区切りを動かしたときも kana で読み直すので、どちらでも同じ読みになる (issue #2679)。
+    /// 語だけでは最後の n が ん か決まらない (ken) が、文の中では続けて打った字で決まる (kendesita の ken → けん)。
+    /// 打ち終えた最後の n は、日本語の区間の読みと同じく ん と読む (<see cref="TextComposer.KanaForSegment"/>)。
+    /// kana がかなで読み切れないとき (大文字だけで打った TEN は、文の中では英字のまま) と、kana の無い文節だけ、
+    /// 語だけの読み (<see cref="RomajiReading"/>。TEN → てん: issue #833) にする。
+    /// </summary>
+    internal static string? EnglishReading(ConversionEnv env, string raw, string? kana) =>
+        kana is { Length: > 0 } && kana.All(KanaChars.IsKana) ? kana : RomajiReading(env, raw);
 
     /// <summary>日本語の候補 (かな・漢字) か。英語の文節で選ばれたら、その語を日本語として覚える。</summary>
     internal static List<string> Distinct(params string?[] candidates)
@@ -255,7 +267,7 @@ internal static class ClauseCandidates
     /// </summary>
     internal static IReadOnlyList<string> WithEngineCandidates(ConversionEnv env, Clause clause, IReadOnlyList<string> candidates)
     {
-        var reading = clause.IsEnglish ? RomajiReading(env, clause.Reading) : clause.Reading;
+        var reading = clause.IsEnglish ? EnglishReading(env, clause.Reading, clause.Kana) : clause.Reading;
         if (reading is null) return candidates;
         // 変換エンジンの候補は、日本語の文節では、最初の候補とユーザー辞書・同梱の辞書の語の後ろに入れる。
         // 最初の候補のすぐ後ろに入れると、変換エンジンが知っている読みでは、辞書の語が候補の一覧の後ろに押しやられる (saiki → PSYQUI が 58 件中 51 番目: issue #1681)

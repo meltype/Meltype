@@ -549,6 +549,25 @@ public static class LanguageLearningTests
     }
 
     [Fact]
+    public static void ShiftSpace_ReadsTheLastNOfAnEnglishWordAtTheEndOfTheInput()
+    {
+        // 小文字の英語の語の最後の n は、語だけでは ん と読まない (英文の中の pen を日本語にしない) が、
+        // 打ち終えた入力の最後の n は、日本語の区間と同じく ん と読む。Enter は英字のまま、Shift+Space はローマ字として読んで変換する
+        var memory = new LanguageMemory(null);
+        // すん はローマ字として読めるので、きょう と同じく 2 回直して覚える
+        memory.Remember("sun", english: true, explicitChoice: true);
+        memory.Remember("sun", english: true, explicitChoice: true);
+        var k = new TypingHarness.Keyboard(languages: memory);
+        k.Type("sun\n");
+        Assert.Equal("sun", k.Host.Document, "Enter は覚えたとおり英字");
+        k = new TypingHarness.Keyboard(languages: memory);
+        k.Type("sun");
+        k.TypeKeys((VirtualKeys.Space, true));
+        k.Type("\n");
+        Assert.Equal("すん", k.Host.Document, "Shift+Space で日本語の候補が先頭");
+    }
+
+    [Fact]
     public static void F6_TeachesJapanese()
     {
         var memory = new LanguageMemory(null);
