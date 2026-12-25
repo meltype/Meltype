@@ -307,7 +307,8 @@ impl Ime {
         };
         let caret_window = caret.as_ref().map(|result| result.as_ref().map(|c| (c.window, c.client_rect)).map_err(|e| e.code()));
         log!("候補の位置: {source} {anchor:?}。GetTextExt: {extent:?}。キャレットの窓と矩形: {caret_window:?}");
-        self.candidates.show(data, anchor);
+        let window = tsf::window_of(context).or_else(|| Some(unsafe { GetFocus() }).filter(|w| !w.is_invalid()));
+        self.candidates.show(data, Place { anchor, window });
     }
 }
 

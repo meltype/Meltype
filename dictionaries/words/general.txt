@@ -176,27 +176,12 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 数字の後ろは助数詞の読み (counters.generated.txt) で語になるが、数字を前に確定したときと 何日目 のように数字が無いときは語にならない
 日目	CLASS NOUN	READING にちめ
 杯目	CLASS NOUN	READING はいめ
-# kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、shitee が しtee、yabee が やbee になっていた (辞書追加リクエストのメモ)。
-# ちじめる・みょん・りぐれ はこのファイルの上の語、してえ・やべ は dictionaries/special/cheap-zenzai-clone.txt の語の読みで日本語の語になる
+# kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、yabee が やbee になっていた (辞書追加リクエストのメモ)。
+# ちじめる・みょん・りぐれ はこのファイルの上の語、やべ は dictionaries/special/cheap-zenzai-clone.txt の語の読みで日本語の語になる
 ケバブ	CLASS NOUN	READING けばぶ
 # 〜づけ の duke が英単語になる。複合語 (名前づけ・採用づけ) は数えきれないので、2 文字でローマ字が英単語でも づけ を語にする。
 # 小文字の duke だけを打つと 付け になる (Duke と英文の中の duke は英字のまま)
 付け	CLASS NOUN	READING づけ
-# 〜てえ (〜たい のくだけた言い方) は、よく使う形を語にする。てえ だけを語にすると Unix の tee コマンド (tee・tee -a log) までかなになる (#3202)
-やりてえ	CLASS INTERJECTION	READING やりてえ
-みてえ	CLASS INTERJECTION	READING みてえ
-たべてえ	CLASS INTERJECTION	READING たべてえ
-いきてえ	CLASS INTERJECTION	READING いきてえ
-ねてえ	CLASS INTERJECTION	READING ねてえ
-かえりてえ	CLASS INTERJECTION	READING かえりてえ
-しりてえ	CLASS INTERJECTION	READING しりてえ
-いいてえ	CLASS INTERJECTION	READING いいてえ
-あいてえ	CLASS INTERJECTION	READING あいてえ
-しにてえ	CLASS INTERJECTION	READING しにてえ
-ねむてえ	CLASS INTERJECTION	READING ねむてえ
-のみてえ	CLASS INTERJECTION	READING のみてえ
-あそびてえ	CLASS INTERJECTION	READING あそびてえ
-やすみてえ	CLASS INTERJECTION	READING やすみてえ
 やべえ	CLASS INTERJECTION	READING やべえ
 # 辞書追加リクエストのメモの語。きちぃ (きつい のくだけた言い方) が 基地ぃ、ぴんどめ (pindome) が ピンdome、すぺしゃりて (supesyarite) が スペシャrite になっていた
 きちぃ	CLASS INTERJECTION	READING きちぃ
@@ -204,3 +189,5 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 スペシャリテ	CLASS NOUN	READING すぺしゃりて
 # jiyuudoha が じゆうdoha になっていた (#3132。〜度は の doha は english-propernouns.txt で RARE にした)
 自由度	CLASS NOUN	READING じゆうど
+# moguru が も + guru になっていた (#3394)。JMdict は もぐる によく使う語の印を付けていない
+潜る	CLASS VERB_GODAN_R	READING もぐる

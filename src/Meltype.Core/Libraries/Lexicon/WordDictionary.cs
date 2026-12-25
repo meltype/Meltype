@@ -207,7 +207,7 @@ internal static class WordDictionary
     /// <summary>
     /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。
     /// 入れるのは、活用しない日本語の語の読み。英字の語・VARIANT と SHORTENED と MISSPELLED の読み・記号は、
-    /// かなで打っても最初の候補にしないので入れない。英数字とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字の語も入れる。
+    /// かなで打っても最初の候補にしないので入れない。ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字の語も入れる。
     /// </summary>
     internal static bool ReachesMozcData(WordClass wordClass, ReadOnlySpan<char> surface, bool variant, ReadOnlySpan<char> reading, bool shortened, bool misspelled) =>
         wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection &&
@@ -215,14 +215,14 @@ internal static class WordDictionary
         (IsAsciiKana(reading) || !surface.ContainsAny(AsciiLetters) && !reading.ContainsAnyExcept(MozcHiragana));
 
     /// <summary>
-    /// 英数字とかなが混ざる読み (IgGそがいやく・みとうjr・ぎんろう999)。ASCII の部分は打った文字と照らす (Detection の ReadingLattice)。
+    /// ASCII とかなが混ざる読み (IgGそがいやく・みとうjr・ぎんろう999・み=ご)。ASCII の部分は打った文字と照らす (Detection の ReadingLattice)。
     /// 読みのとおりの大文字・小文字か、英字をすべて小文字で打てば当たる (IgGsogaiyaku・iggsogaiyaku。IGGsogaiyaku は当たらない)。
     /// </summary>
     internal static bool IsAsciiKana(ReadOnlySpan<char> reading) =>
-        reading.ContainsAny(AsciiLettersOrDigits) && reading.ContainsAny(Hiragana) && !reading.ContainsAnyExcept(MozcHiraganaOrAscii);
+        reading.ContainsAnyInRange('!', '~') && reading.ContainsAny(Hiragana) && !reading.ContainsAnyExcept(MozcHiraganaOrAscii);
 
     /// <summary>
-    /// Mozc のデータに入れる読み。英数字とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字を小文字にした読みも入れる
+    /// Mozc のデータに入れる読み。ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字を小文字にした読みも入れる
     /// (Meltype は打った大文字・小文字のまま Mozc に頼み、Mozc は大文字・小文字を区別して引く)。
     /// </summary>
     internal static IEnumerable<string> MozcReadings(string reading) =>
@@ -230,7 +230,6 @@ internal static class WordDictionary
 
     private static readonly System.Buffers.SearchValues<char> LowerLetters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> AsciiLetters = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
-    private static readonly System.Buffers.SearchValues<char> AsciiLettersOrDigits = System.Buffers.SearchValues.Create("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> Hiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖー");
     // make-meltype-dictionary.py の HIRAGANA ([ぁ-ゖゝゞー])
     private static readonly System.Buffers.SearchValues<char> MozcHiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー");
@@ -239,27 +238,26 @@ internal static class WordDictionary
         "ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー" +
         string.Concat(Enumerable.Range('!', '~' - '!' + 1).Select(c => (char)c)));
 
-    /// <summary>語の辞書の、英数字とかなが混ざる読み (<see cref="IsAsciiKana"/>)。日本語の語の読み (<see cref="JudgingTexts"/>) には入らない。</summary>
-    public static ImmutableArray<string> AsciiKanaReadings() => ReadingsWhere(IsAsciiKana);
+    /// <summary>語の辞書の、記号の語 (CLASS SYMBOL) でない語の ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>)。日本語の語の読み (<see cref="JudgingTexts"/>) には入らない。</summary>
+    public static ImmutableArray<string> AsciiKanaReadings() => ReadingsWhere((reading, wordClass) => wordClass != WordClass.Symbol && IsAsciiKana(reading));
 
     /// <summary>
-    /// 語の辞書の、記号とかなが混ざり英数字の無い読み (→ の ー>)。記号の語は Mozc に渡さないので、変換では Meltype がこの読みを 1 つの文節にして候補を引く (Conversion の EngineClauses)。
+    /// 語の辞書の、記号の語の ASCII とかなが混ざる読み (→ の ー>)。記号の語は Mozc に渡さないので、変換では Meltype がこの読みを 1 つの文節にして候補を引く (Conversion の EngineClauses)。
     /// </summary>
-    public static ImmutableArray<string> SymbolKanaReadings() => ReadingsWhere(reading =>
-        reading.ContainsAny(Hiragana) && reading.ContainsAnyExcept(MozcHiragana) && !reading.ContainsAnyExcept(MozcHiraganaOrAscii) && !reading.ContainsAny(AsciiLettersOrDigits));
+    public static ImmutableArray<string> SymbolKanaReadings() => ReadingsWhere((reading, wordClass) => wordClass == WordClass.Symbol && IsAsciiKana(reading));
 
-    private delegate bool ReadingFilter(ReadOnlySpan<char> reading);
+    private delegate bool ReadingFilter(ReadOnlySpan<char> reading, WordClass wordClass);
 
     private static ImmutableArray<string> ReadingsWhere(ReadingFilter filter)
     {
         var readings = ImmutableArray.CreateBuilder<string>();
         foreach (var name in EmbeddedNames)
         {
-            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, _, found) =>
+            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, found) =>
             {
                 foreach (var reading in found)
                 {
-                    if (filter(line[reading.Text])) readings.Add(line[reading.Text].ToString());
+                    if (filter(line[reading.Text], facts.Class)) readings.Add(line[reading.Text].ToString());
                 }
             });
         }

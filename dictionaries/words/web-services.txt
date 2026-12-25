@@ -1,6 +1,6 @@
 # Meltype 語の辞書: Web サービス (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
-# Web サービス・アプリとその運営会社。読みが日本語の語と同じ名前 (ふりー の freee、さんさん の Sansan) は入れない。
+# Web サービス・アプリとその運営会社。読みが日本語の語と同じ名前は、ローマ字として読めない綴り (freee) なら綴りだけ書き、読み (ふりー) は書かない。読みを書くと、同じ読みの日本語の語 (フリー) の候補に混ざるため。ローマ字として最後まで読める綴りで読みが日本語の語と同じ名前 (さんさん の Sansan) は入れない。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
 CyberAgent	CLASS PROPER_NOUN	SPELLING cyberagent	READING さいばーえーじぇんと	READING さいばー SHORTENED
 ABEMA	CLASS PROPER_NOUN	SPELLING abema	READING あべま
@@ -29,3 +29,4 @@ SHOWROOM	CLASS PROPER_NOUN	SPELLING showroom	READING しょーるーむ RARE
 Pococha	CLASS PROPER_NOUN	SPELLING pococha	READING ぽこちゃ
 Creema	CLASS PROPER_NOUN	SPELLING creema	READING くりーま
 minne	CLASS PROPER_NOUN	SPELLING minne	READING みんね
+freee	CLASS PROPER_NOUN	SPELLING freee

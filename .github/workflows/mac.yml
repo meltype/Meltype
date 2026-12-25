@@ -77,6 +77,8 @@ jobs:
           sw_vers
           swift --version
           dotnet --version
+      - name: Swift unit tests
+        run: swift test --package-path mac
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -130,6 +132,11 @@ jobs:
           python3 src/Meltype.Core.CApi/tests/test-native-boundaries.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
           python3 mac/Tests/test-mac-boundaries.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
           python3 mac/Tests/test-mac-events.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
+      # Mozc とのやり取り (Unix ソケット・ファイルのロック) は OS で動きが違い、Linux で動かす core.yml のテストでは macOS の不具合が分からない (#3214・#3563)
+      - name: Conversion with bundled Mozc
+        run: |
+          MELTYPE_MOZC="$PWD/native/mozc/bin/mac/mozc_server" dotnet test --project src/Meltype.Core.Tests --filter-class '*MozcServerTests'
+          mac/build/Meltype.app/Contents/MacOS/Meltype --self-test
       # 公証 (notarization): 署名したときだけ。秘密 NOTARY_APPLE_ID・NOTARY_TEAM_ID・NOTARY_PASSWORD (App 用パスワード)
       - name: Notarize
         if: env.MELTYPE_MAC_IDENTITY != ''
