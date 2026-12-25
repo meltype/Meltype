@@ -187,6 +187,8 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 きちぃ	CLASS INTERJECTION	READING きちぃ
 ピン留め	CLASS NOUN	READING ぴんどめ
 スペシャリテ	CLASS NOUN	READING すぺしゃりて
+# taipa が、打っている途中の英単語 (taipan) の頭と読まれて英字のままになる (#2999)
+タイパ	CLASS NOUN	READING たいぱ
 # jiyuudoha が じゆうdoha になっていた (#3132。〜度は の doha は english-propernouns.txt で RARE にした)
 自由度	CLASS NOUN	READING じゆうど
 # moguru が も + guru になっていた (#3394)。JMdict は もぐる によく使う語の印を付けていない

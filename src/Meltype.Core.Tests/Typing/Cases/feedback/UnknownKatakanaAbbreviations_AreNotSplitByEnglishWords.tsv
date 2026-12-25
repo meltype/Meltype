@@ -1,0 +1,30 @@
+# Issue #2999: 辞書に無いカタカナの略語 (ベスプラ・ポテチ) の途中を短い英単語 (sup・pot) にしていた。
+# 外来語の音を含まないかなの並びも 1 つの語として読む
+besupura	べすぷら
+supura	すぷら
+potechi	ぽてち
+metabo	めたぼ
+tage	たげ
+robo	ろぼ
+suputan	すぷたん
+horage	ほらげ
+onape	おなぺ
+nyarome	にゃろめ
+burape	ぶらぺ
+rebechi	れべち
+pachi	ぱち
+kosupa	こすぱ
+taipa	たいぱ
+# 日本語の語のあいだの英単語 (cube・sha・time・rate・dome) と、英単語 1 語は英語のまま
+kicube	きcube
+konocubekudasai	このcubeください
+koreshasuru	これshaする
+zenbutimenisuru	ぜんぶtimeにする
+sonoratehatakai	そのrateはたかい
+kinoudomenikita	きのうdomeにきた
+rate	rate
+dome	dome
+# 外来語の表記に無い小書きの母音 (すぁ・ぇ・ぉ) になる英単語は英語のまま
+swapiretai	swapいれたい
+ledaru	ledある
+logattarasii	logあったらしい
