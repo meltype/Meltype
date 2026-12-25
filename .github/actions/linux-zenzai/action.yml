@@ -1,8 +1,13 @@
 # Zenzai の llama-server をランナーの CPU 向けにビルドして native/zenzai/bin/linux-<版>/ に、zenz のモデルを native/zenzai/cache/ に置く。
 # 配布物 (native/build-core-linux.sh) と native/engines.py が使う。
-# linux-native・core.yml (core)・engines.yml が使う。
+# linux-native・core.yml (テストと精度の比較のベース) が使う。
 name: linux-zenzai
 description: Build llama-server for Linux and fetch the zenz model
+
+inputs:
+  # ビルドするチェックアウト (リポジトリ相対パス。精度の比較のベースの worktree (.base) など)
+  path:
+    default: .
 
 runs:
   using: composite
@@ -12,23 +17,26 @@ runs:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: llama-cache
       with:
-        path: native/zenzai/bin
-        key: llama-server-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/zenzai/zenzai.env', 'native/zenzai/build-llama-server.sh') }}
+        path: ${{ inputs.path }}/native/zenzai/bin
+        key: llama-server-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles(format('{0}/native/zenzai/zenzai.env', inputs.path), format('{0}/native/zenzai/build-llama-server.sh', inputs.path)) }}
     # Zenzai の llama-server も、Mozc (mozc_server) と同じ manylinux のコンテナでビルドする (llama.cpp の Ubuntu 向けのビルドは RHEL 9 系・Debian 12 で動かない)
     - name: Build llama-server
       if: steps.llama-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD:/repo" -w /repo \
+        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD/$CHECKOUT:/repo" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
           native/zenzai/build-llama-server.sh
+      env:
+        CHECKOUT: ${{ inputs.path }}
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: native/zenzai/cache/*.gguf
-        key: zenz-${{ hashFiles('native/zenzai/zenzai.env') }}
+        path: ${{ inputs.path }}/native/zenzai/cache/*.gguf
+        key: zenz-${{ hashFiles(format('{0}/native/zenzai/zenzai.env', inputs.path)) }}
     # native/build-core-linux.sh・native/engines.py も、ハッシュが合えばこのモデルを取り直さずに使う
     - name: zenz model
       shell: bash
+      working-directory: ${{ inputs.path }}
       run: |
         source native/zenzai/zenzai.env
         model="native/zenzai/cache/$ZENZ_NAME"

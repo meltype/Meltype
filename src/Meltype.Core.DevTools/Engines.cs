@@ -17,14 +17,14 @@ internal sealed record Engines(string Mozc, Engines.ZenzaiFiles? Zenzai)
     internal sealed record ZenzaiFiles(string Server, string Model);
 
     /// <summary>
-    /// 変換エンジンを使うテストを skip する理由。engines.py が Mozc のキットを扱えない OS (Windows) だけで、ほかの OS では null
+    /// 変換エンジンを使うテストを skip する理由。engines.py が Mozc をビルドしない OS (Windows) だけで、ほかの OS では null
     /// (用意に失敗したら、テストを skip せずに失敗にする)。
     /// </summary>
-    public static string? Unsupported => OperatingSystem.IsWindows() ? "Windows の Mozc のキットはまだ無い (native/engines.py)" : null;
+    public static string? Unsupported => OperatingSystem.IsWindows() ? "Windows の Mozc は native/engines.py がビルドしない (native/mozc/Build-Mozc.ps1)" : null;
 
     private static readonly Lazy<Engines> Loaded = new(Load);
 
-    /// <summary>engines.py は、無いものを取得・組み立てるので、初めて使うときに数十秒かかることがある。</summary>
+    /// <summary>engines.py は、Mozc の版・パッチか辞書を変えた後の初回に Mozc をビルドする (Bazel のキャッシュが無いと 10 分ほど)。</summary>
     public static Engines Current => Loaded.Value;
 
     private static Engines Load()

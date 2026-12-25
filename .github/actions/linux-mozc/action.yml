@@ -1,9 +1,13 @@
 # Linux 向けの mozc_server をランナーの CPU に合わせてビルドし、native/mozc/bin/linux/ に配置する。
-# テストと DevTools が使う Mozc のキットも、ランナーの ~/.cache/meltype (native/engines.py のキャッシュ) に置く。
-# linux-native・core.yml (キットが公開されていないとき)・engines.yml から利用する。
+# linux-native・core.yml (テストと精度の比較のベース)・bot.yml から利用する。
 # Bazel のビルドキャッシュはワークフロー間で共有する。
 name: linux-mozc
 description: Build mozc_server for Linux
+
+inputs:
+  # ビルドするチェックアウト (リポジトリ相対パス。精度の比較のベースの worktree (.base) など)
+  path:
+    default: .
 
 runs:
   using: composite
@@ -16,9 +20,9 @@ runs:
           ~/bazel-cache
           ~/mozc/src/third_party_cache
           ~/mozc/ut-dictionaries
-        key: mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}-${{ hashFiles('native/mozc/UT_DICTIONARIES') }}
+        key: mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles(format('{0}/native/mozc/MOZC_COMMIT', inputs.path)) }}-${{ hashFiles(format('{0}/native/mozc/mozc.patch', inputs.path)) }}-${{ hashFiles(format('{0}/native/mozc/UT_DICTIONARIES', inputs.path)) }}
         restore-keys: |
-          mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
+          mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles(format('{0}/native/mozc/MOZC_COMMIT', inputs.path)) }}-
     # Bazelisk のバージョンを固定し、ダウンロード後に SHA-256 で検証する。
     # 一時的な通信エラーに備えて再試行とタイムアウトを設定する。
     # 通常の URL で取得できない場合は、GitHub Release Asset API にフォールバックする。
@@ -38,11 +42,10 @@ runs:
     - name: Build mozc_server
       shell: bash
       run: |
-        # XDG_CACHE_HOME はランナーの ~/.cache。make-mozc-kit.py がキットを置く ~/.cache/meltype をコンテナの外に残す
-        # (Bazel の作業フォルダー (XDG_CACHE_HOME/bazel) も置かれる。コンテナの中のマウント先の親は root のものになり、Bazel が書けないので、~/.cache ごとマウントする)
-        mkdir -p "$HOME/mozc" "$HOME/bazel-cache" "$HOME/.cache"
+        mkdir -p "$HOME/mozc" "$HOME/bazel-cache"
         docker run --rm --user "$(id -u):$(id -g)" -e USER -e HOME=/tmp/home -e BAZEL=/tools/bazelisk -e PYTHON=/opt/python/cp312-cp312/bin/python3 \
-          -e XDG_CACHE_HOME=/xdg-cache \
-          -v "$PWD:/repo" -v "$HOME/mozc:/mozc" -v "$HOME/bazel-cache:/cache" -v "$HOME/tools:/tools:ro" -v "$HOME/.cache:/xdg-cache" -w /repo \
+          -v "$PWD/$CHECKOUT:/repo" -v "$HOME/mozc:/mozc" -v "$HOME/bazel-cache:/cache" -v "$HOME/tools:/tools:ro" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
           native/mozc/build-mozc.sh /mozc /cache
+      env:
+        CHECKOUT: ${{ inputs.path }}

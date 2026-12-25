@@ -110,11 +110,11 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  #
 
 テストと、打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`) は、`native/engines.py` が用意する変換エンジンで漢字に変換します。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
 
-- Mozc: `mozc_server` と、この worktree の辞書 (語の辞書 `dictionaries/words/` の語と、変換エンジンの補正の語句 (`dictionaries/special/` の `cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`)) を足した `mozc.data`。`mozc_server` と、`mozc.data` を組み立てる道具 (Mozc のキット) は、main の版の Linux x64 のものを CI がプレリリース `engines` に公開しています (Mac は `native/mozc/build-mozc.sh` でビルドすると、キャッシュにキットができます)。`mozc.data` は辞書を変えるたびに手元で組み立て直します (40 秒ほど)
+- Mozc: この worktree の Mozc の版・`mozc.patch` と辞書 (語の辞書 `dictionaries/words/` の語と、変換エンジンの補正の語句 (`dictionaries/special/` の `cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`)) で [ビルド](../../native/mozc/README.md) した `native/mozc/bin/` の `mozc_server` と `mozc.data`。どれかを変えた後の初回に、`native/engines.py` が `native/mozc/build-mozc.sh` でビルドし直します (Bazel のキャッシュが無いと 10 分ほど。辞書だけを変えたときは、`mozc.data` だけをビルドし直します)
 - Zenzai (Linux だけ): llama-server とモデル。`--repro`・`--jht` は、Mozc だけの結果と並べて Zenzai も使った結果を `zenzai` に出します
 
-`native/mozc/mozc.patch` や `MOZC_COMMIT` などを変えた worktree の Mozc のキットは公開されていないので、先に [手元でビルド](../../native/mozc/README.md) します (`build-mozc.sh` がキャッシュにキットを置きます)。Windows は `native/mozc/Build-Mozc.ps1` でビルドした `mozc_server.exe` を使い、変換エンジンを使うテストは skip します。
-取得・組み立てたものは `~/.cache/meltype/` に、元にしたファイルの中身ごとに置き、同じ中身の worktree どうしで使い回します。リポジトリの外で動かす DevTools には、`native/engines.py` が出力するものと同じ形の JSON を `--engines <ファイル>` で渡します (コマンドの前に書く)。
+Windows は `native/mozc/Build-Mozc.ps1` でビルドした `mozc_server.exe` を使い、変換エンジンを使うテストは skip します。
+リポジトリの外で動かす DevTools には、`native/engines.py` が出力するものと同じ形の JSON を `--engines <ファイル>` で渡します (コマンドの前に書く)。
 
 `mixed-context-cases.tsv` は、変換ボックスの中の英単語で同音の語が決まる例 (`TypeScriptの型`・`mergeしたら競合`・`pianoを弾く`) と、その対照 (英単語の無い文・英単語が関係ない文) です。どの例も英単語が英語として区切られることを確かめてあります。1 行に「打つキー<Tab>期待する確定結果<Tab>種類」で、種類は技術・ゲーム・日常・対照・表記ゆれです。表記ゆれ (`coffeeを淹れる` / `coffeeを入れる`) の例は、4 列目からほかの正しい表記を書いてあります。`--mixed-context` は、種類ごとに Mozc だけ (A)・Zenzai も使ったとき (B) の Enter で確定した結果の正解率と、Space で変換したときに出てほしい表記が文節ごとに候補の 10 番目以内にある割合 (C) を表にします (B は Zenzai を使える Linux だけ)。
 多くの文の正解率を測るときは、`--jht-batch 1` に「出てほしい文 / 読み」を 1 行ずつ渡します (打ち方を 1 通りだけ試す)。結果の `rank` は、文節ごとに出てほしい表記が候補の何番目にあるかの最大で、候補から選び直せば届くかを数えるのに使えます。

@@ -3,102 +3,99 @@
 # Copyright (C) 2026 Meltype Contributors
 """テストと DevTools が使う変換エンジン (Mozc の mozc_server と mozc.data、Zenzai の llama-server と zenz のモデル) を用意する。
 
-  python3 native/engines.py             # 無いものを取得・組み立て、場所を JSON で出力する (DevTools の Engines が実行する)
-  python3 native/engines.py kit         # Mozc のキットを取得する。無ければ終了コード 1 (CI はビルドしてキットを作る)
-  python3 native/engines.py pack <dir>  # CI がリリース engines に公開する asset を作る
+  python3 native/engines.py            # 無いものをビルド・取得し、場所を JSON で出力する (DevTools の Engines が実行する)
+  python3 native/engines.py mozc-key   # Mozc の鍵を出力する (build-mozc.sh がビルドしたものに書き添える)
 
-作ったものは、元にしたファイルの中身の SHA-256 (鍵) の名前のフォルダーで、ユーザーごとのキャッシュに置く。
-同じ中身の worktree どうしは同じフォルダーを使い、中身を変えた worktree はほかの worktree のものを使わない。
-
-- Mozc のキット (mozc-kit/<鍵>/): mozc_server と、mozc.data のうち辞書に依存する段 (Bazel の action) を Bazel なしで
-  実行する材料 (道具・辞書に依存しない入力・コマンド)。Mozc のビルドは Bazel のキャッシュが無いと 10 分かかるので、CI が main の
-  キットをリリース engines に公開する。mozc.patch などを変えた worktree は、build-mozc.sh でビルドするとキャッシュにキットができる
-  (native/mozc/make-mozc-kit.py)
-- mozc.data (mozc/<鍵>/): キットの段を worktree の辞書で実行して組み立てる (40 秒前後)。Core は mozc_server の隣の mozc.data を読む
-- Zenzai (zenzai/<鍵>/・zenz/<SHA-256>.gguf): llama-server は build-llama-server.sh のビルドか CI が公開したもの、モデルは Hugging Face から取る
+- Mozc: この worktree の native/mozc/bin/<OS>/ (build-mozc.sh の出力)。そこの engines-key (build-mozc.sh がビルドを始めたときの
+  Mozc の鍵) が今の鍵と違えば、build-mozc.sh でビルドし直す。鍵は、Mozc の版・パッチと辞書のファイルの中身の SHA-256。
+  build-mozc.sh は Mozc を置く場所 (~/mozc) を worktree の間で共有するので、2 つ同時に動かないようロックを取る。
+  Bazel の作業フォルダーも共有するので、ほかの worktree がビルドした後なら、違うところだけをビルドする (Bazel のキャッシュが無いと 10 分ほど)
+- Zenzai (Linux だけ): llama-server は native/zenzai/bin/linux-<版>/ (build-llama-server.sh の出力。無ければビルドする)。
+  zenz のモデルはユーザーごとのキャッシュに、SHA-256 の名前で置く
+- Windows: native/mozc/Build-Mozc.ps1 でビルドした native/mozc/bin/mozc_server.exe。ビルドはしない
 """
 
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 import os
 import platform
-import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
-import urllib.error
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RELEASE = "https://github.com/meltype/Meltype/releases/download/engines"
-# キットの鍵に入れるファイル (ROOT からの相対パス)。キットの中身は、これと Mozc をビルドする環境 (CI は manylinux のコンテナ) で決まる
-KIT_INPUTS = [
+# Mozc の鍵に入れるファイル (ROOT からの相対パス)。make-meltype-dictionary.py が読む辞書のファイルを数え漏らさないよう、
+# MOZC_FOLDERS のファイルはすべて入れる
+MOZC_INPUTS = [
     "native/mozc/MOZC_COMMIT",
     "native/mozc/mozc.patch",
     "native/mozc/UT_DICTIONARIES",
     "native/mozc/merge-ut-dictionary.py",
+    "native/mozc/make-meltype-dictionary.py",
     "native/mozc/build-mozc.sh",
-    "native/mozc/make-mozc-kit.py",
 ]
-# mozc.data の鍵に、キットの鍵と一緒に入れるファイル。make-meltype-dictionary.py が読む辞書のファイルを数え漏らさないよう、
-# DATA_FOLDERS のファイルはすべて入れる
-DATA_INPUTS = ["native/mozc/make-meltype-dictionary.py", "native/mozc/merge-ut-dictionary.py", "native/engines.py"]
-DATA_FOLDERS = ["dictionaries/words", "dictionaries/special"]
-ZENZAI_INPUTS = ["native/zenzai/zenzai.env", "native/zenzai/build-llama-server.sh"]
-LICENSES = ["MOZC-CREDITS.html", "MOZC-LICENSE.txt", "MOZC-UT-NOTICE.txt"]
+MOZC_FOLDERS = ["dictionaries/words", "dictionaries/special"]
 
 
 class EngineError(Exception):
     pass
 
 
-def platform_name() -> str:
-    machine = {"x86_64": "x64", "amd64": "x64", "arm64": "arm64", "aarch64": "arm64"}.get(platform.machine().lower())
-    system = {"Linux": "linux", "Darwin": "mac", "Windows": "windows"}.get(platform.system())
-    if not machine or not system:
-        raise EngineError(f"対応していない OS・CPU です: {platform.system()} {platform.machine()}")
-    return f"{system}-{machine}"
-
-
-def server_name() -> str:
-    return "mozc_server.exe" if platform.system() == "Windows" else "mozc_server"
-
-
 def cache_dir() -> Path:
-    if platform.system() == "Windows":
-        return Path(os.environ["LOCALAPPDATA"]) / "Meltype" / "cache"
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "meltype"
 
 
-def digest(names: list[str], extra: list[str]) -> str:
-    """ROOT からの相対パス names のファイルの名前と中身と、extra の文字列の SHA-256 (先頭 16 文字)。"""
+def mozc_key() -> str:
+    files = sorted(p.relative_to(ROOT).as_posix() for folder in MOZC_FOLDERS for p in (ROOT / folder).rglob("*") if p.is_file())
     h = hashlib.sha256()
-    for text in extra:
-        h.update(text.encode() + b"\0")
-    for name in names:
+    for name in MOZC_INPUTS + files:
         path = ROOT / name
         if not path.is_file():
-            raise EngineError(f"鍵に入れるファイルがありません: {path}")
+            raise EngineError(f"Mozc の鍵に入れるファイルがありません: {path}")
         h.update(name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
-    return h.hexdigest()[:16]
+    return h.hexdigest()
 
 
-def kit_key() -> str:
-    return digest(KIT_INPUTS, [platform_name()])
+def build(script: str) -> None:
+    print(f"ビルドします: {script}", file=sys.stderr)
+    # 標準出力は JSON に使うので、ビルドの出力は標準エラー出力に出す
+    if subprocess.run(["bash", ROOT / script], stdout=sys.stderr).returncode:
+        raise EngineError(f"ビルドが失敗しました: {script}")
 
 
-def data_key() -> str:
-    files = sorted(p.relative_to(ROOT).as_posix() for folder in DATA_FOLDERS for p in (ROOT / folder).rglob("*") if p.is_file())
-    return digest(DATA_INPUTS + files, [kit_key()])
+# --- Mozc ------------------------------------------------------------------------------------
 
 
-def zenzai_key() -> str:
-    return digest(ZENZAI_INPUTS, [platform_name()])
+def ensure_mozc() -> Path:
+    if platform.system() == "Windows":
+        server = ROOT / "native/mozc/bin/mozc_server.exe"
+        if not server.is_file():
+            raise EngineError(f"{server} がありません。native/mozc/Build-Mozc.ps1 でビルドしてください")
+        return server
+    folder = ROOT / "native/mozc/bin" / ("mac" if platform.system() == "Darwin" else "linux")
+    stamp = folder / "engines-key"
+
+    def built() -> bool:
+        return stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == mozc_key()
+
+    if not built():
+        import fcntl
+
+        lock = cache_dir() / "mozc.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        with lock.open("w") as file:
+            fcntl.flock(file, fcntl.LOCK_EX)
+            build("native/mozc/build-mozc.sh")
+        if not built():
+            raise EngineError("build-mozc.sh がビルドしている間に、Mozc の版・パッチか辞書が変わりました。もう一度実行してください")
+    return folder / "mozc_server"
+
+
+# --- Zenzai ----------------------------------------------------------------------------------
 
 
 def zenzai_env() -> dict[str, str]:
@@ -106,122 +103,15 @@ def zenzai_env() -> dict[str, str]:
     return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
 
 
-def staging(final: Path) -> Path:
-    """final と同じフォルダーの、作りかけのフォルダー。できたら publish で final にする (途中で止まっても、できたように見せない)。"""
-    final.parent.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(dir=final.parent, prefix=".partial-"))
-
-
-def publish(temporary: Path, final: Path) -> Path:
-    if final.exists():
-        shutil.rmtree(final)
-    temporary.rename(final)
-    return final
-
-
-def link(source: Path, target: Path) -> None:
-    """source を target にハードリンクする (できなければコピー)。"""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.link(source, target)
-    except OSError:
-        shutil.copy2(source, target)
-
-
-def link_tree(source: Path, destination: Path) -> None:
-    for path in source.rglob("*"):
-        if path.is_file():
-            link(path, destination / path.relative_to(source))
-
-
-def download(name: str, destination: Path) -> bool:
-    """リリース engines の asset name (tar.gz) を destination に展開する。無ければ False。"""
-    try:
-        response = urllib.request.urlopen(f"{RELEASE}/{name}", timeout=60)
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return False
-        raise
-    temporary = staging(destination)
-    with response, tempfile.TemporaryFile() as archive:
-        shutil.copyfileobj(response, archive)
-        archive.seek(0)
-        with tarfile.open(fileobj=archive, mode="r:gz") as tar:
-            tar.extractall(temporary, filter="data")
-    publish(temporary, destination)
-    return True
-
-
-# --- Mozc ------------------------------------------------------------------------------------
-
-
-def ensure_kit() -> Path:
-    key = kit_key()
-    kit = cache_dir() / "mozc-kit" / key
-    if (kit / "recipe.json").is_file() or download(f"mozc-kit-{key}-{platform_name()}.tar.gz", kit):
-        return kit
-    raise EngineError(
-        f"Mozc のキット (鍵 {key}) が、キャッシュにもリリース engines にもありません。mozc.patch・MOZC_COMMIT などを変えた worktree は、"
-        "native/mozc/build-mozc.sh でビルドしてください (キャッシュにキットができます。Bazel のキャッシュが無いと 10 分ほどかかります)")
-
-
-def ensure_mozc() -> Path:
-    if platform.system() == "Windows":
-        # Windows のキットはまだ無い (Build-Mozc.ps1 はキットを作らない)。Build-Mozc.ps1 がビルドした mozc_server.exe と mozc.data を使う
-        server = ROOT / "native/mozc/bin" / server_name()
-        if not server.is_file():
-            raise EngineError(f"{server} がありません。native/mozc/Build-Mozc.ps1 でビルドしてください")
-        return server
-    folder = cache_dir() / "mozc" / data_key()
-    if (folder / "mozc.data").is_file():
-        return folder / server_name()
-    kit = ensure_kit()
-    recipe = json.loads((kit / "recipe.json").read_text(encoding="utf-8"))
-    work = staging(folder)
-    try:
-        link_tree(kit / "files", work)
-        subprocess.run([sys.executable, ROOT / "native/mozc/make-meltype-dictionary.py", "--mozc-src", work, "--dictionaries", ROOT / "dictionaries"],
-                       check=True, stdout=subprocess.DEVNULL)
-        environment = {**os.environ, "PYTHON": sys.executable, "PYTHONPATH": str(work)}
-        for step in recipe["commands"]:
-            for output in step["outputs"]:
-                (work / output).parent.mkdir(parents=True, exist_ok=True)
-            result = subprocess.run(["bash", "-c", step["command"]], cwd=work, env=environment, capture_output=True, text=True)
-            if result.returncode:
-                raise EngineError(f"mozc.data を組み立てる段が失敗しました: {step['outputs']}\n{result.stderr[-2000:]}")
-        built = staging(folder)
-        (work / recipe["output"]).rename(built / "mozc.data")
-        for name in [server_name(), *LICENSES]:
-            link(kit / name, built / name)
-        publish(built, folder)
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    return folder / server_name()
-
-
-# --- Zenzai ----------------------------------------------------------------------------------
-
-
 def ensure_zenzai() -> dict[str, str] | None:
-    """llama-server と zenz のモデル。llama-server の取得が無い OS (Linux 以外) では None。"""
+    """llama-server と zenz のモデル。llama-server をビルドしない OS (Linux 以外) では None。"""
     if platform.system() != "Linux":
         return None
-    return {"server": str(ensure_llama_server() / "llama-server"), "model": str(ensure_model(zenzai_env()))}
-
-
-def ensure_llama_server() -> Path:
     env = zenzai_env()
-    key = zenzai_key()
-    folder = cache_dir() / "zenzai" / key
-    if not (folder / "llama-server").is_file():
-        built = ROOT / "native/zenzai/bin" / f"linux-{env['LLAMA_BUILD']}"
-        if (built / "llama-server").is_file():
-            temporary = staging(folder)
-            link_tree(built, temporary)
-            publish(temporary, folder)
-        elif not download(f"llama-server-{key}-{platform_name()}.tar.gz", folder):
-            raise EngineError(f"Zenzai の llama-server (鍵 {key}) がリリース engines にありません。native/zenzai/build-llama-server.sh でビルドしてください")
-    return folder
+    server = ROOT / "native/zenzai/bin" / f"linux-{env['LLAMA_BUILD']}" / "llama-server"
+    if not server.is_file():
+        build("native/zenzai/build-llama-server.sh")
+    return {"server": str(server), "model": str(ensure_model(env))}
 
 
 def ensure_model(env: dict[str, str]) -> Path:
@@ -246,34 +136,15 @@ def ensure_model(env: dict[str, str]) -> Path:
     return model
 
 
-def pack(destination: Path) -> None:
-    """キャッシュのキットと llama-server を、リリース engines の asset (tar.gz) にする。"""
-    destination.mkdir(parents=True, exist_ok=True)
-    name = platform_name()
-    archives = [(ensure_kit(), f"mozc-kit-{kit_key()}-{name}.tar.gz")]
-    if platform.system() == "Linux":
-        archives.append((ensure_llama_server(), f"llama-server-{zenzai_key()}-{name}.tar.gz"))
-    for folder, archive in archives:
-        with tarfile.open(destination / archive, "w:gz") as tar:
-            for path in sorted(folder.iterdir()):
-                tar.add(path, arcname=path.name)
-        print(destination / archive)
-
-
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = parser.add_subparsers(dest="command")
-    sub.add_parser("kit", help="Mozc のキットを取得する。無ければ終了コード 1")
-    packing = sub.add_parser("pack", help="リリース engines に公開する asset を作る")
-    packing.add_argument("destination", type=Path)
-    args = parser.parse_args(argv)
     try:
-        if args.command == "kit":
-            ensure_kit()
-        elif args.command == "pack":
-            pack(args.destination)
-        else:
+        if argv == ["mozc-key"]:
+            print(mozc_key())
+        elif not argv:
             print(json.dumps({"mozc": str(ensure_mozc()), "zenzai": ensure_zenzai()}))
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
     except EngineError as error:
         print(f"エラー: {error}", file=sys.stderr)
         return 1
