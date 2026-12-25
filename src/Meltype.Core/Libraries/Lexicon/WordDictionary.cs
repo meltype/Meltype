@@ -186,10 +186,10 @@ internal static class WordDictionary
     /// <summary>
     /// 組み込みの辞書 name (folder は <see cref="ReadEmbedded"/> と同じ) の「読み → 表記」を、「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
     /// RARE の読みは、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) なら足さない (Mozc の候補の順で出す)。
-    /// RARE でない読みは wholeReadings にも足す (読み全体を 1 つの文節にまとめる読み)。
+    /// RARE でない読みは wholeReadings にも足す (読み全体を 1 つの文節にまとめる読み)。SHORTENED の読みは table でなく shortened に足す。
     /// 語の辞書は 6 万語あるので、語ごとの文字列やオブジェクトを作らない。同じ語の重複は見ない (組み込みの辞書はテストの <see cref="Parse"/> で見る)。
     /// </summary>
-    public static void AppendReadingTable(string name, string folder, System.Text.StringBuilder table, HashSet<string> wholeReadings)
+    public static void AppendReadingTable(string name, string folder, System.Text.StringBuilder table, System.Text.StringBuilder shortened, HashSet<string> wholeReadings)
     {
         Scan(name, DictionarySource.ReadEmbedded(name, folder), (line, facts, readings) =>
         {
@@ -197,6 +197,11 @@ internal static class WordDictionary
             foreach (var reading in readings)
             {
                 var text = line[reading.Text];
+                if (reading.Shortened)
+                {
+                    shortened.Append(text).Append('\t').Append(surface).Append('\n');
+                    continue;
+                }
                 if (!reading.Rare) wholeReadings.Add(text.ToString());
                 else if (ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled)) continue;
                 table.Append(text).Append('\t').Append(surface).Append('\n');

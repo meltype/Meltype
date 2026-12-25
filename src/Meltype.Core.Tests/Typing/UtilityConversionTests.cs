@@ -57,7 +57,7 @@ public static class UtilityConversionTests
     private static IEnumerable<string> FunctionCandidates(string raw)
     {
         var settings = new Meltype.Config.Settings();
-        return UtilityConversions.Parse(raw, settings)?.Invoke(new UtilityContext(settings, Tuesday, () => null, () => null, null, () => null, null, null)).Select(c => c.Text) ?? [];
+        return UtilityConversions.Parse(raw, settings)?.Invoke(new UtilityContext(settings, Tuesday, () => null, () => null, null, () => null, null, null, null)).Select(c => c.Text) ?? [];
     }
 
     [Fact]
