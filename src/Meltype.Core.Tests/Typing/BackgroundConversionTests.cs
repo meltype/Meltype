@@ -197,10 +197,10 @@ public static class BackgroundConversionTests
             Changed?.Invoke();
         }
 
-        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) =>
             Task.FromResult(_started ? Answer(hiragana) : null);
 
-        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel) =>
             Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
 
         public string? Reading(string text) => null;
@@ -330,7 +330,7 @@ public static class BackgroundConversionTests
         var (session, engine) = OpenWithoutAnswer("tanniwotoru");
         var resized = session.HandleKey(VirtualKeys.Left, null, true, false, false, false).View;
         engine.Start();
-        Assert.True(session.Conversion.Convert("たんいをとる", null, ConversionUse.Sentence, wait: true) is [_, _], "読み全体の結果が届く");
+        Assert.True(session.Conversion.Convert("たんいをとる", null, null, ConversionUse.Sentence, wait: true) is [_, _], "読み全体の結果が届く");
         Assert.True(session.RefreshConversion() is null, $"区切りを動かしたあとは置き換えない: {resized?.Text}");
     }
 
@@ -515,7 +515,7 @@ public static class BackgroundConversionTests
     {
         // 取り消しの時点で、取り消す側のスレッドで記録する。async メソッドで Task.Delay を取り消して待つと、続きがその場で走って
         // 記録する登録を先に破棄し、記録しないことがある
-        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel)
         {
             var answer = new TaskCompletionSource<IReadOnlyList<ConversionClause>?>();
             cancel.Register(() =>
@@ -526,7 +526,7 @@ public static class BackgroundConversionTests
             return answer.Task;
         }
 
-        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel) =>
             Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
 
         public string? Reading(string text) => null;
@@ -619,5 +619,5 @@ public static class BackgroundConversionTests
     }
 
     private static IReadOnlyList<ConversionClause>? Ask(ConversionService service, string reading, bool wait) =>
-        service.Convert(reading, null, ConversionUse.Standalone, wait);
+        service.Convert(reading, null, null, ConversionUse.Standalone, wait);
 }

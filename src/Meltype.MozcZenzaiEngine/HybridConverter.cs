@@ -64,7 +64,7 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
     }
 
     /// <summary>文の変換。Zenzai・Mozc のどちらが答えるかで、答えの作り方を変える (中の switch の腕ごとのコメント)。</summary>
-    public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
+    public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel)
     {
         // Zenzai と Mozc に同時に頼む。Mozc の答えを待ってから頼むと、起動中の Mozc が上限を使い切ったとき、Zenzai は締め切りを過ぎた要求を遅かったと数えて休む
         var z = Usable();
@@ -130,7 +130,7 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
 
     private const string SentenceEnds = "？?！!。、…";
 
-    public async Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel)
+    public async Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel)
     {
         using var late = new CancellationTokenSource(_budget, _time);
         return await Mozc(() => mozc.Convert(hiragana, before), late.Token).ConfigureAwait(false);

@@ -124,7 +124,7 @@ internal static class ClauseCandidates
     internal static List<string> JapaneseCandidates(ConversionEnv env, string reading, string? inContext, string? before, ConversionUse use)
     {
         // 文の中での変換結果が無いとき (文節の区切りを変えた・英語の文節をローマ字として読んだ) は、その読みだけの変換が最初の候補になるので、文と同じ用途 (use) で頼む
-        var standalone = inContext is null ? EngineClauses.Convert(env, reading, before, use) : EngineClauses.Standalone(env, reading);
+        var standalone = inContext is null ? EngineClauses.Convert(env, reading, before, null, use) : EngineClauses.Standalone(env, reading);
         return CandidateList(env, reading, inContext, standalone);
     }
 
@@ -261,7 +261,7 @@ internal static class ClauseCandidates
         // 最初の候補のすぐ後ろに入れると、変換エンジンが知っている読みでは、辞書の語が候補の一覧の後ろに押しやられる (saiki → PSYQUI が 58 件中 51 番目: issue #1681)
         var anchor = clause.IsEnglish ? IndexOf(candidates, reading) : Math.Max(DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1);
         if (anchor < 0) return candidates;
-        var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.WaitsForAnswers));
+        var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, null, ConversionUse.Standalone, env.WaitsForAnswers));
         return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
     }
 

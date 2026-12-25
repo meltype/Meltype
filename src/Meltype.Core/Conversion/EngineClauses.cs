@@ -57,7 +57,7 @@ internal static class EngineClauses
             }
             if (segment.Kana.Length == 0) continue;
             var before = Before();
-            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, env, segment.Kana, before, use), env, before);
+            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, env, segment.Kana, before, SegmentAfter(env), use), env, before);
             // 候補の最後に、打ったままの英字 (あぴ → api) と全角の英字も出す (Space を連打して英字に戻せる)。
             var offset = 0;
             foreach (var converted in japanese)
@@ -103,7 +103,7 @@ internal static class EngineClauses
     /// <summary>
     /// 英日の区間分けの日本語の区間を変換エンジンで変換する。英字・記号の部分はそのままの文節にする。Space の変換もライブ変換も、区間ごとにこれを通す。
     /// </summary>
-    internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use)
+    internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, string before, string after, ConversionUse use)
     {
         var keep = KeptChars(kana);
         if (keep.Any(k => k))
@@ -116,12 +116,23 @@ internal static class EngineClauses
                 if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
                 var run = kana[start..i];
                 if (keep[start]) result.Add(KeptClause(text, env, run));
-                else result.AddRange(ConvertWithEngine(text, env, run, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null));
+                else result.AddRange(ConvertWithEngine(text, env, run, before + string.Concat(result.Select(c => c.First)), KeptAfter(kana, keep, i, after), use, i < kana.Length ? kana[i] : null));
                 start = i;
             }
             return result;
         }
-        return ConvertWithEngine(text, env, kana, before, use);
+        return ConvertWithEngine(text, env, kana, before, after, use);
+    }
+
+    /// <summary>
+    /// 区間の i 文字目から始まる変換エンジンの読みの後ろの文字列: すぐ後ろのそのままにする文字の並び。並びが区間の終わりまで続けば、区間の後ろの after も続ける。
+    /// 並びの後ろのかなは、まだ打っていて打つたびに変わるので入れない (<see cref="IConversionEngine.ConvertAsync"/>)。
+    /// </summary>
+    private static string KeptAfter(string kana, bool[] keep, int i, string after)
+    {
+        var end = i;
+        while (end < kana.Length && keep[end]) end++;
+        return end == kana.Length ? kana[i..] + after : kana[i..end];
     }
 
     /// <summary>
@@ -167,15 +178,15 @@ internal static class EngineClauses
     }
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
-    private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use, char? following = null)
+    private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, string before, string after, ConversionUse use, char? following = null)
     {
-        var result = Engine(env, kana, before, use, following);
+        var result = Engine(env, kana, before, after, use, following);
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
         var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", TypedLetterOrDigit(text),
             ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
             Learned: env.LearnedConversion,
             IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
-            Convert: (reading, text) => Convert(env, reading, text, use));
+            Convert: (reading, text) => Convert(env, reading, text, after, use));
         return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
         {
             EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
@@ -236,12 +247,12 @@ internal static class EngineClauses
     /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.LiveQuery) なら、その問い合わせを通す。
     /// そうでなければ env.WaitsForAnswers に従う。
     /// </summary>
-    private static List<ConversionClause>? Engine(ConversionEnv env, string kana, string? before, ConversionUse use, char? following = null)
+    private static List<ConversionClause>? Engine(ConversionEnv env, string kana, string? before, string? after, ConversionUse use, char? following = null)
     {
         // 読みのすぐ後ろに打った ! ? は、変換エンジンに全角で付けて渡し、答えから外す。変換エンジンは文の終わりの ？ ！ で区切りを変える
         // (ちがくない だけでは 土地学内、ちがくない？ なら 違くない？)。答えの最後が付けた記号で終わらなければ、付けずに変換し直す。
         // Mozc は付けた記号の読みと答えを半角 (?) で返す
-        if (following is '!' or '?' && (char)(following + 0xFEE0) is var mark && Engine(env, kana + mark, before, use) is [.. var init, var last] &&
+        if (following is '!' or '?' && (char)(following + 0xFEE0) is var mark && Engine(env, kana + mark, before, after?[1..], use) is [.. var init, var last] &&
             last.Reading is [.., var typed] && (typed == mark || typed == following) && last.Text is [.., var end] && (end == mark || end == following))
         {
             return last.Reading.Length == 1 ? init : [.. init, last with
@@ -251,7 +262,7 @@ internal static class EngineClauses
             }];
         }
         var (reading, context) = EngineRequest(kana, before);
-        var result = env.LiveQuery is { } live ? live.Convert(reading, context, use) : env.Conversion.Convert(reading, context, use, env.WaitsForAnswers);
+        var result = env.LiveQuery is { } live ? live.Convert(reading, context, after, use) : env.Conversion.Convert(reading, context, after, use, env.WaitsForAnswers);
         if (result is null) return null;
         return (reading.Length == kana.Length ? result : WithoutHead(result, reading[..^kana.Length]) as IReadOnlyList<ConversionClause>)?.SelectMany(SplitAtMarks).ToList();
     }
@@ -313,21 +324,21 @@ internal static class EngineClauses
     }
 
     /// <summary>読み全体を変換した文字列と、Zenzai の答え (すべての文節が Zenzai の答えのとき。そうでなければ null)。変換できなければかなのまま。</summary>
-    internal static (string Text, string? Zenzai) ConvertWithAttribution(ConversionEnv env, string kana, string? before, ConversionUse use)
+    internal static (string Text, string? Zenzai) ConvertWithAttribution(ConversionEnv env, string kana, string? before, string? after, ConversionUse use)
     {
-        var clauses = Engine(env, kana, before, use);
+        var clauses = Engine(env, kana, before, after, use);
         var text = NormalizeHalfWidth(clauses is { Count: > 0 } ? string.Concat(clauses.Select(c => c.Text)) : kana, kana);
         return (text, clauses is { Count: > 0 } && clauses.All(c => c.Zenzai) ? text : null);
     }
 
     /// <summary>読み全体を変換した文字列。変換できなければかなのまま。</summary>
-    internal static string Convert(ConversionEnv env, string kana, string? before, ConversionUse use) => ConvertWithAttribution(env, kana, before, use).Text;
+    internal static string Convert(ConversionEnv env, string kana, string? before, string? after, ConversionUse use) => ConvertWithAttribution(env, kana, before, after, use).Text;
 
     /// <summary>
-    /// 文の中での変換結果がある文節の候補に足す「その読みだけの変換」(前の文脈なし)。
+    /// 文の中での変換結果がある文節の候補に足す「その読みだけの変換」(前後の文脈なし)。
     /// 最初の候補は文の中での変換結果なので変わらない。
     /// </summary>
-    internal static string Standalone(ConversionEnv env, string kana) => Convert(env, kana, null, ConversionUse.Standalone);
+    internal static string Standalone(ConversionEnv env, string kana) => Convert(env, kana, null, null, ConversionUse.Standalone);
 
     /// <summary>
     /// 同じ変換ボックスの英字の区間 (ph|しけんし の ph)。日本語の区間は区間ごとに変換するので、文脈の手がかりに足す (issue #1276)。
@@ -341,6 +352,12 @@ internal static class EngineClauses
     /// (英語の区間は英字のまま) を足したもの (github + にpushした の に は、github の後ろとして変換する)。
     /// </summary>
     internal static string SegmentBefore(ConversionEnv env, string inComposition) => (env.Context().PrecedingText ?? "") + inComposition;
+
+    /// <summary>
+    /// 変換ボックスの日本語の区間を変換するときの、区間の後ろの文字列: 入力欄のキャレットの後ろ。
+    /// 変換ボックスの中で区間より後ろの区間は、まだ打っていて打つたびに変わるので入れない (<see cref="IConversionEngine.ConvertAsync"/>)。
+    /// </summary>
+    internal static string SegmentAfter(ConversionEnv env) => env.Context().FollowingText ?? "";
 
     /// <summary>
     /// 文脈の手がかり (ContextRules) を探すキャレットの前: 近くの 20 文字だけ。手がかりは同じ話題の近くの語 (気温 → 暑い) で、

@@ -26,16 +26,19 @@ public sealed record ConversionClause(string Reading, string Text, bool Zenzai =
 public interface IConversionEngine
 {
     /// <summary>
-    /// 文の変換: 文節に区切った、いちばん良い答え。before はキャレットの前の確定済みの文字列そのまま (文脈にするだけで、結果には含めない)。変換できなければ null。
+    /// 文の変換: 文節に区切った、いちばん良い答え。変換できなければ null。
+    /// before は読みの前の文字列 (キャレットの前の確定済みの文字列と、変換ボックスで読みより前の文字)。after は読みの後ろの文字列のうち、打つたびに変わらない部分
+    /// (読みのすぐ後ろに打った記号と、キャレットの後ろの文字)。どちらも文脈にするだけで、結果には含めない。
+    /// after に変換ボックスでまだ打っている後ろの文字を入れないのは、打つたびに要求が変わり、前の打鍵で頼んだ答えの控えを使えなくなるため。
     /// cancel は答えが要らなくなった (読みが変わった) とき。取り消したら null か <see cref="OperationCanceledException"/>。
     /// </summary>
-    Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel);
+    Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel);
 
     /// <summary>
     /// 辞書を引くだけの安い変換 (文節に区切り、文節ごとの候補つき)。英日の区切りの 2 番目以降の案と、文節の候補に足す「その読みだけの変換」に使う。
     /// 案ごと・文節ごとに <see cref="ConvertAsync"/> を頼むと、その数だけ推論を待つ (CPU のみで、文節に分かれた文の変換 1 回あたり中央値 98 ミリ秒増えた)。
     /// </summary>
-    Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => ConvertAsync(hiragana, before, cancel);
+    Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel) => ConvertAsync(hiragana, before, after, cancel);
 
     /// <summary>同じ要求への答えが変わりうるたびに変わる値 (ユーザー辞書を入れ替えた・Zenzai が答えられるようになった・休み始めた)。答えの控えは、この値が同じ間だけ使う。</summary>
     int Generation => 0;

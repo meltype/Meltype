@@ -106,13 +106,14 @@ internal static class ClauseResize
 
     /// <summary>
     /// index の文節を、読み reading だけで変換し直した新しい日本語の文節にする (選んでいた候補や、前の読みの変換結果は引き継がない)。
-    /// 文脈は、変換ボックスの中でその文節より前に見えている文字まで。
+    /// 文脈は、変換ボックスの中でその文節の前と後ろに見えている文字と、入力欄のキャレットの前後。
     /// 候補の一覧は文節を選んだときに新しい読みで取り直し、打った英字は RestoreRaw が取り直す。
     /// </summary>
     private static Clause Reconvert(CompositionInput input, List<Clause> clauses, Conversion conversion, CompositionEnv env, int index, string reading)
     {
         var before = string.Concat(clauses.Take(index).Select(c => conversion.Chosen(c).Text));
-        var (converted, zenzai) = EngineClauses.ConvertWithAttribution(env, reading, EngineClauses.SegmentBefore(env, before), ConversionUse.Sentence);
+        var after = string.Concat(clauses.Skip(index + 1).Select(c => conversion.Chosen(c).Text));
+        var (converted, zenzai) = EngineClauses.ConvertWithAttribution(env, reading, EngineClauses.SegmentBefore(env, before), after + EngineClauses.SegmentAfter(env), ConversionUse.Sentence);
         Clause clause = new Clause.Japanese(reading, ClauseCandidates.CandidateList(env, reading, inContext: null, standalone: converted))
         {
             EngineAnswer = converted,

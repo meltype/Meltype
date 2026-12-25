@@ -133,7 +133,7 @@ public static class SelfCheck
         var started = Stopwatch.GetTimestamp();
         while (true)
         {
-            if (converter.LookupAsync(reading, null, CancellationToken.None).GetAwaiter().GetResult() is { } clauses) return clauses;
+            if (converter.LookupAsync(reading, null, null, CancellationToken.None).GetAwaiter().GetResult() is { } clauses) return clauses;
             if (Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(30)) return null;
             Thread.Sleep(100);
         }
@@ -169,7 +169,7 @@ public static class SelfCheck
 
     private sealed class NoConverter : IConversionEngine
     {
-        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
 
         public string? Reading(string text) => null;
 

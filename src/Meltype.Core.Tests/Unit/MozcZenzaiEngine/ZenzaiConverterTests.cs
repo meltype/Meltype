@@ -469,7 +469,7 @@ public static class ZenzaiConverterTests
         var asked = server.Prompts.Count(p => p.Contains("キシャガキタ"));
         for (var i = 0; i < 5; i++) session.RefreshConversion();
         // 同じ読みを答えが要る形で聞く。頼み直す予定があれば、それが終わるまで待つ (控えに答えがあれば頼まない)
-        Assert.Equal("記者が来た", string.Concat(session.Conversion.Convert("きしゃがきた", null, ConversionUse.Sentence, wait: true)?.Select(c => c.Text) ?? []), "Mozc の答え");
+        Assert.Equal("記者が来た", string.Concat(session.Conversion.Convert("きしゃがきた", null, null, ConversionUse.Sentence, wait: true)?.Select(c => c.Text) ?? []), "Mozc の答え");
         Assert.Equal(asked, server.Prompts.Count(p => p.Contains("キシャガキタ")), "答えが無かった読みは頼み直さない");
         Assert.True(zenzai.IsAvailable, "諦めない");
     }
@@ -503,13 +503,13 @@ public static class ZenzaiConverterTests
         using var ready = new ManualResetEventSlim();
         service.ResultReady += ready.Set;
 
-        Assert.True(service.Convert("きょう", "朝", ConversionUse.Sentence, wait: false) is null, "答えが無ければ待たない");
+        Assert.True(service.Convert("きょう", "朝", null, ConversionUse.Sentence, wait: false) is null, "答えが無ければ待たない");
         Assert.True(ready.Wait(5000), "答えが届いたら知らせる");
-        Assert.True(service.Convert("きょう", "朝", ConversionUse.Sentence, wait: false) is [{ Text: "今日" }], "届いた答えを返す");
+        Assert.True(service.Convert("きょう", "朝", null, ConversionUse.Sentence, wait: false) is [{ Text: "今日" }], "届いた答えを返す");
         Assert.Equal(1, server.Prompts.Count, "同じ要求を 2 回送らない");
 
         server.Answer = _ => "単位</s>";
-        Assert.True(service.Convert("たんい", "朝", ConversionUse.Sentence, wait: true) is [{ Text: "単位" }], "答えが要るときは待つ");
+        Assert.True(service.Convert("たんい", "朝", null, ConversionUse.Sentence, wait: true) is [{ Text: "単位" }], "答えが要るときは待つ");
     }
 
     [Fact]
