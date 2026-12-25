@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
-"""Meltype の語の辞書 (dictionaries/words/) から、Mozc の辞書に無い語を Mozc の辞書の形で書き出す。
+"""Meltype の語の辞書 (dictionaries/words/) の Mozc の辞書に無い語と、変換エンジンの補正の語句 (FIX_NAMES) を、Mozc の辞書の形で書き出す。
 
 出力は Mozc の data/dictionary_oss/dictionary_meltype.txt で、実行するたびに丸ごと書き直す。
 ビルドスクリプト (build-mozc.sh / Build-Mozc.ps1) は、このファイルを空にして mozc_server をビルドしてから、
@@ -12,13 +12,14 @@ Mozc に渡す語は、語の性質で決める (#3048):
 - 活用しない日本語の語 (POS_OF_CLASS)。活用する語は Mozc の辞書に活用した形を 1 つずつ書く必要があるので、
   Mozc のユーザー辞書に渡す (UserDictionary.cs)
 - 英字の語・VARIANT と SHORTENED と MISSPELLED の読みは渡さない (かなで打っても最初の候補にしない。Meltype が候補に足す)
-- 読みと表記の組が Mozc の辞書にある語は渡さない (Mozc が知っているけどスコアリングを間違える語は、Zenzai・文脈のスコアリングの役割)
+- 読みと表記の組が Mozc の辞書にある語は渡さない (Mozc が知っているけどスコアリングを間違える語は、Zenzai・文脈のスコアリングの役割)。
+  例外は変換エンジンの補正の語句で、Mozc が知っているけど区切り方・スコアリングを間違える語句を、Mozc の辞書にあっても渡す
 
-コストは、RARE の読みが RARE_COST、ほかの読みが COST。同じ読みの語とどちらが先に出るかは、
-Zenzai・文脈のスコアリングで決める。
+コストは、変換エンジンの補正の語句が FIX_COST、語の辞書の RARE の読みが RARE_COST、ほかの読みが COST。
+同じ読みの語とどちらが先に出るかは、Zenzai・文脈のスコアリングで決める。
 
 使い方:
-  python3 native/mozc/make-meltype-dictionary.py --mozc-src ~/mozc/src --words dictionaries/words
+  python3 native/mozc/make-meltype-dictionary.py --mozc-src ~/mozc/src --dictionaries dictionaries
 """
 
 import argparse
@@ -35,6 +36,11 @@ COST = 5000
 # 5000 では 神土駅 (ごうどえき。今の駅名は 神戸駅) が Mozc の 神戸駅 に、花留 (かる) が 穫る に勝った。
 # 7000 で、分野の辞書の語は読み全体の変換の 77% で最初の候補になり、9000 では最初の候補にも候補の一覧にも出ない語が 5% から 10% に増えた
 RARE_COST = 7000
+# 変換エンジンの補正の語句。Mozc のユーザー辞書に渡していたときに正しかった変換が、正しいままになる値にする (3500 で issue-cases.tsv の例が外れなかった)。
+# 4000 では 今日はやないの が 今日は柳井の に、5000 ではほかに やべ が 矢部 に、日清 が 日進 になった
+FIX_COST = 3500
+# 変換エンジンの補正の語句のファイル (dictionaries/special/。WordDictionary.EngineFixNames と同じ)
+FIX_NAMES = ["cheap-zenzai-clone.txt", "zenzai-guesses-wrong.txt"]
 # 活用しない語の CLASS と、Mozc の品詞 (id.def)。活用する語 (動詞・形容詞) は UserDictionary.cs が Mozc のユーザー辞書に渡す。
 # CLASS SYMBOL は Mozc に渡さない
 POS_OF_CLASS = {
@@ -71,13 +77,9 @@ def is_comment(line: str) -> bool:
     return line in ("", "#") or line.startswith("# ")
 
 
-def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str, int]]:
-    """Mozc に渡す (読み, 表記, CLASS, コスト)。読みと表記の組が同じなら 1 つだけ。"""
-    result: dict[tuple[str, str], tuple[str, int]] = {}
-    paths = sorted(words_dir.glob("*.txt"))
-    # 語の辞書のフォルダーを取り違えると、Meltype の語の無い mozc.data が黙ってできる
-    if not paths:
-        raise SystemExit(f"エラー: 語の辞書 (*.txt) がありません: {words_dir}")
+def read_words(paths: list[Path]) -> list[tuple[str, str, str, bool]]:
+    """paths の語の辞書の語のうち、Mozc に渡す (読み, 表記, CLASS, RARE か)。"""
+    result = []
     for path in paths:
         for line in path.read_text(encoding="utf-8").splitlines():
             if is_comment(line):
@@ -98,18 +100,29 @@ def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str, int]]:
                     continue
                 else:
                     keys = {reading}
-                cost = RARE_COST if "RARE" in flags else COST
-                for key in keys:
-                    # 2 つの辞書にある語は、安いほうのコストにする
-                    if (key, surface) not in result or cost < result[(key, surface)][1]:
-                        result[(key, surface)] = (word_class, cost)
+                result.extend((key, surface, word_class, "RARE" in flags) for key in keys)
+    return result
+
+
+def words_for_mozc(dictionaries: Path, existing: set[tuple[str, str]]) -> list[tuple[str, str, str, int]]:
+    """Mozc に渡す (読み, 表記, CLASS, コスト)。読みと表記の組が同じなら 1 つだけ (2 つの辞書にある語は、安いほうのコスト)。"""
+    paths = sorted((dictionaries / "words").glob("*.txt"))
+    # 辞書のフォルダーを取り違えると、Meltype の語の無い mozc.data が黙ってできる
+    if not paths:
+        raise SystemExit(f"エラー: 語の辞書 (words/*.txt) がありません: {dictionaries}")
+    costed = [(r, s, c, RARE_COST if rare else COST) for r, s, c, rare in read_words(paths) if (r, s) not in existing]
+    costed += [(r, s, c, FIX_COST) for r, s, c, _ in read_words([dictionaries / "special" / name for name in FIX_NAMES])]
+    result: dict[tuple[str, str], tuple[str, int]] = {}
+    for reading, surface, word_class, cost in costed:
+        if (reading, surface) not in result or cost < result[(reading, surface)][1]:
+            result[(reading, surface)] = (word_class, cost)
     return [(reading, surface, word_class, cost) for (reading, surface), (word_class, cost) in result.items()]
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="Meltype の語の辞書から、Mozc の辞書に無い語を書き出す。")
+    parser = argparse.ArgumentParser(description="Meltype の語の辞書と変換エンジンの補正の語句を、Mozc の辞書の形で書き出す。")
     parser.add_argument("--mozc-src", required=True, type=Path, help="Mozc の src ディレクトリ (例: ~/mozc/src)")
-    parser.add_argument("--words", required=True, type=Path, help="Meltype の語の辞書のディレクトリ (dictionaries/words)")
+    parser.add_argument("--dictionaries", required=True, type=Path, help="Meltype の辞書のディレクトリ (dictionaries。words/ と special/ を読む)")
     args = parser.parse_args(argv)
 
     merge_ut = load_merge_ut()
@@ -121,15 +134,13 @@ def main(argv: list[str]) -> int:
             print(f"エラー: Mozc の id.def に「{pos}」がありません (Mozc の品詞の名前が変わった可能性があります)。", file=sys.stderr)
             return 1
         pos_ids[word_class] = by_pos[pos]
-    existing = merge_ut.read_mozc_entries(mozc_src)
-    words = words_for_mozc(args.words)
-    kept = [w for w in words if (w[0], w[1]) not in existing]
+    words = words_for_mozc(args.dictionaries, merge_ut.read_mozc_entries(mozc_src))
     output = mozc_src / OUTPUT_RELATIVE
     with open(output, "w", encoding="utf-8", newline="\n") as stream:
-        for reading, surface, word_class, cost in kept:
+        for reading, surface, word_class, cost in words:
             pos_id = pos_ids[word_class]
             stream.write(f"{reading}\t{pos_id}\t{pos_id}\t{cost}\t{surface}\n")
-    print(f"{output} に {len(kept)} 語を書きました (Mozc の辞書にある {len(words) - len(kept)} 語を除いた)。")
+    print(f"{output} に {len(words)} 語を書きました。")
     return 0
 
 

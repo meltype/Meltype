@@ -154,7 +154,7 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
     /// <summary>同じ読みのまま残った文節の、変換エンジンが返した候補。</summary>
     public IReadOnlyList<string>? EngineCandidates { get; init; }
 
-    /// <summary>Mozc がユーザー辞書の語を含む候補にした文節 (<see cref="ConversionClause.UserWord"/>)。</summary>
+    /// <summary>Mozc がユーザー辞書の語か変換エンジンの補正の語句を含む候補にした文節 (<see cref="ConversionClause.UserWord"/>)。</summary>
     public bool UserWord { get; init; }
 
     public string Text => Candidates[0];
