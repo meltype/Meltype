@@ -508,11 +508,17 @@ public static class BackgroundConversionTests
     /// <summary>取り消されるまで答えず、取り消された読みを cancelled に入れる変換エンジン。</summary>
     private sealed class Unanswering(System.Collections.Concurrent.ConcurrentBag<string> cancelled) : IKanjiConverter
     {
-        public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
+        // 取り消しの時点で、取り消す側のスレッドで記録する。async メソッドで Task.Delay を取り消して待つと、続きがその場で走って
+        // 記録する登録を先に破棄し、記録しないことがある
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
         {
-            await using var registration = cancel.Register(() => cancelled.Add(hiragana));
-            await Task.Delay(Timeout.Infinite, cancel).ConfigureAwait(false);
-            return null;
+            var answer = new TaskCompletionSource<IReadOnlyList<ConversionClause>?>();
+            cancel.Register(() =>
+            {
+                cancelled.Add(hiragana);
+                answer.TrySetCanceled(cancel);
+            });
+            return answer.Task;
         }
 
         public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>

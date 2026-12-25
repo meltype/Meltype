@@ -224,7 +224,9 @@ internal sealed partial class ZenzaiConverter : IDisposable
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
-                Headers = { Authorization = _authorization },
+                // llama-server はストリームの応答を返し終えると、Connection: close を付けずに接続を閉じる。.NET が閉じられる前の接続を次の要求に使い回すと、
+                // その要求が HttpIOException (ResponseEnded) で失敗し、失敗に数える (CPU に負荷があって続けて頼むと起きる)。要求ごとに接続する
+                Headers = { Authorization = _authorization, ConnectionClose = true },
             };
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return null;

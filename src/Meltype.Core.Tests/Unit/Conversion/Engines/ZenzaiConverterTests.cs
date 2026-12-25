@@ -63,9 +63,13 @@ public static class ZenzaiConverterTests
                 HttpListenerContext context;
                 try { context = _listener.GetContext(); }
                 catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException) { return; }
-                // 時間切れでクライアントが先に切った要求は、答えを書けなくても次の要求を受ける (受けないと、次の要求が返らない)
-                try { Respond(context); }
-                catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }
+                // llama-server と同じく、要求を並行して受ける。順に答えると、1 つの要求が止まる (取り消した要求の読み書きが返らない・テストが答えを止める) 間、後の要求も返らない。
+                // 時間切れでクライアントが先に切った要求は、答えを書けなくても失敗にしない
+                _ = Task.Run(() =>
+                {
+                    try { Respond(context); }
+                    catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }
+                });
             }
         }
 
@@ -459,7 +463,8 @@ public static class ZenzaiConverterTests
         var session = new TestSession(() => new Settings { LiveConversion = true }, Hybrid(mozc, () => zenzai), lateResults: true);
 
         SessionFacadeTests.Type(session, "kishagakita");
-        Assert.True(SpinWait.SpinUntil(() => session.RefreshConversion()?.View?.Text == "記者が来た", 5000), "Zenzai の答えが無ければ Mozc の答え");
+        string? view = null;
+        Assert.True(SpinWait.SpinUntil(() => (view = session.RefreshConversion()?.View?.Text ?? view) == "記者が来た", 5000), $"Zenzai の答えが無ければ Mozc の答え ({view})");
         var asked = server.Prompts.Count(p => p.Contains("キシャガキタ"));
         for (var i = 0; i < 5; i++) session.RefreshConversion();
         // 同じ読みを答えが要る形で聞く。頼み直す予定があれば、それが終わるまで待つ (控えに答えがあれば頼まない)
