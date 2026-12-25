@@ -43,7 +43,7 @@ impl Layout {
     }
 
     pub(super) fn measure_rows(&self) -> usize {
-        let area = work_area(&win_rect(self.anchor));
+        let area = work_area(&win_rect(self.place.anchor));
         let others = PADDING * 2.0 + self.header_height() + self.footer_height() + if self.view.hint.is_empty() { 0.0 } else { self.typed_height() };
         ((((area.bottom - area.top) as f32 / self.scale - others) / self.row_height()) as usize).clamp(1, PAGE)
     }
@@ -82,7 +82,7 @@ impl Layout {
             }
         }
         // 最大幅が文字と一緒に広がらないと、長い候補が途中で切れる。画面より広いと、右端の注釈が画面の外に出る
-        let area = work_area(&win_rect(self.anchor));
+        let area = work_area(&win_rect(self.place.anchor));
         let available = (area.right - area.left) as f32 / self.scale;
         width.max(MIN_WIDTH).min(MAX_WIDTH * self.view.font_scale.max(1.0)).min(available)
     }

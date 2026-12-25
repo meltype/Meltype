@@ -20,7 +20,7 @@ internal sealed class SigilWords : StatelessMiddleware<SessionCore>
         var lineKind = CodeLines.KindForKey(state, before, settings);
         var slashAtStart = SlashAtStart(state, key.Ch, key.Modifier, before, lineKind, settings);
         if (!slashAtStart && PassesSigilWord(state, key.Ch, key.Modifier, before, lineKind, settings)) return core.PassThrough();
-        return slashAtStart ? core.ComposeKey(key, turn.Event.Field, slashAtStart: true) : next(turn);
+        return slashAtStart ? core.ComposeKey(key, slashAtStart: true) : next(turn);
     }
 
     /// <summary>

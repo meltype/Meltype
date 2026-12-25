@@ -19,11 +19,7 @@ public static class ScoredSegmentationTests
         {
             var vk = character == '\n' ? VirtualKeys.Return : char.ToUpperInvariant(character);
             var result = session.HandleKey(vk, character == '\n' ? null : character, char.IsAsciiLetterUpper(character), false, false, false, output);
-            foreach (var edit in result.Commits)
-            {
-                if (edit.DeleteBefore > 0) output = output[..(output.Length - Math.Min(edit.DeleteBefore, output.Length))];
-                output += edit.Text;
-            }
+            foreach (var edit in result.Commits) output += edit.Text;
             if (!result.Consumed) output += character;
         }
         return output;

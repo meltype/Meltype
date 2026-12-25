@@ -83,6 +83,7 @@ internal static class AnswerFixes
     /// 対になる記号 ([ ] ( ) { } ' ") は変換エンジンに渡さない (Composition が打ったままの文節にする) ので、ここには来ない。
     /// 変換エンジンの答え・Mozc の学習・変換履歴は、記号を別の文字にすることがある
     /// (ライブ変換で 例文？ が 例文? に: issue #519、「今日は が ［今日は に: issue #1669、わたしは、 が 私は・ に)。別の候補は一覧に残す。
+    /// 語の辞書の ASCII とかなが混ざる読み (み=ご・c++にゅうもん) の中の記号は、語の表記 (ミ＝ゴ) の文字なので、答えのままにする。
     /// 記号だけを打って変換したとき (、 だけ・( だけ) は、選んで覚えた候補を使う (issue #672) ので、呼ぶ側が打ったものに英数字があるときだけ呼ぶ。
     /// 記号の数が読みと違う答え (から → ～、あんはさうぇい → アン・ハサウェイ) は、どの記号がどれに当たるか分からないので変えない (null)。
     /// 打った記号を文字の種類と数で見分けているのは、変換の結果が区間の種類を持たない文字列だから。区間の種類を持ち回すようになったら (#1735)、区間で決める。
@@ -90,10 +91,13 @@ internal static class AnswerFixes
     /// <returns>文節ごとの、打った記号に戻した文字。変えないなら null。</returns>
     public static IReadOnlyList<string>? KeptSymbols(IReadOnlyList<string> texts, string reading)
     {
-        var typed = reading.Where(IsSymbol).ToList();
+        var words = Detection.CommonReadings.InAsciiKana(reading);
+        var typed = reading.Select((c, i) => (C: c, Word: words[i])).Where(t => IsSymbol(t.C)).ToList();
         if (texts.Sum(t => t.Count(IsSymbol)) != typed.Count) return null;
         var next = 0;
-        return [.. texts.Select(text => string.Concat(text.Select(c => IsSymbol(c) ? typed[next++] : c)))];
+        return [.. texts.Select(text => string.Concat(text.Select(c => IsSymbol(c) ? Kept(c, typed[next++]) : c)))];
+
+        static char Kept(char answer, (char C, bool Word) typed) => typed.Word ? answer : typed.C;
 
         // 絵文字 (サロゲートペア) は打った記号に当たらないので数えない (置き換えると壊れた文字になる)
         static bool IsSymbol(char c) => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c) && !char.IsSurrogate(c);

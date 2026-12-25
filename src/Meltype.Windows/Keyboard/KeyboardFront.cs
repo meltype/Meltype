@@ -43,8 +43,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private readonly HashSet<int> _held = [];
     // 本体が使った押下 (離したこともアプリに通さない)。_gate で守る
     private readonly HashSet<int> _consumed = [];
-    // ワークアラウンド (ImeEvent.KeyReleased): 離したことも本体に送る押下。_gate で守る
-    private readonly HashSet<int> _releaseFollows = [];
     // 並んでいるキー・クリックの数と、UI スレッドで処理しているか (どちらかなら、後のキー・クリックも並べる)。_gate で守る。
     // アプリに通した入力の知らせ (Caret) は順番どおりに本体に送るが、後のキーを並ばせない
     private int _waiting;
@@ -146,7 +144,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         lock (_gate)
         {
             if (altRelease) return Enqueue(input with { AltRelease = new ImeKeyRelease(e.Vk, _altInterrupted) });
-            if (_waiting > 0 || _busy || _composing || e.IsUp && _releaseFollows.Contains(e.PhysicalId)) return Enqueue(input);
+            if (_waiting > 0 || _busy || _composing) return Enqueue(input);
             if (e.IsUp) return UpOutside(e);
             if (announce)
             {
@@ -155,16 +153,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             }
             if (input.Event is { } key && Captures(e, key)) return Enqueue(input);
             // アプリに通したキーはキャレットを動かすかもしれない (後のキーより先に本体に知らせる)
-            if (!VirtualKeys.IsModifier(e.Vk))
-            {
-                Enqueue(new Input(Caret: new ImeCaret
-                {
-                    Moved = true,
-                    PassedKey = e.Vk,
-                    PassedChar = input.Event?.Ch ?? 0,
-                    Ctrl = input.Event?.Ctrl == true,
-                }));
-            }
+            if (!VirtualKeys.IsModifier(e.Vk)) Enqueue(new Input(Caret: new ImeCaret { Moved = true, PassedKey = e.Vk, Ctrl = input.Event?.Ctrl == true }));
         }
         return false;
     }
@@ -219,8 +208,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
             // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
-            return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) && (state.Capture.KanaKeys.Contains(e.Vk) ||
-                key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii && !state.Capture.PrintableAsciiExcept.Contains((char)key.Ch));
+            return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) &&
+                key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii;
         }
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
         return _stale || TextFocusRechecked();
@@ -334,24 +323,11 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (input.Key is not { } e) return;
         if (input.Event is not { } key)
         {
-            // 離したキーはふつう押下に合わせる。親指キーを単独で離して本体が通したら、保留した押下も一緒に送る (#2103)。
-            bool consumed, follows;
-            lock (_gate)
-            {
-                consumed = _consumed.Remove(e.PhysicalId);
-                follows = _releaseFollows.Remove(e.PhysicalId);
-            }
-            // 変換していないときは入力欄を読まない (離すたびに UI Automation で読むと打鍵が遅れる)
-            var released = follows ? Send(new ImeEvent.KeyReleased(new ImeKeyRelease(e.ShortcutKey, Physical: Physical(e))), readField: _composing) : null;
+            // 離したキーは押下に合わせる (本体が使った押下なら、離したこともアプリに通さない)
+            bool consumed;
+            lock (_gate) consumed = _consumed.Remove(e.PhysicalId);
             if (!consumed) _composition.Replay(e);
-            else if (released is { State.HandlesInput: true, Result.Consumed: false })
-                _injector.Inject([e with { IsUp = false }, e]);
             return;
-        }
-        if (_state.Capture.KeyReleases && !VirtualKeys.IsModifier(e.Vk))
-        {
-            key = key with { ReleaseFollows = true };
-            lock (_gate) _releaseFollows.Add(e.PhysicalId);
         }
         var output = Send(new ImeEvent.KeyPressed(key));
         // Shift・Ctrl は、本体が使った押下もアプリに通す。止めた押下は GetAsyncKeyState に表れないので、通さないと
@@ -393,7 +369,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
 
     /// <summary>
     /// 確定した文字を入れる。押している Ctrl・Shift は、入れる間だけ離す。変換中の修飾キーの押下はアプリに通すので、Ctrl+Enter・Ctrl+C・Shift+← の前の確定では押したままになり、
-    /// 確定し直しの BackSpace が Ctrl+BackSpace (語ごと消す) に、貼り付けが Ctrl+Shift+V に、キャレットを戻す ← が範囲選択になり、ブラウザーは Ctrl 付きの文字を入れない。
+    /// 貼り付けが Ctrl+Shift+V に、キャレットを戻す ← が範囲選択になり、ブラウザーは Ctrl 付きの文字を入れない。
     /// 確定はキーの処理の中で入れ、その間に離した物理キーはフックが並べて後から送るので、押し直したまま残らない。
     /// </summary>
     private void Commit(TextEdit edit)
@@ -402,7 +378,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         _injector.Inject(ModifierRelease(held));
         try
         {
-            _composition.Insert(edit.DeleteBefore, edit.Text, edit.Paste);
+            _composition.Insert(edit.Text, edit.Paste);
             _composition.MoveCaretBackward(edit.CaretBack);
         }
         finally
@@ -446,26 +422,35 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private ImeField ReadFacts()
     {
         var app = _foreground.Current;
-        var text = _composition.Focus.CanCaptureWaiting();
-        var focus = _composition.Focus.Current;
-        var (before, after, selection) = _composition.Focus.ReadField(50);
+        var inspector = _composition.Focus;
+        var process = app.ProcessName.Length > 0 ? app.ProcessName : null;
+        // フォーカスの確認を待つ間も、IME コンテキストによるゲームの入力モードは維持する。
         var traits = new List<ImeTrait>();
-        if (focus.IsPassword) traits.Add(ImeTrait.Password);
-        if (!text) traits.Add(ImeTrait.NonText);
-        if (app.Window == IntPtr.Zero || app.IsOwnProcess || !ForegroundTracker.CanSendInputTo(app)) traits.Add(ImeTrait.Unreachable);
-        if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
         if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
         if (_imeContext) traits.Add(ImeTrait.ImeContext);
         if (ForegroundTracker.IsRunDialog(app.Window)) traits.Add(ImeTrait.RunDialog);
+        // 未確認の欄にはまだ安全に送れない。「入力欄ではない」だけではアプリ別設定やゲームのチャット欄などが受け持つ。
+        ImeField Unconfirmed() => new() { Traits = [.. traits, ImeTrait.Unreachable], App = process, Composing = _composing };
+        var text = inspector.CanCaptureWaiting(out var focus);
+        if (focus is null) return Unconfirmed();
+        var (before, after, selection) = inspector.ReadField(50);
+        var title = KeyText.WindowTitle(app.Window);
+        var windowClass = WindowClass(app.Window);
+        // 周辺の文字を読んでいる間に別の欄へ移ったら、元の欄の判定も読んだ文字も使わない。
+        if (!inspector.IsCurrent(focus)) return Unconfirmed();
+        if (focus.IsPassword) traits.Add(ImeTrait.Password);
+        if (!text) traits.Add(ImeTrait.NonText);
+        if (app.Window == IntPtr.Zero || app.IsOwnProcess || !ForegroundTracker.CanSendInputTo(app) || app.DropsTypedText) traits.Add(ImeTrait.Unreachable);
+        if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
         return new ImeField
         {
             Before = before,
             After = after,
             Selection = selection is { Length: > 0 } ? selection : null,
             Composing = _composing,
-            App = app.ProcessName.Length > 0 ? app.ProcessName : null,
-            Title = KeyText.WindowTitle(app.Window),
-            WindowClass = WindowClass(app.Window),
+            App = process,
+            Title = title,
+            WindowClass = windowClass,
             Element = new ImeElement(focus.Name, focus.ClassName),
             Traits = traits,
         };

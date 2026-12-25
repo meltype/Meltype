@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Meltype Contributors
 # Mozc (変換エンジン) が出せない語・文節を間違える語のうち、ほかの語の辞書のジャンルに入らない語。
 # Mozc が知っているけど、スコアリングを間違える語句は入れない (Zenzai が出せる語句は dictionaries/special/cheap-zenzai-clone.txt。Zenzai も出せない語句はどの辞書にも入れない)。
-# 報告された例は src/Meltype.Core.DevTools/data/issue-cases.tsv にも書く。Mozc を更新して例が辞書なしで通るようになった語句は消す。
+# Mozc を更新して、辞書なしで変換できるようになった語句は消す。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)。動詞・形容詞は終止形を CLASS と一緒に書く
 # Mozc の辞書に無い読みの語
 価格	CLASS NOUN	READING かがく MISSPELLED
@@ -37,8 +37,12 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 # Issue #3026・#2971 (Mozc は いち|い・め|けん と分ける)
 一意	CLASS NOUN	READING いちい
 目検	CLASS SURU_NOUN	READING めけん
+# Issue #3145 (じゅうにも の候補に 従にも が無かった。Mozc の辞書の じゅう には 従 が無く、従二 などの語の中にだけある)
+従	CLASS NOUN	READING じゅう
 # Issue #3373 (週刊少年ジャンプの作品名)
 マッシュル	CLASS PROPER_NOUN	READING まっしゅる
+# Issue #3254 (3 つ以上の数の比。Mozc は レンピ・連pi にする)
+連比	CLASS NOUN	READING れんぴ
 # 英字とかなが混ざる読みの語。英字の部分は、当てる大文字・小文字で書く (IgG は igg・IgG で打つと当たり、IGG では当たらない)
 IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 未踏ジュニア	CLASS PROPER_NOUN	READING みとうjr
@@ -168,29 +172,22 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 ゲット	CLASS SURU_NOUN	READING げっと
 ぴちょん	CLASS INTERJECTION	READING ぴちょん
 明朝	CLASS NOUN	READING みんちょう
-# kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、shitee が しtee、yabee が やbee になっていた (辞書追加リクエストのメモ)。
-# ちじめる・みょん・りぐれ はこのファイルの上の語、してえ・やべ は dictionaries/special/cheap-zenzai-clone.txt の語の読みで日本語の語になる
+# 助数詞 + 目 のうち JMdict に無い読み。nitime が に + time、haime が は + ime になっていた (#3237)。
+# 数字の後ろは助数詞の読み (counters.generated.txt) で語になるが、数字を前に確定したときと 何日目 のように数字が無いときは語にならない
+日目	CLASS NOUN	READING にちめ
+杯目	CLASS NOUN	READING はいめ
+# kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、yabee が やbee になっていた (辞書追加リクエストのメモ)。
+# ちじめる・みょん・りぐれ はこのファイルの上の語、やべ は dictionaries/special/cheap-zenzai-clone.txt の語の読みで日本語の語になる
 ケバブ	CLASS NOUN	READING けばぶ
 # 〜づけ の duke が英単語になる。複合語 (名前づけ・採用づけ) は数えきれないので、2 文字でローマ字が英単語でも づけ を語にする。
 # 小文字の duke だけを打つと 付け になる (Duke と英文の中の duke は英字のまま)
 付け	CLASS NOUN	READING づけ
-# 〜てえ (〜たい のくだけた言い方) は、よく使う形を語にする。てえ だけを語にすると Unix の tee コマンド (tee・tee -a log) までかなになる (#3202)
-やりてえ	CLASS INTERJECTION	READING やりてえ
-みてえ	CLASS INTERJECTION	READING みてえ
-たべてえ	CLASS INTERJECTION	READING たべてえ
-いきてえ	CLASS INTERJECTION	READING いきてえ
-ねてえ	CLASS INTERJECTION	READING ねてえ
-かえりてえ	CLASS INTERJECTION	READING かえりてえ
-しりてえ	CLASS INTERJECTION	READING しりてえ
-いいてえ	CLASS INTERJECTION	READING いいてえ
-あいてえ	CLASS INTERJECTION	READING あいてえ
-しにてえ	CLASS INTERJECTION	READING しにてえ
-ねむてえ	CLASS INTERJECTION	READING ねむてえ
-のみてえ	CLASS INTERJECTION	READING のみてえ
-あそびてえ	CLASS INTERJECTION	READING あそびてえ
-やすみてえ	CLASS INTERJECTION	READING やすみてえ
 やべえ	CLASS INTERJECTION	READING やべえ
 # 辞書追加リクエストのメモの語。きちぃ (きつい のくだけた言い方) が 基地ぃ、ぴんどめ (pindome) が ピンdome、すぺしゃりて (supesyarite) が スペシャrite になっていた
 きちぃ	CLASS INTERJECTION	READING きちぃ
 ピン留め	CLASS NOUN	READING ぴんどめ
 スペシャリテ	CLASS NOUN	READING すぺしゃりて
+# jiyuudoha が じゆうdoha になっていた (#3132。〜度は の doha は english-propernouns.txt で RARE にした)
+自由度	CLASS NOUN	READING じゆうど
+# moguru が も + guru になっていた (#3394)。JMdict は もぐる によく使う語の印を付けていない
+潜る	CLASS VERB_GODAN_R	READING もぐる

@@ -54,8 +54,9 @@ public static class RuntimeTests
         Assert.True(!File.Exists(record), "終わらせた llama-server の記録を消す");
     }
 
+    // #2014
     [Fact]
-    public static void Issue2014_MozcLearningOfOlderVersions_IsDiscarded()
+    public static void MozcLearningOfOlderVersions_IsDiscarded()
     {
         // 前の版が Mozc に覚えさせた区切り (boundary.db・segment.db) は、読みを誤った位置で区切る変換 (しょうひ → ショウ日) を固定する。変換エンジンを作るときに捨てる
         using var directory = new TempDirectory();
@@ -72,8 +73,9 @@ public static class RuntimeTests
         Assert.Equal("installed server", File.ReadAllText(server), "アプリの配置先と同じデータフォルダーでも、mozc_server を残す");
     }
 
+    // #2014
     [Fact]
-    public static void Issue2014_UnremovableMozcLearningDoesNotPreventStartup()
+    public static void UnremovableMozcLearningDoesNotPreventStartup()
     {
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
@@ -83,31 +85,6 @@ public static class RuntimeTests
         Directory.CreateDirectory(blocked);
         runtime.CreateConverter(directory.Path);
         Assert.True(Directory.Exists(blocked), "消せなくても変換エンジンを作れる");
-    }
-
-    [Fact]
-    public static void DirectModeDetection_ReturnsRomajiToJapanese()
-    {
-        // 英数状態で打ち始めた語がローマ字なら日本語に戻す (設定「英数状態で自動判定」)。Mac・Linux ではまだ判定しない (#1724)
-        using var directory = new TempDirectory();
-        using var runtime = new MeltypeRuntime(directory.Path);
-        Assert.True(!runtime.Settings.Current.DirectModeAutoDetect, "既定では英数状態を維持する");
-        if (!OperatingSystem.IsWindows()) return;
-        runtime.Settings.Edit(current =>
-        {
-            var settings = current.Clone();
-            settings.DirectModeAutoDetect = true;
-            return settings;
-        });
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
-        var session = new TestSession(parts, () => runtime.Settings.Current);
-        session.Direct = true;
-        foreach (var c in "konnnichiha") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
-        Assert.True(!session.Direct && session.IsComposing, "ローマ字だと分かったら日本語入力に戻る");
-        var english = new TestSession(parts, () => runtime.Settings.Current);
-        english.Direct = true;
-        foreach (var c in "hello ") english.HandleKey(c == ' ' ? 0x20 : char.ToUpperInvariant(c), c, false, false, false, false);
-        Assert.True(english.Direct, "英語なら英数のまま");
     }
 
     [Fact]

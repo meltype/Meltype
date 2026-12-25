@@ -27,6 +27,9 @@ internal static class EngineClauses
     {
         var clauses = new List<Clause>();
         var rewritten = TextComposer.Rewritten(segments, env);
+        // 英語の文節は打った英字 (github) を変換エンジンに渡す (TextComposer.SegmentClauses と同じ)。
+        // 最初の候補が大文字小文字だけ違う (書き換えた GitHub) なら打った英字、それ以外 (ユーザー辞書の ;ty → ありがとうございます) は最初の候補
+        string Before() => SegmentBefore(env, string.Concat(clauses.Select(c => c is Clause.English && string.Equals(c.First, c.Reading, StringComparison.OrdinalIgnoreCase) ? c.Reading : c.First)));
         for (var s = 0; s < segments.Count; s++)
         {
             var segment = segments[s];
@@ -42,7 +45,7 @@ internal static class EngineClauses
                 if (segment.Raw.All(c => !char.IsLetterOrDigit(c)))
                     english = ClauseCandidates.Distinct([.. english, .. env.Sources.Candidates?.Lookup(segment.Raw) ?? []]);
                 var reading = ClauseCandidates.RomajiReading(env, segment.Raw);
-                List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, SegmentBefore(env, string.Concat(clauses.Select(c => c.First))), use);
+                List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, Before(), use);
                 // カタカナ表記 (export → エクスポート) は候補の最後。英字・ローマ字として読んだ候補の順は変えず、選んだときだけカタカナにする
                 var katakana = (env.Sources.Candidates?.KatakanaSpellings(segment.Raw.ToLowerInvariant()) ?? []).Where(k => !romaji.Contains(k)).ToList();
                 // カタカナ表記を選んでも、英語の綴りは日本語の読みでないので、その語を日本語として覚えない (覚えると次から export が えxぽrt になる)
@@ -53,7 +56,7 @@ internal static class EngineClauses
                 continue;
             }
             if (segment.Kana.Length == 0) continue;
-            var before = SegmentBefore(env, string.Concat(clauses.Select(c => c.First)));
+            var before = Before();
             var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, env, segment.Kana, before, use), env, before);
             // 候補の最後に、打ったままの英字 (あぴ → api) と全角の英字も出す (Space を連打して英字に戻せる)。
             var offset = 0;
@@ -125,17 +128,16 @@ internal static class EngineClauses
     /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、
     /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
     /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
-    /// 語の辞書の英字とかなが混ざる読み (みとうjr・iggそがいやく) は Mozc のデータにあるので、英字も変換エンジンに渡す。
+    /// 語の辞書の ASCII とかなが混ざる読み (みとうjr・iggそがいやく・み=ご) は Mozc のデータにあるので、ASCII も変換エンジンに渡す。
+    /// 語の辞書の記号の語の ASCII とかなが混ざる読み (→ の ー>) は Mozc のデータに無いので、かなもそのままにして 1 つの文節にし、候補を語の辞書で引く (KeptClause)。
+    /// かなだけを変換エンジンに渡すと、ー と > の 2 つの文節に分かれ、読み全体の語 (→) が出ない (#3064)。
     /// </summary>
     private static bool[] KeptChars(string kana)
     {
         var keep = new bool[kana.Length];
-        for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]);
-        foreach (var reading in CommonReadings.LetterKana)
-        {
-            for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
-                Array.Fill(keep, false, at, reading.Length);
-        }
+        var words = CommonReadings.InAsciiKana(kana);
+        for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]) && !words[i];
+        foreach (var reading in SymbolKana.Value) Fill(reading);
         for (var i = 0; i < kana.Length; i++)
         {
             if (!char.IsAsciiDigit(kana[i])) continue;
@@ -146,7 +148,15 @@ internal static class EngineClauses
             i = end - 1;
         }
         return keep;
+
+        void Fill(string reading)
+        {
+            for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
+                Array.Fill(keep, true, at, reading.Length);
+        }
     }
+
+    private static readonly Lazy<System.Collections.Immutable.ImmutableArray<string>> SymbolKana = new(Libraries.Lexicon.WordDictionary.SymbolKanaReadings);
 
     /// <summary>そのままにする英字・記号の文節。ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く。</summary>
     private static Clause KeptClause(CompositionTextState text, ConversionEnv env, string run)
@@ -197,7 +207,7 @@ internal static class EngineClauses
         bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c, state.Symbols));
         if (!clauses.Any(Decides)) return [.. clauses];
         var parts = clauses.Select(c => !Decides(c) ? ClauseText.Candidate(c, chosen?.Invoke(c) ?? c.First) : ComposedText.Reading(c.Reading)).ToList();
-        var shown = NotationRules.Show(ComposedText.Concat(parts), state.TypedForNotation, state.Symbols, state.OpenQuotes).Text;
+        var shown = NotationRules.Show(ComposedText.Concat(parts), state.Raw, state.Symbols, state.OpenQuotes).Text;
         // 文節ごとに切り分けるので、表記の規則は文字の数を変えない
         if (shown.Length != parts.Sum(p => p.Length)) throw new InvalidOperationException($"記号の形を決めたら文字の数が変わった: {string.Concat(parts.Select(p => p.Text))} → {shown}");
         var result = new List<Clause>();
@@ -213,12 +223,14 @@ internal static class EngineClauses
 
     /// <summary>
     /// 句読点か打った記号だけの文節で、最初の候補の文字がどれも、打った文字のままか打っている間の表示と同じ形 (句読点は , . にした形も) のもの。
+    /// 記号とかなが混ざる読みの文節 (ー>: <see cref="KeptChars"/>) も、かなが読みのままなら含める。
     /// 変換エンジン・学習で選んだ別の記号は変えない。
     /// </summary>
     private static bool IsTypedSymbols(Clause clause, SymbolStyle symbols) =>
         clause.Reading.Length > 0 && clause.First.Length == clause.Reading.Length &&
         clause.Reading.Zip(clause.First).All(p => ComposedText.IsMark(p.First) ? p.Second == p.First || p.Second == (p.First == '、' ? ',' : '.')
-            : NotationRules.IsTypedSymbol(p.First) && (p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols, closing: false) || p.Second == NotationRules.Symbol(p.First, symbols, closing: true)));
+            : NotationRules.IsTypedSymbol(p.First) ? p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols, closing: false) || p.Second == NotationRules.Symbol(p.First, symbols, closing: true)
+            : p.Second == p.First && clause.Reading.Any(NotationRules.IsTypedSymbol));
 
     /// <summary>
     /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.LiveQuery) なら、その問い合わせを通す。
@@ -228,14 +240,14 @@ internal static class EngineClauses
     {
         // 読みのすぐ後ろに打った ! ? は、変換エンジンに全角で付けて渡し、答えから外す。変換エンジンは文の終わりの ？ ！ で区切りを変える
         // (ちがくない だけでは 土地学内、ちがくない？ なら 違くない？)。答えの最後が付けた記号で終わらなければ、付けずに変換し直す。
-        // Mozc は付けた記号の読みを半角 (?) で返す
+        // Mozc は付けた記号の読みと答えを半角 (?) で返す
         if (following is '!' or '?' && (char)(following + 0xFEE0) is var mark && Engine(env, kana + mark, before, use) is [.. var init, var last] &&
-            last.Reading is [.., var typed] && (typed == mark || typed == following) && last.Text.EndsWith(mark))
+            last.Reading is [.., var typed] && (typed == mark || typed == following) && last.Text is [.., var end] && (end == mark || end == following))
         {
             return last.Reading.Length == 1 ? init : [.. init, last with
             {
                 Reading = last.Reading[..^1], Text = last.Text[..^1],
-                Candidates = last.Candidates?.Where(c => c.EndsWith(mark)).Select(c => c[..^1]).ToList(),
+                Candidates = last.Candidates?.Where(c => c.EndsWith(mark) || c.EndsWith(following.Value)).Select(c => c[..^1]).ToList(),
             }];
         }
         var (reading, context) = EngineRequest(kana, before);
@@ -257,7 +269,7 @@ internal static class EngineClauses
 
     /// <summary>
     /// 読みの頭に付けた語 head の分を、答えの文節から除く。head の途中で終わる文節は除き、head にまたがる文節は読みと候補から head を除く
-    /// (Mozc は英字を全角にするので、半角にそろえて比べる)。head で始まる候補が無い文節は、かなのまま。
+    /// (Mozc は英字を全角にした候補も返すので、半角にそろえて比べる)。head で始まる候補が無い文節は、かなのまま。
     /// </summary>
     private static List<ConversionClause>? WithoutHead(IReadOnlyList<ConversionClause> clauses, string head)
     {

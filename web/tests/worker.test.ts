@@ -1066,6 +1066,33 @@ describe("報告の振り分け", async () => {
       );
     }
   });
+
+  it("選択肢は GitHub の Issue テンプレートの同じ id のドロップダウンと同じ", () => {
+    for (const form of FORMS) {
+      const lines = readFileSync(
+        new URL(
+          `../../.github/ISSUE_TEMPLATE/${form.template}`,
+          import.meta.url,
+        ),
+        "utf8",
+      ).split("\n");
+      for (const field of [...form.required, ...form.optional]) {
+        if (field.type !== "select") continue;
+        const at = lines.findIndex((line) => line.trim() === `id: ${field.id}`);
+        if (at < 0 || lines[at - 1]?.trim() !== "- type: dropdown") continue;
+        const start = lines.findIndex(
+          (line, i) => i > at && line.trim() === "options:",
+        );
+        const options = [];
+        for (const line of lines.slice(start + 1)) {
+          const option = /^\s+- (.*)$/.exec(line);
+          if (!option) break;
+          options.push(option[1]);
+        }
+        assert.deepEqual(field.options, options, `${form.id} の ${field.id}`);
+      }
+    }
+  });
 });
 
 describe("GitHub の情報のキャッシュ (KV)", () => {

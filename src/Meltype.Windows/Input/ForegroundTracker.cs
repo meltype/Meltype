@@ -5,8 +5,11 @@ using System.Diagnostics;
 
 namespace Meltype.Input;
 
-/// <summary>前面アプリの情報 (アプリ別設定と、保留してよいかの判断に使う)。</summary>
-public sealed record AppInfo(IntPtr Window, uint ProcessId, string ProcessName, bool? IsElevated, bool IsOwnProcess, bool LooksLikeGame = false)
+/// <summary>
+/// 前面アプリの情報 (アプリ別設定と、保留してよいかの判断に使う)。
+/// DropsTypedText は、Meltype キーボードが確定した文字 (SendInput の KEYEVENTF_UNICODE) をアプリが捨てる (<see cref="ForegroundTracker.DropsTypedTextClass"/>)。
+/// </summary>
+public sealed record AppInfo(IntPtr Window, uint ProcessId, string ProcessName, bool? IsElevated, bool IsOwnProcess, bool LooksLikeGame = false, bool DropsTypedText = false)
 {
     public static AppInfo None { get; } = new(IntPtr.Zero, 0, "", false, false);
 }
@@ -85,7 +88,8 @@ internal sealed class ForegroundTracker
 
         var name = "";
         bool? elevated = null;
-        var looksLikeGame = false;
+        var className = ClassName(window);
+        var looksLikeGame = IsGameWindowClass(className);
         var process = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
         if (process != IntPtr.Zero)
         {
@@ -97,7 +101,7 @@ internal sealed class ForegroundTracker
                 {
                     var path = new string(buffer, 0, size);
                     name = Path.GetFileName(path);
-                    looksLikeGame = LooksLikeGame(path) || IsGameWindow(window);
+                    looksLikeGame |= LooksLikeGame(path);
                 }
                 elevated = QueryElevation(process);
             }
@@ -106,7 +110,7 @@ internal sealed class ForegroundTracker
                 Native.CloseHandle(process);
             }
         }
-        return new AppInfo(window, processId, name, elevated, false, looksLikeGame);
+        return new AppInfo(window, processId, name, elevated, false, looksLikeGame, DropsTypedTextClass(className));
     }
 
     /// <summary>ゲームのストアのインストール先にある実行ファイルか (Steam・Epic・Riot・EA・Ubisoft・Battle.net・Xbox)。</summary>
@@ -116,19 +120,27 @@ internal sealed class ForegroundTracker
         @"\Ubisoft Game Launcher\games\", @"\Battle.net\", @"\XboxGames\", @"\GOG Galaxy\Games\", @"\Origin Games\",
         // 専用のランチャーから入れるゲーム (PSO2 NGS: …\PHANTASYSTARONLINE2_JP\pso2_bin\pso2.exe)
         @"\pso2_bin\",
-        // ストアにないゲーム (Minecraft の Java 版など) は、フォルダーではなく、ウィンドウのクラスで見分ける (IsGameWindow)
+        // ストアにないゲーム (Minecraft の Java 版など) は、フォルダーではなく、ウィンドウのクラスで見分ける (IsGameWindowClass)
     ];
 
     /// <summary>そのプロセスの実行ファイルがゲームのフォルダーにあるか。調べられなければ false。</summary>
     public static bool LooksLikeGame(uint processId) => ImagePath(processId) is { } path && LooksLikeGame(path);
 
-    /// <summary>ゲームエンジンのウィンドウか (<see cref="IsGameWindowClass"/>)。</summary>
-    public static bool IsGameWindow(IntPtr window)
+    /// <summary>ウィンドウのクラス名。読めなければ空文字列。</summary>
+    private static string ClassName(IntPtr window)
     {
-        var className = new char[16];
+        // クラス名は 256 文字まで (WNDCLASS の lpszClassName)
+        var className = new char[256];
         var length = Native.GetClassName(window, className, className.Length);
-        return length > 0 && IsGameWindowClass(new string(className, 0, length));
+        return length > 0 ? new string(className, 0, length) : "";
     }
+
+    /// <summary>
+    /// ワークアラウンド: Blender (GHOST) のウィンドウ。Meltype キーボードが確定した文字 (SendInput の KEYEVENTF_UNICODE) が届かないので、Meltype キーボードは受け持たない。
+    /// GHOST はキーを WM_INPUT で読んで WM_CHAR を捨て、文字を MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) が 0 でないキーだけ ToUnicodeEx で作るので、VK_PACKET の文字を作らない (#1289)。
+    /// 受け持たなければ、ショートカットのキーと英字はそのまま届く。日本語は Meltype IME で打てる (docs/dev/TEXT_ENTRY.md)。
+    /// </summary>
+    public static bool DropsTypedTextClass(string className) => className is "GHOST_WindowClass";
 
     /// <summary>
     /// ゲームエンジンが作るウィンドウのクラスか。ストアにないゲームも、ランチャーや入れた場所によらず、このクラスで見分ける。
@@ -144,19 +156,12 @@ internal sealed class ForegroundTracker
     /// </summary>
     public static bool IsRunDialog(IntPtr window) => ClassName(window) == "#32770" && ClassName(Native.GetDlgItem(window, 12298)) == "ComboBox";
 
-    // 見分けるクラス名より長い名前は途中で切れるが、どれとも一致しないので困らない
-    private static string ClassName(IntPtr window)
-    {
-        var className = new char[16];
-        return new string(className, 0, Native.GetClassName(window, className, className.Length));
-    }
-
     /// <summary>前面のウィンドウが、そのプロセスのゲームエンジンのウィンドウか。</summary>
     public static bool IsForegroundGameWindow(uint processId)
     {
         var window = Native.GetForegroundWindow();
         return window != IntPtr.Zero && Native.GetWindowThreadProcessId(window, out var foreground) != 0 &&
-               foreground == processId && IsGameWindow(window);
+               foreground == processId && IsGameWindowClass(ClassName(window));
     }
 
     private static string? ImagePath(uint processId)

@@ -77,12 +77,7 @@ func runChecks(inputPath: String?) -> Int32 {
                 var event: [String: Any] = ["version": 1, "type": type, "instance": "self-test", "field": ["before": text]]
                 event.merge(fields) { _, new in new }
                 let output = NativeCore.shared.send(host, event)
-                for edit in output?.result.commits ?? [] {
-                    // 確定し直しは本体が照合済み: 前の remove を消してから入れる
-                    let current = text as NSString
-                    let remove = ((edit.removeBefore ?? "") as NSString).length
-                    text = current.substring(to: current.length - min(remove, current.length)) + edit.text
-                }
+                for edit in output?.result.commits ?? [] { text += edit.text }
                 return output
             }
         }

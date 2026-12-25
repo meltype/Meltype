@@ -15,6 +15,7 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
@@ -51,6 +52,12 @@ public static class NotationTypingTests
             ("nihongo*bold*", "*", "＊", "にほんご*bold*"), ("nihongo*", "*", "＊", "にほんご＊"),
             ("kore`code`desu", "`", "｀", "これ`code`です"), ("nihongo`", "`", "｀", "にほんご｀"),
             ("## midasi", "#", "＃", "## みだし"), ("nihongo#", "#", "＃", "にほんご＃"),
+            // Wiki リンク ([[) と Markdown の画像 (![]()) の記号も、全角を選んでいても半角
+            ("[[", null, null, "[["), ("[[nihongo]]", "[]", "［］", "[[にほんご]]"),
+            ("![]()", "()", "（）", "![]()"),
+            // ! の無い [本文]( は、作品名の後ろの補足 (「タイトル」(2024)) と同じ打ち方なので半角にしない
+            ("[taitoru](2024)", null, null, "「たいとる」(2024)"),
+            ("[nihongo]", null, null, "「にほんご」"), ("nihongo!", null, null, "にほんご！"),
             // 英語の中の記号は打ったまま
             ("Hello!", "!", "！", "Hello!"),
         })
@@ -540,8 +547,8 @@ public static class NotationTypingTests
     {
         var cases = new Dictionary<string, string>
         {
-            ["amazon"] = "amazon", ["adobe"] = "adobe", ["netflix"] = "netflix", ["spotify"] = "spotify",
-            ["kyouhaamazondekaimono"] = "きょうはamazonでかいもの",
+            ["amazon"] = "Amazon", ["adobe"] = "adobe", ["netflix"] = "Netflix", ["spotify"] = "Spotify",
+            ["kyouhaamazondekaimono"] = "きょうはAmazonでかいもの",
             ["nihongonobenkyou"] = "にほんごのべんきょう", // 短い名前 (Ben) は文の途中で英語にしない
             ["suzuki"] = "すずき", // 日本語で書くことが多い名前は固有名詞辞書に入れていない
         };
@@ -551,16 +558,6 @@ public static class NotationTypingTests
             k.Type(typed);
             Assert.Equal(expected, k.Showing, $"「{typed}」");
         }
-    }
-    [Fact]
-    public static void ProperNouns_OfferCanonicalCasing()
-    {
-        var k = new Keyboard();
-        k.Type("googlede");
-        k.Press(VirtualKeys.Left); // 最後の文節 (で)
-        k.Press(VirtualKeys.Left); // google
-        k.Type(" ");
-        Assert.Equal("Google", k.Host.View!.Clauses![0], "候補に正しい大文字小文字の形がある");
     }
     [Fact]
     public static void ProperNouns_StayLowercaseInQuotesInAnyField()
@@ -594,7 +591,7 @@ public static class NotationTypingTests
     }
 
     [Fact]
-    public static void ProperNouns_AutoCapitalizeMixedInternalUpper()
+    public static void ProperNouns_AreRecasedFromTheList()
     {
         var cases = new Dictionary<string, string>
         {
@@ -619,9 +616,11 @@ public static class NotationTypingTests
             ["newyork"] = "newyork",
             ["cocacola"] = "cocacola",
             ["mcdonalds"] = "mcdonalds",
-            ["google"] = "google",   // 先頭だけ大文字の固有名詞は自動で変えない
-            ["python"] = "python",   // コマンド・言語名 (先頭だけ大文字) もそのまま
-            ["line"] = "line",       // 全大文字の略語も自動で変えない
+            ["google"] = "Google",
+            ["googlede"] = "Googleで",
+            ["python"] = "python",   // 普通の英単語の辞書にある綴りは自動で変えない
+            ["line"] = "line",
+            ["typescriptdekaku"] = "TypeScriptでかく", // 普通の英単語の綴りでも、表記が語の途中に大文字を含む語は直す
             ["IPHONE"] = "IPHONE",   // ユーザーが自分で大文字を打ったときはそのまま
             ["Iphone"] = "Iphone",
         };
@@ -645,13 +644,15 @@ public static class NotationTypingTests
         var domain = new Keyboard { SeparateKeyRoles = true };
         domain.Type("github.com ");
         Assert.Equal("github", domain.Host.View!.Clauses![0], "ドメインの先頭は小文字が第1候補");
-        domain.Type("\ngithub");
+        domain.Type("\n");
+        domain.Host.PrecedingText = "github.com ";
+        domain.Type("github");
         Assert.Equal("GitHub", domain.Showing, "ドメインのまま確定しても小文字として学習しない");
         var sub = new Keyboard { SeparateKeyRoles = true };
         sub.Type("google.github ");
         Assert.Equal("github", sub.Host.View!.Clauses![2], "ドメインの後ろも小文字が第1候補");
 
-        // ユーザー辞書に登録した読み (HasRegisteredReading) でも、登録語の次の英語候補は iPhone → iphone の順
+        // ユーザー辞書に登録した読み (RegisteredReadingConversion) でも、登録語の次の英語候補は iPhone → iphone の順
         var userDict = new UserDictionary(null);
         userDict.Add("iphone", "アイフォーン");
         var reg = new Keyboard(userDictionary: userDict);
@@ -686,6 +687,7 @@ public static class NotationTypingTests
         f10Upper.Press(VirtualKeys.F10);
         f10Upper.Type("\n");
         Assert.Equal("GITHUB", f10Upper.Host.Document);
+        f10Upper.Host.PrecedingText = "GITHUB ";
         f10Upper.Type("github");
         Assert.Equal("GitHub", f10Upper.Showing, "F10 で大文字にした後は小文字として学習しない");
 
@@ -695,6 +697,7 @@ public static class NotationTypingTests
         f10.Press(VirtualKeys.F10);
         f10.Type("\n");
         Assert.Equal("github", f10.Host.Document);
+        f10.Host.PrecedingText = "github ";
         f10.Type("github");
         Assert.Equal("github", f10.Showing, "F10 で小文字を選んだ後は小文字のまま");
         f10.Type("'s");
@@ -732,9 +735,65 @@ public static class NotationTypingTests
         using var userDir = new TempDirectory();
         userDir.Write("propernouns.txt", "github MyApp");
         var nouns = ProperNouns.Load(userDir.Path);
-        Assert.Equal(null, nouns.AutoCanonical("github"), "ユーザーの propernouns.txt で小文字に上書きできる");
-        Assert.Equal("MyApp", nouns.AutoCanonical("myapp"), "ユーザーの propernouns.txt で追加した語も自動で直す");
+        var context = new TypedContext(word => nouns.Canonical(word), _ => false);
+        Assert.Equal("github", RewriteRules.Word("github", context).Text, "ユーザーの propernouns.txt で小文字に上書きできる");
+        Assert.Equal("MyApp", RewriteRules.Word("myapp", context).Text, "ユーザーの propernouns.txt で追加した語も直す");
     }
+
+    [Theory]
+    // 代表例だけ。判定の表は RewriteTests
+    [InlineData("", "githubno", "GitHubの")]
+    [InlineData("", "github.", "GitHub。")]
+    [InlineData("", "(github)", "(GitHub)")]
+    [InlineData("I use ", "github.", "GitHub.")]
+    [InlineData("", "github.com", "github.com")]
+    [InlineData("", "github-actions", "github-actions")]
+    [InlineData("src/", "github", "github")] // キャレットの前の確定済みの文字も隣として見る
+    public static void ProperNouns_AreRecasedOnlyWhenNotConnected(string preceding, string typed, string expected)
+    {
+        var k = new Keyboard();
+        k.Host.PrecedingText = preceding;
+        k.Type(typed);
+        Assert.Equal(expected, k.Showing);
+    }
+
+    [Fact]
+    public static void ProperNouns_AreNotRecasedByF10()
+    {
+        // 変換中の文節の F10 は打ったまま
+        var conv = new Keyboard { FunctionKeysAffectSelectedClause = true };
+        conv.Type("nihongowogithubto ");
+        conv.Press(VirtualKeys.Right);
+        Assert.Equal("にほんごを|GitHub|と", string.Join("|", conv.Host.View!.Clauses!));
+        conv.Press(VirtualKeys.F10);
+        Assert.Equal("にほんごを|github|と", string.Join("|", conv.Host.View!.Clauses!));
+    }
+
+    [Fact]
+    public static void ProperNouns_AreSentToTheEngineAsTyped()
+    {
+        // 変換エンジンの読み・文脈は打った英字 (github) で、書き換えた表記 (GitHub) にしない
+        var engine = new RecordingConverter();
+        var k = new Keyboard(converter: engine);
+        k.Type("githubnohanasi");
+        Assert.Equal("GitHubのはなし", k.Showing);
+        k.Type(" ");
+        Assert.Contains(engine.Requests, r => r.Contains("github", StringComparison.Ordinal));
+        Assert.DoesNotContain(engine.Requests, r => r.Contains("GitHub", StringComparison.Ordinal));
+    }
+
+    /// <summary>頼まれた読みと前の文脈を残し、何も答えない変換エンジン。</summary>
+    private sealed class RecordingConverter : TestConverter
+    {
+        public List<string> Requests { get; } = [];
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before)
+        {
+            Requests.Add($"{before}|{hiragana}");
+            return null;
+        }
+    }
+
     [Fact]
     public static void Symbols_StartComposition()
     {
@@ -787,8 +846,9 @@ public static class NotationTypingTests
             Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Space");
         }
     }
+    // #2224
     [Fact]
-    public static void Issue2224_StarAndPlusBeforeEnglishAreHalfWidth()
+    public static void StarAndPlusBeforeEnglishAreHalfWidth()
     {
         foreach (var (typed, committed) in new Dictionary<string, string>
         {
@@ -838,8 +898,8 @@ public static class NotationTypingTests
             // 後ろが日本語・文末・語の途中は全角のまま
             ["!chuui\n"] = "！ちゅうい",
             ["sugoi!\n"] = "すごい！",
-            ["yatta! google\n"] = "やった！google",
-            ["nanto!google\n"] = "なんと！google",
+            ["yatta! google\n"] = "やった！Google",
+            ["nanto!google\n"] = "なんと！Google",
         })
         {
             var k = new Keyboard();
@@ -959,6 +1019,25 @@ public static class NotationTypingTests
         Assert.Equal("3じ", k.Showing, "数字の後にかなが続けば日本語");
         Assert.Equal("2025年10月", TextChars.NormalizeHalfWidth("２０２５年１０月", "2025ねん10がつ"), "変換エンジンが全角にした数字は半角に戻す");
         Assert.Equal("１つ", TextChars.NormalizeHalfWidth("１つ", "ひとつ"), "読みに半角数字が無ければそのまま");
+    }
+    [Fact]
+    public static void EnglishEndingWithDigits_SpaceCommitsWithSpace()
+    {
+        // #3187: 英語の後ろが半角のまま数字で終わるなら、変換する日本語が無いので、確定して空白を入れる
+        foreach (var typed in new[] { "T3", "MP3", "mp4", "Web2", "IPv4", "Base64", "GPT-4", "Web2.0", "Python3.12", "v1.2", "MP3/MP4", "T3 Code", "Web2.0 Code" })
+        {
+            var k = new Keyboard();
+            k.Type(typed + " ");
+            Assert.Equal(typed + " ", k.Host.Document, typed);
+        }
+
+        // かな・記号で終わるか、英語と数字の間に日本語の記号があるなら変換する
+        foreach (var typed in new[] { "sample3ko", "Web2.0ha", "kyouha3", "x64,", "MP3.", "google[", "google[3", "google3n" })
+        {
+            var k = new Keyboard();
+            k.Type(typed + " ");
+            Assert.Equal("", k.Host.Document, typed);
+        }
     }
     [Fact]
     public static void SpaceAroundEnglish_AddsHalfWidthSpaces()
@@ -1089,5 +1168,89 @@ public static class NotationTypingTests
         k = new Keyboard { Code = true };
         k.Type("/help");
         Assert.True(!k.Captured && k.InSigilWord, "コードの /help はアプリへ");
+    }
+
+    // #443
+    [Fact]
+    public static void ParenthesesCanBeFullWidth()
+    {
+        var k = new Keyboard { Symbols = { ["()"] = "（）" } };
+        k.Type("kyouha(nihongo)\n");
+        Assert.Equal("きょうは（にほんご）", k.Host.Document, "日本語の中");
+        var after = new Keyboard { Symbols = { ["()"] = "（）" } };
+        after.Type("Google(kensaku)\n");
+        Assert.Equal("Google（けんさく）", after.Host.Document, "英字の直後でも全角");
+        var normal = new Keyboard();
+        normal.Type("kyouha(nihongo)\n");
+        Assert.Equal("きょうは(にほんご)", normal.Host.Document, "OFF は今までどおり");
+    }
+
+    // #502
+    [Fact]
+    public static void SymbolStyleCanBeChosen()
+    {
+        var k = new Keyboard { Symbols = { ["[]"] = "［］", ["/"] = "／" } };
+        k.Type("[nihongo]aiueo/kakikukeko\n");
+        Assert.Equal("［にほんご］あいうえお／かきくけこ", k.Host.Document);
+        var normal = new Keyboard();
+        normal.Type("[nihongo]\n");
+        Assert.Equal("「にほんご」", normal.Host.Document, "OFF は今までどおり");
+    }
+
+    // #2879
+    [Fact]
+    public static void SlashEllipsisOffersMiddleDots()
+    {
+        // /// は … のまま。中点を並べたいときは Space の候補で選ぶ (打った / の数だけ中点にする)
+        foreach (var (typed, dots) in new[] { ("///", "・・・"), ("////", "・・・・") })
+        {
+            var k = new Keyboard();
+            k.Host.Document = "それで";
+            k.Type(typed);
+            Assert.Equal(new string('…', (typed.Length + 2) / 3), k.Showing);
+            k.Type(" ");
+            var candidates = k.Host.View!.Candidates.ToList();
+            Assert.True(candidates.Contains(dots), string.Join(" ", candidates));
+            k.SelectCandidate(candidates.IndexOf(dots));
+            k.Type("\n");
+            Assert.Equal("それで" + dots, k.Host.Document);
+        }
+        AssertCommitted(("sorede///", "それで…"), ("file:///", "file:///"));
+    }
+
+    // #495
+    [Fact]
+    public static void MoreThanThreeSlashesExtendTheEllipsis()
+    {
+        var expected = new[] { (3, "…"), (4, "……"), (6, "……"), (7, "………") };
+        foreach (var (count, ellipsis) in expected)
+        {
+            var k = new Keyboard();
+            k.Type("naruhodo" + new string('/', count) + "\n");
+            Assert.Equal("なるほど" + ellipsis, k.Host.Document, $"/ を {count} 個");
+        }
+    }
+
+    [Fact]
+    public static void SpaceAroundNumbers()
+    {
+        // #958: 設定 Settings.SpaceAroundNumbers。英単語の設定とは別に切り替える
+        foreach (var (text, before, after, english, expected) in new (string, string?, string?, bool, string)[]
+        {
+            ("この処理を3回実行します", null, null, false, "この処理を 3 回実行します"),
+            ("ファイルを5個選択します", null, null, false, "ファイルを 5 個選択します"),
+            ("3,000円です", null, null, false, "3,000 円です"),
+            ("３回", null, null, false, "３回"),                         // 全角数字には入れない
+            ("GitHubに3回push", null, null, false, "GitHubに 3 回push"), // 英単語の設定が OFF なら英単語には入れない
+            ("GitHubに3回push", null, null, true, "GitHub に 3 回 push"),
+            ("回", "3", null, false, " 回"),                             // 前に確定した数字に続ける
+            ("3", "今日は", "回", false, " 3 "),
+            ("を", "iPhone15", null, false, "を"),                     // 前の語に英字があれば英単語の設定に従う (5 だけを見ない: #1072 のレビュー)
+            ("を", "iPhone15", null, true, " を"),
+            ("買う", null, "15Pro", false, "買う"),                     // キャレットの後ろの語も同じ
+        })
+        {
+            Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english, numbers: true).Text, text);
+        }
     }
 }

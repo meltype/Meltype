@@ -4,7 +4,7 @@
 //! 候補の一覧。Windows 11 の Microsoft IME に寄せた見た目:
 //!   角丸 (DWM)、ライト / ダークは Windows の設定に合わせる、縦 1 列で番号 + 候補、
 //!   選んでいる行は背景を薄く塗って左端にアクセントの縦線、9 個ずつのページ。
-//! 打ったキーと「もしかして」は一覧の上に、候補の意味は少し止まったら一覧の右に出す。
+//! 打ったキーと「もしかして」は一覧の上に、選んでいる候補の意味は一覧の右に出す。
 //! Meltype キーボードの変換ボックス (src/Meltype.Windows の CompositionWindow) は別の実装なので、見た目を変えたら両方を直す。
 //!
 //! 候補の一覧は、TSF の UI Element (ITfCandidateListUIElement) として ITfUIElementMgr にも知らせる。
@@ -27,19 +27,19 @@ use windows::Win32::Foundation::{COLORREF, E_FAIL, E_INVALIDARG, E_NOTIMPL, HWND
 
 /// TrackMouseEvent の TME_LEAVE が送る
 const WM_MOUSELEAVE: u32 = 0x02A3;
-use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D_SIZE_U, D2D1_COLOR_F};
+use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_F, D2D1_ALPHA_MODE_IGNORE, D2D1_COLOR_F, D2D1_PIXEL_FORMAT};
 use windows::Win32::Graphics::Direct2D::{
-    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_FACTORY_TYPE_MULTI_THREADED, D2D1_HWND_RENDER_TARGET_PROPERTIES,
-    D2D1_RENDER_TARGET_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Factory, ID2D1HwndRenderTarget,
-    ID2D1RenderTarget,
+    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_FACTORY_TYPE_MULTI_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
+    D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1DCRenderTarget, ID2D1Factory, ID2D1RenderTarget,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER,
     DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_WORD_WRAPPING_NO_WRAP, DWRITE_WORD_WRAPPING_WRAP, DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, PAINTSTRUCT,
+    BeginPaint, EndPaint, GetMonitorInfoW, HDC, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, PAINTSTRUCT,
 };
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -50,10 +50,9 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW,
-    GetWindowRect, HWND_TOPMOST, IDC_ARROW, IsWindowVisible, KillTimer, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_SHOWWINDOW, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WM_TIMER, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP,
+    GetWindowRect, HWND_TOPMOST, IDC_ARROW, IsWindow, IsWindowVisible, LoadCursorW, MA_NOACTIVATE, RegisterClassExW, SW_HIDE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_DPICHANGED, WM_ERASEBKGND, WM_LBUTTONUP, WM_MOUSEACTIVATE,
+    WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_PAINT, WNDCLASSEXW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{BOOL, BSTR, GUID, Interface, PCWSTR, Result, implement, w};
 use windows_numerics::Vector2;
@@ -70,7 +69,6 @@ use window::*;
 const CLASS: PCWSTR = w!("MeltypeCandidateWindow");
 const MEANING_CLASS: PCWSTR = w!("MeltypeMeaningWindow");
 const PAGE: usize = 9;
-const MEANING_TIMER: usize = 1;
 
 // 大きさ (DIP。96 dpi のときのピクセル)
 const PADDING: f32 = 4.0; // 窓の縁から行まで
@@ -99,9 +97,8 @@ pub struct CandidateView {
     pub selected: Option<usize>,
     /// もしかして
     pub suggestion: Wide,
-    /// 選んでいる候補の意味。meaning_delay だけ止まったら出す
+    /// 選んでいる候補の意味
     pub meaning: Wide,
-    pub meaning_delay_ms: u32,
     pub font_scale: f32,
     /// None ならシステムの既定のフォント
     pub font_family: Option<Wide>,
@@ -139,10 +136,20 @@ struct Palette {
     border: COLORREF,
 }
 
+/// 一覧を出す入力欄
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    /// 選んでいる文節の画面上の四角形
+    pub anchor: Rect,
+    /// 入力欄の窓。一覧と意味の窓の所有者にする。
+    /// Windows の検索・スタートメニューはふつうのアプリより上の層 (z-order band) に出るので、所有者が無いと WS_EX_TOPMOST でも裏に隠れる (#3240)
+    pub window: Option<HWND>,
+}
+
 /// 出している一覧の配置。view から決まる
 struct Layout {
     view: CandidateView,
-    anchor: Rect,
+    place: Place,
     /// 画面の高さに収まる行数。文字を大きくすると、9 行が画面より高くなることがある
     visible_rows: usize,
     hover: Option<usize>,
@@ -184,8 +191,15 @@ struct State {
     list: Option<Window>,
     meaning: Option<Window>,
     layout: Option<Layout>,
-    /// 意味を出す候補と意味 (変わったら、また止まるのを待つ)
-    meaning_key: Option<(usize, Wide)>,
+}
+
+impl State {
+    fn pane(&mut self, pane: Pane) -> &mut Option<Window> {
+        match pane {
+            Pane::List => &mut self.list,
+            Pane::Meaning => &mut self.meaning,
+        }
+    }
 }
 
 /// 一覧の窓と、意味の窓
@@ -198,7 +212,9 @@ enum Pane {
 
 struct Window {
     hwnd: HWND,
-    target: Option<ID2D1HwndRenderTarget>,
+    /// 作ったときに渡した所有者
+    owner: Option<HWND>,
+    target: Option<ID2D1DCRenderTarget>,
 }
 
 pub struct CandidateWindow(Rc<Shared>);
@@ -223,9 +239,9 @@ impl CandidateWindow {
         self.0.hide_windows();
     }
 
-    /// anchor は選んでいる文節の画面上の四角形。その左下に出す (画面からはみ出すなら上)。
+    /// 選んでいる文節 (place.anchor) の左下に出す (画面からはみ出すなら上)。
     /// アプリが候補を自分で描くなら (BeginUIElement の show が FALSE)、窓は出さずに UI Element の更新だけを知らせる
-    pub fn show(&self, view: CandidateView, anchor: Rect) {
+    pub fn show(&self, view: CandidateView, place: Place) {
         let (element, began) = {
             let state = self.0.state.borrow();
             (state.element.clone(), state.element_id.is_some())
@@ -234,7 +250,7 @@ impl CandidateWindow {
             (Some(elements), Some(element)) if !began => {
                 // BeginUIElement の中でアプリが候補を読むので、先に入れておく (窓は置き直す)
                 self.0.hide_windows();
-                self.0.set_view(view.clone(), anchor);
+                self.0.set_view(view.clone(), place);
                 let mut show = BOOL(1);
                 let mut id = 0u32;
                 if unsafe { elements.BeginUIElement(&element, &mut show, &mut id) }.is_ok() {
@@ -246,21 +262,21 @@ impl CandidateWindow {
                     }
                 }
                 if self.0.state.borrow().drawer == Drawer::Meltype {
-                    self.0.render(view, anchor);
+                    self.0.render(view, place);
                 }
             }
             (Some(elements), Some(_)) => {
                 if self.0.state.borrow().drawer == Drawer::Meltype {
-                    self.0.render(view, anchor);
+                    self.0.render(view, place);
                 } else {
-                    self.0.set_view(view, anchor);
+                    self.0.set_view(view, place);
                 }
                 let id = self.0.state.borrow().element_id;
                 if let Some(id) = id {
                     let _ = unsafe { elements.UpdateUIElement(id) };
                 }
             }
-            _ => self.0.render(view, anchor),
+            _ => self.0.render(view, place),
         }
     }
 }

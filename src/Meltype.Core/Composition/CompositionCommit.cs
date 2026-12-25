@@ -106,7 +106,7 @@ internal static class CompositionCommit
     /// 文脈がない単独の語 (mine → みね) は、今までどおり確定時の判定に任せる (null)。
     /// </summary>
     private static string? ShownLettersInEnglishContext(CompositionInput input, CompositionEnv env, ComposedText text) =>
-        input.Text.Mode == DisplayMode.Auto && !input.Text.Options.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input.Text, env, final: false) is { Length: > 0 } shown &&
+        input.Text.Mode == DisplayMode.Auto && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input.Text, env, final: false) is { Length: > 0 } shown &&
         shown.All(char.IsAsciiLetter) && shown != text.Text && text.Text.Any(c => c > 0x7F) ? shown : null;
 
     /// <summary>確定した入力 (変換した文節 clauses。変換していなければ null) の学習。</summary>
@@ -283,8 +283,4 @@ internal static class CompositionCommit
 
     private static bool HasEnglishSegment(CompositionTextState text, CompositionEnv env) =>
         text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments().Any(s => s.IsEnglish);
-
-    /// <summary>変換ボックスの最後が英語の区間か (Space を空白として扱うか)。</summary>
-    internal static bool EndsWithEnglish(CompositionTextState text, CompositionEnv env) =>
-        text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments() is { Count: > 0 } segments && segments[^1].IsEnglish;
 }

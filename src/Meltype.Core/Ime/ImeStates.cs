@@ -27,14 +27,12 @@ internal static class ImeStates
             ImeOpen = open,
             LanguageMode = japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && entered && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus ? ModeIndicatorMs : 0,
-            Capture = Capture(active, !open, japanese, false, settings, ImeFields.DetectsInDirect(field), []),
+            Capture = Capture(active, !open, japanese, settings, []),
             Revision = rev,
         };
     }
 
-    /// <param name="detectsInDirect">入力欄が、英数で打った英字を判定するか (<see cref="ImeFields.DetectsInDirect"/>)。</param>
-    internal static ImeCapture Capture(bool active, bool direct, bool japanese, bool directEnglishWord, Settings settings, bool detectsInDirect,
-        IEnumerable<int> composingControlKeys)
+    internal static ImeCapture Capture(bool active, bool direct, bool japanese, Settings settings, IEnumerable<int> composingControlKeys)
     {
         if (!active) return new ImeCapture();
         // 修飾キー単独の割り当ては使えない (設定の読み込みで外す)。左右の Alt の単独押しは AltKeys
@@ -42,8 +40,6 @@ internal static class ImeStates
             .Select(shortcut => new ImeShortcut(shortcut.Key, (int)shortcut.Modifiers))
             .Concat(InputModes.ModeKeys.Select(key => new ImeShortcut(key, 0)))
             .ToList();
-        // 英数でもローマ字を見分ける (英語の語を打っている途中は、続きの英字をそのまま通す)。ゲームなどの判定しない入力欄では見分けない
-        var detects = settings.DirectModeAutoDetect && settings.AutoDetection && detectsInDirect;
         // 使わない Shift+Space を受け取ると、TSF では送り直しも PreserveKey で受け取り、アプリに届かない (#1883)。
         // 英数でも、コードの行でも、全角スペースにしないので受け取らない
         if (japanese)
@@ -53,16 +49,10 @@ internal static class ImeStates
         }
         return new ImeCapture
         {
-            PrintableAscii = !direct || detects,
-            PrintableAsciiExcept = direct && directEnglishWord ? EnglishWordCharacters : "",
-            KanaKeys = japanese && settings.InputStyle == InputStyle.Kana ? JisKeys.Vks : [],
+            PrintableAscii = !direct,
             Shortcuts = keys.Distinct().ToList(),
             CtrlKeysWhileComposing = composingControlKeys.Select(key => new ImeShortcut(key, (int)ShortcutModifiers.Control)).ToList(),
-            KeyReleases = settings.InputStyle == InputStyle.Kana && settings.KanaLayout is KanaLayout.Nicola or KanaLayout.NakayubiNicola or KanaLayout.Tron,
             AltKeys = settings.AltKeysSwitchKeyboard,
         };
     }
-
-    /// <summary>英語の語の続きとして、英数のままアプリに通す文字。</summary>
-    internal const string EnglishWordCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@_";
 }

@@ -10,3 +10,8 @@ iOSdekiru	iOSできる
 HTTPserver	HTTPserver
 GPT is great	GPT is great
 use HTTPS for login	use HTTPS for login
+# 知っている英単語の一覧に無い略語 (CD・DVD) は、後ろのローマ字まで続けて知らない名前 (C|Diinele) と読んでいた (#3278)
+CDiinele	CDいいねぇ
+DVDiinele	DVDいいねぇ
+CDdesu	CDです
+cdkaitai	cdかいたい

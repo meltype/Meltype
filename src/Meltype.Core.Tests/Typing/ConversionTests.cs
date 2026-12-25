@@ -75,7 +75,7 @@ public static class ConversionTests
         {
             var k = new Keyboard(live);
             k.Type("tokorodegooglette\n");
-            Assert.Equal("ところでgoogleって", string.Concat(k.Host.Output), $"live={live}");
+            Assert.Equal("ところでGoogleって", string.Concat(k.Host.Output), $"live={live}");
 
             k = new Keyboard(live);
             k.Type("yaayaa,watashidayo\n");
@@ -174,6 +174,20 @@ public static class ConversionTests
         var sentence = new Keyboard(userDictionary: dictionary);
         sentence.Type("atmdeharau\n");
         Assert.True(!sentence.Host.Document.Contains("Atmosphere"), "文の中の atm は登録語にしない: " + sentence.Host.Document);
+    }
+    [Fact]
+    public static void UserDictionary_SymbolReadingComesBeforeBracketCandidates()
+    {
+        // #3221: 括弧 1 つの読みに登録した語は、括弧の候補より前に出す
+        var dictionary = new UserDictionary(null);
+        dictionary.Add("(", "《");
+        dictionary.Add("((", "〈");
+        var k = new Keyboard(userDictionary: dictionary);
+        k.Type("( ");
+        Assert.Equal("《|(|（", string.Join("|", k.Host.View!.Candidates.Take(3)), "登録した語の後ろに括弧の候補");
+        k = new Keyboard(userDictionary: dictionary);
+        k.Type("(( ");
+        Assert.Equal("〈", k.Host.View!.Clauses![0], "2 文字の読みも登録した語");
     }
     [Fact]
     public static void Conversion_UsesTextBeforeCaretAsContext()
@@ -375,8 +389,8 @@ public static class ConversionTests
         Assert.True(Candidates(false, "hashiwo ")[0] != "箸を", "OFF: 選び直した変換");
         Assert.Equal("tao", Typed(true, "tao"), "ON: 英字に直した語");
         Assert.Equal("たお", Typed(false, "tao"), "OFF: 英字に直した語");
-        Assert.True(Typed(true, "google") != "google", "ON: かなに直した語");
-        Assert.Equal("google", Typed(false, "google"), "OFF: かなに直した語");
+        Assert.True(Typed(true, "google") != "Google", "ON: かなに直した語");
+        Assert.Equal("Google", Typed(false, "google"), "OFF: かなに直した語");
         Assert.True(Predictions(true, "nihongo").Contains("日本語で入力"), "ON: 予測変換の語句");
         Assert.True(!Predictions(false, "nihongo").Contains("日本語で入力"), "OFF: 予測変換の語句");
         Assert.True(Predictions(false, "nihongo").Contains("日本語会話"), "OFF でもユーザー辞書の語は予測する");
@@ -407,19 +421,58 @@ public static class ConversionTests
         Assert.Equal("←", k.Host.View!.Clauses![0], "ライブ変換でも使う");
     }
     [Fact]
-    public static void LetterKanaReading_ReachesEngineAsTyped()
+    public static void TypedQuestionMark_ChangesEngineClauses()
     {
-        // 語の辞書の英字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英字を打ったまま読みに入れて変換エンジンに頼む
-        // (Mozc のデータに読みがある。この FakeMozc は読みをそのまま返す)。英字は読みのとおりか、すべて小文字で打ったときだけ
+        // かなのすぐ後ろの ? は ？ を付けて変換エンジンに頼む (ちがくない だけでは 土地学内)。Mozc は付けた ？ を ? でも ？ でも返す
+        foreach (var answer in new[] { "?", "？" })
+        {
+            using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "ちがくない？"
+                ? "ちがくない\x1f違くない\x1e？\x1f" + answer
+                : reading + '\x1f' + (reading == "ちがくない" ? "土地学内" : reading)));
+            var k = new Keyboard(converter: mozc);
+            k.Type("tigakunai? ");
+            k.Press(VirtualKeys.Return);
+            Assert.Equal("違くない？", k.Host.Document, "Mozc の答えの記号: " + answer);
+        }
+    }
+    [Fact]
+    public static void TypedEquals_KeepsWordForm()
+    {
+        // 語の表記の ＝ (ミ＝ゴ) は、= を打っても、記号の形の設定で = を半角にしても、表記のまま (#3450)。語でない = は記号の形の設定の形 (既定は全角)
+        foreach (var half in new[] { false, true })
+        {
+            foreach (var (typed, expected) in new[] { ("mi=go", "ミ＝ゴ"), ("kotae=3", half ? "答え=3" : "答え＝3") })
+            {
+                using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+                {
+                    "み=ご" => "み=ご\x1fミ＝ゴ",
+                    "こたえ" => "こたえ\x1f答え",
+                    _ => reading + '\x1f' + reading,
+                }));
+                var k = half ? new Keyboard(converter: mozc) { Symbols = { ["="] = "=" } } : new Keyboard(converter: mozc);
+                k.Type(typed + " ");
+                k.Press(VirtualKeys.Return);
+                Assert.Equal(expected, k.Host.Document, $"{typed} (= は半角: {half})");
+            }
+        }
+    }
+    [Fact]
+    public static void AsciiKanaReading_ReachesEngineAsTyped()
+    {
+        // 語の辞書の英数字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英数字を打ったまま読みに入れて変換エンジンに頼む
+        // (Mozc のデータに読みがある。この FakeMozc は読みを 1 つの文節で返す)。英字は読みのとおりか、すべて小文字で打ったときだけ
         foreach (var (typed, reading) in new[]
         {
             ("mitoujr", "みとうjr"), ("kyouhamitoujr", "きょうはみとうjr"),
             ("iggsogaiyaku", "iggそがいやく"), ("IgGsogaiyaku", "IgGそがいやく"),
+            ("ginrou999", "ぎんろう999"), ("9rou", "9ろう"), ("ginroureberu999", "ぎんろうれべる999"),
+            // ＝ で区切る名前 (ミ＝ゴ) の、＝ を = で打つ読み (表示では、打った = の幅を表示の規則で決める)
+            ("mi=go", "み＝ご"), ("mi=gogakita", "み＝ごがきた"),
         })
         {
             var k = new Keyboard();
             k.Type(typed + " ");
-            Assert.Equal(reading, string.Concat(k.Host.View!.Clauses!), typed);
+            Assert.Equal(reading, string.Join("|", k.Host.View!.Clauses!), typed);
         }
 
         // ライブ変換の確定 (Enter) も、Space と同じ読み (入力途中の子音 r を含む みとうjr) で変換する
@@ -527,5 +580,115 @@ public static class ConversionTests
         var k = new Keyboard(history: history);
         k.Type("ki  \n"); // き を変換して候補を選び直す
         Assert.Equal(0, history.Count, "1 文字の読みは覚えない (き → 記 が きごうとう まで巻き込むため)");
+    }
+
+    // #2111
+    [Fact]
+    public static void KanaChoiceReplacesLearnedWord()
+    {
+        // では → 出端 を覚えたあと、かなの では を選んで確定したら、次の では は かなを最初の候補にする
+        var history = new ConversionHistory(null);
+        history.Remember("では", "出端");
+        var k = new Keyboard(history: history);
+        k.Type("deha ");
+        Assert.Equal("出端", k.Showing, "覚えた語が最初の候補");
+        for (var i = 0; i < 30 && k.Showing != "では"; i++) k.Press(VirtualKeys.Space);
+        Assert.Equal("では", k.Showing, "かなの候補まで進める");
+        k.Type("\n");
+        var next = new Keyboard(history: history);
+        next.Type("deha ");
+        Assert.Equal("では", next.Showing, "選んだかなを覚える");
+    }
+
+    // #672
+    [Fact]
+    public static void DigitChoiceIsLearned()
+    {
+        var k = new Keyboard(history: new ConversionHistory(null));
+        k.Type("1 ");
+        var candidates = k.Host.View!.Candidates.ToList();
+        Assert.True(candidates.Count >= 2, "候補が 2 つ以上: " + string.Join(",", candidates));
+        k.Press(VirtualKeys.Space);
+        var chosen = k.Host.View!.Candidates[k.Host.View.SelectedIndex];
+        k.Press(VirtualKeys.Return);
+        k.Type("1 ");
+        Assert.Equal(chosen, k.Host.View!.Candidates[k.Host.View.SelectedIndex], "次に同じ数字を変換したら、選んだ候補が先に出る");
+    }
+
+    /// <summary>しけんし を 試験し、しけんしたい を 試験したい にする変換エンジン (issue #1276)。</summary>
+    private sealed class ShikenshiConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana switch
+        {
+            "しけんし" => "試験し",
+            "しけんしたい" => "試験したい",
+            _ => null,
+        };
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
+            Convert(hiragana, before) is { } text ? [new(hiragana, text)] : null;
+    }
+
+    [Fact]
+    public static void EnglishInTheSameCompositionIsAContextCue()
+    {
+        // #1276: ph|しけんし の しけんし は、同じ変換ボックスの英字 (ph) を手がかりに 試験紙 にする
+        foreach (var live in new[] { false, true })
+        {
+            var k = new Keyboard(live: live, converter: new ShikenshiConverter());
+            k.Type("phsikennsi ");
+            Assert.Equal("pH試験紙", k.Host.View?.Text, $"Space (ライブ変換 {live})");
+        }
+        // 手がかりが無ければ、変換エンジンのまま
+        var plain = new Keyboard(converter: new ShikenshiConverter());
+        plain.Type("sikennsi ");
+        Assert.Equal("試験し", plain.Host.View?.Text);
+        // ph を含む英単語は手がかりにしない (php・iphone・phone・graph・alpha の ph)
+        foreach (var live in new[] { false, true })
+        {
+            foreach (var (typed, expected) in new[] { ("phpsikennsitai ", "PHP試験したい"), ("iphonesikennsitai ", "iPhone試験したい"), ("phonesikennsi ", "phone試験し") })
+            {
+                var k = new Keyboard(live: live, converter: new ShikenshiConverter());
+                k.Type(typed);
+                Assert.Equal(expected, k.Host.View?.Text, $"{typed}(ライブ変換 {live})");
+            }
+        }
+        var rules = ContextRules.Load(null);
+        Assert.Equal(null, ChooseKana(rules, "しけんし", "graphと alphaの"), "確定済みの英単語の中の ph も手がかりにしない");
+        Assert.Equal("試験紙", ChooseKana(rules, "しけんし", "pHの"), "英単語の境界にある pH は手がかり");
+    }
+
+    [Fact]
+    public static void UserDictionary_AllArrowReadingsRoundTrip()
+    {
+        // Issue #54: zh・zj・zk・zl に矢印を登録する。ユーザー辞書を保存して読み直しても候補に出る。
+        using var directory = new TempDirectory();
+        var path = directory.File("userdict.txt");
+        var pairs = new[] { ("zh", "←"), ("zj", "↓"), ("zk", "↑"), ("zl", "→") };
+        // 利用者の辞書と組込辞書から隔離し、保存・再読込みした4件だけで候補を検査する。
+        var dictionary = new UserDictionary(path, builtIn: false);
+        foreach (var (reading, word) in pairs)
+            Assert.True(dictionary.Add(reading, word) is null, "登録: " + reading);
+        var restored = new UserDictionary(path, builtIn: false);
+        Assert.Equal(4, restored.Count, "組込辞書を含めず4件を再読込する");
+        foreach (var (reading, word) in pairs)
+            Assert.Equal(word, restored.Lookup(reading).Single(), reading + "の保存内容を読み直す");
+
+        // z系は組込ショートカットでも同じ矢印になる。独自のASCII読みを追加し、
+        // 読込みだけでなく辞書候補の利用が壊れた場合も検出する。
+        const string controlReading = "qx";
+        const string controlWord = "辞書だけの矢印←";
+        Assert.True(restored.Add(controlReading, controlWord) is null, "対照用の読みを登録する");
+        restored = new UserDictionary(path, builtIn: false);
+        Assert.Equal(controlWord, restored.Lookup(controlReading).Single());
+        foreach (var live in new[] { false, true })
+            foreach (var (reading, word) in pairs.Append((controlReading, controlWord)))
+            {
+                var k = new TypingHarness.Keyboard(live: live, userDictionary: restored);
+                k.Type(reading + " ");
+                Assert.Equal(word, k.Host.View!.Clauses![0], reading + "の候補");
+                k.Press(VirtualKeys.Return);
+                Assert.Equal(word, k.Host.Document, reading + "の確定");
+            }
     }
 }

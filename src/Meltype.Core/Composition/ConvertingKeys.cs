@@ -15,10 +15,9 @@ internal static class ConvertingKeys
         var keymap = env.Keymap;
         if (keymap.Converting.TryGetValue(chord, out var action)) return Run(state, scene, env, action);
         // 候補の一覧の番号 (1〜9) で選ぶ。番号の無い候補 (一覧より後ろ) なら、普通に打った数字として扱う。
-        // かな入力では数字の段のキーは ぬふあうえおやゆよ なので、テンキーだけで選ぶ。
         var row = chord switch
         {
-            { Modifiers: ShortcutModifiers.None, Vk: >= 0x31 and <= 0x39 } when !scene.Input.Text.Options.KanaInput => chord.Vk - 0x31,
+            { Modifiers: ShortcutModifiers.None, Vk: >= 0x31 and <= 0x39 } => chord.Vk - 0x31,
             { Modifiers: ShortcutModifiers.None, Vk: >= 0x61 and <= 0x69 } => chord.Vk - 0x61,
             _ => -1,
         };
@@ -53,8 +52,8 @@ internal static class ConvertingKeys
                 CompositionCommit.ThroughSelectedClause(state, scene, env);
                 return true;
             },
-            ClauseForm = form => conversion.Clauses.Count > 1 && FunctionKey(state, scene, form.Mode),
-            ClauseHalfWidth = _ => conversion.Clauses.Count > 1 &&
+            ClauseForm = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, form.Mode),
+            ClauseHalfWidth = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) &&
                 FunctionKey(state, scene, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
             BackToTyping = _ =>
             {

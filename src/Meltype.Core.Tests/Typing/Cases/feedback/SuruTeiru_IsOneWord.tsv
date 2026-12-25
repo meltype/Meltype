@@ -1,0 +1,9 @@
+# Issue #3370: する の て形 + る (してる) が語にならず、し|てる|ね が して + 英単語 rune に負けていた
+siterune	してるね
+benkyousiterune	べんきょうしてるね
+sikkarisiterunenoyouni	しっかりしてるねのように
+pushsiterune	pushしてるね
+siterunda	してるんだ
+# して の後ろに打った英単語は英語のまま
+siterunner	してrunner
+sitereact	してreact

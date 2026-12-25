@@ -6,15 +6,15 @@
 use super::*;
 
 impl Shared {
-    pub(super) fn set_view(&self, view: CandidateView, anchor: Rect) {
+    pub(super) fn set_view(&self, view: CandidateView, place: Place) {
         let mut state = self.state.borrow_mut();
         match &mut state.layout {
             Some(layout) => {
                 layout.view = view;
-                layout.anchor = anchor;
+                layout.place = place;
             }
             None => {
-                state.layout = Some(Layout { view, anchor, visible_rows: PAGE, hover: None, scale: 1.0, width: MIN_WIDTH });
+                state.layout = Some(Layout { view, place, visible_rows: PAGE, hover: None, scale: 1.0, width: MIN_WIDTH });
             }
         }
     }
@@ -22,7 +22,6 @@ impl Shared {
     pub(super) fn hide_windows(&self) {
         let (list, meaning) = {
             let mut state = self.state.borrow_mut();
-            state.meaning_key = None;
             if let Some(layout) = &mut state.layout {
                 layout.hover = None;
             }
@@ -30,7 +29,6 @@ impl Shared {
         };
         unsafe {
             if let Some(list) = list {
-                let _ = KillTimer(Some(list), MEANING_TIMER);
                 let _ = ShowWindow(list, SW_HIDE);
             }
             if let Some(meaning) = meaning {
@@ -39,7 +37,33 @@ impl Shared {
         }
     }
 
-    fn create_window(self: &Rc<Self>, class: PCWSTR) -> Option<HWND> {
+    /// owner が所有する窓。所有者は後から安全に変えられないので、別の入力欄に移ったら作り直す。
+    /// 所有者が破棄されると Windows がこの窓も破棄するので、そのときも作り直す
+    fn window(self: &Rc<Self>, pane: Pane, owner: Option<HWND>) -> Option<HWND> {
+        let existing = self.state.borrow_mut().pane(pane).take();
+        let window = match existing {
+            Some(window) if window.owner == owner && unsafe { IsWindow(Some(window.hwnd)) }.as_bool() => window,
+            stale => {
+                if let Some(stale) = stale {
+                    if matches!(pane, Pane::List) {
+                        // 意味の窓も前の入力欄が所有しているので隠し、今の入力欄で出し直す
+                        self.hide_windows();
+                    }
+                    let _ = unsafe { DestroyWindow(stale.hwnd) };
+                }
+                let class = match pane {
+                    Pane::List => CLASS,
+                    Pane::Meaning => MEANING_CLASS,
+                };
+                Window { hwnd: self.create_window(class, owner)?, owner, target: None }
+            }
+        };
+        let hwnd = window.hwnd;
+        *self.state.borrow_mut().pane(pane) = Some(window);
+        Some(hwnd)
+    }
+
+    fn create_window(self: &Rc<Self>, class: PCWSTR, owner_window: Option<HWND>) -> Option<HWND> {
         if factories().is_none() || !register_classes() {
             return None;
         }
@@ -54,7 +78,7 @@ impl Shared {
                 0,
                 1,
                 1,
-                None,
+                owner_window,
                 None,
                 Some(instance()),
                 Some(owner.cast()),
@@ -65,7 +89,8 @@ impl Shared {
                 prepare_window(hwnd, Palette::current().border);
                 Some(hwnd)
             }
-            Err(_) => {
+            Err(error) => {
+                log!("候補の窓を作れません (所有者 {owner_window:?}): {error}");
                 // WM_NCCREATE が来なかった・失敗した: 渡したものはウィンドウに渡っていない
                 drop(unsafe { Box::from_raw(owner) });
                 None
@@ -74,16 +99,9 @@ impl Shared {
     }
 
     /// 窓に出す (大きさと位置を決め直す)
-    pub(super) fn render(self: &Rc<Self>, view: CandidateView, anchor: Rect) {
-        let existing = self.state.borrow().list.as_ref().map(|w| w.hwnd);
-        let hwnd = match existing {
-            Some(hwnd) => hwnd,
-            None => {
-                let Some(hwnd) = self.create_window(CLASS) else { return };
-                self.state.borrow_mut().list = Some(Window { hwnd, target: None });
-                hwnd
-            }
-        };
+    pub(super) fn render(self: &Rc<Self>, view: CandidateView, place: Place) {
+        let Some(hwnd) = self.window(Pane::List, place.window) else { return };
+        let anchor = place.anchor;
         let scale = match unsafe { GetDpiForWindow(hwnd) } {
             0 => 1.0,
             dpi => dpi as f32 / 96.0,
@@ -94,7 +112,7 @@ impl Shared {
             state.layout.as_ref().is_some_and(|l| {
                 // DPI が変わったときも、描画 (render target) と当たり判定の scale がずれないように置き直す
                 visible
-                    && l.anchor == anchor
+                    && l.place == place
                     && l.scale == scale
                     && l.view.candidates == view.candidates
                     && l.view.suggestion == view.suggestion
@@ -106,7 +124,7 @@ impl Shared {
             })
         };
         let empty_list = view.candidates.is_empty();
-        self.set_view(view, anchor);
+        self.set_view(view, place);
         if !same_place {
             {
                 let mut state = self.state.borrow_mut();
@@ -155,59 +173,24 @@ impl Shared {
             }
         }
         let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
-        self.schedule_meaning();
+        self.show_meaning();
     }
 
-    /// 選んでいる候補で止まったら、意味を出す
-    fn schedule_meaning(self: &Rc<Self>) {
-        let (key, list, meaning_visible) = {
+    /// 選んでいる候補に意味があれば、その行の右に出す。無ければ消す
+    fn show_meaning(self: &Rc<Self>) {
+        let (list, place, existing) = {
             let state = self.state.borrow();
-            let Some(layout) = &state.layout else { return };
-            let key = layout.view.selected.filter(|_| !layout.view.meaning.is_empty()).map(|s| (s, layout.view.meaning.clone()));
-            let meaning = state.meaning.as_ref().map(|w| w.hwnd);
-            (key, state.list.as_ref().map(|w| w.hwnd), meaning.is_some_and(|m| unsafe { IsWindowVisible(m) }.as_bool()))
+            let place = state.layout.as_ref().filter(|l| l.view.selected.is_some() && !l.view.meaning.is_empty()).map(|l| l.place);
+            (state.list.as_ref().map(|w| w.hwnd), place, state.meaning.as_ref().map(|w| w.hwnd))
         };
         let Some(list) = list else { return };
-        if key == self.state.borrow().meaning_key {
-            if meaning_visible {
-                self.place_meaning();
+        let Some(place) = place.filter(|_| unsafe { IsWindowVisible(list) }.as_bool()) else {
+            if let Some(meaning) = existing {
+                let _ = unsafe { ShowWindow(meaning, SW_HIDE) };
             }
             return;
-        }
-        let delay = self.state.borrow().layout.as_ref().map_or(0, |l| l.view.meaning_delay_ms);
-        let meaning = self.state.borrow().meaning.as_ref().map(|w| w.hwnd);
-        self.state.borrow_mut().meaning_key = key.clone();
-        unsafe {
-            let _ = KillTimer(Some(list), MEANING_TIMER);
-            if let Some(meaning) = meaning {
-                let _ = ShowWindow(meaning, SW_HIDE);
-            }
-            if key.is_some() {
-                SetTimer(Some(list), MEANING_TIMER, delay, None);
-            }
-        }
-    }
-
-    pub(super) fn show_meaning(self: &Rc<Self>) {
-        let (list, ready) = {
-            let state = self.state.borrow();
-            let ready = state.layout.as_ref().is_some_and(|l| !l.view.meaning.is_empty());
-            (state.list.as_ref().map(|w| w.hwnd), ready)
         };
-        let Some(list) = list else { return };
-        let _ = unsafe { KillTimer(Some(list), MEANING_TIMER) };
-        if !ready || !unsafe { IsWindowVisible(list) }.as_bool() {
-            return;
-        }
-        let existing = self.state.borrow().meaning.as_ref().map(|w| w.hwnd);
-        let meaning = match existing {
-            Some(hwnd) => hwnd,
-            None => {
-                let Some(hwnd) = self.create_window(MEANING_CLASS) else { return };
-                self.state.borrow_mut().meaning = Some(Window { hwnd, target: None });
-                hwnd
-            }
-        };
+        let Some(meaning) = self.window(Pane::Meaning, place.window) else { return };
         self.place_meaning();
         unsafe {
             let _ = ShowWindow(meaning, SW_SHOWNOACTIVATE);
@@ -250,14 +233,14 @@ impl Shared {
         }
         let current = {
             let state = self.state.borrow();
-            state.element_id.and(state.layout.as_ref().map(|l| (l.view.clone(), l.anchor)))
+            state.element_id.and(state.layout.as_ref().map(|l| (l.view.clone(), l.place)))
         };
-        if let Some((view, anchor)) = current {
-            self.render(view, anchor);
+        if let Some((view, place)) = current {
+            self.render(view, place);
         }
     }
 
-    pub(super) fn paint(&self, hwnd: HWND, pane: Pane) {
+    pub(super) fn paint(&self, hwnd: HWND, dc: HDC, pane: Pane) {
         let mut state = self.state.borrow_mut();
         let State { list, meaning: meaning_window, layout, .. } = &mut *state;
         let (Some(layout), Some(window)) = (
@@ -272,30 +255,39 @@ impl Shared {
         if window.hwnd != hwnd {
             return;
         }
+        let mut client = RECT::default();
+        let _ = unsafe { GetClientRect(hwnd, &mut client) };
         if window.target.is_none() {
-            let mut client = RECT::default();
-            let _ = unsafe { GetClientRect(hwnd, &mut client) };
-            let properties = D2D1_RENDER_TARGET_PROPERTIES { dpiX: 96.0 * layout.scale, dpiY: 96.0 * layout.scale, ..Default::default() };
-            let hwnd_properties = D2D1_HWND_RENDER_TARGET_PROPERTIES {
-                hwnd,
-                pixelSize: D2D_SIZE_U { width: client.right as u32, height: client.bottom as u32 },
+            // ワークアラウンド: 窓に直接描く ID2D1HwndRenderTarget は、Windows の検索のプロセスで作れず、枠だけの窓になる (#3240)
+            let properties = D2D1_RENDER_TARGET_PROPERTIES {
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_IGNORE },
+                dpiX: 96.0 * layout.scale,
+                dpiY: 96.0 * layout.scale,
                 ..Default::default()
             };
-            let Some(target) = factories().and_then(|f| unsafe { f.d2d.CreateHwndRenderTarget(&properties, &hwnd_properties) }.ok()) else {
-                return;
+            let Some(factories) = factories() else { return };
+            let target = match unsafe { factories.d2d.CreateDCRenderTarget(&properties) } {
+                Ok(target) => target,
+                Err(error) => {
+                    log!("候補の窓の描画先を作れません: {error}");
+                    return;
+                }
             };
             unsafe { target.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE) };
             window.target = Some(target);
         }
         let Some(target) = &window.target else { return };
+        if let Err(error) = unsafe { target.BindDC(dc, &client) } {
+            log!("候補の窓の描画先を DC につなげません: {error}");
+            window.target = None;
+            return;
+        }
         let Ok(render) = target.cast::<ID2D1RenderTarget>() else { return };
         unsafe { render.BeginDraw() };
         match pane {
             Pane::List => layout.paint(&render),
             Pane::Meaning => {
                 let p = Palette::current();
-                let mut client = RECT::default();
-                let _ = unsafe { GetClientRect(hwnd, &mut client) };
                 unsafe { render.Clear(Some(&p.background)) };
                 let format = layout.meaning_format();
                 let area = rect_f(12.0, 10.0, client.right as f32 / layout.scale - 12.0, client.bottom as f32 / layout.scale - 10.0);
@@ -303,7 +295,8 @@ impl Shared {
             }
         }
         // D2DERR_RECREATE_TARGET (表示のデバイスが変わった): 次に描くときに作り直す
-        if unsafe { render.EndDraw(None, None) }.is_err() {
+        if let Err(error) = unsafe { render.EndDraw(None, None) } {
+            log!("候補の窓を描けません: {error}");
             window.target = None;
         }
     }

@@ -13,12 +13,23 @@ nemutee	ねむてえ
 yabe	やべ
 yabee	やべえ
 maziyabe	まじやべ
+# #3202: 一覧に無い動詞の 〜てえ も tee に割れていた
+utaitee	うたいてえ
+kakitee	かきてえ
+nomitee	のみてえ
+neteitee	ねていてえ
 # 英文の中の tee・be と、Unix の tee コマンドは英字のまま
 golf tee	golf tee
 let it be	let it be
 tee	tee
 teede	teeで
+teekomando	teeこまんど
 tee -a log	tee -a log
+# 活用しない語・英単語の後ろと、続きのある入力の頭の tee は付属語にしない
+nekotee	ねこtee
+pythontee	pythontee
+teenage	teenage
+shirigaruteenage	しりがるteenage
 # rigure が rig売れ、myon が my音、kebabumenyuu が kebabうメニュー、chijimete が 知事mete になっていた
 rigure	りぐれ
 riguresita	りぐれした
@@ -28,3 +39,18 @@ myondesu	みょんです
 kebabumenyu-	けばぶめにゅー
 kebab	kebab
 chijimete	ちじめて
+# 助数詞 + 目 (日目・杯目) の読みが語にならず、英単語 (time・ime) に割れていた (nitime が にtime、haime が はime)
+nitime	にちめ
+nitimeha	にちめは
+kyouwanitime	きょうわにちめ
+haime	はいめ
+# 単独の time・ime は英字のまま
+time	time
+ime	IME
+# moguru が も + guru になっていた (#3394)
+moguru	もぐる
+mogutte	もぐって
+uminimoguru	うみにもぐる
+# 英単語の guru は英字のまま
+guru	guru
+gurudesu	guruです
