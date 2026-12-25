@@ -23,7 +23,7 @@ public static class Backup
     /// バックアップに入れるファイル (データフォルダーからの相対パス)。dictionaries/ はユーザーが足した辞書。
     /// snippets.json は前の版の定型文で、前の版のバックアップから戻せるように残す。戻すと、次に起動したときにユーザー辞書に移す (Dictionary.SnippetMigration)。
     /// </summary>
-    private static readonly ImmutableArray<string> RootFiles = ["config.json", "state.json", "conversions.json", "translations.json", "utility-formats.json", "languages.json", "userdict.txt", "snippets.json", "phrases.txt"];
+    private static readonly ImmutableArray<string> RootFiles = ["config.json", "state.json", "conversions.json", Ime.LearningData.AddedConversionsFile, "translations.json", "utility-formats.json", "languages.json", "userdict.txt", "snippets.json", "phrases.txt"];
 
     /// <summary>
     /// 戻してよい名前か (バックアップに入れるファイルと同じ名前だけ: 決まった名前か、dictionaries/ の直下の .txt)。

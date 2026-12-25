@@ -1713,7 +1713,7 @@ public static class SessionFacadeTests
             _ => [],
         };
         using var runtime = new MeltypeRuntime(directory.Path);
-        var parts = runtime.SessionParts(new ConversionService(new MoreCandidatesConverter(new TypingHarness.FakeConverter(), More)));
+        var parts = runtime.SessionParts(new ConversionService(TypingHarness.Correcting(new MoreCandidatesConverter(new TypingHarness.FakeConverter(), More), runtime.Learning.EngineConversions)));
         var a = new TestSession(parts, () => runtime.Settings.Current);
         var b = new TestSession(parts, () => runtime.Settings.Current);
         void Choose(TestSession session, string typed, string word)

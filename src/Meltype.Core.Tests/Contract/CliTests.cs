@@ -32,7 +32,7 @@ public static class CliTests
     {
         // --learn の手順で選んだ変換を覚えてから打つ。打つ入力欄は覚えたものを読むだけで、覚えない
         var history = new Meltype.Learning.ConversionHistory(null);
-        TypingHarness.Keyboard Create() => new(live: true, history: history) { Private = true };
+        TypingHarness.Keyboard Create() => new(live: true, added: history) { Private = true };
         var learned = Repro.Learn(Create, [Repro.Lesson.Parse("toutennwo → 、を")]);
         Assert.Equal("、を", string.Join(",", learned ?? []), "手順で確定したもの");
         var result = Repro.Run(Create, "toutennwo", "enter", convert: true);

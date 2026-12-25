@@ -1,46 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Text.Json;
-using Meltype.Config;
+using System.Collections.Frozen;
+using System.Collections.Immutable;
 
-namespace Meltype.Learning;
+namespace Meltype.MozcZenzaiEngine;
 
 /// <summary>
-/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/special/contexts.txt)。
+/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/special/contexts.txt とユーザーの contexts.txt)。
 /// 形式は 1 行に「読み 候補 : 手がかり 手がかり …」。前後の文字列に手がかりが含まれていれば、その候補を最初にする
 /// (気温 が近くにあれば あつい → 暑い、財布 なら かわ → 革)。変換エンジンだけでは文脈を読み切れない語を補う。
+/// 辞書のファイルは Meltype.Core が読み、コメントを除いた行を渡す (<see cref="CorrectingConverter"/>)。
 /// </summary>
 internal sealed class ContextRules
 {
-    private readonly Dictionary<string, List<(string Candidate, string[] Cues)>> _rules = new(StringComparer.Ordinal);
+    private readonly FrozenDictionary<string, ImmutableArray<(string Candidate, ImmutableArray<string> Cues)>> _rules;
 
     // 語の後ろに続く助詞・助動詞・活用語尾の頭の文字 (はし|を、あつい|ので、かく|けど、せんたく|してる)。
     // る・い・き・り などで始まる残りは語の続き (はし|る → 走る、かわ|いい、いし|き) なので補正しない。
     private const string EndingHeads = "をがはにでともへのやかなだけよねさしすせまたてぞぜわっじば";
 
-    public int Count => _rules.Sum(r => r.Value.Count);
-
-    public static ContextRules Load(string? userDirectory)
+    public ContextRules(IEnumerable<string> lines)
     {
-        var rules = new ContextRules();
-        rules.AddText(Libraries.Lexicon.DictionarySource.ReadEmbedded("contexts.txt"));
-        Config.DataFile.LoadUserText(userDirectory, "contexts.txt", "ユーザーの文脈辞書", rules.AddText);
-        return rules;
-    }
-
-    public void AddText(string text)
-    {
-        foreach (var line in Libraries.Lexicon.DictionarySource.LinesWithoutComments(text))
+        var rules = new Dictionary<string, ImmutableArray<(string Candidate, ImmutableArray<string> Cues)>.Builder>(StringComparer.Ordinal);
+        foreach (var line in lines)
         {
             var colon = line.IndexOf(':');
             if (colon < 0) continue;
             var head = line[..colon].Split([' ', '\t', '　'], StringSplitOptions.RemoveEmptyEntries);
             var cues = line[(colon + 1)..].Split([' ', '\t', '\r', '　'], StringSplitOptions.RemoveEmptyEntries);
             if (head.Length != 2 || cues.Length == 0) continue;
-            if (!_rules.TryGetValue(head[0], out var list)) _rules[head[0]] = list = [];
-            list.Add((head[1], cues));
+            if (!rules.TryGetValue(head[0], out var list)) rules[head[0]] = list = ImmutableArray.CreateBuilder<(string, ImmutableArray<string>)>();
+            list.Add((head[1], [.. cues]));
         }
+        _rules = rules.ToFrozenDictionary(r => r.Key, r => r.Value.ToImmutable(), StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -51,7 +44,7 @@ internal sealed class ContextRules
     /// convertStem で先頭部分だけを変換した結果) であるときだけ置き換える。
     /// 隠して は かく の変換ではないので 書くして に、変わった は かわ の変換ではないので 川った に、確認 は にん で終わらないので 書くにん にしない。
     /// </summary>
-    public string? Choose(string reading, string surrounding, string engineText, Func<string, string?> convertStem)
+    public async Task<string?> ChooseAsync(string reading, string surrounding, string engineText, Func<string, Task<string?>> convertStem)
     {
         if (surrounding.Length == 0) return null;
         for (var length = reading.Length; length >= 1; length--)
@@ -63,7 +56,7 @@ internal sealed class ContextRules
             {
                 if (!EndingHeads.Contains(ending[0]) || !engineText.EndsWith(ending, StringComparison.Ordinal)) return null;
                 var stem = engineText[..^ending.Length];
-                if (stem != head && !list.Any(rule => rule.Candidate == stem) && convertStem(head) != stem) return null;
+                if (stem != head && !list.Any(rule => rule.Candidate == stem) && await convertStem(head).ConfigureAwait(false) != stem) return null;
             }
             var best = list
                 .Select(rule => (rule.Candidate, Hits: rule.Cues.Count(cue => HasCue(surrounding, cue))))

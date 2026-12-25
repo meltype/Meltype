@@ -7,20 +7,37 @@ namespace Meltype.Engines;
 
 /// <summary>
 /// 文節 1 つ分の変換結果。Reading はその文節の読み (ひらがな)。
-/// Zenzai は、この文字列が Zenzai の答えか (変換ボックスに「Zenzai」と出す。issue #1152)。
+/// Zenzai は、この文節の Zenzai の答え (変換ボックスと候補に「Zenzai」と出す。issue #1152)。学習などで Text を変えても残す。Zenzai が答えなければ null。
 /// </summary>
-public sealed record ConversionClause(string Reading, string Text, bool Zenzai = false)
+public sealed record ConversionClause(string Reading, string Text, string? Zenzai = null)
 {
     /// <summary>Mozc がユーザー辞書の語を含む候補にした文節 (活用した形も含む)。</summary>
     public bool UserWord { get; init; }
     /// <summary>この変換で文節と一緒に受け取った候補 (変換エンジンが返さなければ null)。入力中の文節の候補に使う。</summary>
     public IReadOnlyList<string>? Candidates { get; init; }
+
+    /// <summary>
+    /// 文節を、打った句読点 (読みの 、。) だけの文節とほかの文節に分ける。変換エンジンの答えは句読点で分けて返し (Mozc は自分で分けるので、分けるのは読み全体で 1 つの文節の Zenzai の答えなど)、
+    /// 変換エンジンが答えないときのかなも同じく分ける。読みと文字の句読点が合わない文節・ユーザー辞書の語 (読みに 、。 を入れて登録した語) は分けない。
+    /// </summary>
+    public IEnumerable<ConversionClause> SplitAtMarks()
+    {
+        if (UserWord || !Reading.Any(IsMark)) return [this];
+        var (readings, texts) = (Runs(Reading), Runs(Text));
+        return readings.Count > 1 && readings.Where(Marks).SequenceEqual(texts.Where(Marks)) && readings.Select(Marks).SequenceEqual(texts.Select(Marks))
+            ? readings.Zip(texts, (reading, text) => this with { Reading = reading, Text = text, Zenzai = Zenzai == Text ? text : null, Candidates = null })
+            : [this];
+
+        static List<string> Runs(string text) => [.. System.Text.RegularExpressions.Regex.Matches(text, "[、。]+|[^、。]+").Select(m => m.Value)];
+        static bool Marks(string run) => IsMark(run[0]);
+        static bool IsMark(char c) => c is '、' or '。';
+    }
 }
 
 /// <summary>
 /// 変換エンジン: ひらがな → 漢字かな混じりの変換と、その逆変換・ユーザー辞書。Meltype 自身は変換の辞書を持たず、変換エンジンに頼む。
 /// 実装は Meltype.Base だけを参照するプロジェクトに置き (Meltype.MozcZenzaiEngine)、精度を上げた別の実装と差し替えられるようにする。
-/// Meltype.Core では ConversionService だけが変換エンジンを持ち、答えを控える。具体的な型を使うのは作るところ (MeltypeRuntime.CreateConverter) だけ。
+/// Meltype.Core では ConversionService だけが変換エンジンを持ち、答えを控える。具体的な型を使うのは作るところ (MeltypeRuntime) と、変換エンジンの学習データを開くところ (LearningData) だけ。
 /// 答えるまでの時間の上限は変換エンジンが決める (Meltype.MozcZenzaiEngine は、間に合わない Zenzai をあきらめて Mozc の答えにする)。呼ぶ側は待つか、終わったかを見るだけ。
 /// </summary>
 public interface IConversionEngine
@@ -54,6 +71,15 @@ public interface IConversionEngine
 
     /// <summary>文字列 (漢字かな混じり) の読み (ひらがな)。再変換で呼ぶ。分からなければ null。キャッシュせず、応答を待つ。</summary>
     string? Reading(string text);
+
+    /// <summary>
+    /// ユーザーが変換エンジンの答え・候補の文節 (読み reading) で text を選んで確定した。次から同じ読みの答えにするかは変換エンジンが決める。
+    /// 覚えた答えが変われば <see cref="Generation"/> を変える。
+    /// </summary>
+    void Learn(string reading, string text) { }
+
+    /// <summary>読み reading で覚えたことを忘れる (ユーザーが Meltype の足した候補 (ユーティリティ変換・補助辞書の語) を選んで確定した)。</summary>
+    void Forget(string reading) { }
 }
 
 /// <summary>キャレットの前の確定済みの文字列から、変換エンジンが文脈に使う部分を取り出す。</summary>

@@ -115,7 +115,6 @@ public static class ProtectionTests
         var services = new CompositionServices
         {
             Candidates = CandidateDictionary.Load(null),
-            ContextRules = ContextRules.Load(null),
             History = new ConversionHistory(null),
             Misspellings = MisspellingDictionary.Load(null),
             Lexicon = JapaneseLexicon.Load(Detection.CompositionDetector.CreateDefault().Romaji),

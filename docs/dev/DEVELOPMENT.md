@@ -10,8 +10,8 @@
 | フォルダー | 中身 |
 |---|---|
 | `src/Meltype.Core/` | 入力の判断を受け持つ部分 (Windows・Mac・Linux・TTY・Android 共通)。英語 / 日本語の判定・ローマ字・変換ボックスの中身・辞書・学習・設定 |
-| `src/Meltype.MozcZenzaiEngine/` | Mozc と Zenzai の変換エンジン (mozc_server・llama-server とのやり取り)。Meltype.Base だけを参照する |
-| `src/Meltype.Base/` | Meltype.Core と変換エンジンの両方が使う部品 (変換エンジンとの契約・文字の判定・ログ) |
+| `src/Meltype.MozcZenzaiEngine/` | Mozc と Zenzai の変換エンジン (mozc_server・llama-server とのやり取り・文脈の手がかり辞書・変換の学習)。Meltype.Base だけを参照する |
+| `src/Meltype.Base/` | Meltype.Core と変換エンジンの両方が使う部品 (変換エンジンとの契約・文字の判定・ログ・学習の記録・データファイルの読み書き) |
 | `src/Meltype.Windows/` | Windows 版 (キーボードフック・変換ボックスの画面・IMM32 / TSF・UI Automation・トレイ) |
 | `src/Meltype.Core.CApi/` | Mac・Linux・TTY・Android 版から呼ぶ C の関数 (Meltype.Core を NativeAOT で dylib・so にする) |
 | `tui/` | Linux の pty で動く端末版 (`meltype-tty`、Python) |

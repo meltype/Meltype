@@ -133,6 +133,29 @@ internal sealed class ConversionHistory
         _saver.WriteNow();
     }
 
+    /// <summary>
+    /// 読みが moves に当たる記録を、使った日時のまま other に移す (学習データを変換エンジンと Meltype.Core に分けた版への移行)。
+    /// 先に other を保存するので、途中で終わっても記録は消えない。
+    /// </summary>
+    internal void MoveTo(ConversionHistory other, Func<string, bool> moves)
+    {
+        List<KeyValuePair<string, Entry>> moved;
+        lock (_gate)
+        {
+            moved = [.. _entries.Where(e => moves(e.Key))];
+            if (moved.Count == 0) return;
+            foreach (var entry in moved) _entries.Remove(entry.Key);
+            Version++;
+        }
+        lock (other._gate)
+        {
+            foreach (var (reading, entry) in moved) other._entries[reading] = entry;
+            other.Version++;
+        }
+        other._saver.WriteNow();
+        _saver.WriteNow();
+    }
+
     /// <summary>読みが prefix で始まり prefix より長い、学習した変換の語 (新しく使ったものから。Entries() から探すのと同じ順)。</summary>
     public IEnumerable<string> TextsStartingWith(string prefix)
     {

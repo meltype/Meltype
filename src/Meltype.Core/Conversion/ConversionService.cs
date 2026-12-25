@@ -71,6 +71,12 @@ internal sealed class ConversionService : IDisposable
     /// </summary>
     public void SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => _converter.SetUserDictionary(words);
 
+    /// <summary>変換エンジンの答え・候補の文節で選び直した変換を、変換エンジンに覚えさせる (<see cref="IConversionEngine.Learn"/>)。</summary>
+    public void Learn(string reading, string text) => _converter.Learn(reading, text);
+
+    /// <summary>変換エンジンが読み reading で覚えたことを忘れさせる (<see cref="IConversionEngine.Forget"/>)。</summary>
+    public void Forget(string reading) => _converter.Forget(reading);
+
     public void Dispose()
     {
         _converter.Changed -= Notify;

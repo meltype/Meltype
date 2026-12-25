@@ -12,12 +12,15 @@ using Meltype.Rewriting;
 namespace Meltype.Composition;
 
 /// <summary>
-/// 確定した入力を学習する (変換履歴・言語の学習・英訳の記録・予測変換の語句)。
+/// 確定した入力を学習する (選び直した変換・言語の学習・英訳の記録・予測変換の語句)。
+/// 選び直した変換は、変換エンジンの答えの文節で Meltype が足した候補でないものを選んだら変換エンジンが覚え (<see cref="ConversionService.Learn"/>)、
+/// そのほかは Meltype が覚える (services.History)。覚えた方でない方からはその読みを忘れ、1 つの読みに選び方を 1 つだけ残す。
 /// 設定 Settings.LearningEnabled と入力欄が学習を求めないかは、呼ぶ側 (<see cref="CompositionCommit"/>) が見る。
 /// 学習しない候補は <see cref="Learnable"/> の 1 か所で決める。
 /// </summary>
+/// <param name="conversion">変換エンジンに覚えさせる変換サービス。</param>
 /// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
-internal sealed partial class CompositionLearning(CompositionServices services, bool recordText, ProperNouns? properNouns = null)
+internal sealed partial class CompositionLearning(CompositionServices services, ConversionService conversion, bool recordText, ProperNouns? properNouns = null)
 {
     /// <summary>計算の言葉 (かける・わる …) の文節の読み。前後に数字が付いていてもよい (変換エンジンが 3かける を 1 つの文節にする)。</summary>
     [GeneratedRegex("^[0-9０-９]*(?:かける|わる|たす|ひく|ぷらす|まいなす|いこーる)[0-9０-９]*$")]
@@ -85,7 +88,6 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
 
     private void LearnConversions(IReadOnlyList<ChosenClause> clauses)
     {
-        if (services.History is not { } history) return;
         foreach (var clause in clauses.Where(c => !c.IsEnglish && c.Changed && ConversionHistory.IsLearnableReading(c.Reading)))
         {
             // 打ったままの英字を選んだのは、上で英語として覚えた。
@@ -93,14 +95,36 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
             // 英訳は上で英訳の記録に入れた (ここで覚えると次から 1 番目に出てしまう)。
             if (clause.Translations.Contains(clause.Text)) continue;
             if (!Learnable(clause)) continue;
-            history.Remember(clause.Reading, clause.Text);
+            Remember(clause.Reading, clause.Text, ByEngine(clause));
         }
     }
 
-    /// <summary>入力全体をかなにして確定した文節の読みを、そのかなの形で覚える (候補からかなを選んで確定したのと同じ)。</summary>
+    /// <summary>選んだ候補を変換エンジンが出したか: 変換エンジンの答えの文節で、Meltype が足した候補 (ユーティリティ変換・補助辞書の語) でない。両方が出す候補は変換エンジンが出したとする。</summary>
+    private bool ByEngine(ChosenClause clause) =>
+        clause.Clause is Clause.Japanese { EngineClause: true } && !clause.Clause.Utility.Contains(clause.Text) && services.Candidates?.Lookup(clause.Reading).Contains(clause.Text) != true;
+
+    /// <summary>選び直した変換を、変換エンジンか Meltype の一方に覚え、もう一方からは忘れる。</summary>
+    private void Remember(string reading, string text, bool byEngine)
+    {
+        if (byEngine)
+        {
+            conversion.Learn(reading, text);
+            services.History?.Forget(reading);
+        }
+        else
+        {
+            services.History?.Remember(reading, text);
+            conversion.Forget(reading);
+        }
+    }
+
+    /// <summary>
+    /// 入力全体をかなにして確定した文節の読みを、そのかなの形で覚える (候補からかなを選んで確定したのと同じ)。
+    /// 変換エンジンに渡さない文字 (記号・ローマ字として読めない英字) を含む読みは変換エンジンに頼まないので、Meltype が覚える。
+    /// </summary>
     public void LearnKana(string reading, string kana)
     {
-        if (ConversionHistory.IsLearnableReading(reading)) services.History?.Remember(reading, kana);
+        if (ConversionHistory.IsLearnableReading(reading)) Remember(reading, kana, !EngineClauses.HasKeptChars(reading));
     }
 
     /// <summary>

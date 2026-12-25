@@ -113,9 +113,9 @@ public static class UtilityConversionTests
         // 変換エンジンが分けた文節 (じこうの|あいさつ) を 1 つにまとめても、選び直した普通の候補は次の変換で先頭になる (#1716 のレビュー)
         var converter = new SplitConverter(new() { ["じこうのあいさつ"] = [new("じこうの", "時候の"), new("あいさつ", "挨拶") { Candidates = ["挨拶", "あいさつ"] }] });
         var history = new ConversionHistory(null);
-        Choose(new Keyboard(converter: converter, history: history, now: () => Tuesday), "jikounoaisatu", "時候のあいさつ");
+        Choose(new Keyboard(converter: converter, added: history, now: () => Tuesday), "jikounoaisatu", "時候のあいさつ");
         Assert.Equal("時候のあいさつ", history.Get("じこうのあいさつ"), "普通の候補は覚える");
-        var next = new Keyboard(converter: converter, history: history, now: () => Tuesday);
+        var next = new Keyboard(converter: converter, added: history, now: () => Tuesday);
         next.Type("jikounoaisatu ");
         Assert.Equal("時候のあいさつ", next.Host.View!.Candidates[next.Host.View.SelectedIndex], string.Join(",", next.Host.View.Candidates));
         Assert.True(next.Host.View.Candidates.Contains("晩秋の候"), "ユーティリティの候補も出る");
@@ -173,7 +173,7 @@ public static class UtilityConversionTests
         k.Type("2026 ");
         var candidates = k.Host.View!.Candidates;
         Assert.True(candidates.Contains("二〇二六") && candidates.Contains("二千二十六") && candidates.Contains("弐千弐拾六"), string.Join(",", candidates));
-        Choose(new Keyboard(history: history), "12345", "一万二千三百四十五");
+        Choose(new Keyboard(added: history), "12345", "一万二千三百四十五");
         Assert.Equal("一万二千三百四十五", history.Get("12345"), "選んだ漢数字は覚える (issue #672)");
         Assert.Equal("〇〇一|(001)|（001）", string.Join("|", KanjiNumberConversion.Candidates("001")), "先頭が 0 の数字は位取りしない");
         var numbered = new Keyboard();
@@ -194,7 +194,7 @@ public static class UtilityConversionTests
         var candidates = k.Host.View!.Candidates;
         Assert.Equal("5253", candidates[0], "ふつうの数が先");
         Assert.True(candidates.Contains("カバー(株)"), string.Join(",", candidates));
-        Choose(new Keyboard(history: history), "7203", "トヨタ自動車(株)");
+        Choose(new Keyboard(added: history), "7203", "トヨタ自動車(株)");
         Assert.Equal("トヨタ自動車(株)", history.Get("7203"), "選んだ社名は覚える");
         var sentence = new Keyboard();
         sentence.Type("5253kabu ");

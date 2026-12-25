@@ -234,7 +234,7 @@ internal sealed class Predictor
 
     private readonly PhraseHistory? _phrases;
     private readonly Func<IEnumerable<(string Reading, string Word)>>? _userWords;
-    private readonly ConversionHistory? _history;
+    private readonly ConversionHistory[] _histories;
 
     // 同梱辞書は入力ホストによらないので、最初に使うときだけ索引を作り、プロセス内で共有する。
     private static readonly Lazy<PackedWordSet> CommonEnglish = new(() => PackedWordSet.FromWords(DictionarySource.LoadEnglish(null)));
@@ -245,15 +245,16 @@ internal sealed class Predictor
     private readonly record struct EnglishName(string Reading, string Word, bool Brand, int Order);
 
     /// <param name="userWords">ユーザー辞書の語 (読み, 語)。呼ぶたびに今の語を返す。</param>
-    internal Predictor(PhraseHistory? phrases, Func<IEnumerable<(string Reading, string Word)>>? userWords, ConversionHistory? history)
+    /// <param name="histories">選び直した変換の記録 (変換エンジンのものと Meltype が足した候補のもの)。前のものの語から出す。</param>
+    internal Predictor(PhraseHistory? phrases, Func<IEnumerable<(string Reading, string Word)>>? userWords, params ConversionHistory?[]? histories)
     {
         _phrases = phrases;
         _userWords = userWords;
-        _history = history;
+        _histories = [.. (histories ?? []).OfType<ConversionHistory>()];
     }
 
     /// <summary>学習データを使わない予測 (ユーザー辞書・同梱の辞書だけ)。</summary>
-    internal Predictor WithoutLearning() => new(null, _userWords, null);
+    internal Predictor WithoutLearning() => new(null, _userWords);
 
     internal PhraseHistory? Phrases => _phrases;
 
@@ -289,8 +290,8 @@ internal sealed class Predictor
         if (_userWords is not null)
             Add(_userWords().Where(w => w.Reading.Length > kana.Length && w.Reading.StartsWith(kana, StringComparison.Ordinal)).Select(w => w.Word));
         if (_phrases is not null) Add(_phrases.StartingWith(kana));
-        if (_history is not null)
-            Add(_history.TextsStartingWith(kana));
+        foreach (var history in _histories)
+            Add(history.TextsStartingWith(kana));
         // 学習がなくても出す定型句 (おはよ → おはようございます)。出し始める読みまで打ったら出す (ほかの語の打ち始めでは出さない)。
         // 打ち終えた読みと同じ語句 (こんにちは) は、続きではないので出さない
         if (result.Count < MaxPredictions) Add(Greetings.Value.Where(g => g.Reading.Length > kana.Length && g.Reading.StartsWith(kana, StringComparison.Ordinal)

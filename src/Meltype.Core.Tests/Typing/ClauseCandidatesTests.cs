@@ -313,7 +313,7 @@ public static class ClauseCandidatesTests
         {
             var converter = new SplitConverter(new()
             {
-                ["つるまきまき"] = [new("つるまき", "ツルマキ", zenzai), new("まき", "マキ", zenzai)],
+                ["つるまきまき"] = [new("つるまき", "ツルマキ", zenzai ? "ツルマキ" : null), new("まき", "マキ", zenzai ? "マキ" : null)],
             });
             var session = new TestSession(() => new Settings { LiveConversion = false }, converter,
                 new CompositionServices { Candidates = candidates });
@@ -550,18 +550,18 @@ public static class ClauseCandidatesTests
     {
         // 記号だけを変換して選んだ候補 (？ → ⁉) は覚えて、次に記号だけを変換したときに出す (#672)。かなと一緒に打った ？ は ？ のまま (#519)
         var history = new ConversionHistory(null);
-        var k = new Keyboard(history: history, moreCandidates: reading => reading == "?" ? ["？", "⁉"] : []);
+        var k = new Keyboard(added: history, moreCandidates: reading => reading == "?" ? ["？", "⁉"] : []);
         k.Type("? ");
         for (var i = 0; i < 10 && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != "⁉"; i++) k.Press(VirtualKeys.Space);
         k.Press(VirtualKeys.Return);
         Assert.Equal("⁉", k.Host.Document);
         Assert.Equal("⁉", history.Get("?"), "記号だけの文節で選んだ候補は、打った半角の読みで覚える");
 
-        var again = new Keyboard(history: history);
+        var again = new Keyboard(added: history);
         again.Type("? ");
         Assert.Equal("⁉", again.Showing, "記号だけを変換すると覚えた候補");
 
-        var live = new Keyboard(live: true, history: history, converter: new SymbolChangingConverter(split: true));
+        var live = new Keyboard(live: true, added: history, converter: new SymbolChangingConverter(split: true));
         live.Type("reibunn?");
         Assert.Equal("例文？", live.Showing, "かなと一緒に打った記号は覚えた候補にしない");
     }

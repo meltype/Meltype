@@ -259,9 +259,9 @@ public static class ClauseResizeTests
         public override int Generation => Zenzai ? 1 : 0;
         private static List<ConversionClause>? Answer(string hiragana, bool zenzai) => hiragana switch
         {
-            "きのうは" => [new("きのうは", "昨日は", zenzai)],
-            "きのう" => [new("きのう", "昨日", zenzai)],
-            "は" => [new("は", "は", zenzai)],
+            "きのうは" => [new("きのうは", "昨日は", zenzai ? "昨日は" : null)],
+            "きのう" => [new("きのう", "昨日", zenzai ? "昨日" : null)],
+            "は" => [new("は", "は", zenzai ? "は" : null)],
             _ => null,
         };
     }

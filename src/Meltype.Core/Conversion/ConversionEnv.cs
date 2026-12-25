@@ -39,7 +39,7 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (Ime の IImeEnvironment.OtherTipVersion。「ばーじょん」の候補に出す)。</summary>
     public Func<string?> OtherTipVersion { get; init; } = () => null;
 
-    /// <summary>ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。</summary>
+    /// <summary>ユーザーが Meltype の足した候補を選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。</summary>
     public string? LearnedConversion(string reading) => Sources.History?.Get(reading);
 
     /// <inheritdoc/>
@@ -52,10 +52,10 @@ internal record ConversionSources
     /// <summary>同音異義語などの補助候補。</summary>
     public CandidateDictionary? Candidates { get; init; }
 
-    /// <summary>前後の文字列の手がかりで候補を選ぶ規則 (気温 → 暑い)。</summary>
-    public ContextRules? ContextRules { get; init; }
-
-    /// <summary>ユーザーが選び直した変換の記録 (次から最初の候補にする)。</summary>
+    /// <summary>
+    /// ユーザーが Meltype の足した候補 (ユーティリティ変換・補助辞書の語・打ったまま残した記号) を選び直した変換の記録 (次から最初の候補にする)。
+    /// 変換エンジンの答え・候補を選び直したものは、変換エンジンが覚えて当てる (<see cref="Engines.IConversionEngine.Learn"/>)。
+    /// </summary>
     public ConversionHistory? History { get; init; }
 
     /// <summary>英訳の候補 (複雑な → complex)。null なら出さない。</summary>

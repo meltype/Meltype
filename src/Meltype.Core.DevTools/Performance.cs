@@ -53,7 +53,7 @@ internal static class Performance
         void Fresh()
         {
             conversion?.Dispose();
-            conversion = converter is null ? null : new ConversionService(converter);
+            conversion = converter is null ? null : new ConversionService(TypingHarness.Correcting(converter));
         }
 
         GC.Collect();

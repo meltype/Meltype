@@ -50,7 +50,7 @@ public static class SelfCheck
         // Xiaomi は語の辞書 (brands.txt) にだけある
         ("補助辞書", () => CandidateDictionary.Load(null).LookupWords("しゃおみ") is var words && words.Contains("Xiaomi")
             ? string.Join(",", words) : throw new InvalidOperationException($"語の辞書を読めていません (しゃおみ → {string.Join(",", words)})")),
-        ("文脈の手がかり辞書", () => ContextRules.Load(null).Choose("あつい", "気温", "厚い", _ => null) ?? "(なし)"),
+        ("文脈の手がかり辞書", () => new ContextRules(ContextDictionary.Lines(null)).ChooseAsync("あつい", "気温", "厚い", _ => Task.FromResult<string?>(null)).GetAwaiter().GetResult() ?? "(なし)"),
         ("ユーザー辞書", () => new UserDictionary(null).Add("きごうとう", "記号等") ?? "登録できる"),
         // XML (System.Private.Xml) は、利用者が plist を置いたときと、壊れたファイルの例外を調べるとき (Config.DataFile.IsBrokenContent) にだけ読み込まれる。
         // ここで読み込まないと、配布用にランタイムを削るときに消え、壊れたファイルがあるだけで起動できなくなる

@@ -145,13 +145,13 @@ public static class MemoryPersistenceTests
         var since = DateTime.UtcNow.AddMinutes(-1);
         // 今覚えたもの (英訳・ユーティリティ変換の書式は時刻を持たないので、件数にだけ入る)
         data.LanguageMemory.Remember("ok", english: true, explicitChoice: true);
-        data.History.Remember("かみ", "紙");
+        data.EngineConversions.Remember("かみ", "紙");
         data.Phrases.Remember("あしたは", "明日は");
         data.Translations.Remember("あめ", "雨");
         data.UtilityFormats.Remember("time", "HH:mm");
 
         Assert.Equal(1, data.LanguageMemory.CountSince(since));
-        Assert.Equal(1, data.History.CountSince(since));
+        Assert.Equal(1, data.EngineConversions.CountSince(since));
         Assert.Equal(1, data.Phrases.CountSince(since));
         Assert.Equal(3, data.CountSince(since), "ForgetSince で消える件数");
         // 英訳は読み×選んだ語の組で数える (すしの sushi・鮨と、あめの雨で 3 件)

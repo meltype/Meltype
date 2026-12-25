@@ -48,7 +48,7 @@ public static class CommittedClausesTests
     [Fact]
     public static void F6OnLiveConversion_KeepsTheEngineAnswerBeforeLearning()
     {
-        // ライブ変換の文字は学習で選び直した後 (暑い) だが、変換エンジンの答え (熱い) は元のまま残す
+        // ライブ変換の文字は Meltype の学習で選び直した後 (暑い) だが、変換エンジンの答え (熱い) は元のまま残す
         var history = new ConversionHistory(null);
         history.Remember("あつい", "暑い");
         var (state, env) = Composing("atsui", liveConversion: true, new AtsuiConverter(), new CompositionServices { History = history });
@@ -91,7 +91,7 @@ public static class CommittedClausesTests
         foreach (var (key, kana) in new[] { (VirtualKeys.F6, "いって"), (VirtualKeys.F7, "イッテ") })
         {
             var history = new ConversionHistory(null);
-            var (state, env) = Composing("itte", liveConversion: true, new ItteConverter(), new CompositionServices { History = history });
+            var (state, env) = Composing("itte", liveConversion: true, new ItteConverter(), learned: history);
             Press(state, env, key);
             Press(state, env, VirtualKeys.Return, '\r');
             Assert.Equal(kana, history.Get("いって"), kana);
@@ -105,7 +105,7 @@ public static class CommittedClausesTests
         foreach (var live in new[] { true, false })
         {
             var history = new ConversionHistory(null);
-            var (state, env) = Composing("itte", liveConversion: live, new ItteConverter(), new CompositionServices { History = history });
+            var (state, env) = Composing("itte", liveConversion: live, new ItteConverter(), learned: history);
             Press(state, env, VirtualKeys.Space, ' ');
             Press(state, env, VirtualKeys.F6);
             Press(state, env, VirtualKeys.Return, '\r');
@@ -118,7 +118,7 @@ public static class CommittedClausesTests
     {
         // 記憶して言ってくれる を F6 にすると、直したい 言って のほかに 記憶 もかなになる。どの文節を直したのか分からないので覚えない
         var history = new ConversionHistory(null);
-        var (state, env) = Composing("kiokusiteittekureru", liveConversion: true, new ItteConverter(), new CompositionServices { History = history });
+        var (state, env) = Composing("kiokusiteittekureru", liveConversion: true, new ItteConverter(), learned: history);
         Press(state, env, VirtualKeys.F6);
         Press(state, env, VirtualKeys.Return, '\r');
         Assert.Equal(0, history.Count);
@@ -131,7 +131,7 @@ public static class CommittedClausesTests
         foreach (var (typed, key) in new[] { ("itte", VirtualKeys.F6), ("itte", VirtualKeys.F7), ("kan,kan", VirtualKeys.F7) })
         {
             var history = new ConversionHistory(null);
-            var (state, env) = Composing(typed, liveConversion: false, new ItteConverter(), new CompositionServices { History = history });
+            var (state, env) = Composing(typed, liveConversion: false, new ItteConverter(), learned: history);
             Press(state, env, key);
             Press(state, env, VirtualKeys.Return, '\r');
             Assert.Equal(0, history.Count, typed);
@@ -146,7 +146,7 @@ public static class CommittedClausesTests
         foreach (var (typed, key) in new[] { ("desu", VirtualKeys.F7), ("kan", VirtualKeys.F6), ("kantan", VirtualKeys.F6) })
         {
             var history = new ConversionHistory(null);
-            var (state, env) = Composing(typed, liveConversion: true, new ItteConverter(), new CompositionServices { History = history });
+            var (state, env) = Composing(typed, liveConversion: true, new ItteConverter(), learned: history);
             Press(state, env, key);
             Press(state, env, VirtualKeys.Return, '\r');
             Assert.Equal(0, history.Count, typed);
@@ -161,7 +161,7 @@ public static class CommittedClausesTests
         {
             var history = new ConversionHistory(null);
             var converter = new LateItteConverter { Answered = shownBeforeF6 };
-            var (state, env) = Composing("itte", liveConversion: true, converter, new CompositionServices { History = history }, lateResults: true);
+            var (state, env) = Composing("itte", liveConversion: true, converter, learned: history, lateResults: true);
             Press(state, env, VirtualKeys.F6);
             converter.Answered = true;
             CompositionController.RefreshConversion(state, env);
@@ -198,11 +198,12 @@ public static class CommittedClausesTests
         };
     }
 
+    /// <param name="learned">変換エンジンの学習。</param>
     private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engines.IConversionEngine? converter = null, CompositionServices? services = null,
-        bool lateResults = false)
+        ConversionHistory? learned = null, bool lateResults = false)
     {
         var state = new CompositionState();
-        var env = new CompositionEnv(Detection.CompositionDetector.CreateDefault(), new Conversion.ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices(),
+        var env = new CompositionEnv(Detection.CompositionDetector.CreateDefault(), new Conversion.ConversionService(TypingHarness.Correcting(converter ?? new TypingHarness.FakeConverter(), learned)), services ?? new CompositionServices(),
             new Settings { LiveConversion = liveConversion })
         {
             Context = () => TextContext.None,

@@ -45,7 +45,7 @@ internal static class LiveConversion
     /// </summary>
     private static List<TypingClause.Japanese> Shown(CompositionTextState text, ConversionEnv env, string kana, string before, string after)
     {
-        var live = env.Conversion.Live(EngineClauses.EngineRequest(kana, before).Reading, cachedOnly: false);
+        var live = env.Conversion.Live(kana, cachedOnly: false);
         var clauses = ConvertLive(text, env with { LiveQuery = live }, kana, before, after);
         // 読みの終わりの英字 (確定するときの読みに入れた入力途中の子音: きょうのt) は 1 つの文節になり、その前の読みだけを変換エンジンに頼んでいる。
         // 前の読みの答えが届いていないときに、漢字にして見せた所をかなに戻さない
@@ -64,7 +64,7 @@ internal static class LiveConversion
         for (var end = kana.Length - 1; end > 0 && CountsAsLive(kana[..end]); end--)
         {
             if (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー') continue;
-            var live = env.Conversion.Live(EngineClauses.EngineRequest(kana[..end], before).Reading, cachedOnly: true);
+            var live = env.Conversion.Live(kana[..end], cachedOnly: true);
             var head = ConvertLive(text, env with { LiveQuery = live }, kana[..end], before, after);
             if (live.Outcome == LiveOutcome.Answered) return (head, end);
         }

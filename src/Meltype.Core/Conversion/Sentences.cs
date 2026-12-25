@@ -168,15 +168,18 @@ internal static class Sentences
             UtilityPlacement.AfterFirst => kana.Select(c => built.Count > 1 ? built.IndexOf(c, 1) : -1).Where(i => i >= 0).DefaultIfEmpty(built.Count).Min(),
             _ => kana.Select(c => built.IndexOf(c)).DefaultIfEmpty(-1).Max() + 1 is var after && after > 0 ? after : built.Count,
         };
+        var added = clause.Utility;
         foreach (var candidate in utility.Candidates)
         {
-            // 普通の変換の候補にもある語 (読み全体の変換が引いたユーザー辞書の語) は、Prepend・AfterFirst なら足す位置まで上げる
+            // 普通の変換の候補にもある語 (読み全体の変換が引いたユーザー辞書の語) は、Prepend・AfterFirst なら足す位置まで上げる。
+            // 普通の変換の候補でもあるので、選び直したら変換エンジンが覚える (Utility に入れない)
             var existing = built.IndexOf(candidate);
             if (existing >= 0)
             {
                 if (existing < at || utility.Placement is not (UtilityPlacement.Prepend or UtilityPlacement.AfterFirst)) continue;
                 built.RemoveAt(existing);
             }
+            else added = added.Add(candidate);
             built.Insert(at++, candidate);
             if (utility.RankingKeys.TryGetValue(candidate, out var key)) rankingKeys = rankingKeys.Add((candidate, key));
         }
@@ -190,7 +193,7 @@ internal static class Sentences
             leading = 2;
         }
         if (utility.Placement is UtilityPlacement.Prepend or UtilityPlacement.AfterFirst) leading = Math.Max(leading, at);
-        return clause with { Built = built, UtilityRankingKeys = rankingKeys, Leading = leading, NotLearned = clause.NotLearned.Union(utility.NotLearned) };
+        return clause with { Built = built, UtilityRankingKeys = rankingKeys, Leading = leading, NotLearned = clause.NotLearned.Union(utility.NotLearned), Utility = added };
     }
 
     /// <summary>打った半角全体の英語の文節。ローマ字として読めれば、その読みの漢字も出す (go → 後・語・碁)。</summary>
@@ -210,10 +213,8 @@ internal static class Sentences
     private static Clause WholeClause(CompositionTextState text, ConversionEnv env, List<Clause> clauses, string reading)
     {
         Clause clause = new Clause.Japanese(reading, ClauseCandidates.JapaneseCandidates(env, reading, string.Concat(clauses.Select(c => c.First)), null, ConversionUse.Sentence)) { Raw = TypedText.Of(text, env).Raw };
-        // 文の中の文節と同じく、文脈の手がかりか、前に選び直した語を最初の候補にする (ConvertWithEngine)
-        var surrounding = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(text, env) + (env.Context().FollowingText ?? "");
-        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First, candidate => EngineClauses.Standalone(env, candidate)) ?? env.LearnedConversion(reading)) is { } preferred)
-            clause = ClauseCandidates.Prefer(clause, preferred);
+        // 文の中の文節と同じく、Meltype が足した候補を前に選び直した語を最初の候補にする (ConvertWithEngine)
+        if (env.LearnedConversion(reading) is { } preferred) clause = ClauseCandidates.Prefer(clause, preferred);
         return ClauseCandidates.WithTypedCandidates(text, env, EngineClauses.KeepTypedSymbols(text, clause, reading));
     }
 }

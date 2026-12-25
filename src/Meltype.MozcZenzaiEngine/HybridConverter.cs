@@ -83,7 +83,7 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
             // Zenzai だけ (Mozc が起動中・落ちた): かなのままだと壊れて見えるので、Mozc の候補で確かめずに読み全体を 1 つの文節で出す。
             // 漢字は確かめられない (#3007 のハルシネーションも出る) ので、かなが読みと合う答え (IsPlausible) だけにする。
             // Mozc の起動を待っている間は Generation が違うので、Mozc が答えたら控えを捨てて、確かめた答えに作り直す
-            ({ } unverified, null) => ZenzaiConverter.IsPlausible(hiragana, unverified, isEnglishWord) ? [new ConversionClause(hiragana, unverified, Zenzai: true)] : null,
+            ({ } unverified, null) => ZenzaiConverter.IsPlausible(hiragana, unverified, isEnglishWord) ? [new ConversionClause(hiragana, unverified, Zenzai: unverified)] : null,
             // 両方: Zenzai の答えを Mozc の候補で作れれば使う (VerifiedAnswer)。作れなければ Mozc の答え
             ({ } verified, { } both) => VerifiedAnswer(hiragana, verified, both) ?? MozcAnswer(both),
         };
@@ -103,7 +103,7 @@ public sealed class HybridConverter(MozcConverter mozc, Func<string, bool> isEng
     {
         var built = Build(mozc, hiragana, answer, segments);
         if (built is null && DropUntypedReading(mozc, hiragana, answer, isEnglishWord) is { } dropped) built = Build(mozc, hiragana, dropped, segments);
-        return built?.Select(c => DropUntypedSentenceEnd(c) with { Zenzai = true }).ToList();
+        return built?.Select(DropUntypedSentenceEnd).Select(c => c with { Zenzai = c.Text }).ToList();
     }
 
     /// <summary>Zenzai の答え answer を Mozc の文節ごとの候補で作った文節 (<see cref="ConvertAsync"/>)。作れなければ null。segments は読み全体を Mozc が変換した文節。</summary>
