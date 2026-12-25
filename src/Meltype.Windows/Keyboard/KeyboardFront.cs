@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Net;
-using System.Net.Sockets;
-using System.Threading.Channels;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
@@ -68,9 +65,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private IntPtr _lastLayout;
     private long _lastForcedClose;
     private int _forcedCloses;
-    // VRChat に見せる「入力中」。UI スレッドだけが使う。キーを処理するスレッドでは I/O をしないので、送るのは VrChatMessages の 1 本のタスク
-    private readonly VrChatTyping _vrChatTyping = new(message => VrChatMessages.Writer.TryWrite(message));
-    private readonly System.Windows.Forms.Timer _typingIdle = new() { Interval = VrChatTyping.IdleMs };
+    private readonly VrChatTyping _vrChatTyping = new();
 
     /// <summary>
     /// 並べる入力。Key だけなら離したキー、Event は押したキー、AltRelease は本体に答えを聞いて送り直す左右の Alt の解放、Caret はアプリに通した入力の知らせ。
@@ -104,7 +99,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             if (_composing) Send(new ImeEvent.ConversionFinished());
         });
-        _typingIdle.Tick += (_, _) => StopTyping();
         _pollTimer = new System.Threading.Timer(_ => PollSystemIme(), null, PollMs, PollMs);
     }
 
@@ -337,6 +331,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             return;
         }
         var output = Send(new ImeEvent.KeyPressed(key));
+        if (_composing) _vrChatTyping.Typed(_foreground.Current.ProcessName);
         // Shift・Ctrl は、本体が使った押下もアプリに通す。止めた押下は GetAsyncKeyState に表れないので、通さないと
         // 押したまま打った後のキー (変換中の Shift + ←) が修飾キーなしになる (#2118)。
         // Alt・Win は押して離すだけでメニューやスタートを開くので通さない (Shift・Ctrl の単独押しは下で防ぐ)
@@ -368,7 +363,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             if (output.Result.View is { } view) _composition.Show(view);
             else _composition.Hide();
             _composing = output.Result.View is not null;
-            if (_composing) NoteTyping();
         }
         if (output.State.ModeIndicatorMs > 0) _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs);
         if (output.State.LanguageMode != wasMode) ModeChanged?.Invoke();
@@ -461,45 +455,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             Element = new ImeElement(focus.Name, focus.ClassName),
             Traits = traits,
         };
-    }
-
-    private void NoteTyping()
-    {
-        _vrChatTyping.Typed(_foreground.Current.ProcessName);
-        _typingIdle.Stop();
-        _typingIdle.Start();
-    }
-
-    private void StopTyping()
-    {
-        _typingIdle.Stop();
-        _vrChatTyping.Stop();
-    }
-
-    // VRChat に送る OSC のメッセージ。ON・OFF の順を保つため、1 本のタスクが順に送る
-    private static readonly Channel<byte[]> VrChatMessages = StartVrChatSender();
-
-    private static Channel<byte[]> StartVrChatSender()
-    {
-        var channel = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
-        _ = Task.Run(async () =>
-        {
-            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            var vrChat = new IPEndPoint(IPAddress.Loopback, VrChatTyping.Port);
-            await foreach (var message in channel.Reader.ReadAllAsync().ConfigureAwait(false))
-            {
-                try
-                {
-                    // この PC への UDP なので、相手が受け取るのを待たない (VRChat の OSC が OFF なら捨てられる)
-                    await socket.SendToAsync(message, SocketFlags.None, vrChat).ConfigureAwait(false);
-                }
-                catch (SocketException ex)
-                {
-                    Log.Warn($"VRChat に「入力中」を送れませんでした: {ex.Message}");
-                }
-            }
-        });
-        return channel;
     }
 
     /// <summary>入れる先が無くなった: 変換中の文字を捨て、並んでいた入力をそのままアプリに通す。</summary>
@@ -685,7 +640,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         Post(() =>
         {
             // チャット欄を閉じた (送信した) か、ほかのウィンドウに移った
-            if (!attached) StopTyping();
+            if (!attached) _vrChatTyping.Closed();
             // 変換を始めたときに読んだ入力欄でなく、今の入力欄で判断する
             _fieldAtComposition = null;
             if (_composing && !Send(new ImeEvent.StateRequested(), apply: false).State.HandlesInput) Abandon();
@@ -705,7 +660,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing) Send(new ImeEvent.CommitRequested());
         _composing = false;
-        StopTyping();
+        _vrChatTyping.Closed();
         _composition.Hide();
         ReplayQueued();
         Send(new ImeEvent.StateRequested(), apply: false);
@@ -715,6 +670,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         _pollTimer.Dispose();
         Stop();
-        _typingIdle.Dispose();
+        _vrChatTyping.Dispose();
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Concurrent;
 using System.Text;
 using Meltype.Ime;
 
@@ -14,33 +15,45 @@ public static class VrChatTypingTests
     private static string[] Sent(Action<VrChatTyping> act)
     {
         var sent = new List<string>();
-        act(new VrChatTyping(message => sent.Add(Encoding.ASCII.GetString(message))));
+        using (var typing = new VrChatTyping(message => sent.Add(Encoding.ASCII.GetString(message)), Timeout.InfiniteTimeSpan)) act(typing);
         return [.. sent];
     }
 
     [Fact]
-    public static void EveryKeystroke_KeepsTheIndicatorOn_UntilStopped() => Assert.Equal([On, On, Off], Sent(typing =>
+    public static void EveryKeystroke_KeepsTheIndicatorOn_UntilClosed() => Assert.Equal([On, On, Off], Sent(typing =>
     {
         typing.Typed("VRChat.exe");
         typing.Typed("VRChat.exe");
-        typing.Stop();
+        typing.Closed();
     }));
 
     // VRChat 自身が出している「入力中」を消さない
     [Fact]
-    public static void StoppingWithoutTyping_SendsNothing() => Assert.Equal([On, Off], Sent(typing =>
+    public static void ClosingWithoutTyping_SendsNothing() => Assert.Equal([On, Off], Sent(typing =>
     {
-        typing.Stop();
+        typing.Closed();
         typing.Typed("VRChat.exe");
-        typing.Stop();
-        typing.Stop();
+        typing.Closed();
+        typing.Closed();
     }));
+
+    [Fact]
+    public static void Exiting_HidesTheIndicator() => Assert.Equal([On, Off], Sent(typing => typing.Typed("VRChat.exe")));
+
+    [Fact]
+    public static void Idling_HidesTheIndicator()
+    {
+        using var sent = new BlockingCollection<string>();
+        using var typing = new VrChatTyping(message => sent.Add(Encoding.ASCII.GetString(message)), TimeSpan.FromMilliseconds(50));
+        typing.Typed("VRChat.exe");
+        Assert.Equal([On, Off], sent.GetConsumingEnumerable(TestContext.Current.CancellationToken).Take(2));
+    }
 
     [Fact]
     public static void OtherApps_SendNothing() => Assert.Empty(Sent(typing =>
     {
         typing.Typed("Discord.exe");
         typing.Typed("");
-        typing.Stop();
+        typing.Closed();
     }));
 }
