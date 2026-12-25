@@ -50,10 +50,10 @@ internal abstract record SessionEvent
     }
 
     /// <summary>
-    /// 前に出したかな Previous を Next に打ち直す (か + ゛ → が)。キー入力層は変換ボックスの今の状態を知らないので、
-    /// 変換ボックスの最後の読みが Previous でなければ (消した・確定した) Next でなく Otherwise を入れる。
+    /// 変換ボックスの最後の未確定の読みの 1 文字 (無ければ null) を Rewrite の戻り値に置き換える (か + ゛ → が)。
+    /// キー入力層は変換ボックスの今の状態を知らないので、置き換える文字は変換ボックスが渡す。
     /// </summary>
-    public sealed record ReplaceLast(string Previous, string Next, string Otherwise) : SessionEvent
+    public sealed record ReplaceLast(Func<char?, string> Rewrite) : SessionEvent
     {
         internal override T Match<T>(Cases<T> cases) => cases.ReplaceLast(this);
     }

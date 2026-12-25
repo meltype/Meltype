@@ -17,7 +17,7 @@ public static class KeyLayerTests
 
     /// <summary>
     /// 出来事を順に入れた出力。かなはそのまま、英字キーは [a]、親指キーの単独押しは [vk]、押した・離したキーをそのまま使うなら ↓、
-    /// 前のかなの置き換えは か→が(゛) (括弧の中は置き換えられないときに入れるもの)。
+    /// 最後の読みの書き換えは、最後の読みが無いときに入れるものを ↺ の後に付ける (↺゛)。
     /// </summary>
     private static string Run(InputLayout layout, params KeyFact[] facts)
     {
@@ -31,7 +31,7 @@ public static class KeyLayerTests
                 Stroke.Key { Ch: { } c } => $"[{c}]",
                 Stroke.Key key => $"[{key.Vk:X}]",
                 Stroke.Kana kana => kana.Text,
-                Stroke.ReplaceLast replace => $"{replace.Previous}→{replace.Next}({replace.Otherwise})",
+                Stroke.ReplaceLast replace => $"↺{replace.Rewrite(null)}",
                 _ => throw new InvalidOperationException(),
             }));
         }
@@ -65,41 +65,22 @@ public static class KeyLayerTests
     [Fact]
     public static void Jis_KanaByPositionAndShift()
     {
-        // E = い、@ = ゛、Shift+E = ぃ。Ctrl などと押したキーと、配列に無いキーはそのまま
-        Assert.Equal("い ゛ ぃ", Run(InputLayout.Jis, Down('E'), Down(0xC0), Down('E', shift: true)));
+        // T = か、@ = ゛ (最後の読みの書き換え)、Shift+E = ぃ。Ctrl などと押したキーと、配列に無いキーはそのまま
+        Assert.Equal("か ↺゛ ぃ", Run(InputLayout.Jis, Down('T'), Down(0xC0), Down('E', shift: true)));
         Assert.Equal("↓ ↓", Run(InputLayout.Jis, Down('T', plain: false), Down(VirtualKeys.Return)));
     }
 
-    [Fact]
-    public static void Jis_SoundMarkReplacesThePreviousKana()
+    [Theory]
+    [InlineData(0xC0, 'か', "が")]
+    [InlineData(0xDB, 'は', "ぱ")]
+    [InlineData(0xC0, 'あ', "あ゛")]
+    [InlineData(0xC0, null, "゛")]
+    [InlineData(0xDB, 'ぱ', "ぱ゜")]
+    public static void Jis_SoundMarkRewritesTheLastReading(int key, char? last, string rewritten)
     {
-        // ゛ (@)・゜ ([) は、付く音 (T = か・F = は) の後なら前のかなの置き換え。置き換えた音にもう一度付けられなければ ゛ のまま
-        Assert.Equal("か か→が(゛)", Run(InputLayout.Jis, Down('T'), Down(0xC0)));
-        Assert.Equal("は は→ぱ(゜) ゛", Run(InputLayout.Jis, Down('F'), Down(0xDB), Down(0xC0)));
-        // 離したキー (配列のキー) は何も出さないので、前のかなを覚えたまま
-        Assert.Equal("か か→が(゛)", Run(InputLayout.Jis, Down('T'), Up('T'), Down(0xC0), Up(0xC0)));
-    }
-
-    [Fact]
-    public static void Jis_SoundMarkWithoutPreviousKanaIsKana()
-    {
-        // 付かない音 (E = い)・最初の打鍵・間にかな以外の打鍵 (BackSpace・Ctrl と押したキー・フォーカスの移動) を挟んだ後は ゛ のまま
-        Assert.Equal("い ゛", Run(InputLayout.Jis, Down('E'), Down(0xC0)));
-        Assert.Equal("゛", Run(InputLayout.Jis, Down(0xC0)));
-        Assert.Equal("か ↓ ゛", Run(InputLayout.Jis, Down('T'), Down(VirtualKeys.Back), Down(0xC0)));
-        Assert.Equal("か ↓ ゛", Run(InputLayout.Jis, Down('T'), Down('T', plain: false), Down(0xC0)));
-        Assert.Equal("か ↓ ゛", Run(InputLayout.Jis, Down('T'), new KeyFact.Flush(), Down(0xC0)));
-    }
-
-    [Fact]
-    public static void SoundMarkForgetsKanaWhenTheLayoutTurnsOff()
-    {
-        // 英数にした (配列が None) 後に配列に戻っても、前のかなには付けない
-        var jis = KeyLayout.Of(InputLayout.Jis);
-        var (state, _) = KeyLayer.Step(jis, KeyLayerState.Empty, Down('T'));
-        (state, _) = KeyLayer.Step(KeyLayout.NoLayout, state, Down('T'));
-        var (_, strokes) = KeyLayer.Step(jis, state, Down(0xC0));
-        Assert.Equal([new Stroke.Kana("゛")], strokes);
+        // ゛ (@)・゜ ([) は最後の読みの書き換え。付く音なら 1 文字に付け、付かない音・最後の読みが無い (null) なら後ろに足す
+        var (_, strokes) = KeyLayer.Step(KeyLayout.Of(InputLayout.Jis), KeyLayerState.Empty, Down(key));
+        Assert.Equal(rewritten, Assert.IsType<Stroke.ReplaceLast>(Assert.Single(strokes)).Rewrite(last));
     }
 
     [Fact]

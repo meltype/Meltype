@@ -198,7 +198,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     public SessionResult ReplaceLast(SessionEvent.ReplaceLast replace)
     {
         RefreshUserDictionary(Env.NowMs);
-        return Call(CompositionEnvFor(), c => CompositionController.ReplaceLast(State.Composition, c, replace.Previous, replace.Next, replace.Otherwise));
+        return Call(CompositionEnvFor(), c => CompositionController.ReplaceLast(State.Composition, c, replace.Rewrite));
     }
 
     /// <summary>

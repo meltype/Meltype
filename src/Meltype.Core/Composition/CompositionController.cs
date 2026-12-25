@@ -35,11 +35,11 @@ internal static class CompositionController
         return CompositionOutput.Result(env, consumed: true);
     }
 
-    /// <summary>最後に入れた読みを置き換える (か + ゛ → が)。最後が previous の読みでなければ otherwise を入れる。</summary>
-    public static SessionResult ReplaceLast(CompositionState state, CompositionEnv env, string previous, string next, string otherwise)
+    /// <summary>最後の未確定の読みの 1 文字を書き換える (か + ゛ → が)。無ければ rewrite(null) を入れる。</summary>
+    public static SessionResult ReplaceLast(CompositionState state, CompositionEnv env, Func<char?, string> rewrite)
     {
         env = env.WaitingForInput();
-        CompositionKeys.ReplaceLast(state, env, previous, next, otherwise);
+        CompositionKeys.ReplaceLast(state, env, rewrite);
         CompositionPresentation.UpdateView(state, env);
         return CompositionOutput.Result(env, consumed: true);
     }

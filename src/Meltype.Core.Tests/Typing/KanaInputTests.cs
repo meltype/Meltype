@@ -59,14 +59,37 @@ public static class KanaInputTests
     }
 
     [Fact]
-    public static void Jis_SoundMarkAfterBackspaceStaysAlone()
+    public static void Jis_SoundMarkJoinsTheSoundLeftByBackspace()
     {
-        // BackSpace で消した音にも、その前に残った音にも付けない (U T = なか、BackSpace、@ = な゛)
+        // ゛ は変換ボックスに今ある最後の音に付ける (T U = かな、BackSpace、@ = が)
         var k = new Keyboard { Layout = InputLayout.Jis };
-        k.Type("ut");
+        k.Type("tu");
         k.Press(VirtualKeys.Back);
         k.Type("@");
-        Assert.Equal("な゛", k.Showing);
+        Assert.Equal("が", k.Showing);
+    }
+
+    [Theory]
+    [InlineData("@", "゛")]
+    [InlineData("3@", "あ゛")]
+    public static void Jis_SoundMarkWithoutSoundToJoinIsAdded(string keys, string shown)
+    {
+        // 打ち始めの ゛ と、付かない音 (3 = あ) の後の ゛ は、そのまま足す
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type(keys);
+        Assert.Equal(shown, k.Showing);
+    }
+
+    [Fact]
+    public static void Jis_SoundMarkDuringConversionCommitsFirst()
+    {
+        // 変換中の ゛ は、変換を確定してから足す (T = か、Space で変換、@)
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type("t ");
+        var converted = k.Showing;
+        k.Type("@");
+        Assert.Equal(converted, k.Host.Document);
+        Assert.Equal("゛", k.Showing);
     }
 
     [Fact]
