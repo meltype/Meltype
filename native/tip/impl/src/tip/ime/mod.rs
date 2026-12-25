@@ -57,7 +57,7 @@ use crate::protocol::{
 use crate::text::Wide;
 
 use super::attributes::Attribute;
-use super::candidates::{CandidateView, CandidateWindow, parse_color};
+use super::candidates::{CandidateView, CandidateWindow, Place, parse_color};
 use super::guids::STUB_IMPL_STALE;
 use super::keyboard::{self, KeyParam, Reinjector};
 use super::lang_bar::{Button, Owner};
@@ -277,12 +277,21 @@ struct Cookies {
 
 impl Owner for Ime {
     fn mode(&self) -> LanguageMode {
-        let told = match &*self.server.borrow() {
-            Server::Known(known) if known.handling == Handling::Active => Some(known.mode),
-            _ => None,
-        };
-        // 受け持たない間は、IME の開閉 (コンパートメント) のまま
-        told.unwrap_or(if self.open() { LanguageMode::Japanese } else { LanguageMode::Alphanumeric })
+        let open = self.open();
+        match &*self.server.borrow() {
+            Server::Known(known) => match known.handling {
+                Handling::Active => known.mode,
+                // キーをアプリに通すので、IME が開いていても英数
+                Handling::Inactive | Handling::Password => LanguageMode::Alphanumeric,
+            },
+            Server::Unknown => {
+                if open {
+                    LanguageMode::Japanese
+                } else {
+                    LanguageMode::Alphanumeric
+                }
+            }
+        }
     }
 
     fn toggle(&self) {

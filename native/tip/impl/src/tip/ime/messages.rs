@@ -124,9 +124,10 @@ impl Ime {
                 Ok(held) => self.handle_caps_lock(held),
                 Err(e) => log!("CapsLock の知らせを読めません: {e}"),
             },
-            // 受け持たない間はキーを Meltype.exe に送らないので、一時停止が解けたことをキーの応答では知れない (#2675)
+            // 受け持たない間はキーを Meltype.exe に送らないので、一時停止が解けたことをキーの応答では知れない (#2675)。
+            // ショートカットキーで一時停止するとフォーカスが動かないので、受け持っている間も受け取り直してタスクバーの表示を変える
             Message::SettingsChanged => {
-                if !self.secure && !self.active() {
+                if !self.secure {
                     self.sync(Sync::FocusEntered);
                 }
             }

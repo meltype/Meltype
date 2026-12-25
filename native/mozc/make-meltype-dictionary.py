@@ -46,15 +46,15 @@ POS_OF_CLASS = {
 }
 HIRAGANA = re.compile(r"^[ぁ-ゖゝゞー]+$")
 ASCII_LETTER = re.compile(r"[A-Za-z]")
-ASCII_ALNUM = re.compile(r"[A-Za-z0-9]")
-# 英数字とかなが混ざる読み (IgGそがいやく・みとうjr。WordDictionary.IsAsciiKana)。英字の語も入れ、英字を小文字にした読みも入れる
+ASCII = re.compile(r"[!-~]")
+# ASCII とかなが混ざる読み (IgGそがいやく・みとうjr・み=ご。WordDictionary.IsAsciiKana)。英字の語も入れ、英字を小文字にした読みも入れる
 # (Meltype は打った大文字・小文字のまま Mozc に頼み、Mozc は大文字・小文字を区別して引く。WordDictionary.MozcReadings)
 ASCII_KANA = re.compile(r"^[ぁ-ゖゝゞー!-~]+$")
 KANA = re.compile(r"[ぁ-ゖー]")
 
 
 def is_ascii_kana(reading: str) -> bool:
-    return bool(ASCII_KANA.match(reading) and ASCII_ALNUM.search(reading) and KANA.search(reading))
+    return bool(ASCII_KANA.match(reading) and ASCII.search(reading) and KANA.search(reading))
 
 
 def load_merge_ut():

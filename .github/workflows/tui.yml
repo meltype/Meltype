@@ -1,11 +1,11 @@
 # 端末版 (tui/) のビルドとテストを行い、本体・Mozc・Zenzai を同梱した ZIP を Artifacts にアップロードする。
 # 端末版・共通部分の main への変更、手動実行、release.yml (タグ) からの呼び出し時に実行する。
-# 端末版のコードを変更した Pull Request では、ビルドとテストのみを実行する (ZIP は作成しない)。
+# 端末版のコードを変更した Pull Request では、x64 のビルドとテストのみを実行する (arm64 のビルドと ZIP の作成はしない)。
 # リリースへの添付は release.yml で行う。
 name: tui
 
 on:
-  # Core・辞書のみの変更は core.yml のテストと lint.yml の NativeAOT アナライザーで検証するため、このワークフローでは実行しない。
+  # Core・辞書のみの変更は core.yml のテストと windows.yml の NativeAOT アナライザーで検証するため、このワークフローでは実行しない。
   pull_request:
     paths:
       - 'tui/**'
@@ -56,13 +56,12 @@ defaults:
 
 jobs:
   app:
+    # Pull Request では x64 だけビルドする (Free プランの同時実行の枠を空け、ほかの Pull Request の待ち時間を減らすため)。
+    # arm64 でしか出ない破綻は main への push で見つかるので、tui/ を変えた Pull Request で確かめるときは
+    # gh workflow run tui --ref <ブランチ> で手動実行する
     strategy:
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            asset: tty-linux
-          - runner: ubuntu-24.04-arm
-            asset: tty-linux-arm64
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"runner":"ubuntu-24.04","asset":"tty-linux"}]' || '[{"runner":"ubuntu-24.04","asset":"tty-linux"},{"runner":"ubuntu-24.04-arm","asset":"tty-linux-arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
