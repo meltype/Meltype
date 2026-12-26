@@ -66,10 +66,12 @@ fn writes_key_event_with_anchor() {
 
 #[test]
 fn writes_traits() {
-    let field =
-        Field::Read(FieldText { traits: Traits { numeric: true, email: true, ime_context: true, ..Traits::default() }, ..FieldText::default() });
+    let field = Field::Read(FieldText {
+        traits: Traits { numeric: true, email: true, ime_context: true, formula: true, ..Traits::default() },
+        ..FieldText::default()
+    });
     let json = serde_json::to_string(&field).unwrap();
-    assert_eq!(json, r#"{"composing":false,"traits":["Numeric","Email","ImeContext"]}"#);
+    assert_eq!(json, r#"{"composing":false,"traits":["Numeric","Email","ImeContext","Formula"]}"#);
 }
 
 #[test]

@@ -230,6 +230,8 @@ public enum ImeTrait
     /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
     /// </summary>
     ImeContext,
+    /// <summary>数式の入力欄 (TSF の IS_FORMULA・IS_FORMULA_NUMBER)。受け持ったまま英数で始める (Features/FormulaFields)。</summary>
+    Formula,
 }
 
 /// <summary>UI Automation で調べたフォーカスのある要素 (Windows)。</summary>

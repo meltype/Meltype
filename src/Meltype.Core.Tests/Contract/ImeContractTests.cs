@@ -731,6 +731,45 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void FormulaField_StartsAlphanumericButStillSwitchesToJapanese()
+    {
+        // 数式欄は受け持ったまま英数で始め、関数名・変数をそのまま入れる。半角/全角 で日本語も打て、出たら入る前の日本語に戻す
+        var front = new Front { InputMethod = InputMode.Tsf };
+        front.Type("ka\n");
+        front.Traits.Add("Formula");
+        var entered = front.Event("CaretMoved", extra: Entered);
+        Assert.True(Active(entered) && !Japanese(entered), "数式欄は受け持ったまま英数\n" + front.Trace);
+        front.Type("sin");
+        Assert.Equal("かsin", front.Document, front.Trace);
+        front.Key(ToggleShortcut.Hankaku);
+        front.Type("ka");
+        Assert.Equal("か", front.Composition["t1"], "数式の中でも日本語に切り替えられる\n" + front.Trace);
+        front.Key('\n');
+        front.Key(ToggleShortcut.Hankaku);
+        front.Type("a");
+        Assert.Equal("かsinかa", front.Document, front.Trace);
+        front.Traits.Clear();
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "数式欄を出たら日本語に戻す\n" + front.Trace);
+        front.Type("ka\n");
+        Assert.Equal("かsinかaか", front.Document, front.Trace);
+
+        // 英数で入ったときは、出ても英数のまま
+        var direct = new Front { InputMethod = InputMode.Tsf };
+        direct.Key(ToggleShortcut.Hankaku);
+        direct.Traits.Add("Formula");
+        direct.Event("CaretMoved", extra: Entered);
+        direct.Traits.Clear();
+        Assert.True(!Japanese(direct.Event("CaretMoved", extra: Entered)), "英数から入った数式欄を出ても英数\n" + direct.Trace);
+
+        // 最初の出来事が数式欄でも、英数を表示する
+        var first = new Front { InputMethod = InputMode.Tsf };
+        first.Traits.Add("Formula");
+        Assert.True(!Japanese(first.Event("CaretMoved", extra: Entered)), "打つ前から英数を表示\n" + first.Trace);
+        first.Type("a");
+        Assert.Equal("a", first.Document, first.Trace);
+    }
+
+    [Fact]
     public static void Password_PassesKeysWithoutCreatingASession()
     {
         foreach (var traits in new string[][] { ["Password"], ["Password", "Private"], ["Terminal", "Password"] })

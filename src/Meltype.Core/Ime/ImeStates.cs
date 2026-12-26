@@ -20,7 +20,8 @@ internal static class ImeStates
         // ゲームのチャット欄は、OS の IME が閉じていても日本語で始める (GameChat と同じ)
         open = ImeFields.IsGameChat(field) || open && !game;
         // 最初のキーを打つ前でも、コードの行では IME を開いたまま英数を表示する (#1674)。
-        var japanese = active && open && (field is null || !CodeLines.StartsInCode(field, settings));
+        // 数式欄も開いたまま英数を表示する (最初のキーで FormulaFields が英数にし、出たら日本語に戻すので、OS の IME は閉じない)
+        var japanese = active && open && !ImeFields.IsFormula(field) && (field is null || !CodeLines.StartsInCode(field, settings));
         return new()
         {
             HandlesInput = active,
