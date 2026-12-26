@@ -40,3 +40,15 @@
 したいすねえ	CLASS INTERJECTION	READING したいすねえ
 # saigonoyousonoato が 最後のよう|その後 に区切られていた (#3414)
 要素の後	CLASS NOUN	READING ようそのあと
+# 3連符 が 3臉譜 になっていた (Mozc は 連符 を知っている)
+連符	CLASS NOUN	READING れんぷ
+# この音か と読み違えて 音かが長い になっていた
+音価	CLASS NOUN	READING おんか
+# 音楽理論の 強進行 (domain-music-theory.txt) が 今日進行 に勝つので、今日 の後に続く形を残す
+今日進行中	CLASS NOUN	READING きょうしんこうちゅう
+今日進行する	CLASS NOUN	READING きょうしんこうする
+# キリスト教進行・仏教進行 になっていた
+キリスト教信仰	CLASS NOUN	READING きりすときょうしんこう
+仏教信仰	CLASS NOUN	READING ぶっきょうしんこう
+# 音楽理論の 長二度 (domain-music-theory.txt) が 超二度 に勝ち、長二度身 になる
+超二度見	CLASS NOUN	READING ちょうにどみ

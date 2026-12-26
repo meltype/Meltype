@@ -1,0 +1,74 @@
+# Meltype 分野の辞書: 音楽理論の用語 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 和声・終止・旋法・調・対位法・拍子・記譜の用語のうち、普段の文と読みが同じになる語を手で書いた (強進行 と キリスト教信仰、短二度 と 簡単にどうぞ)。
+# 普段の語の変換を変えないように RARE を付け、前後の語から選ぶときは dictionaries/special/contexts.txt に書く。
+# ほかの用語は、Zenzai の答えで置き換わらないように dictionaries/special/zenzai-guesses-wrong.txt に入れる。
+# 次の語は、普段の文を壊すので入れない: 変終止 (編集した)、3拍子 (3秒したら。助詞の付いた 3拍子の などは入れる)、反行 (犯行に使われた)、ワルツ (変わるつもり)。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)
+# 進行
+丸サ	CLASS NOUN	READING まるさ RARE
+強進行	CLASS NOUN	READING きょうしんこう RARE
+# 終止
+全終止	CLASS NOUN	READING ぜんしゅうし RARE
+半終止	CLASS NOUN	READING はんしゅうし RARE
+終止音	CLASS NOUN	READING しゅうしおん RARE
+# 和音・和声
+属九	CLASS NOUN	READING ぞくく RARE	READING ぞくきゅう RARE
+減七	CLASS NOUN	READING げんしち RARE
+短七	CLASS NOUN	READING たんしち RARE
+長七	CLASS NOUN	READING ちょうしち RARE
+和音	CLASS NOUN	READING わおん RARE
+下属和音	CLASS NOUN	READING かぞくわおん RARE
+付加音	CLASS NOUN	READING ふかおん RARE
+転回形	CLASS NOUN	READING てんかいけい RARE
+サスツー	CLASS NOUN	READING さすつー RARE
+# 非和声音・音階の中の音
+繋留音	CLASS NOUN	READING けいりゅうおん RARE
+逸音	CLASS NOUN	READING いつおん RARE
+下属音	CLASS NOUN	READING かぞくおん RARE
+上主音	CLASS NOUN	READING じょうしゅおん RARE
+上中音	CLASS NOUN	READING じょうちゅうおん RARE
+下主音	CLASS NOUN	READING かしゅおん RARE
+# 音階・旋法
+ニロ抜き	CLASS NOUN	READING にろぬき RARE
+固定ド	CLASS NOUN	READING こていど RARE
+階名唱	CLASS NOUN	READING かいめいしょう RARE
+音組織	CLASS NOUN	READING おんそしき RARE
+# 調・転調
+# 下属調 は Mozc の辞書にあるので mozc.data に入らない。RARE を外して読み全体の候補に出す (最初の候補は 家族長 のまま)。文の中の 下属調に などは zenzai-guesses-wrong.txt
+下属調	CLASS NOUN	READING かぞくちょう
+同名調	CLASS NOUN	READING どうめいちょう RARE
+関係調	CLASS NOUN	READING かんけいちょう RARE
+移旋	CLASS NOUN	READING いせん RARE
+移調奏	CLASS NOUN	READING いちょうそう RARE
+# 音程・音律
+増一度	CLASS NOUN	READING ぞういちど RARE
+長二度	CLASS NOUN	READING ちょうにど RARE
+短二度	CLASS NOUN	READING たんにど RARE
+減五度	CLASS NOUN	READING げんごど RARE
+増五度	CLASS NOUN	READING ぞうごど RARE
+短九度	CLASS NOUN	READING たんきゅうど RARE
+複音程	CLASS NOUN	READING ふくおんてい RARE
+四分音	CLASS NOUN	READING しぶんおん RARE	READING しぶおん RARE
+# 対位法・楽式
+対旋律	CLASS NOUN	READING たいせんりつ RARE
+答唱	CLASS NOUN	READING とうしょう RARE
+反行形	CLASS NOUN	READING はんこうけい RARE
+逆行形	CLASS NOUN	READING ぎゃっこうけい RARE
+並行五度	CLASS NOUN	READING へいこうごど RARE
+並行八度	CLASS NOUN	READING へいこうはちど RARE
+# 拍子・リズム・音符
+切分音	CLASS NOUN	READING せつぶんおん RARE
+# 楽典・記譜・演奏
+顫音	CLASS NOUN	READING せんおん RARE
+# 編曲のハモり
+主旋	CLASS NOUN	READING しゅせん RARE
+字ハモ	CLASS NOUN	READING じはも RARE
+上ハモ	CLASS NOUN	READING うえはも RARE
+下ハモ	CLASS NOUN	READING したはも RARE
+# 数字の後の わおん・わるつ は日英の判定で WAON・war になる。zenzai-guesses-wrong.txt に書くだけでは直らなかったので、ここにも書く
+3和音	CLASS NOUN	READING 3わおん
+4和音	CLASS NOUN	READING 4わおん
+7の和音	CLASS NOUN	READING 7のわおん
+9の和音	CLASS NOUN	READING 9のわおん
+3拍子のワルツ	CLASS NOUN	READING 3びょうしのわるつ
