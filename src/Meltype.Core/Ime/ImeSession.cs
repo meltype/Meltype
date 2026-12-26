@@ -15,10 +15,11 @@ internal static class ImeSession
     /// <summary>
     /// 出来事を処理するミドルウェア。登録順に呼ぶ。並びの理由:
     /// 貼り付けは、Alt・モードのキーより前 (それらが処理を終えた出来事の確定も、貼り付けで入れる)。キーの正規化は、キーを読むミドルウェアより前。
+    /// 実行ダイアログは、モードのキーより前 (入ったときのキーで切り替える前のモードを、戻す先として覚える)。
     /// </summary>
     internal static readonly SessionPipeline<SessionCore> Pipeline = new(
     [
-        new GameChat(), new PasteCommits(), new KeyNormalization(), new AltKeys(), new ModeKeys(),
+        new GameChat(), new RunDialog(), new PasteCommits(), new KeyNormalization(), new AltKeys(), new ModeKeys(),
         new CharacterPassThrough(), new ComposeKeyFacts(), new CodeLineKeys(), new SigilWords(),
     ], SessionCore.Dispatch);
 

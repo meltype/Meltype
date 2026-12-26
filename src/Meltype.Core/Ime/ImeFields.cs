@@ -59,6 +59,12 @@ internal static class ImeFields
     internal static bool IsGameApp(ImeField? field) => field?.Traits.Contains(ImeTrait.Game) == true;
 
     /// <summary>
+    /// 前面のウィンドウが、shell32 の「ファイル名を指定して実行」のダイアログ (Windows。ImeTrait.RunDialog)。英数で始め、離れたら入る前のモードに戻す (<see cref="Features.RunDialog"/>)。
+    /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
+    /// </summary>
+    public static bool IsRunDialog(ImeField? field) => field?.Traits.Contains(ImeTrait.RunDialog) == true;
+
+    /// <summary>
     /// 入力欄に入ったことを、入力モードの表示で知らせるか。OS のシェルの画面 (GNOME のアプリ一覧の検索欄など) は、
     /// 開くアニメーションの途中のキャレットの位置しか知らせてこないので、入ったときは出さない。
     /// </summary>

@@ -428,6 +428,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         var traits = new List<ImeTrait>();
         if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
         if (_imeContext) traits.Add(ImeTrait.ImeContext);
+        if (ForegroundTracker.IsRunDialog(app.Window)) traits.Add(ImeTrait.RunDialog);
         // 未確認の欄にはまだ安全に送れない。「入力欄ではない」だけではアプリ別設定やゲームのチャット欄などが受け持つ。
         ImeField Unconfirmed() => new() { Traits = [.. traits, ImeTrait.Unreachable], App = process, Composing = _composing };
         var text = inspector.CanCaptureWaiting(out var focus);
