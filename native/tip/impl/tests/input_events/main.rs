@@ -34,7 +34,7 @@ use windows::Win32::System::Pipes::{
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ACTIVATE_KEYBOARD_LAYOUT_FLAGS, LoadKeyboardLayoutW, SetFocus as SetWindowFocus, VK_NUMPAD5, VK_SPACE,
+    ACTIVATE_KEYBOARD_LAYOUT_FLAGS, LoadKeyboardLayoutW, SetFocus as SetWindowFocus, VK_NUMPAD5, VK_RETURN, VK_SPACE,
 };
 use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::{
