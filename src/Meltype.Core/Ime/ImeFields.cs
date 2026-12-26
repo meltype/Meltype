@@ -7,7 +7,7 @@ using Meltype.Config;
 namespace Meltype.Ime;
 
 /// <summary>入力欄の性質 (パスワード欄・ターミナル・学習しない欄・ゲーム) と、入力を受け持つか。</summary>
-internal static class ImeFields
+public static class ImeFields
 {
     /// <summary>
     /// パスワード欄か。

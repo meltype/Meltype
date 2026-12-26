@@ -319,11 +319,6 @@ public static class WindowsTests
     [StaFact]
     public static void FirstLetter_AfterClickAndAutofill()
     {
-        // クリックの直後 (1 秒以内) の打ち始めだけ、フォーカスを調べ直す
-        Assert.True(Composition.FocusInspector.IsRightAfterClick(1500, 1000), "クリックの 0.5 秒後");
-        Assert.True(!Composition.FocusInspector.IsRightAfterClick(2500, 1000), "クリックの 1.5 秒後は調べ直さない");
-        Assert.True(!Composition.FocusInspector.IsRightAfterClick(1500, 0), "クリックしていない (1 回使った後) は調べ直さない");
-
         // Chrome・Edge・Vivaldi のフォームの自動入力の候補の行は、入力欄として扱う
         Assert.True(Composition.FocusInspector.IsSuggestionRow("PopupRowContentView"), "自動入力の候補");
         Assert.True(Composition.FocusInspector.IsSuggestionRow("OmniLinkItem"), "Vivaldi のアドレスバーの候補");

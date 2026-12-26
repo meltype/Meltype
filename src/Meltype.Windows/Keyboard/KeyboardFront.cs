@@ -37,26 +37,22 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private readonly ImeHost _host;
     private readonly Func<string?> _otherTipVersion;
     private readonly System.Threading.Timer _pollTimer;
-    private readonly object _gate = new();
-    private readonly Queue<Input> _queue = new();
+    private readonly InputLane<Input, FieldFacts> _lane;
     // 押している物理キー (自動の繰り返しを見分ける)。フックのスレッドだけが使う
     private readonly HashSet<int> _held = [];
-    // 本体が使った押下 (離したこともアプリに通さない)。_gate で守る
+    // 本体が使った押下 (離したこともアプリに通さない)。_lane.Gate で守る
     private readonly HashSet<int> _consumed = [];
-    // 並んでいるキー・クリックの数と、UI スレッドで処理しているか (どちらかなら、後のキー・クリックも並べる)。_gate で守る。
-    // アプリに通した入力の知らせ (Caret) は順番どおりに本体に送るが、後のキーを並ばせない
-    private int _waiting;
-    private bool _busy;
-    // UI スレッドが _queue から取り出して処理している入力 (処理を終えるまで、アプリに送り直していない)。_gate で守る
-    private Input? _processing;
     private volatile bool _composing;
     private volatile ImeState _state;
     // 押下を本体に送った左右の Alt (ImeCapture.AltKeys) と、押している間にほかのキー・マウスのボタンを押したか。フックのスレッドだけが使う
     private int _alt;
     private bool _altInterrupted;
+    // 本体の状態を古くする出来事 (フォーカスの移動・IME の入力コンテキスト・設定) の回数と、いまの状態を本体に聞き始めたときの回数。
+    // 入力欄を調べ終わるのを待っている間にもフォーカスは移るので、受け取った後も古いままかを回数で見分ける
+    private int _changes = 1;
+    private int _stateChanges;
     // フォーカスが移ってから、本体の状態をまだ受け取っていない (その間は、入力欄にフォーカスがあればキーを本体に聞く)
-    private volatile bool _stale = true;
-    private int _pumpScheduled;
+    private bool Stale => Volatile.Read(ref _changes) != Volatile.Read(ref _stateChanges);
     private int _polling;
     // 前面のウィンドウに IME の入力コンテキストが結び付いているか (PollSystemIme が読む。ImeTrait.ImeContext)
     private volatile bool _imeContext;
@@ -75,6 +71,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         public bool Waits => Caret is null && !Notice;
     }
 
+    /// <summary>本体に送る入力欄の事実と、調べ始めたときの <see cref="_changes"/>。Field が null なら事実を送らない。</summary>
+    private readonly record struct FieldFacts(ImeField? Field, int Changes);
+
     /// <param name="createHost">入力の本体を作る (設定は本体に渡す。フロントは読まない)。</param>
     /// <param name="otherTipVersion">登録済みの、別のビルドの Meltype IME の版 (<see cref="IImeEnvironment.OtherTipVersion"/>)。</param>
     public KeyboardFront(Control invoker, CompositionService composition, Func<IImeEnvironment, ImeHost> createHost, Func<string?> otherTipVersion)
@@ -83,6 +82,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         _composition = composition;
         _otherTipVersion = otherTipVersion;
         _host = createHost(this);
+        _lane = new(TryPost, input => input.Waits, GatherAsync, Process, OnInputFailed);
         _state = new ImeState { Capture = new ImeCapture() };
         composition.Focus.TreatsWindowAsTextInput = () => WindowInputApps.Contains(_foreground.Current.ProcessName);
         composition.Focus.ForegroundProcessName = () => _foreground.Current.ProcessName;
@@ -91,12 +91,12 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             // 変換を始めたときに読んだ入力欄でなく、移った先の入力欄で判断する
             _fieldAtComposition = null;
-            if (_composing && !Send(new ImeEvent.StateRequested(), apply: false).State.HandlesInput) Abandon();
+            if (_composing && !Send(new ImeEvent.StateRequested(), LatestFacts(), apply: false).State.HandlesInput) Abandon();
         });
         // 変換の答えで作り直すのは、このフロントの変換中の表示だけ (Meltype IME で打っているときの答えでは何もしない)
         composition.ConversionReady += () => Post(() =>
         {
-            if (_composing) Send(new ImeEvent.ConversionFinished());
+            if (_composing) Send(new ImeEvent.ConversionFinished(), LatestFacts());
         });
         _pollTimer = new System.Threading.Timer(_ => PollSystemIme(), null, PollMs, PollMs);
     }
@@ -133,7 +133,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         // 管理者として動くアプリには送り直した解放が届かない (UIPI) ので、知らせずにそのまま通す
         var alt = e.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu;
         var state = _state;
-        var announce = alt && e.IsDown && !repeat && state.HandlesInput && !_stale && state.Capture.AltKeys && ForegroundTracker.CanSendInputTo(_foreground.Current);
+        var announce = alt && e.IsDown && !repeat && state.HandlesInput && !Stale && state.Capture.AltKeys && ForegroundTracker.CanSendInputTo(_foreground.Current);
         if (announce)
         {
             _alt = e.Vk;
@@ -141,10 +141,10 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         }
         var altRelease = alt && e.IsUp && _alt == e.Vk;
         if (altRelease) _alt = 0;
-        lock (_gate)
+        lock (_lane.Gate)
         {
             if (altRelease) return Enqueue(input with { AltRelease = new ImeKeyRelease(e.Vk, _altInterrupted) });
-            if (_waiting > 0 || _busy || _composing) return Enqueue(input);
+            if (_lane.Holding || _composing) return Enqueue(input);
             if (e.IsUp) return UpOutside(e);
             if (announce)
             {
@@ -163,9 +163,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         var down = e.Message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN;
         if (down && _alt != 0) _altInterrupted = true;
-        lock (_gate)
+        lock (_lane.Gate)
         {
-            if (_waiting > 0 || _busy || _composing) return Enqueue(new Input(Mouse: e));
+            if (_lane.Holding || _composing) return Enqueue(new Input(Mouse: e));
             if (!down) return false;
             _composition.Focus.NoteClick();
             _composition.Focus.Invalidate();
@@ -180,19 +180,19 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     /// </summary>
     public void OnForegroundChanged(IntPtr window)
     {
-        _stale = true;
+        Interlocked.Increment(ref _changes);
         _foreground.Refresh(window);
         Abandon();
     }
 
-    /// <summary>同じウィンドウの中で、フォーカスが別の要素に移った。</summary>
     /// <summary>入力欄に入った (FocusInspector のスレッドから呼ばれる)。</summary>
-    public void OnTextInputEntered() => Post(() => Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true })));
+    public void OnTextInputEntered() => Enqueue(new Input(Caret: new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true }));
 
+    /// <summary>同じウィンドウの中で、フォーカスが別の要素に移った。</summary>
     public void OnFocusChanged()
     {
-        _stale = true;
-        lock (_gate) Enqueue(new Input(Caret: new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }));
+        Interlocked.Increment(ref _changes);
+        Enqueue(new Input(Caret: new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }));
     }
 
     // 受け取るキーか。本体の状態 (capture) どおりにする。ただし、フォーカスが移ってから本体の状態をまだ受け取っていないときと、
@@ -204,7 +204,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         var state = _state;
         var mods = (key.Shift ? (int)ShortcutModifiers.Shift : 0) | (key.Ctrl ? (int)ShortcutModifiers.Control : 0) |
             (key.Alt ? (int)ShortcutModifiers.Alt : 0) | (key.Command ? (int)ShortcutModifiers.Win : 0);
-        if (state.HandlesInput && !_stale)
+        if (state.HandlesInput && !Stale)
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
             // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
@@ -212,7 +212,11 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
                 key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii;
         }
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
-        return _stale || TextFocusRechecked();
+        var app = _foreground.Current;
+        // 本体は、チャット欄の開いていないゲームでは受け持たない。聞くとキーを止めてから送り直すことになり、操作のキーが遅れる
+        if (ImeFields.IsGame(new ImeField { Traits = AppTraits(app) })) return false;
+        // 調べ直しは、フォーカスが移ったと分かっているときも頼む (その後にクリックで別の欄へ移り、通知がまだ届いていないことがある)
+        return _composition.Focus.BeginRecheck(RechecksStaleFocus(app.ProcessName)) || Stale;
     }
 
     // 並んでいないときに離したキー。本体が使った押下なら、離したこともアプリに通さない
@@ -224,17 +228,14 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
 
     private bool Enqueue(Input input)
     {
-        _queue.Enqueue(input);
-        if (input.Waits) _waiting++;
-        if (_invoker.IsHandleCreated && !_invoker.IsDisposed && Interlocked.Exchange(ref _pumpScheduled, 1) == 0)
-            _invoker.BeginInvoke(Pump);
+        _lane.Enqueue(input);
         return true;
     }
 
     private ImeKey KeyOf(KeyEvent e, bool repeat)
     {
         bool shift, ctrl, alt, command;
-        lock (_gate)
+        lock (_lane.Gate)
         {
             shift = IsDown(VirtualKeys.LShift) || IsDown(VirtualKeys.RShift);
             ctrl = IsDown(VirtualKeys.LControl) || IsDown(VirtualKeys.RControl);
@@ -250,62 +251,51 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
 
     // ---- UI スレッド ----
 
-    private void Pump()
+    /// <summary>
+    /// 入力の処理に要る入力欄の事実。変換中の文字は Meltype の変換ボックスにあり、アプリの入力欄の文字は変わらないので、変換を始めたときに調べたものを使う。
+    /// </summary>
+    private async Task<FieldFacts> GatherAsync(Input input, Input? next)
     {
-        Volatile.Write(ref _pumpScheduled, 0);
-        while (true)
-        {
-            Input input;
-            bool caretFollows;
-            lock (_gate)
-            {
-                if (!_queue.TryDequeue(out input))
-                {
-                    _busy = false;
-                    return;
-                }
-                _busy = input.Waits;
-                if (_busy) _waiting--;
-                caretFollows = _queue.TryPeek(out var next) && next.Caret is not null;
-                _processing = input;
-            }
-            try
-            {
-                Process(input, caretFollows);
-            }
-            catch (Exception ex)
-            {
-                // 状態を捨てないと、次の打鍵でも同じ例外が起きて英字しか入力できなくなる
-                Log.Error($"Meltype キーボードで例外が起きたので入力をリセットしました: {ex}");
-                _host.CloseAll();
-                _composing = false;
-                _composition.Hide();
-                ReplayQueued();
-            }
-            finally
-            {
-                lock (_gate) _processing = null;
-            }
-        }
+        // 離しただけのキーと、アプリに通した Alt の知らせには要らない
+        if (input is { Event: null, AltRelease: null, Caret: null, Mouse: null } or { Notice: true }) return default;
+        // クリックの確定は変換中のときだけ意味があり、クリックで移る前の入力欄を調べ直しても使わない
+        if (_composing || input.Mouse is not null) return LatestFacts();
+        // 続いたキャレットの動きは、最後の 1 回だけ調べる (途中はキーの情報だけ送る)。入力欄に入った知らせは、入力モードの表示に入力欄の事実が要る
+        if (input.Caret is { FocusEntered: false } && next?.Caret is not null) return default;
+        var changes = Volatile.Read(ref _changes);
+        _fieldAtComposition = Facts(await _composition.Focus.SurveyAsync());
+        return new(_fieldAtComposition, changes);
     }
 
-    /// <param name="caretFollows">次もキャレットの動き。入力欄を読むのは、続いた動きの最後の 1 回だけでよい (途中はキーの情報だけ送る)。</param>
-    private void Process(Input input, bool caretFollows)
+    private void OnInputFailed(Exception ex, List<Input> pending)
+    {
+        // 状態を捨てないと、次の打鍵でも同じ例外が起きて英字しか入力できなくなる
+        Log.Error($"Meltype キーボードで例外が起きたので入力をリセットしました: {ex}");
+        _host.CloseAll();
+        _composing = false;
+        _composition.Hide();
+        Replay(pending);
+    }
+
+    private void Process(Input input, FieldFacts facts)
     {
         if (input.Caret is { } caret)
         {
-            Send(new ImeEvent.CaretMoved(caret), readField: !caretFollows);
+            var moved = new ImeEvent.CaretMoved(caret);
+            // 事実の無い応答は、入力欄でない所でも受け持つことになるので使わない (すぐ後の知らせの応答を使う)
+            if (facts.Field is null) _host.Handle(moved with { Instance = Instance });
+            else Send(moved, facts);
             return;
         }
         if (input.Notice && input.Event is { } pressed)
         {
-            Send(new ImeEvent.KeyPressed(pressed), readField: false);
+            Send(new ImeEvent.KeyPressed(pressed), new(null, Volatile.Read(ref _stateChanges)));
             return;
         }
         if (input.Key is { } release && input.AltRelease is { } alt)
         {
             // 単独押しで切り替えたら、メニューバーに移らないよう、何もしないキー (0xE8、割り当てなし) のあとに送り直す
-            if (Send(new ImeEvent.KeyReleased(alt)).Result.Consumed && _injector.Inject(MaskedAltRelease(release))) return;
+            if (Send(new ImeEvent.KeyReleased(alt), facts).Result.Consumed && _injector.Inject(MaskedAltRelease(release))) return;
             _composition.Replay(release);
             return;
         }
@@ -315,7 +305,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             {
                 _composition.Focus.NoteClick();
                 _composition.Focus.Invalidate();
-                Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0 }));
+                Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0 }), facts);
             }
             CompositionService.Replay(mouse);
             return;
@@ -325,11 +315,11 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             // 離したキーは押下に合わせる (本体が使った押下なら、離したこともアプリに通さない)
             bool consumed;
-            lock (_gate) consumed = _consumed.Remove(e.PhysicalId);
+            lock (_lane.Gate) consumed = _consumed.Remove(e.PhysicalId);
             if (!consumed) _composition.Replay(e);
             return;
         }
-        var output = Send(new ImeEvent.KeyPressed(key));
+        var output = Send(new ImeEvent.KeyPressed(key), facts);
         // Shift・Ctrl は、本体が使った押下もアプリに通す。止めた押下は GetAsyncKeyState に表れないので、通さないと
         // 押したまま打った後のキー (変換中の Shift + ←) が修飾キーなしになる (#2118)。
         // Alt・Win は押して離すだけでメニューやスタートを開くので通さない (Shift・Ctrl の単独押しは下で防ぐ)
@@ -341,7 +331,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         // 修飾キーは、本体が使った押下でも離したことはアプリに通す。押下がアプリに届いたあとの自動の繰り返し
         // (変換ボックスを出す前から押していた Shift など) を本体が使うと、離したことを止めたときアプリと OS では押したままになり、
         // 打つ文字もクリックもすべて Shift 付きになる。押していないキーを離しても何も起きない
-        if (!VirtualKeys.IsModifier(e.Vk)) lock (_gate) _consumed.Add(e.PhysicalId);
+        if (!VirtualKeys.IsModifier(e.Vk)) lock (_lane.Gate) _consumed.Add(e.PhysicalId);
         // 修飾キーと一緒に押したキーを使うと、アプリには修飾キーだけを押して離したように見える。Alt・Win ではメニューに移り
         // (US 配列の Alt + ` など)、Shift・Ctrl では単独押しに割り当てた機能が動く (JetBrains の IDE の Shift 2 回で Search Everywhere、
         // 変換中の Shift + ← を 2 回など) ので、何もしないキー (0xE8、割り当てなし) を送る
@@ -349,12 +339,12 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     }
 
     /// <summary>出来事を送り、返ってきた確定・表示・入力モードを反映する。</summary>
-    private ImeOutput Send(ImeEvent e, bool apply = true, bool readField = true)
+    private ImeOutput Send(ImeEvent e, FieldFacts facts, bool apply = true)
     {
-        var output = _host.Handle(e with { Instance = Instance, Field = readField ? Field() : null });
+        var output = _host.Handle(e with { Instance = Instance, Field = facts.Field });
         var wasMode = _state.LanguageMode;
         _state = output.State;
-        _stale = false;
+        Volatile.Write(ref _stateChanges, facts.Changes);
         if (apply)
         {
             foreach (var edit in output.Result.Commits) Commit(edit);
@@ -406,50 +396,56 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     ];
 
     /// <summary>
-    /// 入力欄の事実。フォーカスを調べている最中なら、調べ終わるのを少し待つ。入力欄の文字は、UI Automation で読めたときだけ。
-    /// 管理者として動くアプリ (UIPI) には SendInput が届かず、Meltype 自身の画面 (横取りしない所) には送らないので、文字を送れない所とする。
+    /// 今までに調べ終えている事実 (列に並べない出来事用)。調べ終えていなければ文字を送れない所とし、状態は古いままにする (次のキーで調べて聞き直す)。
     /// </summary>
-    private ImeField Field()
+    private FieldFacts LatestFacts()
     {
-        // 変換中の文字は Meltype の変換ボックスにあり、アプリの入力欄の文字は変わらないので、変換を始めたときに読んだものを使う
-        if (_composing && _fieldAtComposition is { } atComposition) return atComposition with { Composing = true };
-        _fieldAtComposition = ReadFacts();
-        return _fieldAtComposition;
+        if (_composing && _fieldAtComposition is { } atComposition) return new(atComposition with { Composing = true }, Volatile.Read(ref _changes));
+        var changes = Volatile.Read(ref _changes);
+        var app = _foreground.Current;
+        return _composition.Focus is { Resolved: true, Current: var focus } ? new(Facts(new(focus, new(), app.Window)), changes)
+            : new(Unconfirmed(app), Volatile.Read(ref _stateChanges));
     }
 
     private ImeField? _fieldAtComposition;
 
-    private ImeField ReadFacts()
+    /// <summary>前面のアプリから分かる入力欄の性質 (フックのスレッドからも呼ぶ)。</summary>
+    private List<ImeTrait> AppTraits(Meltype.Input.AppInfo app)
     {
-        var app = _foreground.Current;
-        var inspector = _composition.Focus;
-        var process = app.ProcessName.Length > 0 ? app.ProcessName : null;
-        // フォーカスの確認を待つ間も、IME コンテキストによるゲームの入力モードは維持する。
         var traits = new List<ImeTrait>();
         if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
         if (_imeContext) traits.Add(ImeTrait.ImeContext);
-        // 未確認の欄にはまだ安全に送れない。「入力欄ではない」だけではアプリ別設定やゲームのチャット欄などが受け持つ。
-        ImeField Unconfirmed() => new() { Traits = [.. traits, ImeTrait.Unreachable], App = process, Composing = _composing };
-        var text = inspector.CanCaptureWaiting(out var focus);
-        if (focus is null) return Unconfirmed();
-        var (before, after, selection) = inspector.ReadField(50);
-        var title = KeyText.WindowTitle(app.Window);
-        var windowClass = WindowClass(app.Window);
-        // 周辺の文字を読んでいる間に別の欄へ移ったら、元の欄の判定も読んだ文字も使わない。
-        if (!inspector.IsCurrent(focus)) return Unconfirmed();
+        return traits;
+    }
+
+    /// <summary>まだ調べていない欄。安全に送れないが、ゲームの入力モードは維持するので、アプリから分かる性質は送る。</summary>
+    private ImeField Unconfirmed(Meltype.Input.AppInfo app) => new() { Traits = [.. AppTraits(app), ImeTrait.Unreachable], App = ProcessOf(app), Composing = _composing };
+
+    private static string? ProcessOf(Meltype.Input.AppInfo app) => app.ProcessName.Length > 0 ? app.ProcessName : null;
+
+    /// <summary>
+    /// 調べた結果から作る入力欄の事実。管理者として動くアプリ (UIPI) には SendInput が届かず、Meltype 自身の画面 (横取りしない所) には送らないので、文字を送れない所とする。
+    /// </summary>
+    private ImeField Facts(FocusSurvey survey)
+    {
+        var (focus, text, foreground) = survey;
+        var app = _foreground.Current;
+        // 調べ終わってから別のウィンドウに移ったら、元の欄の判定も読んだ文字も使わない
+        if (app.Window != foreground) return Unconfirmed(app);
+        var traits = AppTraits(app);
         if (focus.IsPassword) traits.Add(ImeTrait.Password);
-        if (!text) traits.Add(ImeTrait.NonText);
+        if (!focus.IsTextInput) traits.Add(ImeTrait.NonText);
         if (app.Window == IntPtr.Zero || app.IsOwnProcess || !ForegroundTracker.CanSendInputTo(app) || app.DropsTypedText) traits.Add(ImeTrait.Unreachable);
         if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
         return new ImeField
         {
-            Before = before,
-            After = after,
-            Selection = selection is { Length: > 0 } ? selection : null,
+            Before = text.Before,
+            After = text.After,
+            Selection = text.Selection is { Length: > 0 } selection ? selection : null,
             Composing = _composing,
-            App = process,
-            Title = title,
-            WindowClass = windowClass,
+            App = ProcessOf(app),
+            Title = KeyText.WindowTitle(app.Window),
+            WindowClass = WindowClass(app.Window),
             Element = new ImeElement(focus.Name, focus.ClassName),
             Traits = traits,
         };
@@ -458,22 +454,17 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     /// <summary>入れる先が無くなった: 変換中の文字を捨て、並んでいた入力をそのままアプリに通す。</summary>
     private void Abandon() => Post(() =>
     {
-        if (_composing) Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }), apply: false);
+        if (_composing) Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }), LatestFacts(), apply: false);
         _composing = false;
         _composition.Hide();
         ReplayQueued();
     });
 
-    private void ReplayQueued()
+    private void ReplayQueued() => Replay(_lane.Flush());
+
+    private void Replay(List<Input> inputs)
     {
-        List<Input> inputs;
-        lock (_gate)
-        {
-            inputs = [.. _queue];
-            _queue.Clear();
-            _waiting = 0;
-            _consumed.Clear();
-        }
+        lock (_lane.Gate) _consumed.Clear();
         foreach (var input in inputs)
         {
             if (input.Key is { } key) _composition.Replay(key);
@@ -481,14 +472,17 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         }
     }
 
-    private void Post(Action action)
+    private void Post(Action action) => TryPost(() =>
     {
-        if (!_invoker.IsHandleCreated || _invoker.IsDisposed) return;
-        _invoker.BeginInvoke(() =>
-        {
-            try { action(); }
-            catch (Exception ex) { Log.Error($"Meltype キーボードで例外: {ex}"); }
-        });
+        try { action(); }
+        catch (Exception ex) { Log.Error($"Meltype キーボードで例外: {ex}"); }
+    });
+
+    private bool TryPost(Action action)
+    {
+        if (!_invoker.IsHandleCreated || _invoker.IsDisposed) return false;
+        _invoker.BeginInvoke(action);
+        return true;
     }
 
     // ---- 入力欄にフォーカスがあるか (フックのスレッド) ----
@@ -507,27 +501,12 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     internal static bool RechecksStaleFocus(string? processName) =>
         processName is not null && (Browsers.Contains(processName) || WindowInputApps.Contains(processName));
 
-    /// <summary>
-    /// 入力欄でないと分かっている所で打ったが、調べ直したら入力欄 (パスワード以外) だった: 通知が来ないまま入力欄に移っていた (ブラウザーのタブの切り替え: #364)。
-    /// クリックの直後に打ち始めたときも、クリックで移るはずのフォーカスがまだ前の場所のまま調べ終わっていることがあるので、調べ直して最大 100 ms 待つ。
-    /// </summary>
-    private bool TextFocusRechecked()
-    {
-        var focus = _composition.Focus;
-        if (RechecksStaleFocus(_foreground.Current.ProcessName) && focus.RecheckStale()) return true;
-        var capture = focus.RecheckAfterClick(out var waited);
-        if (waited >= 0) Log.Info($"クリック直後の打ち始め: フォーカスを調べ直した ({waited} ms) → {(capture ? "入力欄なので本体に聞く" : "入力欄ではない")}");
-        return capture;
-    }
-
     // GetAsyncKeyState はフックが止めた押下・解放を反映しない。左右の修飾キーを別々に調べ、
     // 処理待ちの解放は、そのキーをまだ押しているように見える OS の状態より優先する。
-    // 呼び出す間は _gate を保持する。
+    // 呼び出す間は _lane.Gate を保持する。
     private bool IsDown(int vk)
     {
-        var systemDown = (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
-        if (_waiting == 0 && _processing?.Key is null) return systemDown;
-        return ModifierAfterPendingKeys(vk, systemDown, _queue.Select(input => input.Key).Prepend(_processing?.Key));
+        return ModifierAfterPendingKeys(vk, (Native.GetAsyncKeyState(vk) & 0x8000) != 0, _lane.Pending.Select(input => input.Key));
     }
 
     internal static bool ModifierAfterPendingKeys(int vk, bool down, IEnumerable<KeyEvent?> pending)
@@ -603,7 +582,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             if (now - _lastForcedClose > 10000) _forcedCloses = 0;
             if (_forcedCloses >= 3) return;
             // IME の状態を問い合わせている間に入力先が変わることがある。前の入力先の判断で IME を閉じない。
-            if (_stale || !_state.HandlesInput || WindowsIme.ImeTarget.FromForeground() != target) return;
+            if (Stale || !_state.HandlesInput || WindowsIme.ImeTarget.FromForeground() != target) return;
             _forcedCloses++;
             _lastForcedClose = now;
             var closed = WindowsIme.Imm32ImeController.TrySetOpen(target, false, null, ImeTimeoutMs);
@@ -634,31 +613,31 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_imeContext == attached) return;
         _imeContext = attached;
-        _stale = true;
+        Interlocked.Increment(ref _changes);
         Post(() =>
         {
             // 変換を始めたときに読んだ入力欄でなく、今の入力欄で判断する
             _fieldAtComposition = null;
-            if (_composing && !Send(new ImeEvent.StateRequested(), apply: false).State.HandlesInput) Abandon();
-            else if (!_composing) Send(new ImeEvent.StateRequested(), apply: false);
+            if (_composing && !Send(new ImeEvent.StateRequested(), LatestFacts(), apply: false).State.HandlesInput) Abandon();
+            else if (!_composing) Send(new ImeEvent.StateRequested(), LatestFacts(), apply: false);
         });
     }
 
     /// <summary>設定が変わった (UI スレッド)。本体の状態を受け取り直す (受け持つか・受け取るキーが変わる)。</summary>
     public void Refresh()
     {
-        _stale = true;
-        Send(new ImeEvent.StateRequested(), apply: false);
+        Interlocked.Increment(ref _changes);
+        Send(new ImeEvent.StateRequested(), LatestFacts(), apply: false);
     }
 
     /// <summary>Meltype キーボードを使わなくなった・終了するとき (UI スレッド)。未確定の内容を確定し、並んでいた入力をそのままアプリに通す。</summary>
     public void Stop()
     {
-        if (_composing) Send(new ImeEvent.CommitRequested());
+        if (_composing) Send(new ImeEvent.CommitRequested(), LatestFacts());
         _composing = false;
         _composition.Hide();
         ReplayQueued();
-        Send(new ImeEvent.StateRequested(), apply: false);
+        Send(new ImeEvent.StateRequested(), LatestFacts(), apply: false);
     }
 
     public void Dispose()
