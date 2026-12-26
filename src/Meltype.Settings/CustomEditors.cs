@@ -131,10 +131,9 @@ internal static class CustomEditors
             AddRow(keys, style =>
             {
                 var forms = pair.Select(ligature => ligature.For(style)).OfType<string>().ToList();
-                if (forms.Count == 0) return new TextBlock { Text = "変えない", Classes = { "hint" } };
+                if (forms.Count == 0) return new TextBlock { Text = "変換しない", Classes = { "hint" } };
                 var cell = new TextBlock { Text = string.Join(" ", forms), Classes = { "ligatureForm" } };
-                // – と — のように見分けにくい字は、名前で見分ける
-                ToolTip.SetTip(cell, string.Join("\n", forms.Select(SymbolLigature.Describe)));
+                ToolTip.SetTip(cell, string.Join("\n", forms.Select(SymbolName.Of).OfType<SymbolName>().Select(name => $"{name.Name}: {name.Description}")));
                 return cell;
             });
         }

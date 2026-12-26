@@ -293,7 +293,7 @@ internal sealed class CompositionWindow : PopupForm
             for (var i = 0; i < items.Count; i++)
             {
                 // 候補の右に注記や色見本を出す分だけ広くする
-                var note = view.Notes?[i].ToDisplayText() is { } n ? TextRenderer.MeasureText(g, n, _hintFont).Width + 12 : 0;
+                var note = view.Notes?[i].Text is { } n ? TextRenderer.MeasureText(g, n, _hintFont).Width + 12 : 0;
                 var swatch = TryDecodeColor(view.Colors, i, out _) ? SwatchWidth() : 0;
                 width = Math.Max(width, TextRenderer.MeasureText(g, $"9  {items[i]}", _candidateFont).Width + 28 + note + swatch);
             }
@@ -398,7 +398,7 @@ internal sealed class CompositionWindow : PopupForm
                     i == selectedItem ? _palette.Text : _palette.Candidate,
                     i == selectedItem ? Blend(Background, Color.FromArgb(60, Accent)) : Background, TextFormatFlags.NoPrefix);
                 var rightEdge = Width - 10;
-                if (view.Notes?[i].ToDisplayText() is { } note)
+                if (view.Notes?[i].Text is { } note)
                 {
                     // 候補の注記を右端に小さく出す
                     var noteWidth = TextRenderer.MeasureText(g, note, _hintFont).Width;

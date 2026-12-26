@@ -132,19 +132,33 @@ public static class LigatureTypingTests
         Assert.Equal("それ・・・", k.Host.Document);
     }
 
+    // 候補の横に名前 (名前の無い字は文字コード)、選んでいる候補には使う場面を出す
     [Fact]
-    public static void SelectedForm_ShowsItsNameAndCodePoint()
+    public static void Candidates_ShowTheirNames_AndTheSelectedOneItsUse()
     {
         var k = new Keyboard { Ligatures = LigatureStyle.Math };
         k.Type("... ");
-        Assert.Equal(@"三点リーダー \ldots U+2026", k.Host.View!.Meaning);
+        var view = k.Host.View!;
+        string? Note(string candidate) => view.Notes![view.Candidates.ToList().IndexOf(candidate)].Text;
+        Assert.Equal("三点リーダー", Note("…"));
+        Assert.Equal("U+3002", Note("。。。"));
+        Assert.Equal("半角", Note("..."));
+        Assert.Equal(SymbolName.Of("…")!.Description, view.Meaning);
     }
 
-    // 表に字を足して名前を足し忘れると、候補に説明が出ない
+    [Fact]
+    public static void OtherCandidates_HaveNoSymbolName()
+    {
+        var k = new Keyboard { Ligatures = LigatureStyle.Math };
+        k.Type("hashi ");
+        Assert.DoesNotContain(k.Host.View!.Notes ?? [], note => note.Text?.StartsWith("U+", StringComparison.Ordinal) == true);
+    }
+
+    // 表に字を足して名前を足し忘れると、候補に名前と説明が出ない
     [Fact]
     public static void EveryForm_HasAName()
     {
         foreach (var form in SymbolLigature.All.SelectMany(row => new[] { row.Math, row.Japanese, row.Western }).OfType<string>())
-            Assert.NotNull(SymbolLigature.Describe(form));
+            Assert.NotNull(SymbolName.Of(form));
     }
 }

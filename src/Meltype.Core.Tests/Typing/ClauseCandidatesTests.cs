@@ -324,7 +324,7 @@ public static class ClauseCandidatesTests
 
             var dictionaryIndex = view.Candidates.ToList().IndexOf("弦巻マキ");
             Assert.True(dictionaryIndex >= 0, "補助辞書の候補が出る");
-            Assert.True(view.Notes?[dictionaryIndex] is not CandidateNote.Zenzai, "補助辞書の候補に Zenzai の注記は付けない");
+            Assert.True(view.Notes?[dictionaryIndex] != CandidateNote.Zenzai, "補助辞書の候補に Zenzai の注記は付けない");
         }
     }
     [Fact]

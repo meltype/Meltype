@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.ComponentModel;
 
@@ -41,25 +40,6 @@ public sealed record SymbolLigature(string Typed, string? Math, string? Japanese
 
     /// <summary>続けて打った数だけ字を増やす記号か (...... → ……)。</summary>
     public bool Repeats => Typed is "..." or "///";
-
-    // 見分けにくい字 (≤ と ≦、– と — と ―) を候補で見分けるための名前。\ で始まるのは LaTeX のコマンド
-    private static readonly FrozenDictionary<char, string> Names = new Dictionary<char, string>
-    {
-        ['≪'] = @"非常に小さい \ll", ['≫'] = @"非常に大きい \gg",
-        ['《'] = "始め二重山括弧", ['》'] = "終わり二重山括弧",
-        ['«'] = "始めギュメ", ['»'] = "終わりギュメ",
-        ['≤'] = @"小なりイコール \leq", ['≥'] = @"大なりイコール \geq",
-        ['≦'] = @"小なりイコール (下が二重線) \leqq", ['≧'] = @"大なりイコール (下が二重線) \geqq",
-        ['‖'] = @"双柱 \|",
-        ['―'] = "ダッシュ", ['–'] = "en ダッシュ (範囲)", ['—'] = "em ダッシュ (文の挿入・中断)",
-        ['…'] = @"三点リーダー \ldots", ['⋯'] = @"中央の三点リーダー \cdots",
-        ['⟦'] = @"始め白角括弧 \llbracket", ['⟧'] = @"終わり白角括弧 \rrbracket",
-        ['【'] = "始めすみ付き括弧", ['】'] = "終わりすみ付き括弧",
-    }.ToFrozenDictionary();
-
-    /// <summary>表の字 text (…… のように並べたものも) の名前と文字コード。表の字でなければ null。</summary>
-    public static string? Describe(string text) =>
-        text is [var c, ..] && text.All(other => other == c) && Names.TryGetValue(c, out var name) ? $"{name} U+{(int)c:X4}" : null;
 
     public string? For(LigatureStyle style) => style switch
     {
