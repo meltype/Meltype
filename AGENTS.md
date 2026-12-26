@@ -62,7 +62,7 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。設定や機能を無くすときは「機能を無くすとき」に従う。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/impl/src/tip/candidates/` が描画するので、見た目を変更するときは両方を修正する。
 - 短縮読み (`SHORTENED`) の語は、入力の全体がその読みのときだけ、Space の候補にだけ出す (`ShortenedReadingConversion.cs`)。Mozc に渡す語から `SHORTENED` の読みを除く (`native/mozc/make-meltype-dictionary.py`・`UserDictionary.cs`)。
-- かなで打った語を英字にする (りなっくす → Linux) かは Mozc の順で決め、Zenzai の答えは、打っていない英字があれば使わない (`ZenzaiConverter.HasUntypedLetters`)。
+- かなで打った語を英字にする (りなっくす → Linux) かは Mozc の順で決め、Mozc の答えより英字の多い Zenzai の答えは使わない (`HybridConverter.Choose`)。
 - ほかの PR に依存する変更は、依存先の PR のブランチに向けた PR にする。依存先をマージすると、GitHub がそのブランチを削除し、base を main に付け替える。
 - 変換・判定のエッジケース
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した

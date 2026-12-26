@@ -240,8 +240,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
         var answer = completed is null ? null : DropUntypedReading(_mozc, hiragana, completed);
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
-        // Mozc の候補で作れない答えと、打っていない英字のある答えは使わない。llama-server は答えたので、失敗には数えない
-        var built = answer is null || HasUntypedLetters(hiragana, answer) ? null : _mozc.BuildNow(hiragana, answer);
+        // Mozc の候補で作れない答えは使わない。llama-server は答えたので、失敗には数えない
+        var built = answer is null ? null : _mozc.BuildNow(hiragana, answer);
         var clauses = (built as ClauseBuild.Built)?.Clauses.Select(DropUntypedSentenceEnd).ToList();
         lock (_gate)
         {
@@ -261,14 +261,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
         return built is not ClauseBuild.Unanswered;
     }
-
-    /// <summary>
-    /// 答えに、打っていない英字があるか (へいろー → Halo、ふりっかー → Flickr: #2604)。英字の語は Mozc の候補にもあるので、Mozc の候補で作れるかでは分からない。
-    /// かなで打った語を英字にするかは Mozc の順で決める。
-    /// </summary>
-    internal static bool HasUntypedLetters(string hiragana, string answer) => CountLetters(answer) > CountLetters(hiragana);
-
-    private static int CountLetters(string text) => text.Count(c => char.IsAsciiLetter(Normalize(c)));
 
     /// <summary>
     /// Zenzai が選んだ候補の終わりに打っていない文末の記号があり、それを除いた候補もあれば、除いた候補にする (どうする → どうする？ は どうする に)。

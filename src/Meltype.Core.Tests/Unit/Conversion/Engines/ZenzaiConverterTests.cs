@@ -149,15 +149,16 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
-    public static void EnglishAnswers_AreNotUsedForKana()
+    public static void EnglishAnswers_AreUsedOnlyWhereMozcAlsoAnswersInLetters()
     {
         // #2563, #2604: かなで打った語を英字にした Zenzai の答えは、Mozc の候補にあっても使わない
-        using var server = new FakeServer { Answer = p => ReadingIn(p) switch { "えいすう" => "assuesu", "macOSなー" => "macOSナー", _ => "one" } };
+        using var server = new FakeServer { Answer = p => ReadingIn(p) switch { "えいすう" => "assuesu", "macOSなー" => "macOSナー", "てぃーしゃつをきる" => "Tシャツを着る", _ => "one" } };
         using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
         {
             "わん" => "わん\x1fワン\x1fone",
             "えいすう" => "えいすう\x1f英数",
             "macOSなー" => "macOSなー\x1fmacOSナー",
+            "てぃーしゃつをきる" => "てぃーしゃつをきる\x1fTシャツを切る\x1fTシャツを着る",
             _ => "おん\x1f音",
         }));
         using var zenzai = Zenzai(server, mozc);
@@ -166,6 +167,7 @@ public static class ZenzaiConverterTests
         Assert.Equal("英数", hybrid.ConvertClauses("えいすう", null)!.Single().Text, "未知の綴りで上書きしない");
         Assert.Equal("ワン", hybrid.ConvertClauses("わん", null)!.Single().Text, "Mozc の候補にある英単語");
         Assert.Equal("macOSナー", hybrid.ConvertClauses("macOSなー", null)!.Single().Text, "打った英字を含む答えは使う");
+        Assert.Equal("Tシャツを着る", hybrid.ConvertClauses("てぃーしゃつをきる", null)!.Single().Text, "Mozc も英字にした語のある答えは使う");
     }
 
     [Fact]
