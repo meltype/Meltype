@@ -66,7 +66,7 @@ public static class WordDictionaryTests
     public static void DictionaryWords_ReachMozcThroughExactlyOnePath()
     {
         // 語の辞書の語は、make-meltype-dictionary.py が Mozc のデータに、UserDictionary が活用する語 (Conjugates) を Mozc のユーザー辞書に渡す。
-        // CLASS ごとに 1 語書いた辞書をスクリプトに渡し、記号の CLASS はどちらにも渡らず、ほかの CLASS はどちらか一方だけに渡ることを確かめる。
+        // CLASS ごとに 1 語書いた辞書をスクリプトに渡し、どの CLASS もどちらか一方だけに渡ることを確かめる。
         var names = WordDictionary.ClassNames.ToList();
         var toMozcData = WordsForMozc("general.txt", names.Select((name, i) => $"語{i}\tCLASS {name}\tREADING ご"))
             .Select(line => line.Split('\t')[2]).ToHashSet(StringComparer.Ordinal);
@@ -74,7 +74,7 @@ public static class WordDictionaryTests
         {
             var wordClass = WordDictionary.Parse("general.txt", $"語\tCLASS {name}\tREADING ご").Single().Class;
             var toUserDictionary = Dictionary.UserDictionary.Conjugates(wordClass);
-            return wordClass == WordClass.Symbol ? toMozcData.Contains(name) || toUserDictionary : toMozcData.Contains(name) == toUserDictionary;
+            return toMozcData.Contains(name) == toUserDictionary;
         });
         Assert.Empty(wrong);
     }
@@ -105,7 +105,7 @@ public static class WordDictionaryTests
             "ミ＝ゴ\tCLASS PROPER_NOUN\tREADING み=ご RARE\tREADING みご RARE",
         ];
         var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
-            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))
+            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Variant, r.Text, r.Shortened))
                 .SelectMany(r => WordDictionary.MozcReadings(r.Text).Select(reading => $"{reading}\t{w.Surface}")));
         var python = WordsForMozc("test.txt", lines).Select(line => string.Join('\t', line.Split('\t')[..2]));
         Assert.Equal(python.Order(StringComparer.Ordinal), csharp.Order(StringComparer.Ordinal));

@@ -141,38 +141,35 @@ public static class ZenzaiConverterTests
         Assert.True(ZenzaiConverter.IsPlausible("きょうはで", "今日はで"), "今日はで");
         Assert.True(ZenzaiConverter.IsPlausible("はたはたはた", "ハタハタハタ"), "読みにある繰り返し");
         Assert.True(ZenzaiConverter.IsPlausible("すごーーーーい", "すごーーーーい"), "長音の連続");
-        Assert.True(ZenzaiConverter.IsPlausible("まいくろそふと", "Microsoft"), "英字の並び");
-        Assert.True(ZenzaiConverter.IsPlausible("ぐーぐるでけんさく", "Googleで検索"), "英字と漢字");
         Assert.True(ZenzaiConverter.IsPlausible("きょうはいいてんき", "今日はいい天気"), "漢字");
         Assert.True(ZenzaiConverter.IsPlausible("さんかげつ", "三ヶ月"), "ヶ は漢字と同じ");
         Assert.True(ZenzaiConverter.IsPlausible("ほんとう?", "本当？"), "全角の記号");
         Assert.True(ZenzaiConverter.IsPlausible("2026ねん", "2026年"), "数字");
-        // #2563: 知らない綴りの英字に書き換えた答え (Zen の後ろの ざい → Zei、macOS の後ろの なー → ner、検索バーの かじゅある → cageal)
-        Assert.True(!ZenzaiConverter.IsPlausible("ざい", "Zei"), "知らない綴り");
-        Assert.True(!ZenzaiConverter.IsPlausible("なー", "ner"), "知らない綴り (長音)");
-        Assert.True(!ZenzaiConverter.IsPlausible("かじゅある", "cageal"), "知らない綴り (語)");
-        Assert.True(!ZenzaiConverter.IsPlausible("みれびゅー", "mileview"), "知らない綴り (2 語をつないだ形)");
-        Assert.True(ZenzaiConverter.IsPlausible("ゆーちゅーぶのみるかー", "YouTubeのミルカー"), "固有名詞");
-        Assert.True(ZenzaiConverter.IsPlausible("かじゅある", "casual"), "英単語");
         Assert.True(ZenzaiConverter.IsPlausible("macOSなー", "macOSなー"), "読みの英字はそのまま");
     }
 
     [Fact]
-    public static void EnglishAnswers_MustBeCandidatesForTheReading()
+    public static void EnglishAnswers_AreUsedOnlyWhereMozcAlsoAnswersInLetters()
     {
-        // #2563: one は英単語としては正しい。読みと合うかは Mozc の候補で確かめる。
-        using var server = new FakeServer { Answer = p => ReadingIn(p) == "えいすう" ? "assuesu" : "one" };
+        // #2563, #2604: Zenzai が英字にした文節は、Mozc の最初の候補に英字が無ければその候補にする
+        using var server = new FakeServer { Answer = p => ReadingIn(p) switch { "えいすう" => "assuesu", "macOSなー" => "macOSナー", "てぃーしゃつをきる" => "Tシャツを着る", _ => "one" } };
         using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
         {
             "わん" => "わん\x1fワン\x1fone",
             "えいすう" => "えいすう\x1f英数",
+            "macOSなー" => "macOSなー\x1fmacOSナー",
+            "てぃーしゃつをきる" => "てぃーしゃつをきる\x1fTシャツを切る\x1fTシャツを着る",
             _ => "おん\x1f音",
         }));
         using var zenzai = Zenzai(server, mozc);
         var hybrid = new HybridConverter(mozc, () => zenzai);
         Assert.Equal("音", hybrid.ConvertClauses("おん", null)!.Single().Text, "辞書にない読みで one にしない");
         Assert.Equal("英数", hybrid.ConvertClauses("えいすう", null)!.Single().Text, "未知の綴りで上書きしない");
-        Assert.Equal("one", hybrid.ConvertClauses("わん", null)!.Single().Text, "辞書にある英単語は使える");
+        Assert.Equal("ワン", hybrid.ConvertClauses("わん", null)!.Single().Text, "Mozc の候補にある英単語");
+        Assert.Equal("macOSナー", hybrid.ConvertClauses("macOSなー", null)!.Single().Text, "打った英字を含む答えは使う");
+        Assert.Equal("ヘイローの|橋を|渡る", string.Join('|', HybridConverter.Choose(null,
+            [new("へいろーの", "Haloの") { Candidates = ["ヘイローの", "Haloの"] }, new("はしを", "橋を") { Candidates = ["橋を"] }, new("わたる", "渡る") { Candidates = ["わたる", "渡る"] }])!.Select(c => c.Text)), "ほかの文節は Zenzai の答えのまま");
+        Assert.Equal("Tシャツを着る", hybrid.ConvertClauses("てぃーしゃつをきる", null)!.Single().Text, "Mozc も英字にした語のある答えは使う");
     }
 
     [Fact]

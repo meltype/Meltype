@@ -7,7 +7,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Dictionary;
 
 /// <summary>
-/// 変換候補の補助辞書 (読み → 候補)。語の辞書の語 (RARE の読みは変換エンジンが出せない英字の語・記号だけ。SHORTENED の読みは分けて持つ: <see cref="LookupShortened"/>) と絵文字を足す。
+/// 変換候補の補助辞書 (読み → 候補)。語の辞書の語 (RARE の読みは変換エンジンが出せない活用する語などだけ。SHORTENED の読みは分けて持つ: <see cref="LookupShortened"/>) と絵文字を足す。
 /// 組み込みの語の辞書 (dictionaries/words/)・絵文字の辞書 (dictionaries/special/emoji.txt・emoji-cldr.generated.txt) と、%LOCALAPPDATA%\Meltype\dictionaries\candidates.txt
 /// (1 行に「読み 候補 候補 …」。# 以降はコメント)・%LOCALAPPDATA%\Meltype\dictionaries\emoji.txt (<see cref="AddTabText"/>) を読む。
 /// 組み込み辞書はすべて読み取り専用の <see cref="PackedKeyTable"/> としてプロセスで一度だけ構築し、カタカナ表記は初回参照時に構築する。
@@ -42,7 +42,7 @@ internal sealed class CandidateDictionary
     {
         // RARE でない読みは、Mozc のデータに渡す語も足し、読み全体を 1 つの文節にまとめる (Contains)。Mozc は短い読みを分ける
         // (ななひ → 七 + ひ・さんじょう → 三 + じょう) ので、Mozc のデータにある語でも、読み全体の語 (七柊・惨状) は Mozc の候補に出ない。
-        // RARE の読み (分野の辞書の語) は、Mozc が出せない語 (英字の語・記号・活用する語など) だけを足し、
+        // RARE の読み (分野の辞書の語) は、Mozc が出せない語 (活用する語など) だけを足し、
         // ほかは Mozc の候補の順 (同じ読みの Mozc の語より後ろ) で出す (#1650)。文節もまとめない: 読みが多く、
         // ふだんの文 (えかく → 絵|描く) が駅名 (永覚) に合わさる
         var table = new System.Text.StringBuilder();
@@ -127,14 +127,6 @@ internal sealed class CandidateDictionary
         if (!list.Contains(word)) list.Add(word);
     }
 
-    /// <summary>
-    /// 文節の読みに対する候補。文節は助詞などを含む (はしを) ので、辞書にある最長の先頭部分を置き換え、
-    /// 残りはかなのまま付ける (箸を / 端を)。
-    /// </summary>
-    // 語の後ろに付いていてよい助詞・「だ」など
-    private static readonly FrozenSet<string> Endings =
-        ["", "を", "が", "は", "に", "で", "と", "も", "へ", "の", "や", "な", "だ", "です", "から", "まで", "より", "って", "とか", "さ", "ね", "よ"];
-
     /// <summary>候補 (同音異義語などの後ろに絵文字・顔文字)。</summary>
     public IReadOnlyList<string> Lookup(string reading) =>
         LookupWords(reading).Concat(LookupEmoji(reading)).Distinct().ToList();
@@ -151,32 +143,13 @@ internal sealed class CandidateDictionary
     /// <summary>絵文字・顔文字の候補 (手で書いた emoji.txt の順 → CLDR の順)。</summary>
     public IReadOnlyList<string> LookupEmoji(string reading) => Lookup(_builtIn.Emoji, _emoji, reading);
 
-    private static List<string> Lookup(PackedKeyTable builtIn, Dictionary<string, List<string>>? extra, string reading)
+    // 読みの全体が一致する語だけを引く。助詞の付いた文節 (りなっくすで) の語は、Mozc のデータに入れた語を Mozc が出す
+    private static List<string> Lookup(PackedKeyTable builtIn, Dictionary<string, List<string>> extra, string reading)
     {
-        for (var length = reading.Length; length >= 1; length--)
-        {
-            // 1 文字の読み (い → 位 胃 …) は、その読みだけの文節のときだけ (いきを → 位きを にしない)。
-            if (length == 1 && reading.Length > 1) break;
-            // 残りが助詞など (はし|を) のときだけ。語の途中 (ふく|ざつな → 服ざつな) では使わない。
-            var rest = reading[length..];
-            if (!Endings.Contains(rest)) continue;
-            var keySpan = reading.AsSpan(0, length);
-            var hasBuiltIn = builtIn.ContainsKey(keySpan);
-            List<string>? extraWords = null;
-            if (extra is { Count: > 0 }) extra.TryGetValue(length == reading.Length ? reading : reading[..length], out extraWords);
-            if (!hasBuiltIn && extraWords is null) continue;
-
-            var values = new List<string>();
-            if (hasBuiltIn) builtIn.AppendValues(keySpan, values);
-            if (extraWords is not null)
-            {
-                foreach (var word in extraWords) AddUnique(values, word);
-            }
-            if (rest.Length == 0) return values;
-            for (var i = 0; i < values.Count; i++) values[i] += rest;
-            return values;
-        }
-        return [];
+        var values = new List<string>();
+        builtIn.AppendValues(reading, values);
+        foreach (var word in extra.GetValueOrDefault(reading) ?? []) AddUnique(values, word);
+        return values;
     }
 
     private sealed class BuiltInData(PackedKeyTable entries, PackedKeyTable shortened, FrozenSet<string> wholeReadings, PackedKeyTable emoji, Lazy<PackedKeyTable> katakana)

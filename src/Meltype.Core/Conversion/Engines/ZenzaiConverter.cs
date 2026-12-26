@@ -354,7 +354,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     /// <summary>
     /// 答えが読みと合っているか。答えのかな (カタカナはひらがなとして) と記号は、読みのその位置の文字と同じでないといけない。
-    /// 漢字 1 文字と数字の並び 1 つは、読みの 1 文字以上に当たるとみなす (今日 → きょう)。英字の並び 1 つは、読みの同じ英字か、知っている英単語なら読みの 1 文字以上に当たる (Microsoft → まいくろそふと)。
+    /// 漢字 1 文字と数字の並び 1 つは、読みの 1 文字以上に当たるとみなす (今日 → きょう)。英字の並び 1 つは、読みの同じ英字に当たる。
     /// モデルが読みに無いものを続けた答え (はーどうぇ → ハードウェアウェア: issue #1675、きょうはで → 今日はでで・直前の文節の混入: issue #1511) は合わない。
     /// </summary>
     internal static bool IsPlausible(string hiragana, string answer)
@@ -378,20 +378,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             return false;
         }
 
-        // 英字の並びは、読みの同じ英字か、知っている英単語なら読みのかな 1 文字以上 (Microsoft → まいくろそふと) に当たる。
-        // 知らない綴りをかなに当てると、モデルが読みのかなを英字に書き換えた答え (ざい → Zei、なー → ner、かじゅある → cageal: issue #2563) も合ってしまう
-        bool MatchLetters(int t, int r, string text)
-        {
-            if (r + text.Length <= reading.Length && text.Select(Normalize).SequenceEqual(reading[r..(r + text.Length)]) && Match(t + 1, r + text.Length)) return true;
-            if (!KnownEnglish.Value.Contains(text.ToLowerInvariant()) && !DictionarySource.EnglishWords.Contains(text.ToLowerInvariant())) return false;
-            for (var end = r + 1; end <= reading.Length && !char.IsAsciiLetterOrDigit(reading[end - 1]); end++)
-                if (Match(t + 1, end)) return true;
-            return false;
-        }
+        bool MatchLetters(int t, int r, string text) =>
+            r + text.Length <= reading.Length && text.Select(Normalize).SequenceEqual(reading[r..(r + text.Length)]) && Match(t + 1, r + text.Length);
     }
-
-    // 英字の答えをかなの読みに当ててよい語: 知っている英単語 (DictionarySource.LoadEnglish) と英語の固有名詞 (ProperNouns)。english-words.generated.txt は MatchLetters で引く
-    private static readonly Lazy<FrozenSet<string>> KnownEnglish = new(() => [.. DictionarySource.LoadEnglish(null), .. Detection.ProperNouns.Load(null).LowercaseWords]);
 
     private static bool IsSymbol(char c) => char.IsPunctuation(c) || char.IsSymbol(c) || char.IsWhiteSpace(c);
 

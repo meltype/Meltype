@@ -1654,22 +1654,22 @@ public static class SessionFacadeTests
             services: new CompositionServices { History = history, Candidates = CandidateDictionary.Load(null) });
         void ChooseTouten(TestSession session)
         {
-            var view = Type(session, "toutennwo ")[^1].View!;
-            var index = view.Candidates.ToList().IndexOf("、を");
+            var view = Type(session, "toutenn ")[^1].View!;
+            var index = view.Candidates.ToList().IndexOf("、");
             Assert.True(index > 0, string.Join(",", view.Candidates));
             for (var i = 0; i < index; i++) Type(session, " ");
-            Assert.Equal("、を", Type(session, "\n")[^1].Commits.Single().Text);
+            Assert.Equal("、", Type(session, "\n")[^1].Commits.Single().Text);
         }
 
         var session = Session();
         session.Private = true;
         ChooseTouten(session);
-        Assert.True(history.Get("とうてんを") is null, "プライベートの入力欄では覚えない");
+        Assert.True(history.Get("とうてん") is null, "プライベートの入力欄では覚えない");
 
         // ふつうの入力欄に戻れば覚える
         session.Private = false;
         ChooseTouten(session);
-        Assert.Equal("、を", history.Get("とうてんを"));
+        Assert.Equal("、", history.Get("とうてん"));
     }
     [Fact]
     public static void Runtime_ReloadsChangedConfigInOpenSession()
