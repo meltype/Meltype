@@ -126,6 +126,9 @@ fn input_events() {
     unsafe {
         let _ = SetWindowFocus(Some(password));
     }
+    set_compartment(&compartments, &GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, client, 1);
+    pump();
+    checks.check(!japanese(&button), "the taskbar shows A in a password field even while the IME is open");
     automatic(&mut checks, false);
     checks.check(f().toggle_requests == 0, "password-field entry and automatic close are not explicit toggles");
     unsafe {

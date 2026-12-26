@@ -283,8 +283,4 @@ internal static class CompositionCommit
 
     private static bool HasEnglishSegment(CompositionTextState text, CompositionEnv env) =>
         text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments().Any(s => s.IsEnglish);
-
-    /// <summary>変換ボックスの最後が英語の区間か (Space を空白として扱うか)。</summary>
-    internal static bool EndsWithEnglish(CompositionTextState text, CompositionEnv env) =>
-        text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments() is { Count: > 0 } segments && segments[^1].IsEnglish;
 }

@@ -575,6 +575,22 @@ above as far as the program is concerned.
 - Wikidata のデータは CC0 1.0 です。https://www.wikidata.org/wiki/Wikidata:Licensing
 - 日本語版 Wikipedia の記事名は出典の照合にだけ使い、記事の本文は含みません。Wikipedia の文章は CC BY-SA 4.0 と GFDL で提供されています。https://ja.wikipedia.org/wiki/Wikipedia:著作権
 
+### 国家資格・国家試験の一覧 (dictionaries/words/domain-qualifications.txt)
+
+以下に示す記事の国家試験の一覧セクションの投稿者による試験名一覧データに、選別、読みの補記、略称など表記の追加、並べ替えを行いました。
+また、一部、独自に最新の国家試験などを追加しました。
+記事の変更履歴から投稿者を確認できます。元のデータ及び当該ファイル、当該ファイルに含まれる辞書データのライセンスはMeltype Contributorsが追加した部分を含め、[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)です。
+
+参照した記事
+
+- [https://ja.wikipedia.org/w/index.php?title=国家試験&oldid=110920612#国家試験の一覧](https://ja.wikipedia.org/w/index.php?title=国家試験&oldid=110920612#国家試験の一覧) 2026年12月25日時点
+
+ライセンス
+
+- [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+これらは、当該ファイルの冒頭にも、簡略化して示されています。
+
 ### そのほかの辞書
 
 `dictionaries/` の辞書 (日本語・英語の単語、固有名詞、同音異義語の候補、文脈の手がかり) は Meltype のために作成したもので、

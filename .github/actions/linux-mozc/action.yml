@@ -1,13 +1,13 @@
 # Linux 向けの mozc_server をランナーの CPU に合わせてビルドし、native/mozc/bin/linux/ に配置する。
-# linux-native・pr-expectations.yml・core.yml (精度比較)・bot.yml から利用する。
+# linux-native・core.yml (テストと精度比較)・bot.yml から利用する。
 # Bazel のビルドキャッシュはワークフロー間で共有する。
 name: linux-mozc
 description: Build mozc_server for Linux
 
 inputs:
   # 辞書の入力先とビルド成果物の出力先 (リポジトリ相対パス)。
-  # 未指定時はそれぞれ dictionaries/words、native/mozc/bin/linux/ を使用する。
-  words:
+  # 未指定時はそれぞれ dictionaries、native/mozc/bin/linux/ を使用する。
+  dictionaries:
     default: ''
   out:
     default: ''
@@ -56,10 +56,10 @@ runs:
       run: |
         mkdir -p "$HOME/mozc" "$HOME/bazel-cache"
         docker run --rm --user "$(id -u):$(id -g)" -e USER -e HOME=/tmp/home -e BAZEL=/tools/bazelisk -e PYTHON=/opt/python/cp312-cp312/bin/python3 \
-          ${WORDS:+-e MELTYPE_WORDS=/repo/$WORDS} ${OUT:+-e MELTYPE_MOZC_OUT=/repo/$OUT} \
+          ${DICTIONARIES:+-e MELTYPE_DICTIONARIES=/repo/$DICTIONARIES} ${OUT:+-e MELTYPE_MOZC_OUT=/repo/$OUT} \
           -v "$PWD:/repo" -v "$HOME/mozc:/mozc" -v "$HOME/bazel-cache:/cache" -v "$HOME/tools:/tools:ro" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
           native/mozc/build-mozc.sh /mozc /cache
       env:
-        WORDS: ${{ inputs.words }}
+        DICTIONARIES: ${{ inputs.dictionaries }}
         OUT: ${{ inputs.out }}

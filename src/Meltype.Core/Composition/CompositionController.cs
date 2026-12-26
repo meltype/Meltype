@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Globalization;
+using System.Text;
 using Meltype.Conversion;
 using Meltype.Input;
 using Meltype.Notation;
@@ -86,29 +88,46 @@ internal static class CompositionController
         return SelectCandidate(state, env, index, commitThroughClause: true);
     }
 
-    /// <summary>
-    /// 無効化・フォーカス喪失などで、未確定の内容をそのまま確定する。consumed: 出来事をアプリに通さないか。
-    /// preserveLatinRaw: 結合アクセントが続くので、明示的に選択していない ASCII 英字の原文を確定する。preserveText: 確定する文字列に自動空白を加えない。
-    /// </summary>
-    public static SessionResult CommitPending(CompositionState state, CompositionEnv env, bool consumed = true, bool preserveLatinRaw = false, bool preserveText = false)
+    /// <summary>無効化・フォーカス喪失などで、未確定の内容をそのまま確定する。</summary>
+    public static SessionResult CommitPending(CompositionState state, CompositionEnv env)
     {
-        CommitAll(state, env, preserveLatinRaw, preserveText);
-        return CompositionOutput.Result(env, consumed);
+        CommitAll(state, env, next: null);
+        return CompositionOutput.Result(env, consumed: true);
     }
 
-    private static void CommitAll(CompositionState state, CompositionEnv env, bool preserveLatinRaw, bool preserveText)
+    /// <summary>変換ボックスに入れずにアプリへ通す文字 next の前で、未確定の内容を確定する。キーはアプリに通す。</summary>
+    public static SessionResult CommitBefore(CompositionState state, CompositionEnv env, Rune next)
+    {
+        CommitAll(state, env, next);
+        return CompositionOutput.Result(env, consumed: false);
+    }
+
+    /// <summary>直前の文字に付く文字 (結合文字)。</summary>
+    public static bool IsCombining(Rune rune) =>
+        Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
+
+    private static void CommitAll(CompositionState state, CompositionEnv env, Rune? next)
     {
         env = env.WaitingForInput();
         if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = editing.Text.MergeTail() });
+        if (next is { } mark && IsCombining(mark)) CommitBeforeCombining(state, env, mark);
+        else CompositionCommit.CommitIfAny(state, env);
+        CompositionPresentation.UpdateView(state, env);
+    }
+
+    /// <summary>結合文字が直前の文字に付くよう、確定する文字列に自動空白を加えない。</summary>
+    private static void CommitBeforeCombining(CompositionState state, CompositionEnv env, Rune mark)
+    {
         // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補は尊重する。
-        // ASCII 英字だけの原文に Latin アクセントが続く場合に限り、変換や学習を経由せず確定する。
-        if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
+        // U+0300..036F の Latin アクセントが ASCII 英字だけの原文に続く場合に限り、変換や学習を経由せず確定する
+        // (濁点・異体字セレクターでは、日本語の表示や選んだ候補をそのまま確定する)。
+        if (mark.Value is >= 0x0300 and <= 0x036F &&
+            state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
             TypedText.Of(text, env).Raw.All(char.IsAsciiLetter))
         {
             CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(text, env).Raw), preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
         }
-        else CompositionCommit.CommitIfAny(state, env, preserveText);
-        CompositionPresentation.UpdateView(state, env);
+        else CompositionCommit.CommitIfAny(state, env, preserveText: true);
     }
 
     internal static void MarkPrivate(CompositionState state) => CompositionLifecycle.MarkPrivate(state);

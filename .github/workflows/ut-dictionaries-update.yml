@@ -65,7 +65,7 @@ jobs:
             echo
             echo "1. \`native/mozc/UT_DICTIONARIES\` の commit と、その commit の \`mozcdic-ut-<名前>.txt.bz2\` の SHA-256 を替える"
             echo "2. ライセンスや元のデータが変わっていれば、\`native/mozc/MOZC-UT-NOTICE.txt\` と \`THIRD-PARTY-NOTICES.md\` を直す"
-            echo "3. Pull Request のチェック「精度の比較」と「報告の再現」で、変換が崩れていないか確かめる"
+            echo "3. Pull Request のチェック core の「精度の比較」と Typing/ConversionCases/ の例で、変換が崩れていないか確かめる"
             echo
             echo "EDICT2 (EDRDG) のライセンスは、ソフトウェアで使うときに最新の版からデータを定期的に更新することを求めています (https://www.edrdg.org/edrdg/licence.html)。"
           } > "$RUNNER_TEMP/body.md"
