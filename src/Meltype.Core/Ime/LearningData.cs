@@ -60,11 +60,11 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         return History.Entries();
     }
 
-    /// <summary>読みに対して選び直した変換の学習を忘れる。</summary>
-    public void ForgetConversion(string reading)
+    /// <summary>読みに対して選び直した変換の学習 (<see cref="Conversions"/> の 1 件) を忘れる。</summary>
+    public void ForgetConversion(string reading, string text)
     {
         Refresh();
-        History.Forget(reading);
+        History.Forget(reading, text);
     }
 
     /// <summary>学習データの記録の総数 (<see cref="Reset"/> で消える件数。英訳・ユーティリティ変換の書式は読み×選んだ語の組で数える)。</summary>

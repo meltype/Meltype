@@ -53,14 +53,50 @@ public static class MemoryPersistenceTests
     }
 
     [Fact]
-    public static void OneCharacterSymbolConversion_IsKeptAfterRestart()
+    public static void ConversionsSavedWithoutPlace_AreUsedInBothPlaces_ExceptOneCharacterAndDigits()
     {
-        // 数字・記号の 1 文字 (1 → ①) は覚えるので、読み直しても残す。1 文字のかな (き → 記) は前の版が覚えていても使わない。
         using var directory = new TempDirectory();
-        var path = directory.Write("conversions.json", "{\"1\":{\"Text\":\"①\",\"Used\":\"2026-10-07T00:00:00Z\"},\"き\":{\"Text\":\"記\",\"Used\":\"2026-10-07T00:00:00Z\"}}");
+        var path = directory.Write("conversions.json", "{\"1\":{\"Text\":\"①\",\"Used\":\"2026-10-07T00:00:00Z\"},\"12\":{\"Text\":\"十二\",\"Used\":\"2026-10-07T00:00:00Z\"},\"はしを\":{\"Text\":\"箸を\",\"Used\":\"2026-10-07T00:00:00Z\"}}");
         var history = new ConversionHistory(path);
-        Assert.Equal("①", history.Get("1"), "数字 1 文字の学習は残る");
-        Assert.Equal(null, history.Get("き"), "かな 1 文字の学習は使わない");
+        foreach (var (reading, alone, inSentence) in new[] { ("1", "①", null), ("12", "十二", null), ("はしを", "箸を", "箸を") })
+        {
+            Assert.Equal(alone, history.Get(reading, ConversionPlace.Alone), reading + ": 単独");
+            Assert.Equal(inSentence, history.Get(reading, ConversionPlace.InSentence), reading + ": 文の中");
+        }
+        Assert.Equal(3, history.Count, "どちらの所でも同じ語は 1 件");
+    }
+
+    [Fact]
+    public static void ConversionsOfEachPlace_AreSavedAndForgottenSeparately()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write("conversions.json", "{\"き\":{\"Alone\":{\"Text\":\"器\",\"Used\":\"2026-10-07T00:00:00Z\"}}}");
+        new ConversionHistory(path).Remember("き", "木", ConversionPlace.InSentence);
+
+        var history = new ConversionHistory(path);
+        Assert.Equal("き木,き器", string.Join(",", history.Entries().Select(e => e.Reading + e.Text)), "新しく使ったものから");
+        Assert.Equal("器", history.Get("き", ConversionPlace.Alone));
+        Assert.Equal("木", history.Get("き", ConversionPlace.InSentence));
+
+        var since = new DateTime(2026, 10, 8, 0, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(1, history.CountSince(since));
+        Assert.Equal(1, history.ForgetSince(since));
+        Assert.Equal("き器", string.Join(",", new ConversionHistory(path).Entries().Select(e => e.Reading + e.Text)));
+        history.Forget("き", "器");
+        Assert.Equal(0, new ConversionHistory(path).Count);
+    }
+
+    [Fact]
+    public static void SavedConversions_HaveNullText_ForVersionsWithoutPlace()
+    {
+        // 選んだ所を分けないバージョンは、Text が null の読みを捨て、Text の無い読みを空の語として候補に出し、Used が null のファイルを読めない
+        using var directory = new TempDirectory();
+        var path = directory.File("conversions.json");
+        new ConversionHistory(path).Remember("き", "器", ConversionPlace.Alone);
+        using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        var reading = saved.RootElement.GetProperty("き");
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, reading.GetProperty("Text").ValueKind);
+        Assert.False(reading.TryGetProperty("Used", out _));
     }
 
     [Fact]

@@ -52,7 +52,7 @@ public static class LearningSaveTests
         conversions.Remember("やま", "山");
         saves.FlushAll();
         languages.Remove(["kyoto"]);
-        conversions.Forget("やま");
+        conversions.Forget("やま", "山");
         Assert.Equal(null, new LanguageMemory(directory.File("languages.json")).Get("kyoto"), "一覧から消したらすぐに書く");
         Assert.Equal(null, new ConversionHistory(directory.File("conversions.json")).Get("やま"), "一覧から消したらすぐに書く");
 
@@ -72,7 +72,7 @@ public static class LearningSaveTests
         saves.FlushAll();
         Assert.Equal("海", new ConversionHistory(directory.File("conversions.json")).Get("うみ"), "書けなかった分を後で書く");
         Directory.CreateDirectory(directory.File("conversions.json.tmp"));
-        conversions.Forget("うみ");
+        conversions.Forget("うみ", "海");
         Directory.Delete(directory.File("conversions.json.tmp"));
         saves.FlushAll();
         Assert.Equal(null, new ConversionHistory(directory.File("conversions.json")).Get("うみ"), "書けなかった削除を後で書く");
@@ -155,7 +155,8 @@ public static class LearningSaveTests
                 Assert.Equal(string.Join("|", expected), string.Join("|", history.TextsStartingWith(prefix)), $"「{prefix}」");
             }
             history.Remember("かいぎしつ" + round, "会議室");
-            history.Forget(history.Entries()[^1].Reading);
+            var (reading, text, _) = history.Entries()[^1];
+            history.Forget(reading, text);
         }
     }
 

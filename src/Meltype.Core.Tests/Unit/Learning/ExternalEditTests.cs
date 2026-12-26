@@ -28,7 +28,7 @@ public static class ExternalEditTests
         var app = new LearningData(directory.Path);
         Assert.Equal("kyoto", app.Languages().Single().Word, "設定アプリは入力している Meltype が保存した学習を読む");
         app.ForgetLanguages(["kyoto"]);
-        app.ForgetConversion("はし");
+        app.ForgetConversion("はし", "箸");
         Tick();
 
         // 入力している Meltype は、読み直す前に覚えたものを保存しようとしても、消した語を書き戻さない
