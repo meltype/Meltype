@@ -20,10 +20,7 @@ internal static class CompositionOutput
     /// <summary><see cref="Before"/> の、設定の句読点を戻す前の文字 (入力欄の文字のまま)。</summary>
     public static string? RawBefore(CompositionEnv env)
     {
-        var before = env.Before;
-        if (before is null) return null;
-        foreach (var edit in env.Output.Commits) before = before[..^Math.Min(edit.DeleteBefore, before.Length)] + edit.Text;
-        return before;
+        return env.Before is { } before ? before + string.Concat(env.Output.Commits.Select(edit => edit.Text)) : null;
     }
 
     /// <summary>キャレットの後ろの文字 (設定の句読点を変換ボックスの句読点に読み替えたもの)。</summary>
@@ -34,7 +31,6 @@ internal static class CompositionOutput
     {
         var output = env.Output;
         consumed &= !output.PassedCurrent;
-        if (output.PendingDelete > 0) Add(output, "");
         // 操作ガイドを出さない設定では、入力に応じた案内 (手動判定の提案・予測など) だけ。どのフロントもこの表示を受け取る
         var view = (output.View is { } changed ? changed.View : env.Shown) is { } shown ? SessionResult.ForFront(shown, env.Settings.ShowsGuide, env.Settings.NumberKeysSelectCandidates) : null;
         var result = new SessionResult(consumed, output.Commits.ToList(), view);
@@ -49,7 +45,7 @@ internal static class CompositionOutput
 
     public static void PassCurrent(CompositionEnv env) => env.Output.PassedCurrent = true;
 
-    public static void Commit(CompositionEnv env, ComposedText text) => Add(env.Output, NotationRules.Write(text, env.Settings.Punctuation));
+    public static void Commit(CompositionEnv env, ComposedText text) => env.Output.Commits.Add(new TextEdit(NotationRules.Write(text, env.Settings.Punctuation)));
 
     /// <summary>直前に確定した文字の末尾から、キャレットを count 文字だけ左へ戻す。</summary>
     public static void MoveCaretBackward(CompositionEnv env, int count)
@@ -68,13 +64,6 @@ internal static class CompositionOutput
     }
 
     public static void Hide(CompositionEnv env) => env.Output.View = new ShownView(null);
-
-    private static void Add(EventOutput output, string text)
-    {
-        output.Commits.Add(new TextEdit(output.PendingDelete, text, output.PendingDelete > 0 ? output.PendingExpect : null));
-        output.PendingDelete = 0;
-        output.PendingExpect = null;
-    }
 }
 
 /// <summary>変換ボックスの表示 (<see cref="CompositionView"/>) の、文字を区間の並びで持つ形。<see cref="CompositionOutput.Show"/> が文字列にする。</summary>

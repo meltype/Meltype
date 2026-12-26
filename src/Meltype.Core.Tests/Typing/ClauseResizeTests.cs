@@ -110,7 +110,7 @@ public static class ClauseResizeTests
             "をとる" => "を\x1fを" + '\x1e' + "とる\x1f取る\x1f撮る",
             _ => reading + '\x1f' + reading,
         });
-        using var mozc = new MozcConverter(fake);
+        using var mozc = FakeMozc.Converter(fake);
         var k = new Keyboard(converter: mozc);
         k.Type("tanniwotoru ");
         k.Press(VirtualKeys.Left);

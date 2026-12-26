@@ -102,6 +102,7 @@ public static class WordDictionaryTests
             "IgG\tCLASS NOUN\tREADING IgG",
             "銀狼LV.999\tCLASS PROPER_NOUN\tREADING ぎんろうれべる999\tREADING 9ろう SHORTENED",
             "999\tCLASS NOUN\tREADING 999",
+            "ミ＝ゴ\tCLASS PROPER_NOUN\tREADING み=ご RARE\tREADING みご RARE",
         ];
         var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
             .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))
@@ -110,14 +111,15 @@ public static class WordDictionaryTests
         Assert.Equal(python.Order(StringComparer.Ordinal), csharp.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>make-meltype-dictionary.py の words_for_mozc に、語の辞書 name (lines) だけのフォルダーを渡した結果 (読み・表記・CLASS をタブで区切った行)。</summary>
+    /// <summary>make-meltype-dictionary.py の words_for_mozc に、語の辞書 name (lines) だけの辞書のフォルダー (変換エンジンの補正の語句は空) を渡した結果 (読み・表記・CLASS をタブで区切った行)。</summary>
     private static List<string> WordsForMozc(string name, IEnumerable<string> lines)
     {
         // Python は、Windows の CI (setup-python) では python、Linux・macOS では python3
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "Meltype.sln"))) dir = Path.GetDirectoryName(dir);
-        using var words = new TempDirectory();
-        words.Write(name, string.Join('\n', lines));
+        using var dictionaries = new TempDirectory();
+        dictionaries.Write(Path.Combine("words", name), string.Join('\n', lines));
+        foreach (var fixes in WordDictionary.EngineFixNames) dictionaries.Write(Path.Combine("special", fixes), "");
         var start = new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3")
         {
             ArgumentList =
@@ -126,9 +128,9 @@ public static class WordDictionaryTests
                 "import importlib.util, pathlib, sys\n" +
                 "sys.stdout.reconfigure(encoding='utf-8')\n" +
                 "spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n" +
-                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]))))",
+                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]), set())))",
                 Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"),
-                words.Path,
+                dictionaries.Path,
             },
             RedirectStandardOutput = true,
             StandardOutputEncoding = System.Text.Encoding.UTF8,

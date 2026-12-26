@@ -173,9 +173,6 @@ class MeltypeEngine(IBus.Engine):
         self._app = None
         # どの入力欄にもフォーカスが無いとき、IBus は仮の入力コンテキスト (クライアント名「fake」) にフォーカスを移す
         self._fake = False
-        # 確定し直しで前の文字を消したのに残っていた入力欄 (Wayland + Chromium) は、これからも消せないとみなす
-        self._delete_failed = False
-        self._replace_expect = None
         self._lookup = IBus.LookupTable.new(9, 0, True, True)
         self._lookup.set_orientation(IBus.Orientation.VERTICAL)
         self._candidates = []
@@ -206,7 +203,6 @@ class MeltypeEngine(IBus.Engine):
         host = _shared_host()
         if not host:
             return None
-        self._check_replace()
         event = {"version": IME_VERSION, "type": event_type, "instance": "ibus", "field": self._field(), **fields}
         reply = _take(_lib.meltype_ime_handle(host, json.dumps(event).encode()))
         if reply is None:
@@ -236,8 +232,7 @@ class MeltypeEngine(IBus.Engine):
     def _field(self):
         before, after, selection = self._surrounding_text()
         traits = self._traits + (["NonText"] if self._fake else [])
-        field = {"before": before, "after": after, "composing": self._preedit_visible, "traits": traits,
-                 "canRemove": self._surrounding and not self._delete_failed}
+        field = {"before": before, "after": after, "composing": self._preedit_visible, "traits": traits}
         if selection:
             field["selection"] = selection
         if self._app:
@@ -382,12 +377,6 @@ class MeltypeEngine(IBus.Engine):
 
     def _apply(self, result):
         for edit in result["commits"]:
-            # 確定し直し: 本体がキャレットの前と照合した前の文字 (removeBefore) を消してから入れる
-            if edit["removeBefore"] is not None:
-                # IBus は文字 (コードポイント) 単位で消す。消えたかどうかは送ったあとでしか分からないので、次の出来事のときに確かめる
-                length = len(edit["removeBefore"])
-                self._note_replace(length, edit["text"])
-                self.delete_surrounding_text(-length, length)
             # 消すだけの preedit 更新を確定の前に送らない。Chromium 系 (Wayland text-input-v3) は
             # それを変換中の文字の確定と解釈して挿入する (issue #486)。変換中の表示を消すのは確定のあと (下の else)
             if edit["text"]:
@@ -482,22 +471,11 @@ class MeltypeEngine(IBus.Engine):
 
     # ---- 入力欄の文字 ----
 
-    def _surrounding_value(self):
-        """入力欄の確定した文字列とキャレットの位置。入力欄が対応していない・読めなければ None。
-
-        IBus は、クライアントが周辺の文字を送ってこないときも空の文字列を返すので、空は入力欄の先頭と見分けられない (None にする)。
-        """
-        if not self._surrounding or "Password" in self._traits:
-            return None
-        try:
-            text, cursor, _anchor = self.get_surrounding_text()
-        except Exception:
-            return None
-        value = text.get_text() if text else ""
-        return (value, cursor) if value else None
-
     def _surrounding_text(self):
-        """選んでいる文字の前・後ろの文字列と、選んでいる文字。読めなければ (None, None, None)。"""
+        """選んでいる文字の前・後ろの文字列と、選んでいる文字。読めなければ (None, None, None)。
+
+        IBus は、クライアントが周辺の文字を送ってこないときも空の文字列を返すので、空は入力欄の先頭と見分けられない (読めないとする)。
+        """
         if not self._surrounding or "Password" in self._traits:
             return None, None, None
         try:
@@ -509,35 +487,6 @@ class MeltypeEngine(IBus.Engine):
             return None, None, None
         start, end = min(cursor, anchor), max(cursor, anchor)
         return value[max(0, start - BEFORE_LENGTH):start], value[end:end + AFTER_LENGTH], value[start:end]
-
-    def _note_replace(self, count, text):
-        """確定し直しのあと、実際に入力欄から消えているかを、次の入力のときに確かめるために期待する文字列を控える。"""
-        self._replace_expect = None
-        surrounding = self._surrounding_value()
-        if surrounding is None:
-            return
-        value, cursor = surrounding
-        if cursor >= count:
-            self._replace_expect = value[:cursor - count] + text
-
-    def _check_replace(self):
-        """前回の確定し直しが実際に効いていたかを確かめる。効いていなければ、この入力欄は消せないと本体に伝える。
-        入力欄の文字を読めなければ、次に読めるときまで確かめるのを待つ。
-        """
-        expected = self._replace_expect
-        if expected is None:
-            return
-        surrounding = self._surrounding_value()
-        if surrounding is None:
-            return
-        self._replace_expect = None
-        value, cursor = surrounding
-        if value[:cursor] == expected:
-            return
-        self._delete_failed = True
-        # ibus-daemon の stderr は journald に残るので、入力欄の文字は出さずに文字数だけを出す (本体の Log.Text の既定と同じ)
-        print("Meltype: この入力欄は文字を消せないため、確定し直しをやめます "
-              f"(期待 {len(expected)} 文字 / 実際 {cursor} 文字)", file=sys.stderr)
 
 
 # ---- 起動 ----

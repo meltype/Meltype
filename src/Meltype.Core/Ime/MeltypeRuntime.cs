@@ -197,7 +197,7 @@ public sealed class MeltypeRuntime : IDisposable
         // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
-        var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), _time);
+        var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), EngineFixes.Contains, _time);
         var zenzai = new ZenzaiHolder((server, model) => ZenzaiHolder.CreateAndWarmUp(server, model, records, _time), _time);
         _converters.Add(mozc);
         _converters.Add(zenzai);

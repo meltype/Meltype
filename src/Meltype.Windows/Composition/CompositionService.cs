@@ -67,20 +67,19 @@ internal sealed class CompositionService : IDisposable
     public FocusInspector Focus { get; } = new();
 
     /// <summary>
-    /// 確定した文字を入れる: 前の count 文字を消してから text を入れる。paste なら貼り付けで入れる (貼り付けられなければキーで送る。改行は Shift+Enter)。
-    /// キーで送るときは、BackSpace と新しい文字を 1 回の SendInput でまとめて送る (間に物理キーやほかの入力が割り込まないように。issue #227)。
+    /// 確定した文字を入れる。paste なら貼り付けで入れる (貼り付けられなければキーで送る。改行は Shift+Enter)。
+    /// キーで送るときは、文字を 1 回の SendInput でまとめて送る (間に物理キーやほかの入力が割り込まないように。issue #227)。
     /// </summary>
-    public void Insert(int count, string text, bool paste)
+    public void Insert(string text, bool paste)
     {
         // 変換ボックスを出したまま確定して、続けて打っている (kyouha Space iitenki): 次に見せるときに、確定した分だけ右へずらす
         if (_window.Visible) _committedWhileVisible += text;
         EnsureSystemImeClosed();
         if (!paste)
         {
-            SendText(count, text);
+            SendText(text);
             return;
         }
-        DeleteBackward(count);
         if (TryPaste(text.ReplaceLineEndings("\r\n")))
         {
             Diagnostics.Log.Info($"確定した文字を貼り付けで入力しました ({text.Length} 文字)。");
@@ -90,20 +89,15 @@ internal sealed class CompositionService : IDisposable
         foreach (var (line, i) in text.Split('\n').Select((line, i) => (line, i)))
         {
             if (i > 0) KeyInjector.SendShortcut(VirtualKeys.Shift, VirtualKeys.Return);
-            SendText(0, line);
+            SendText(line);
         }
     }
 
-    private static void SendText(int count, string text)
+    private static void SendText(string text)
     {
-        var inputs = new List<Native.INPUT>(count * 2 + text.Length * 2);
-        for (var i = 0; i < count; i++)
-        {
-            inputs.Add(KeyInput(VirtualKeys.Back, up: false));
-            inputs.Add(KeyInput(VirtualKeys.Back, up: true));
-        }
+        var inputs = new List<Native.INPUT>(text.Length * 2);
         AddUnicodeText(inputs, text);
-        Native.SendAll(inputs.ToArray(), count > 0 ? "確定し直し" : "確定文字列の入力");
+        Native.SendAll(inputs.ToArray(), "確定文字列の入力");
     }
 
     private DataObject? _savedClipboard;
@@ -222,20 +216,6 @@ internal sealed class CompositionService : IDisposable
             Replay(new KeyEvent(VirtualKeys.Left, 0, false, false, false, Environment.TickCount64));
             Replay(new KeyEvent(VirtualKeys.Left, 0, false, true, false, Environment.TickCount64));
         }
-    }
-
-    public void DeleteBackward(int count)
-    {
-        if (count <= 0) return;
-        // Microsoft IME が ON のままだと、BackSpace と後から送る文字の順番が入れ替わることがある (issue #227: wanI t)
-        EnsureSystemImeClosed();
-        var events = new List<KeyEvent>(count * 2);
-        for (var i = 0; i < count; i++)
-        {
-            events.Add(new KeyEvent(VirtualKeys.Back, 0, false, false, false, 0));
-            events.Add(new KeyEvent(VirtualKeys.Back, 0, false, true, false, 0));
-        }
-        _injector.Inject(events);
     }
 
     public static void Replay(MouseButtonEvent e)
@@ -551,21 +531,6 @@ internal sealed class CompositionService : IDisposable
     }
 
     private static bool IsOnScreen(Rectangle bounds) => Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(bounds));
-
-    /// <summary>仮想キーの打鍵 (確定し直しの BackSpace)。KeyInjector と同じく、Meltype が送ったキーの印を付ける。</summary>
-    private static Native.INPUT KeyInput(int vk, bool up) => new()
-    {
-        type = Native.INPUT_KEYBOARD,
-        u = new Native.InputUnion
-        {
-            ki = new Native.KEYBDINPUT
-            {
-                wVk = (ushort)vk,
-                dwFlags = up ? Native.KEYEVENTF_KEYUP : 0,
-                dwExtraInfo = KeyboardMonitor.InjectedMarker,
-            },
-        },
-    };
 
     /// <summary>文字列を 1 文字ずつ (押す・離す) の打鍵にして足す。</summary>
     private static void AddUnicodeText(List<Native.INPUT> inputs, string text)

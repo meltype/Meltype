@@ -308,7 +308,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
     @objc private func openSettings(_ sender: Any?) {
         guard let url = SettingsApp.url else {
             let alert = NSAlert()
-            alert.messageText = "Meltype のアプリが見つかりません"
+            alert.messageText = "このバージョンの Meltype のアプリが見つかりません"
             alert.informativeText = "Meltype をインストールし直してください (Meltype Settings.app が ~/Applications に入ります)。"
             alert.runModal()
             return
@@ -325,22 +325,14 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
 
     private func apply(_ result: SessionResult, to client: IMKTextInput) {
         for (index, edit) in result.commits.enumerated() {
-            // 確定し直し: キャレット (変換中の文字があればその先頭) の前の remove を置き換える (本体が照合済み)
-            var range = NSRange(location: NSNotFound, length: 0)
-            if let remove = edit.removeBefore {
-                let length = (remove as NSString).length
-                let marked = client.markedRange()
-                let caret = marked.location != NSNotFound && marked.length > 0 ? marked.location : client.selectedRange().location
-                if caret != NSNotFound && caret >= length { range = NSRange(location: caret - length, length: length) }
-            }
             let caretBack = edit.moveCaretBack ?? 0
             let movesCaret = caretBack > 0 && result.view == nil && index == result.commits.count - 1
-            var insertion = range
-            if movesCaret && insertion.location == NSNotFound {
+            var insertion = NSRange(location: NSNotFound, length: 0)
+            if movesCaret {
                 insertion = client.markedRange()
                 if insertion.location == NSNotFound || insertion.length == 0 { insertion = client.selectedRange() }
             }
-            client.insertText(NSAttributedString(string: edit.text), replacementRange: range)
+            client.insertText(NSAttributedString(string: edit.text), replacementRange: NSRange(location: NSNotFound, length: 0))
             hasMarkedText = false
             if movesCaret && insertion.location != NSNotFound {
                 moveCaretBack(caretBack, after: insertion.location + (edit.text as NSString).length, in: client)

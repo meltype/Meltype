@@ -29,7 +29,9 @@ internal static class TypingPresentation
         var predictions = input.Predictions?.Items ?? [];
         var predictionIndex = input.Predictions?.Index ?? -1;
         var tabConverts = env.Settings.TabConversion && misspelling is null && suggestion is null && predictions.Count == 0;
-        var baseHint = TypedText.Of(input.Text, env).IsAlphanumeric() ? "Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に" : (tabConverts ? "Space/Tab 変換" : "Space 変換") + "　←→ 文節　Enter 確定　F7 カタカナ　F10 英字";
+        // 日本語の後ろが英語で終わる入力 (きょうはGoogle) は、Space を押したときと同じ判定で「確定+空白」にする。Space の役割を分ける設定では必ず変換する
+        var spaceHint = !env.Settings.SeparateKeyRoles && !TypingKeys.TabStartsConversion(input.Text, env) ? "Space 確定+空白" : tabConverts ? "Space/Tab 変換" : "Space 変換";
+        var baseHint = TypedText.Of(input.Text, env).IsAlphanumeric() ? "Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に" : spaceHint + "　←→ 文節　Enter 確定　F7 カタカナ　F10 英字";
         var actionHint = predictions.Count > 0 ? "Tab 予測の候補を選ぶ" : suggestion is null ? null : $"Tab → {suggestion} (英字に)";
         var contextHint = ViewParts.JoinHints(env.Settings.KeigoMode ? "リアルタイム敬語変換 ON" : null, actionHint);
         var hint = ViewParts.PrependContextHint(contextHint, baseHint, actionHint is not null ? "　" : " · ");

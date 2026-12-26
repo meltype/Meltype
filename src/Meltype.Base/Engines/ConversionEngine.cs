@@ -11,7 +11,7 @@ namespace Meltype.Engines;
 /// </summary>
 public sealed record ConversionClause(string Reading, string Text, bool Zenzai = false)
 {
-    /// <summary>Mozc がユーザー辞書の語を含む候補にした文節 (活用した形も含む)。</summary>
+    /// <summary>Mozc がユーザー辞書の語 (活用した形も含む) か、変換エンジンの補正の語句 (Meltype.Core の Dictionary.EngineFixes) を含む候補にした文節。</summary>
     public bool UserWord { get; init; }
     /// <summary>この変換で文節と一緒に受け取った候補 (変換エンジンが返さなければ null)。入力中の文節の候補に使う。</summary>
     public IReadOnlyList<string>? Candidates { get; init; }

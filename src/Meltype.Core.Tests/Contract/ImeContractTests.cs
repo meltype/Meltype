@@ -95,9 +95,6 @@ public static class ImeContractTests
 
         public Dictionary<string, string?> Composition { get; } = [];
 
-        /// <summary>本体が出した、入力欄と合わない確定し直し (消す文字 expect が入力欄の末尾に無いもの)。</summary>
-        public List<string> Skipped { get; } = [];
-
         public JsonElement State { get; private set; }
 
         public string Trace => "やり取り:\n" + string.Join("\n", _trace);
@@ -152,29 +149,14 @@ public static class ImeContractTests
         public List<JsonElement> Type(string keys, string instance = "t1") => keys.Select(key => Key(key, instance)).ToList();
 
         /// <summary>
-        /// 確定を入れ、表示と開閉を置き換える。確定し直し (remove がある) は照合せずに、remove の分を消してから text を入れる
-        /// (照合は本体の仕事。消す文字が入力欄の末尾に無ければ、本体が約束を破ったので Skipped に残して入れない)。
+        /// 確定を入れ、表示と開閉を置き換える。
         /// </summary>
         public void Apply(JsonElement output, string instance)
         {
             Assert.Equal(ImeHost.Version, output.GetProperty("version").GetInt32(), Trace);
             State = output.GetProperty("state");
             var result = output.GetProperty("result");
-            foreach (var commit in result.GetProperty("commits").EnumerateArray())
-            {
-                var text = commit.GetProperty("text").GetString()!;
-                if (commit.GetProperty("removeBefore") is { ValueKind: JsonValueKind.String } remove)
-                {
-                    var expect = remove.GetString()!;
-                    if (!Document.EndsWith(expect, StringComparison.Ordinal))
-                    {
-                        Skipped.Add(commit.GetRawText());
-                        continue;
-                    }
-                    Document = Document[..^expect.Length];
-                }
-                Document += text;
-            }
+            foreach (var commit in result.GetProperty("commits").EnumerateArray()) Document += commit.GetProperty("text").GetString()!;
             Composition[instance] = result.GetProperty("view") is { ValueKind: JsonValueKind.Object } view ? view.GetProperty("text").GetString() : null;
             if (Active(output)) Open = State.GetProperty("imeOpen").GetBoolean();
         }
@@ -1785,9 +1767,9 @@ public static class ImeContractTests
     }
 
     [Fact]
-    public static void AsciiReadingWithSymbol_ConvertsWithoutRewritingTheTextBeforeTheCaret()
+    public static void AsciiReadingWithSymbol_ConvertsLikeOtherReadings()
     {
-        // ユーザー辞書の ;ty → ありがとうございます。は、ほかの読みと同じく変換中の文字を確定する (キャレットの前の文字を消して書き換えない)
+        // ユーザー辞書の ;ty → ありがとうございます。は、ほかの読みと同じく変換中の文字を確定する
         var dictionary = new UserDictionary(null, builtIn: false);
         dictionary.Add(";ty", "ありがとうございます。");
         var front = new Front { Services = new() { UserDictionary = dictionary }, Document = "はい " };
@@ -1795,9 +1777,8 @@ public static class ImeContractTests
         front.Type("ty");
         Assert.Equal("はい ", front.Document, "打っている間はアプリに渡さない\n" + front.Trace);
         front.Key(' ');
-        var commits = Commits(front.Key('\n'));
+        front.Key('\n');
         Assert.Equal("はい ありがとうございます。", front.Document, front.Trace);
-        Assert.True(commits.EnumerateArray().All(c => c.GetProperty("removeBefore").ValueKind == JsonValueKind.Null), "前の文字を消さない\n" + front.Trace);
     }
 
     [Fact]
