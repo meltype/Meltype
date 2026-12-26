@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Globalization;
 using System.Text;
 using Meltype.Composition;
 
@@ -15,22 +14,12 @@ internal sealed class CharacterPassThrough : StatelessMiddleware<SessionCore>
 
     private static SessionResult? Passes(SessionCore core, ImeKey key)
     {
-        // 複数のスカラーの文字 (アプリが元のイベントで入れる): 先頭が結合文字なら直前の文字につなげて確定する
+        // 複数のスカラーの文字 (アプリが元のイベントで入れる): 確定の仕方は先頭のスカラーで決まる
         if (key.Text is { Length: > 0 } text && Rune.DecodeFromUtf16(text, out var first, out _) == System.Buffers.OperationStatus.Done)
-        {
-            return IsCombining(first)
-                ? core.CommitCombiningForPassThrough(preserveLatinRaw: first.Value is >= 0x0300 and <= 0x036F)
-                : core.CommitForPassThrough();
-        }
+            return core.CommitAndPassThrough(first);
         // 不正な Unicode (負数・単独サロゲート・上限超過) は、状態を変えずにアプリへそのまま渡す
         if (key.Ch != 0 && !Rune.IsValid(key.Ch)) return core.PassThrough();
-        // 結合文字は、未確定の表示に取り込まず、直前の内容を確定してからアプリに通す。
-        // U+0300..036F の Latin アクセントのみ ASCII 英字の原文を優先する (濁点・異体字セレクターでは、日本語の表示や選んだ候補をそのまま確定する)
-        if (key.Ch != 0 && IsCombining(new Rune(key.Ch))) return core.CommitCombiningForPassThrough(preserveLatinRaw: key.Ch is >= 0x0300 and <= 0x036F);
-        // 補助面の文字 (絵文字など) は char に入らないので、未確定の内容を確定してからアプリに通す
-        return key.Ch >= 0x10000 ? core.CommitForPassThrough() : null;
+        // 結合文字は、未確定の表示に取り込まない。補助面の文字 (絵文字など) は char に入らない
+        return key.Ch >= 0x10000 || CompositionController.IsCombining(new Rune(key.Ch)) ? core.CommitAndPassThrough(new Rune(key.Ch)) : null;
     }
-
-    private static bool IsCombining(Rune rune) =>
-        Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 }

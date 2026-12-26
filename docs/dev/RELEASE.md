@@ -23,6 +23,7 @@ flowchart TD
    - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/special/exchange-rates.generated.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
    - 上場会社の証券コードの表を作り直す: `node tools/make-stock-codes.ts` (金融庁 EDINET のコードリストから `dictionaries/special/stock-codes.generated.txt` を書く。証券コード (5253) から社名 (カバー(株)) を出す候補で使う)
    - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。書き方と画像の作り方は下の「リリースノートの形式」。設定アプリに埋め込み、どの OS でも設定の「Meltype」のページから見られる。更新したあとの初めての起動では (初めて入れたときは、使い方を出すので出さない)、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が設定アプリで見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ設定アプリのビルド (すべての OS) が止まる
+   - 前の版の後にマージした PR の本文から、「先に読んでほしいこと」の下書きを集めて反映する。下書きが無くても、機能・設定・操作の削除と既定の動きの変更は差分で確かめて書く
    - 通常版では、リリースノートの「新しい機能」「変わったこと」に当たる Web サイトのトップ (`web/public/index.html` の「できること」「インストール」「よくある質問」) の説明を直す。トップは `docs/` から作らないので、文書を直しただけでは古いまま残る
 2. コミットして main に入れ、タグを付けて push する (例: `git tag v1.7.2 && git push origin v1.7.2`。準備した版に置き換える)
 3. 配布物は下の表のとおりです。タグの push で `.github/workflows/release.yml` が動き、Windows (windows.yml)・Mac (mac.yml)・Linux (linux.yml)・端末版 (tui.yml) の配布物を作って、全部できたらリリースに付ける。どれかが失敗したら、どの配布物も付けず、下の Homebrew・apt・dnf・pacman・Flatpak にも出さない。公開の前に、main の Web サイトのデプロイ (web.yml の最新の実行) が終わるのを待つ。デプロイに失敗していたら公開しないので、直してから release.yml の失敗したジョブを再実行する
@@ -132,7 +133,8 @@ Windows は `Build-Package.ps1` が、入っている最新の 10.0 のランタ
 ## GitHub の設定
 
 - Settings → Security → **Private vulnerability reporting** を ON にする ([SECURITY.md](../../SECURITY.md) の報告先)
-- `main` の ruleset で、GitHub Actions の **test**・**core**・**精度の比較**・**CLA v2.0** を必須チェックにする。Merge Queue では方式を merge commit、ビルド並列数を 5、グループサイズを 1〜10、最小サイズを満たすまでの待機を 0 分にする。グループの全項目に必須チェックを要求し、タイムアウトを 60 分にする。
+- `main` の ruleset で、GitHub Actions の **test**・**core**・**CLA v2.0** を必須チェックにする。Merge Queue では方式を merge commit、ビルド並列数を 2、グループサイズを 1〜10、最小サイズを満たすまでの待機を 0 分にする。グループの全項目に必須チェックを要求し、タイムアウトを 60 分にする。
+  ビルド並列数は、GitHub Free プランの同時実行の上限 (20 ジョブ) をキューが占めない数にする。
 - `main` にマージするときは GitHub の Merge Queue を使う。`Depends-On` を記載した PR は、依存先がすべてマージされてからキューに入れる。
 - Bot に GitHub App を使う場合は、`meltype/Meltype` を App のインストール対象に含め、変数 `BOT_APP_ID` と秘密 `BOT_APP_PRIVATE_KEY` を登録する。Cloudflare Workers の報告フォームでも Issue 化には同じ App のインストールが必要。
 - winget のフォークを移した場合は、`WINGET_FORK_OWNER` にフォークの所有者を設定する。既定は従来の `yksr-melt`。`WINGET_TOKEN` に、そのフォークから PR を作れる権限を付ける。
