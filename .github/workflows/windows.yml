@@ -1,6 +1,8 @@
-# Windows 版のビルドとテスト、配布物 (package) のビルド。
+# Windows のランナーで動く検査 (test) と、配布物 (package) のビルド。Linux のランナーで動くものは core.yml。
 #   test                               … Pull Request・マージキュー (merge_group)・main で流す。main の必須チェック
 #   test はセットアップの起動とダミー配布物によるインストール・更新・アンインストールも検査する。
+#   test は C# のフォーマット (dotnet format whitespace) と静的解析 (AnalysisLevel=latest-recommended の警告を 1 件でも許さない) も行う。
+#   SDK (11.0.x) の更新で解析ルールが追加されると、main でも失敗する場合がある。重要度は .editorconfig で設定する。
 #   mozc・package                      … タグ・手動実行・ほかのワークフローからの呼び出し (release.yml のタグ、bot.yml の /pack)。
 #                                        mozc は native/mozc を変えて main に push したときも
 #                                        配布物は Artifacts (meltype-package) に置くだけで、リリースへの添付は release.yml がする
@@ -46,7 +48,7 @@ jobs:
   test:
     runs-on: windows-latest
     # ビルド・単体テストに加え、使い捨てランナー上でインストーラーを検査する。
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,8 +56,11 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
+      - name: フォーマット (C#)
+        run: dotnet format whitespace --folder --verify-no-changes
+      # テストに使うビルドで静的解析も行う (ビルドを 2 回しない)。
       - name: Build
-        run: dotnet build Meltype.sln -c Release
+        run: dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true
 
       # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も Mozc-UT の辞書も要らない。
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -96,6 +101,13 @@ jobs:
       - name: Test install, update and uninstall
         shell: powershell
         run: .\packaging\Test-InstallLifecycle.ps1
+
+      # トリミング・AOT アナライザーを使用し、NativeAOT と互換性のないコードを検出する。
+      # 出力が Test の --no-build と食い違わないよう、テストの後に実行する。
+      - name: NativeAOT
+        run: |
+          dotnet build src/Meltype.Core.CApi -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
+          dotnet build src/Meltype.Settings -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
 
   # Mozc (mozc_server) (native/mozc) のビルドは時間がかかるので、ビルドするのは配布物を作るとき (package と同じ条件) と、
   # native/mozc を変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。

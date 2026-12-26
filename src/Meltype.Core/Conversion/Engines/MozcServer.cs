@@ -6,6 +6,7 @@ using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using Google.Protobuf;
+using Microsoft.Win32.SafeHandles;
 using Mozc.Commands;
 using Mozc.Ipc;
 using Mozc.UserDictionary;
@@ -23,7 +24,7 @@ using Input = Mozc.Commands.Input;
 /// </summary>
 /// <param name="serverPath">mozc_server の実行ファイル。</param>
 /// <param name="profileDirectory">Mozc のプロファイル (ユーザー辞書と IPC のキーのファイルを置く)。</param>
-internal sealed class MozcServer(string serverPath, string profileDirectory) : IMozcEngine
+internal sealed partial class MozcServer(string serverPath, string profileDirectory) : IMozcEngine
 {
     // 1 回のやり取り
     private const int TimeoutMs = 1500;
@@ -339,9 +340,7 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         IPCPathInfo info;
         try
         {
-            // Windows の mozc_server は、キーのファイルを書き込みのロックを持ったまま開いている (base/process_mutex.cc)。
-            // Mozc の読み方 (ipc/ipc_path_manager.cc) と同じく、書き込み・削除を共有して読む
-            using var file = new FileStream(KeyFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var file = OpenKeyFile();
             info = IPCPathInfo.Parser.ParseFrom(file);
         }
         catch (Exception ex) when (Config.DataFile.IsFileError(ex) || ex is InvalidProtocolBufferException)
@@ -430,6 +429,28 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         }
         Diagnostics.Log.Warn($"Mozc がデータ ({data}) に入れ替わりませんでした (読めないデータか、ほかのセッションが残っている)。Meltype の語の辞書の語は、Mozc の変換に出ません。");
     }
+
+    /// <summary>
+    /// キーのファイルを読むために開く。mozc_server は、このファイルを書き込みのロックを持ったまま開いている (base/process_mutex.cc)。
+    /// Windows では、Mozc の読み方 (ipc/ipc_path_manager.cc) と同じく、書き込み・削除を共有して開く。
+    /// macOS では、パスから作る FileStream は FileShare によらず flock で共有ロックを取り、mozc_server の fcntl のロックと競合して必ず失敗する
+    /// (Linux の flock と fcntl は競合しない) ので、ロックを取らない open で開く (#3563)。
+    /// </summary>
+    private FileStream OpenKeyFile()
+    {
+        if (!OperatingSystem.IsMacOS()) return new FileStream(KeyFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var handle = MacOpen(KeyFile, MacOpenReadOnlyCloseOnExec);
+        if (!handle.IsInvalid) return new FileStream(handle, FileAccess.Read);
+        handle.Dispose();
+        throw new IOException($"{KeyFile} を開けません (errno {Marshal.GetLastPInvokeError()})");
+    }
+
+    // macOS の fcntl.h の O_RDONLY | O_CLOEXEC (Linux の O_CLOEXEC とは値が違う)
+    private const int MacOpenReadOnlyCloseOnExec = 0x01000000;
+
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    [LibraryImport("libc", EntryPoint = "open", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial SafeFileHandle MacOpen(string path, int flags);
 
     // 動いているプロセスの実行ファイル (シンボリックリンクを解決したもの)。終わっている・読めなければ null
     private static string? ServerPath(uint processId)

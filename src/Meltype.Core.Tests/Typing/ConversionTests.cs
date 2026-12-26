@@ -108,11 +108,11 @@ public static class ConversionTests
     public static void CorpusContextRules_PreferChatFormsWhenCued()
     {
         var rules = ContextRules.Load(null);
-        Assert.Equal("ガチで", ChooseKana(rules, "かちで", "終わってる")!);
+        Assert.Equal("ガチで", ChooseKana(rules, "がちで", "終わってる")!);
         Assert.Equal("垢", ChooseKana(rules, "あか", "Twitterのアカウント")!);
         Assert.Equal("鯖", ChooseKana(rules, "さば", "Discordコミュ")!);
         Assert.Equal("めるちゃん", ChooseKana(rules, "めるちゃん", "先輩")!);
-        Assert.Equal("ガチで", ChooseKana(rules, "かちで", "オンゲーしかしてないから知らん")!);
+        Assert.Equal("ガチで", ChooseKana(rules, "がちで", "オンゲーしかしてないから知らん")!);
         Assert.Equal("音ゲーしか", ChooseKana(rules, "おんげーしか", "ACの曲を漁ろう")!);
         Assert.Equal("淫夢", ChooseKana(rules, "いんゆめ", "R18画像")!);
         Assert.Equal("すこん部", ChooseKana(rules, "すこんぶ", "鯖のオーナー")!);
@@ -207,15 +207,6 @@ public static class ConversionTests
         Assert.Equal(null, ChooseKana(rules, "いけん", "学校の"), "意見 を 行けん にしない");
         Assert.Equal(null, ChooseKana(rules, "いけない", "学校で"), "いけない を 行けない にしない");
     }
-    /// <summary>先頭部分だけを変換した結果 (変換エンジンの代わり)。</summary>
-    private static string? ConvertStem(string head) => head switch
-    {
-        "かく" => "書く",
-        "かわ" => "川",
-        "かち" => "勝ち",
-        "はし" => "橋",
-        _ => null,
-    };
     [Fact]
     public static void Conversion_ContextRulesDoNotReplacePartOfAnotherWord()
     {
@@ -227,23 +218,23 @@ public static class ConversionTests
                 ("かくにん", "確認"), ("かくてい", "確定"), ("かくにんを", "確認を"), ("かくにんしたら", "確認したら"),
                 ("かくていして", "確定して"), ("かくとう", "格闘"), ("かくりつ", "確率"),
             })
-                Assert.Equal(null, rules.Choose(reading, surrounding, engine, ConvertStem), $"{surrounding}: {reading} ({engine}) の途中を 書く にしない");
+                Assert.Equal(null, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} ({engine}) の途中を 書く にしない");
         }
         foreach (var (reading, surrounding, engine) in new[] { ("はしる", "ご飯", "走る"), ("かわいい", "財布", "可愛い"), ("かみなり", "神社", "雷"), ("いしき", "病院", "意識") })
-            Assert.Equal(null, rules.Choose(reading, surrounding, engine, ConvertStem), $"{surrounding}: {reading} も語の途中で補正しない");
+            Assert.Equal(null, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} も語の途中で補正しない");
     }
     [Fact]
     public static void Conversion_ContextRulesDoNotReplaceVerbStems()
     {
         // 送り仮名が助詞の頭の文字 (し・さ・っ・す・せ) で始まる動詞も、語の途中で置き換えない (#1352 のレビュー)。
-        // 変換エンジンの 隠 / 変わ / 交わ は、かく / かわ の変換ではない。
+        // 変換エンジンの 隠 / 変わ / 交わ は、規則の候補 (かく → 書く、かわ → 川) に無い。
         var rules = ContextRules.Load(null);
         foreach (var (reading, surrounding, engine) in new[]
         {
             ("かくして", "メール", "隠して"), ("かくした", "メール", "隠した"), ("かくさない", "メール", "隠さない"),
             ("かわった", "泳ぐ", "変わった"), ("かわす", "泳ぐ", "交わす"), ("かわせる", "泳ぐ", "交わせる"),
         })
-            Assert.Equal(null, rules.Choose(reading, surrounding, engine, ConvertStem), $"{surrounding}: {reading} ({engine}) の途中を置き換えない");
+            Assert.Equal(null, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} ({engine}) の途中を置き換えない");
     }
     [Fact]
     public static void Conversion_ContextRulesKeepOpenEndedParticles()
@@ -256,10 +247,8 @@ public static class ConversionTests
             ("あついので", "気温", "厚いので", "暑いので"), ("あついけど", "気温", "厚いけど", "暑いけど"), ("あついよね", "気温", "厚いよね", "暑いよね"),
             ("かくけど", "メール", "描くけど", "書くけど"), ("しようでした", "API", "使用でした", "仕様でした"),
             ("せんたくしてる", "服", "選択してる", "洗濯してる"), ("しょうめいされる", "部屋", "証明される", "照明される"),
-            // 規則に無い語でも、先頭部分だけを変換した結果なら同じ区切り (勝ち|で)
-            ("かちで", "終わってる", "勝ちで", "ガチで"),
         })
-            Assert.Equal(expected, rules.Choose(reading, surrounding, engine, ConvertStem), $"{surrounding}: {reading} ({engine}) を補正する");
+            Assert.Equal(expected, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} ({engine}) を補正する");
     }
     [Fact]
     public static void Conversion_ContextRulesKeepParticlesAndInflections()
@@ -271,11 +260,11 @@ public static class ConversionTests
             ("はしを", "ご飯", "橋を", "箸を"), ("かわから", "泳ぐ", "皮から", "川から"), ("おんげーしか", "ACの曲", "おんげーしか", "音ゲーしか"),
             ("かいとうして", "質問", "解答して", "回答して"), ("しようです", "API", "使用です", "仕様です"),
         })
-            Assert.Equal(expected, rules.Choose(reading, surrounding, engine, ConvertStem), $"{surrounding}: {reading} ({engine}) の補正は残す");
+            Assert.Equal(expected, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} ({engine}) の補正は残す");
         Assert.Equal(null, ChooseKana(rules, "いけないよ", "学校で"), "長い規則に手がかりがなくても、短い いけ に戻らない");
         rules.AddText("かくにん 確認 : メール");
-        Assert.Equal("確認を", rules.Choose("かくにんを", "メール", "確認を", ConvertStem), "ユーザーの長い規則を優先する");
-        Assert.Equal(null, rules.Choose("かくにんを", "コード", "確認を", ConvertStem), "長い規則に手がかりがなければ変換エンジンに任せる");
+        Assert.Equal("確認を", rules.Choose("かくにんを", "メール", "確認を"), "ユーザーの長い規則を優先する");
+        Assert.Equal(null, rules.Choose("かくにんを", "コード", "確認を"), "長い規則に手がかりがなければ変換エンジンに任せる");
     }
     [Fact]
     public static void Conversion_ContextRulesPreserveKakuninAndKakutei()
@@ -436,6 +425,27 @@ public static class ConversionTests
         }
     }
     [Fact]
+    public static void TypedEquals_KeepsWordForm()
+    {
+        // 語の表記の ＝ (ミ＝ゴ) は、= を打っても、記号の形の設定で = を半角にしても、表記のまま (#3450)。語でない = は記号の形の設定の形 (既定は全角)
+        foreach (var half in new[] { false, true })
+        {
+            foreach (var (typed, expected) in new[] { ("mi=go", "ミ＝ゴ"), ("kotae=3", half ? "答え=3" : "答え＝3") })
+            {
+                using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+                {
+                    "み=ご" => "み=ご\x1fミ＝ゴ",
+                    "こたえ" => "こたえ\x1f答え",
+                    _ => reading + '\x1f' + reading,
+                }));
+                var k = half ? new Keyboard(converter: mozc) { Symbols = { ["="] = "=" } } : new Keyboard(converter: mozc);
+                k.Type(typed + " ");
+                k.Press(VirtualKeys.Return);
+                Assert.Equal(expected, k.Host.Document, $"{typed} (= は半角: {half})");
+            }
+        }
+    }
+    [Fact]
     public static void AsciiKanaReading_ReachesEngineAsTyped()
     {
         // 語の辞書の英数字とかなが混ざる読み (みとうjr → 未踏ジュニア・IgGそがいやく → IgG阻害薬) は、英数字を打ったまま読みに入れて変換エンジンに頼む
@@ -445,6 +455,8 @@ public static class ConversionTests
             ("mitoujr", "みとうjr"), ("kyouhamitoujr", "きょうはみとうjr"),
             ("iggsogaiyaku", "iggそがいやく"), ("IgGsogaiyaku", "IgGそがいやく"),
             ("ginrou999", "ぎんろう999"), ("9rou", "9ろう"), ("ginroureberu999", "ぎんろうれべる999"),
+            // ＝ で区切る名前 (ミ＝ゴ) の、＝ を = で打つ読み (表示では、打った = の幅を表示の規則で決める)
+            ("mi=go", "み＝ご"), ("mi=gogakita", "み＝ごがきた"),
         })
         {
             var k = new Keyboard();

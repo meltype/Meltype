@@ -462,7 +462,7 @@ internal static class TypingHarness
     }
     /// <summary>文脈の手がかり辞書を、変換エンジンがかなのまま返した文節に使う (残りの前の部分は先頭部分の読みのまま)。</summary>
     internal static string? ChooseKana(ContextRules rules, string reading, string surrounding) =>
-        rules.Choose(reading, surrounding, reading, head => head);
+        rules.Choose(reading, surrounding, reading);
     /// <summary>
     /// 読みの記号を別の文字にして返す変換エンジン (？ → ? や 「 → ［ を覚えた Mozc、？ を ? にする Zenzai の代わり)。
     /// split なら記号を 1 つずつの文節に区切り、そうでなければ読み全体を 1 つの文節で返す。
