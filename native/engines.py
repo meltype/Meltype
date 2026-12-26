@@ -13,6 +13,9 @@
 - Zenzai (Linux だけ): llama-server は native/zenzai/bin/linux-<版>/ (build-llama-server.sh の出力。無ければビルドする)。
   zenz のモデルはユーザーごとのキャッシュに、SHA-256 の名前で置く
 - Windows: native/mozc/Build-Mozc.ps1 でビルドした native/mozc/bin/mozc_server.exe。ビルドはしない
+
+ビルドに要る道具が無ければ、理由を標準出力に書いて終了コード 3 で終わる (DevTools の Engines は、変換エンジンを使うテストを skip する)。
+環境変数 CI があれば、道具が無いのも失敗 (終了コード 1) にする (CI で変換エンジンのテストが黙って skip されないように)。
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,6 +49,10 @@ class EngineError(Exception):
     pass
 
 
+class MissingTools(Exception):
+    pass
+
+
 def cache_dir() -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "meltype"
 
@@ -60,7 +68,11 @@ def mozc_key() -> str:
     return h.hexdigest()
 
 
-def build(script: str) -> None:
+def build(script: str, tools: list[str]) -> None:
+    """tools は、script を動かすのに要る PATH のコマンド。"""
+    missing = [tool for tool in tools if not shutil.which(tool)]
+    if missing:
+        raise MissingTools(f"{script} でビルドするのに要る {'・'.join(missing)} がありません")
     print(f"ビルドします: {script}", file=sys.stderr)
     # 標準出力は JSON に使うので、ビルドの出力は標準エラー出力に出す
     if subprocess.run(["bash", ROOT / script], stdout=sys.stderr).returncode:
@@ -91,7 +103,9 @@ def ensure_mozc() -> Path:
             fcntl.flock(file, fcntl.LOCK_EX)
             # 待っている間に、同じ worktree のほかの engines.py (テストと DevTools を同時に動かしたとき) がビルドしていることがある
             if not built():
-                build("native/mozc/build-mozc.sh")
+                # Linux の Bazel は PATH の cc を C / C++ のコンパイラーに使う (clang でなくてもビルドできる)
+                compiler = "xcrun" if platform.system() == "Darwin" else "cc"
+                build("native/mozc/build-mozc.sh", [os.environ.get("BAZEL", "bazel"), "git", "perl", compiler])
         if not built():
             raise EngineError("build-mozc.sh がビルドしている間に、Mozc の版・パッチか辞書が変わりました。もう一度実行してください")
     return folder / "mozc_server"
@@ -112,7 +126,7 @@ def ensure_zenzai() -> dict[str, str] | None:
     env = zenzai_env()
     server = ROOT / "native/zenzai/bin" / f"linux-{env['LLAMA_BUILD']}" / "llama-server"
     if not server.is_file():
-        build("native/zenzai/build-llama-server.sh")
+        build("native/zenzai/build-llama-server.sh", ["curl", "cmake", "c++", "readelf"])
     return {"server": str(server), "model": str(ensure_model(env))}
 
 
@@ -147,6 +161,12 @@ def main(argv: list[str]) -> int:
         else:
             print(__doc__, file=sys.stderr)
             return 2
+    except MissingTools as error:
+        if os.environ.get("CI"):
+            print(f"エラー: {error}", file=sys.stderr)
+            return 1
+        print(error)
+        return 3
     except EngineError as error:
         print(f"エラー: {error}", file=sys.stderr)
         return 1

@@ -9,10 +9,14 @@ build-mozc.sh の代わりに、ビルドした回数を数えて、テストが
 python3 native/tests/test_engines.py
 """
 
+import contextlib
 import importlib.util
+import io
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "engines.py"
 
@@ -42,6 +46,10 @@ class EnginesTest(unittest.TestCase):
         self.write("native/mozc/build-mozc.sh", BUILD_MOZC)
         self.write("dictionaries/words/a.txt", "語\n")
         self.write("dictionaries/special/cheap-zenzai-clone.txt", "補正\n")
+        # ビルドの道具 (Bazel・clang など) はあることにする。無いときは test_missing_tools_*
+        tools = mock.patch.object(self.engines.shutil, "which", lambda tool: f"/usr/bin/{tool}")
+        tools.start()
+        self.addCleanup(tools.stop)
 
     def write(self, name: str, text: str) -> None:
         (self.root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -77,6 +85,23 @@ class EnginesTest(unittest.TestCase):
         self.write("native/mozc/built-key", "ビルドを始めたときの鍵")
         with self.assertRaises(self.engines.EngineError):
             self.engines.ensure_mozc()
+
+    def main_without_tools(self, environment: dict[str, str]) -> tuple[int, str]:
+        stdout = io.StringIO()
+        with mock.patch.object(self.engines.shutil, "which", lambda tool: None), mock.patch.dict(os.environ, environment), \
+                contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+            code = self.engines.main([])
+        return code, stdout.getvalue()
+
+    def test_missing_tools_are_reported_for_skipping(self):
+        code, output = self.main_without_tools({"CI": ""})
+        self.assertEqual(3, code)
+        self.assertIn("perl", output)
+        self.assertEqual(0, self.builds())
+
+    def test_missing_tools_fail_in_ci(self):
+        code, _ = self.main_without_tools({"CI": "true"})
+        self.assertEqual(1, code)
 
 
 if __name__ == "__main__":

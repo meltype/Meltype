@@ -113,6 +113,7 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  #
 - Mozc: この worktree の Mozc の版・`mozc.patch` と辞書 (語の辞書 `dictionaries/words/` の語と、変換エンジンの補正の語句 (`dictionaries/special/` の `cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`)) で [ビルド](../../native/mozc/README.md) した `native/mozc/bin/` の `mozc_server` と `mozc.data`。どれかを変えた後の初回に、`native/engines.py` が `native/mozc/build-mozc.sh` でビルドし直します (Bazel のキャッシュが無いと 10 分ほど。辞書だけを変えたときは、`mozc.data` だけをビルドし直します)
 - Zenzai (Linux だけ): llama-server とモデル。`--repro`・`--jht` は、Mozc だけの結果と並べて Zenzai も使った結果を `zenzai` に出します
 
+ビルドに要る道具 (Bazelisk など。[Mozc のビルド](../../native/mozc/README.md#ビルド)) が無いときは、変換エンジンを使うテストを理由を出して skip します (環境変数 `CI` があれば失敗にします)。
 Windows は `native/mozc/Build-Mozc.ps1` でビルドした `mozc_server.exe` を使い、変換エンジンを使うテストは skip します。
 リポジトリの外で動かす DevTools には、`native/engines.py` が出力するものと同じ形の JSON を `--engines <ファイル>` で渡します (コマンドの前に書く)。
 

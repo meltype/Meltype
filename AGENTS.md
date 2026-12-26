@@ -146,7 +146,7 @@ node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
-テストと、`--repro`・`--perf` など打って変換するコマンドは、`native/engines.py` が用意する変換エンジンを使う。Mozc はこの worktree の Mozc の版・`mozc.patch`・辞書でビルドしたもので、Linux では Zenzai も使う (`--repro` は Zenzai も使って打った結果を `zenzai` に出力する)。どれかを変えた後の初回は、`native/engines.py` が `native/mozc/build-mozc.sh` でビルドし直す (Bazel のキャッシュが無いと 10 分ほど。Windows は `native/mozc/Build-Mozc.ps1` でビルドした `mozc_server.exe` を使い、変換エンジンを使うテストは skip する)。判定だけで打つならコマンドの前に `--judge-only` を付ける。
+テストと、`--repro`・`--perf` など打って変換するコマンドは、`native/engines.py` が用意する変換エンジンを使う。Mozc はこの worktree の Mozc の版・`mozc.patch`・辞書でビルドしたもので、Linux では Zenzai も使う (`--repro` は Zenzai も使って打った結果を `zenzai` に出力する)。どれかを変えた後の初回は、`native/engines.py` が `native/mozc/build-mozc.sh` でビルドし直す (Bazel のキャッシュが無いと 10 分ほど。ビルドに要る道具が無ければ、変換エンジンを使うテストは skip する。Windows は `native/mozc/Build-Mozc.ps1` でビルドした `mozc_server.exe` を使い、変換エンジンを使うテストは skip する)。判定だけで打つならコマンドの前に `--judge-only` を付ける。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 
