@@ -103,6 +103,7 @@ MELTYPE_MOZC="$PWD/native/mozc/bin/linux/mozc_server" dotnet test --project src/
 dotnet run --project src/Meltype.Core.DevTools -- --eval        # 品質テストの正解率と外れた例
 dotnet run --project src/Meltype.Core.DevTools -- --version     # 版 (Meltype.Core)
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
+dotnet run --project src/Meltype.Core.DevTools -- --repro                       # 打つキーを 1 行ずつ入れて、Enter で確定した結果と Space で変換した結果を続けて見る (空の行で終わり。Mozc だけで打つ)
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
 dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語が決め手になる変換の、種類ごとの正解率
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ

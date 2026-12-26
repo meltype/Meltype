@@ -72,8 +72,40 @@ internal static class Repro
 
     public static void Type(Henkan henkan, IReadOnlyList<string> args)
     {
+        if (args.Count == 0)
+        {
+            Interactive(henkan);
+            return;
+        }
         var request = Request.Parse(args);
         Type(henkan, request.Keys, request.Last, request.Lessons, request.Context);
+    }
+
+    /// <summary>1 行に 1 つ打ったキーを読み、Enter で確定した結果と Space で変換した結果を出す (起動は 1 回。空の行で終わる)。Mozc だけで打つ。</summary>
+    private static void Interactive(Henkan henkan)
+    {
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+        var hasMozc = henkan.Engine is not null;
+        TypingHarness.Keyboard Create() => hasMozc ? henkan.Keyboard() : new() { Private = true };
+        Console.WriteLine($"打つキーを 1 行ずつ入れてください (変換エンジン: {henkan.EngineName}。空の行で終わり)");
+        while (true)
+        {
+            Console.Write("> ");
+            if (Console.ReadLine() is not { } line || string.IsNullOrWhiteSpace(line)) break;
+            // キーとして打てない文字 (かな・全角の英字) だけの行は、空の行と違って終わりにせず飛ばす
+            var typed = Keys(line);
+            if (typed.Length == 0)
+            {
+                Console.WriteLine("  打てるキー (英字・数字・記号と空白) がありません");
+                continue;
+            }
+            var result = Run(Create, typed, "enter", hasMozc);
+            Console.WriteLine($"  Enter: {result.Committed}");
+            if (result.Converted is { } converted) Console.WriteLine($"  Space: {converted}");
+            // 前の行の控えを次の行に持ち越さない
+            henkan.Reset();
+        }
+        henkan.Shutdown();
     }
 
     // 英字・数字・記号と空白だけ (それ以外の文字はキーとして打てない)

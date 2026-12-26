@@ -34,6 +34,7 @@ internal static class Program
             case "--repro":
                 // 打ったキーをそのまま打ってみて、結果を JSON で返す (GitHub の bot が報告を再現するのに使う)。
                 //   --repro nihongowohanasu [enter|space|none] [--learn "打ったキー → 確定した語"]… [--context "前の文"]
+                //   --repro だけなら、打ったキーを 1 行ずつ読んで続けて試す
                 Repro.Type(henkan, args[1..]);
                 return 0;
             case "--segments":
