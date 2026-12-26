@@ -276,3 +276,5 @@ Vencord	CLASS PROPER_NOUN	SPELLING vencord	READING べんこーど	READING ゔ�
 Ex-Otogibanashi	CLASS PROPER_NOUN	SPELLING ex-otogibanashi	READING えくすおとぎばなし
 # Issue #2827 (JR 西日本の予約サイト)
 e5489	CLASS PROPER_NOUN	SPELLING e5489	READING いーごよやく
+# ニコニコ大百科とピクシブ百科事典の共通部分の IME 辞書。nico- が にこー になっていた
+dic-nico-intersection-pixiv	CLASS PROPER_NOUN	SPELLING dic-nico-intersection-pixiv

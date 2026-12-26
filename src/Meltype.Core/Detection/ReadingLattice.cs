@@ -1178,7 +1178,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         if (lower.Any(c => char.IsAsciiDigit(c) || c is '/' or '_' or '+')) return RawEnd(end);
         var readable = IsReadableName(lower);
         if (ParticleAfterShortSuffix(learning, lower, readable) is > 0 and var stemLength) return prepared.RawOffsets[start] + stemLength;
-        if (!readable && JapaneseAfterUnreadable(prepared, units, start, end, pending) is >= 0 and var split) return RawEnd(split);
+        if (!readable && JapaneseAfterUnreadable(prepared, learning, units, start, end, pending) is >= 0 and var split) return RawEnd(split);
         // 最後までローマ字として読める語 (Meltype.desu) は、ふつうに判定する
         return readable ? -1 : RawEnd(end);
     }
@@ -1222,14 +1222,19 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     /// <summary>
     /// 読めない語の後ろに、(助詞 +) 3 音以上の日本語の語から始まる読める語が続く (.env|fairu、.zshrc|nosettei) なら、その語の頭の単位。無ければ -1。
     /// 短い語 (.js|on のおん) では分けない。
+    /// 大文字で始まる英単語は拡張子でなく名前なので、後ろが短い日本語 (Meltype.Windows|ppoi) でも分ける。全体が 1 つの英単語 (Foo.Textarea) なら分けない。
     /// </summary>
-    private int JapaneseAfterUnreadable(Prepared prepared, IReadOnlyList<CompositionUnit> units, int start, int end, string pending)
+    private int JapaneseAfterUnreadable(Prepared prepared, LanguageMemory? learning, IReadOnlyList<CompositionUnit> units, int start, int end, string pending)
     {
         for (var k = start + 1; k < end; k++)
         {
             var stem = prepared.RawRange(start, k).ToLowerInvariant();
-            if (IsReadableName(stem)) continue;
             var rest = (prepared.RawRange(k, end) + (end == units.Count ? pending : "")).ToLowerInvariant();
+            var label = prepared.RawRange(start, k).Split('.')[^1];
+            // 後ろは っ から始まる日本語 (っぽい) も読む
+            if (label.Length >= 3 && char.IsAsciiLetterUpper(label[0]) && Words.IsKnownEnglishWord(learning, label) && !Words.IsKnownEnglishWord(learning, label + rest) &&
+                Words.Romaji.AnalyzeFragment(rest, final: true) is { IsValid: true, Partial: "" }) return k;
+            if (IsReadableName(stem)) continue;
             if (!IsReadableName(rest)) continue;
             var particle = TrailingParticles.FirstOrDefault(p => rest.StartsWith(p, StringComparison.Ordinal)) ?? "";
             var kana = Words.Romaji.ConvertLenient(rest[particle.Length..], final: true);

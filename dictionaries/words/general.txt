@@ -191,3 +191,12 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 自由度	CLASS NOUN	READING じゆうど
 # moguru が も + guru になっていた (#3394)。JMdict は もぐる によく使う語の印を付けていない
 潜る	CLASS VERB_GODAN_R	READING もぐる
+# parotto が par夫、tapurukouzoutai が tapうる構造体 になっていた
+パロット	CLASS NOUN	READING ぱろっと
+タプル	CLASS NOUN	READING たぷる
+# jirasi が Jiraし、jirasu が Jiraす になっていた。JMdict は じらす によく使う語の印を付けていない
+焦らす	CLASS VERB_GODAN_S	READING じらす
+# sikaiseki が 死解析 (Zenzai は 視界席) になっていた
+司会席	CLASS NOUN	READING しかいせき
+# クリスマスのネットスラング。seinorokujikan が 正の六時間 (Zenzai は 生の6時間) になっていた
+性の6時間	CLASS NOUN	READING せいのろくじかん
