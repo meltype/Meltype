@@ -416,7 +416,9 @@ public static class ClauseCandidatesTests
         // #3064: -> (読みは ー>) が ー と ＞ の 2 つの文節に分かれ、→ が候補に出なかった。日本語の文の後ろでも、かなに続けて打っても 1 つの文節にする
         foreach (var (before, typed) in new[] { ("テスト", "->"), ("", "kore->"), ("これ", "->sore") })
         {
-            var k = new Keyboard();
+            // 本物の Mozc は これー を これ|ー に分ける
+            using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "これー" ? "これ\x1fこれ\x1eー\x1fー" : reading + '\x1f' + reading));
+            var k = new Keyboard(converter: mozc);
             k.Host.Document = before;
             k.Type(typed);
             k.Press(VirtualKeys.Space);
@@ -435,6 +437,15 @@ public static class ClauseCandidatesTests
         entered.Host.Document = "テスト";
         entered.Type("->\n");
         Assert.Equal("テストー＞", entered.Host.Document);
+    }
+    [Fact]
+    public static void LongVowelBeforeGreaterThan_StaysInWord()
+    {
+        // 語の長音 (さーばー) を、-> (ー>) の文節に入れない
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "さーばー" ? "さーばー\x1fサーバー" : reading + '\x1f' + reading));
+        var k = new Keyboard(converter: mozc);
+        k.Type("sa-ba-> ");
+        Assert.Equal("サーバー|＞", string.Join("|", k.Host.View!.Clauses!));
     }
     [Fact]
     public static void ReportedWords_AreCandidates()

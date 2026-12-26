@@ -115,7 +115,20 @@ internal static class EngineClauses
                 // 打った対になる記号は、1 つずつの文節にする (変換で記号の幅を選び直すとき、対の相手を同じ幅にする: Choose)
                 if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
                 var run = kana[start..i];
-                if (keep[start]) result.Add(KeptClause(text, env, run));
+                if (keep[start])
+                {
+                    // 記号の並びの頭の - は、かなの後ろでは ー と読む。記号の並びとして 1 つの文節にし、-> (ー>) の → を候補に出す (#3064)。
+                    // 語の長音 (さーばー>) は、変換エンジンが ー だけの文節にしないので当たらない
+                    if (NotationRules.IsTypedSymbol(run[0]) && !NotationRules.IsPairedSymbol(run[0]))
+                    {
+                        while (result is [.., { Reading: var mark }] && mark.All(c => c == 'ー'))
+                        {
+                            result.RemoveAt(result.Count - 1);
+                            run = mark + run;
+                        }
+                    }
+                    result.Add(KeptClause(text, env, run));
+                }
                 else result.AddRange(ConvertWithEngine(text, env, run, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null));
                 start = i;
             }
@@ -125,19 +138,16 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、
-    /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
-    /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
+    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @)。
+    /// 記号が隣にあると、変換エンジンは語の順位を変える (Mozc の #きょう → #強、Zenzai の *きょう* → *京*)。
+    /// 数字は、記号・英字とつながっていればそのまま (変換エンジンに渡すと 10:30に が 10|:|30に に分かれる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
     /// 語の辞書の ASCII とかなが混ざる読み (みとうjr・iggそがいやく・み=ご) は Mozc のデータにあるので、ASCII も変換エンジンに渡す。
-    /// 語の辞書の記号の語の ASCII とかなが混ざる読み (→ の ー>) は Mozc のデータに無いので、かなもそのままにして 1 つの文節にし、候補を語の辞書で引く (KeptClause)。
-    /// かなだけを変換エンジンに渡すと、ー と > の 2 つの文節に分かれ、読み全体の語 (→) が出ない (#3064)。
     /// </summary>
     private static bool[] KeptChars(string kana)
     {
         var keep = new bool[kana.Length];
         var words = CommonReadings.InAsciiKana(kana);
         for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]) && !words[i];
-        foreach (var reading in SymbolKana.Value) Fill(reading);
         for (var i = 0; i < kana.Length; i++)
         {
             if (!char.IsAsciiDigit(kana[i])) continue;
@@ -148,15 +158,7 @@ internal static class EngineClauses
             i = end - 1;
         }
         return keep;
-
-        void Fill(string reading)
-        {
-            for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
-                Array.Fill(keep, true, at, reading.Length);
-        }
     }
-
-    private static readonly Lazy<System.Collections.Immutable.ImmutableArray<string>> SymbolKana = new(Libraries.Lexicon.WordDictionary.SymbolKanaReadings);
 
     /// <summary>そのままにする英字・記号の文節。ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く。</summary>
     private static Clause KeptClause(CompositionTextState text, ConversionEnv env, string run)
@@ -222,7 +224,7 @@ internal static class EngineClauses
 
     /// <summary>
     /// 句読点か打った記号だけの文節で、最初の候補の文字がどれも、打った文字のままか打っている間の表示と同じ形 (句読点は , . にした形も) のもの。
-    /// 記号とかなが混ざる読みの文節 (ー>: <see cref="KeptChars"/>) も、かなが読みのままなら含める。
+    /// 記号とかなが混ざる読みの文節 (ー>: <see cref="ConvertJapaneseSegment"/>) も、かなが読みのままなら含める。
     /// 変換エンジン・学習で選んだ別の記号は変えない。
     /// </summary>
     private static bool IsTypedSymbols(Clause clause, SymbolStyle symbols) =>
