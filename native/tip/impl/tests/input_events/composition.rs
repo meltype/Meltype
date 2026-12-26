@@ -69,6 +69,27 @@ pub(crate) fn composition_and_focus(env: &Env, checks: &mut Checks) -> (ITfDocum
     };
     let last_composing = || f().composing_keys.last().copied().unwrap_or(false);
 
+    for resets_caret in [false, true] {
+        reset_input(checks, "xy");
+        move_caret(&store, 1);
+        store.borrow_mut().composition_end_resets_caret = resets_caret;
+        press('T');
+        f().commit_result = "「」".into();
+        service.key_down(&context, u32::from(VK_RETURN.0));
+        let caret = {
+            let s = store.borrow();
+            (s.selection.acpStart, s.selection.acpEnd)
+        };
+        checks.check(
+            text_of(&store) == "x「」y" && caret == (2, 2),
+            &format!("committing an empty bracket pair leaves the caret inside (composition end resets the caret: {resets_caret})"),
+        );
+        press('E');
+        checks.check(text_of(&store) == "x「e」y" && !last_composing(), "the next input goes inside the brackets");
+        store.borrow_mut().composition_end_resets_caret = false;
+        f().commit_result.clear();
+    }
+
     // 認証コードを 1 桁入れると次の欄に進む。表示済みの数字をもう一度書くと、アプリは次の桁として受け取る (#3049)
     reset_input(checks, "");
     let before = store.borrow().writes;

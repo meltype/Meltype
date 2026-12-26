@@ -17,11 +17,13 @@ pub(crate) struct Store {
     pub(crate) block_reads: bool,
     pub(crate) fail_selection: bool,
     pub(crate) empty_selection: bool,
+    /// Firefox と同じく、変換中に設定した選択位置を捨て、変換が終わったらキャレットを変換していた文字の後ろに置く
+    pub(crate) composition_end_resets_caret: bool,
 }
 
 pub(crate) type StoreRef = Rc<RefCell<Store>>;
 
-#[implement(ITextStoreACP)]
+#[implement(ITextStoreACP, ITfContextOwnerCompositionSink)]
 pub(crate) struct TextStore(pub(crate) Local<StoreRef>);
 
 pub(crate) fn new_store(window: HWND) -> (StoreRef, ITextStoreACP) {
@@ -36,6 +38,7 @@ pub(crate) fn new_store(window: HWND) -> (StoreRef, ITextStoreACP) {
         block_reads: false,
         fail_selection: false,
         empty_selection: false,
+        composition_end_resets_caret: false,
     }));
     (state.clone(), TextStore(Local(state)).into())
 }
@@ -82,6 +85,26 @@ pub(crate) fn store_set_text(s: &mut Store, start: i32, end: i32, value: &[u16])
         }
     }
     Ok(TS_TEXTCHANGE { acpStart: start, acpOldEnd: end, acpNewEnd: start + value.len() as i32 })
+}
+
+impl ITfContextOwnerCompositionSink_Impl for TextStore_Impl {
+    fn OnStartComposition(&self, _: Ref<ITfCompositionView>) -> Result<BOOL> {
+        Ok(true.into())
+    }
+    fn OnUpdateComposition(&self, _: Ref<ITfCompositionView>, _: Ref<ITfRange>) -> Result<()> {
+        Ok(())
+    }
+    fn OnEndComposition(&self, composition: Ref<ITfCompositionView>) -> Result<()> {
+        if !self.0.0.borrow().composition_end_resets_caret {
+            return Ok(());
+        }
+        let range: ITfRangeACP = unsafe { composition.ok()?.GetRange()? }.cast()?;
+        let (mut start, mut length) = (0, 0);
+        unsafe { range.GetExtent(&mut start, &mut length)? };
+        let end = start + length;
+        self.0.0.borrow_mut().selection = TS_SELECTION_ACP { acpStart: end, acpEnd: end, style: TS_SELECTIONSTYLE::default() };
+        Ok(())
+    }
 }
 
 impl ITextStoreACP_Impl for TextStore_Impl {
