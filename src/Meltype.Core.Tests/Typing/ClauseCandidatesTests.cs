@@ -299,9 +299,9 @@ public static class ClauseCandidatesTests
         k.Type("katide ");
         Assert.True(k.Host.View!.Candidates.Contains("ガチで"), string.Join(",", k.Host.View.Candidates));
         var extra = CandidateDictionary.Load(null);
-        Assert.True(extra.Lookup("おんげー").Contains("音ゲー"), "おんげー → 音ゲー");
+        Assert.True(extra.Lookup("おとげー").Contains("音ゲー"), "おとげー → 音ゲー");
         Assert.True(extra.Lookup("すこんぶ").Contains("すこん部"), "すこんぶ → すこん部");
-        Assert.True(extra.Lookup("いんゆめ").Contains("淫夢"), "いんゆめ → 淫夢");
+        Assert.True(extra.Lookup("いんむ").Contains("淫夢"), "いんむ → 淫夢");
     }
     [Fact]
     public static void CandidateDictionary_MergedClausesKeepZenzaiAttribution()
@@ -335,7 +335,7 @@ public static class ClauseCandidatesTests
         Assert.True(dictionary.Lookup("りなっくす").Contains("Linux"), "リナックス → Linux");
         Assert.True(dictionary.Lookup("りなっくすで").Contains("Linuxで"), "助詞が付いても");
         Assert.True(dictionary.Lookup("じゃばすくりぷと").Contains("JavaScript"), "ジャバスクリプト → JavaScript");
-        // JMdict に無い社名 (brands.txt)
+        // JMdict に無い社名
         Assert.True(dictionary.Lookup("しゃおみ").Contains("Xiaomi"), "しゃおみ → Xiaomi");
         Assert.True(dictionary.Lookup("でぃすこーど").Contains("Discord"), "ディスコード → Discord");
     }

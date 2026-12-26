@@ -65,11 +65,11 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 
 ## 辞書
 
-### 作品・配信者の名前 (dictionaries/words/domain-works2-*.txt)
+### 作品・配信者の名前 (dictionaries/words/wikipedia-*.txt)
 
 各ファイルの冒頭に示した Wikipedia 各記事の投稿者によるデータを選別し、表記と読みの整理、読み・通称の補記、重複の除去、読み順への並べ替えを行いました。各記事の履歴から投稿者を確認できます。元のデータとこれらの分野辞書のライセンスは [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) です。プログラム本体のライセンスは GPL-3.0-or-later です。
 
-例外として、`domain-works2-vrchat.txt` は BOOTH の対応商品でアバターの名称を照合して独自に作成した辞書です (GPL-3.0-or-later)。画像・商品説明・モデルは含みません。
+`vrchat.txt` は BOOTH の対応商品でアバターの名称を照合して独自に作成した辞書です (GPL-3.0-or-later)。画像・商品説明・モデルは含みません。
 
 `voice-synthesis.txt` のボカロP・ボカロ曲の節も、冒頭に示した Wikipedia の記事 (CC BY-SA 4.0) の投稿者によるデータから名前・曲名と読みを取り出し、並べ替えたものです。CC BY-SA 4.0 は GPLv3 と互換なので、GPL-3.0-or-later の語の辞書に含めています。
 
@@ -551,19 +551,19 @@ from and not be held liable to the user for any such damages as noted
 above as far as the program is concerned.
 ```
 
-### 分野の辞書 (dictionaries/words/domain-*.txt)
+### 外部の辞書から作った分野の辞書 (*.generated.txt)
 
-変換の候補に専門用語・固有名詞を足すのに使います。`tools/make-domain-dictionaries.py` で、元の辞書から読みと表記を取り出し、読みで 1 行にまとめ、かなだけで書く語とよく使う語の読みを除いて作りました。
+変換の候補に専門用語・固有名詞を足すのに使います。`tools/make-external-dictionaries.py` で、元の辞書から読みと表記を取り出し、読みで 1 行にまとめ、かなだけで書く語とよく使う語の読みを除いて作りました。
 
 | ファイル | 元データ | 著作権 | ライセンス |
 | --- | --- | --- | --- |
-| `domain-medical.generated.txt` | [JMED-DICT-mini](https://sociocom.naist.jp/jmed-dict/) ver 1.1.2 (病名・医薬品・部位の各データの上位 10,000 行) | 奈良先端科学技術大学院大学 ソーシャル・コンピューティング研究室 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| `domain-it.generated.txt` | [IDiME](https://github.com/ssvp003/IDiME) (情報処理学会 情報入試委員会「情報科全教科書用語リスト 第2版」をもとにしたもの) | ssvp003、情報処理学会 情報入試委員会 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0 |
-| `domain-stations.generated.txt` | [SKK 辞書](https://github.com/skk-dev/dict) SKK-JISYO.station | MITA Yuusuke、SKK Development Team | GPL-2.0-or-later (Meltype では GPL-3.0-or-later で使う) |
-| `domain-propernouns.generated.txt` | SKK 辞書 SKK-JISYO.propernoun | MITA Yuusuke、SKK Development Team | GPL-2.0-or-later (同上) |
-| `domain-names.generated.txt` | SKK 辞書 SKK-JISYO.jinmei・SKK-JISYO.fullname | Wnn Consortium、SKK Development Team、Akie Kaidoh | GPL-2.0-or-later (同上) |
+| `medical.generated.txt` | [JMED-DICT-mini](https://sociocom.naist.jp/jmed-dict/) ver 1.1.2 (病名・医薬品・部位の各データの上位 10,000 行) | 奈良先端科学技術大学院大学 ソーシャル・コンピューティング研究室 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `it.generated.txt` | [IDiME](https://github.com/ssvp003/IDiME) (情報処理学会 情報入試委員会「情報科全教科書用語リスト 第2版」をもとにしたもの) | ssvp003、情報処理学会 情報入試委員会 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0 |
+| `stations.generated.txt` | [SKK 辞書](https://github.com/skk-dev/dict) SKK-JISYO.station | MITA Yuusuke、SKK Development Team | GPL-2.0-or-later (Meltype では GPL-3.0-or-later で使う) |
+| `propernouns.generated.txt` | SKK 辞書 SKK-JISYO.propernoun | MITA Yuusuke、SKK Development Team | GPL-2.0-or-later (同上) |
+| `person-names.generated.txt` | SKK 辞書 SKK-JISYO.jinmei・SKK-JISYO.fullname | Wnn Consortium、SKK Development Team、Akie Kaidoh | GPL-2.0-or-later (同上) |
 | `names.generated.txt` | SKK 辞書 SKK-JISYO.jinmei の読み | Wnn Consortium、SKK Development Team | GPL-2.0-or-later (同上) |
-| `domain-laws.generated.txt` | [e-Gov 法令検索](https://laws.e-gov.go.jp/) の法令 API の、今ある法律の題名と読み | デジタル庁 | [公共データ利用規約 (第1.0版)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) (CC BY 4.0 と互換)。出典: e-Gov 法令検索。題名と読みを取り出して加工した |
+| `laws.generated.txt` | [e-Gov 法令検索](https://laws.e-gov.go.jp/) の法令 API の、今ある法律の題名と読み | デジタル庁 | [公共データ利用規約 (第1.0版)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) (CC BY 4.0 と互換)。出典: e-Gov 法令検索。題名と読みを取り出して加工した |
 
 どの辞書も、Mozc が読みから出せる語を除いています (Mozc に読みを変換させて比べた)。
 
@@ -575,7 +575,7 @@ above as far as the program is concerned.
 - Wikidata のデータは CC0 1.0 です。https://www.wikidata.org/wiki/Wikidata:Licensing
 - 日本語版 Wikipedia の記事名は出典の照合にだけ使い、記事の本文は含みません。Wikipedia の文章は CC BY-SA 4.0 と GFDL で提供されています。https://ja.wikipedia.org/wiki/Wikipedia:著作権
 
-### 国家資格・国家試験の一覧 (dictionaries/words/domain-qualifications.txt)
+### 国家資格・国家試験の一覧 (dictionaries/words/wikipedia-qualifications.txt)
 
 以下に示す記事の国家試験の一覧セクションの投稿者による試験名一覧データに、選別、読みの補記、略称など表記の追加、並べ替えを行いました。
 また、一部、独自に最新の国家試験などを追加しました。

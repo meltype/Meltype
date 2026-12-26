@@ -314,16 +314,11 @@ public static class LanguageLearningTests
     }
 
     [Fact]
-    public static void CompositionSize_LargerChoicesAreSaved()
+    public static void LegacyCompositionSize_PreservesOtherSettings()
     {
-        // 変換ボックスの文字をもっと大きくしたい (issue #164): 特大・最大 を選べて、保存しても残る
         using var directory = new TempDirectory();
-        var path = directory.File("config.json");
-        foreach (var size in new[] { CompositionSize.ExtraLarge, CompositionSize.Huge })
-        {
-            new Settings { CompositionSize = size }.Save(path);
-            Assert.Equal(size, Settings.Load(path).CompositionSize);
-        }
+        var path = directory.Write("config.json", """{"CompositionSize":"Huge","CompositionFont":"Meiryo"}""");
+        Assert.Equal("Meiryo", Settings.Load(path).CompositionFont);
     }
 
     [Fact]
@@ -493,7 +488,7 @@ public static class LanguageLearningTests
             ("let's go!", "let's go!"), ("I said no?", "I said no?"), ("sorena!", "それな！"), ("nande?", "なんで？"),
             // 記号の前・確定時の笑いの w (きたw！ の w が確定で消えていた)
             ("kitaw!", "きたw！"), ("hontow?w", "ほんとw？w"),
-            // 語の辞書の話し言葉 (general.txt の りょかい・ほんとに)
+            // 語の辞書の話し言葉 (spoken.txt の りょかい・ほんとに)
             ("ryokai", "りょかい"), ("hontonisugoi", "ほんとにすごい"),
             // Issue #1216: not|とっている になっていた。Issue #1193: えんv になっていた
             ("nottotteiru", "のっとっている"), ("env", "env"),

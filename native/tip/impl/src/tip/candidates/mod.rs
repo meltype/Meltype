@@ -80,6 +80,7 @@ const SWATCH_SIZE: f32 = 14.0; // 色見本の大きさ
 const SWATCH_GAP: f32 = 8.0; // 候補と色見本の間
 const FOOTER_HEIGHT: f32 = 24.0; // 「3 / 27」の行
 const TYPED_HEIGHT: f32 = 22.0; // 打ったキーの行
+// 文字の大きさは、Meltype キーボードの変換ボックス (src/Meltype.Windows/Composition/CompositionWindow.cs の CandidatePoints・HintPoints) と同じ
 const CANDIDATE_FONT_SIZE: f32 = 15.0;
 const SMALL_FONT_SIZE: f32 = 12.0;
 const MIN_WIDTH: f32 = 168.0;

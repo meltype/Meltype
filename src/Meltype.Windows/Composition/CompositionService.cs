@@ -19,17 +19,33 @@ internal sealed class CompositionService : IDisposable
     internal (int ScalePercent, string Font) TipCandidateAppearance()
     {
         var settings = _settings();
-        return (FixedScalePercent(settings.CompositionSize), settings.CompositionFont);
+        return (_textScalePercent, settings.CompositionFont);
     }
 
-    private static int FixedScalePercent(Config.CompositionSize size) => size switch
+    // Windows の「テキストのサイズ」は画面の DPI とは別の倍率。打鍵ごとにレジストリを読まない。
+    private volatile int _textScalePercent = ReadTextScalePercent();
+
+    private static int ReadTextScalePercent()
     {
-        Config.CompositionSize.Small => 80,
-        Config.CompositionSize.Large => 125,
-        Config.CompositionSize.ExtraLarge => 160,
-        Config.CompositionSize.Huge => 200,
-        _ => 100,
-    };
+        try
+        {
+            return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Accessibility", "TextScaleFactor", null)
+                is int percent and >= 100 and <= 225 ? percent : 100;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+            return 100;
+        }
+    }
+
+    // 変わったときだけログに出す (「テキストのサイズ」を変えたときにこの通知が届くことを、ログで確かめられるように)
+    private void OnPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        var percent = ReadTextScalePercent();
+        if (percent == _textScalePercent) return;
+        _textScalePercent = percent;
+        Diagnostics.Log.Info($"Windows のテキストのサイズ: {percent}% (変換ボックスと候補の倍率)");
+    }
 
     private readonly Control _invoker;
     private readonly CompositionWindow _window = new();
@@ -42,6 +58,7 @@ internal sealed class CompositionService : IDisposable
     public CompositionService(Control invoker, MeltypeRuntime runtime, Func<Config.Settings> settings)
     {
         _invoker = invoker;
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Runtime = runtime;
         _settings = settings;
         // Mozc (同梱の mozc\mozc_server.exe) と Zenzai (zenzai\)
@@ -351,39 +368,20 @@ internal sealed class CompositionService : IDisposable
         _beside = BesideSearch.None;
         var caret = FindCaret();
         // どのモニターにも入らない入力位置 (フォーカスを失った窓の -32000 など) は、分からないものとして扱う。
-        // そのまま使うと、そこから決めた拡大率・文字の大きさ・位置で、変換ボックスが画面の外や画面より大きく出て見えなくなった (issue #1138)
+        // そのまま使うと、そこから決めた拡大率・位置で、変換ボックスが画面の外や画面より大きく出て見えなくなった (issue #1138)
         if (caret is { } outside && !Screen.AllScreens.Any(screen => screen.Bounds.Contains(outside.Location)))
         {
             Diagnostics.Log.Info($"変換ボックスを出す入力位置がどのモニターにも入らないので、分からないものとして扱います: {outside.X},{outside.Y} 高さ {outside.Height}");
             caret = null;
         }
-        // 入力欄が空のとき、アプリによっては入力位置ではなく入力欄の枠 (40px の欄など) や、複数行の欄全体の四角形が返る。
-        // 枠と同じ高さなら、文字の高さは枠のおよそ半分 (1 行の欄の文字は上下の真ん中にある)。高すぎる四角形は、文字の高さが分からない。
-        var element = Focus.Current.Bounds;
-        var wholeField = caret is { Height: > 22 } c0 && element is { } e && Math.Abs(e.Height - c0.Height) <= 6;
-        int? textHeight = caret switch
-        {
-            null => null,
-            { Height: > MaxLineHeight } => null,
-            { } c when wholeField => (int)(c.Height * 0.45),
-            { } c => c.Height,
-        };
-        Diagnostics.Log.Info($"変換ボックスを出す入力位置: {(caret is { } r ? $"{r.X},{r.Y} 高さ {r.Height}{(wholeField ? " (入力欄の枠)" : "")}" : "分からない")}");
+        Diagnostics.Log.Info($"変換ボックスを出す入力位置: {(caret is { } r ? $"{r.X},{r.Y} 高さ {r.Height}" : "分からない")}");
         _window.SetFontFamily(_settings().CompositionFont);
         var settings = _settings();
         _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue);
         // 出すモニターの拡大率に合わせる (入力位置のモニター。分からなければ変換ボックスを置く位置のモニター)
         var monitorScale = MonitorScale(caret?.Location ?? FindAnchor(caret, caretSearched: true));
         _window.SetMonitorScale(monitorScale);
-        // 文字の大きさ: 自動なら、入力欄の文字の高さに合わせる。小さな入力欄で大きく出すぎないように。
-        // 入力位置の高さはそのモニターのピクセルなので、拡大率の分を除いてから比べる
-        _window.SetScale(settings.CompositionSize switch
-        {
-            Config.CompositionSize.Auto when textHeight is { } h && h >= 8 => Math.Clamp(h / (_window.BaseTextHeight * monitorScale), 0.7F, 1.4F),
-            // 文字の高さが分からないときは、ふつうの画面の文字 (16px 前後) に近い大きさ
-            Config.CompositionSize.Auto => 0.8F,
-            _ => FixedScalePercent(settings.CompositionSize) / 100F,
-        });
+        _window.SetScale(_textScalePercent / 100F);
         // Windows の検索・スタートメニューは、ふつうのアプリより上の特別な層に出るので、重なると変換ボックスが隠れてしまう。
         // 検索の画面の左に入れば左、上に打った行が入れば上、どちらも入らなければ右に出す。
         // Windows 11 の中央寄せのスタートは、検索の画面の右に「モバイル デバイス」の欄が並ぶので、右は最後にする
@@ -559,6 +557,7 @@ internal sealed class CompositionService : IDisposable
 
     public void Dispose()
     {
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
         // 貼り付けの 500ms 後の復元を待たずに戻す。戻さずに終了すると、確定文字列がクリップボードに残る
         if (_restoreClipboard is not null)
         {

@@ -1,0 +1,15 @@
+# Meltype 語の辞書: ネットワーク (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 通信の方式・機器と、通信の暗号化・認証の名前。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+# 通信の方式
+p2p	CLASS PROPER_NOUN	SPELLING p2p
+m2m	CLASS PROPER_NOUN	SPELLING m2m
+L2TP	CLASS PROPER_NOUN	SPELLING l2tp
+A2DP	CLASS PROPER_NOUN	SPELLING a2dp
+# 暗号化・認証
+E2EE	CLASS PROPER_NOUN	SPELLING e2ee
+U2F	CLASS PROPER_NOUN	SPELLING u2f
+# 機器・回線
+Cisco	CLASS PROPER_NOUN	SPELLING cisco	READING しすこ
+Starlink	CLASS PROPER_NOUN	SPELLING starlink	READING すたーりんく

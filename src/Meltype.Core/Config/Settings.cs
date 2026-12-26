@@ -38,18 +38,6 @@ public enum RomajiTable
     [Description("AZIK")] Azik,
 }
 
-/// <summary>変換ボックスの文字の大きさ。</summary>
-public enum CompositionSize
-{
-    /// <summary>入力欄の文字の高さ (キャレットの高さ) に合わせる。分からなければ「中」。</summary>
-    [Description("自動 (入力欄に合わせる)")] Auto,
-    [Description("小")] Small,
-    [Description("中")] Medium,
-    [Description("大")] Large,
-    [Description("特大")] ExtraLarge,
-    [Description("最大")] Huge,
-}
-
 /// <summary>変換ボックスを出す位置。</summary>
 public enum CompositionPlacement
 {
@@ -391,9 +379,6 @@ public sealed class Settings
 
     [Category("表示"), DisplayName("変換ボックスの位置"), Platforms(Platform.Windows)]
     public CompositionPlacement CompositionPlacement { get; set; } = CompositionPlacement.Overlay;
-
-    [Category("表示"), DisplayName("変換ボックスの文字の大きさ"), Platforms(Platform.Windows)]
-    public CompositionSize CompositionSize { get; set; } = CompositionSize.Auto;
 
     [Category("表示"), DisplayName("変換ボックスのフォント"), Platforms(Platform.Windows)]
     public string CompositionFont { get; set; } = "";

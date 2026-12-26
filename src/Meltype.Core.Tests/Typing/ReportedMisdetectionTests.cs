@@ -31,12 +31,12 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_JapaneseWords()
     {
-        // 語の辞書の語 (general.txt の パッチ・一目惚れ)。pat + ち・ひとめ + bore にしない
+        // 語の辞書の語 (software.txt の パッチ・general.txt の 一目惚れ)。pat + ち・ひとめ + bore にしない
         Check(("patti", "ぱっち"), ("hitomebore", "ひとめぼれ"));
-        // 語の辞書の語 (general.txt の トグる・ビルド・マージ・ありゃ・磐越・ラプラタ・犬神家)。と + guru・びる + doha・ar + や にしない
+        // 語の辞書の語 (software.txt の トグる・ビルド・マージ、spoken.txt の ありゃ、general.txt の 磐越・ラプラタ、works.txt の 犬神家)。と + guru・びる + doha・ar + や にしない
         Check(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
             ("rapuratagawa", "らぷらたがわ"), ("inugamikenoitizoku", "いぬがみけのいちぞく"));
-        // 語の辞書の語 (general.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
+        // 語の辞書の語 (school-subjects.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
         Check(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
         Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
@@ -53,7 +53,7 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_WordDictionaryReadings()
     {
-        // 分野の辞書の読み (domain-names.generated.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
+        // 分野の辞書の読み (person-names.generated.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
         Check(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
             // 分野の辞書の読みは重い日本語の語なので、英単語は今までどおり (she を しぇ・babe を ばべ にしない)
             ("she", "she"), ("babe", "babe"), ("awaken", "awaken"),
@@ -68,7 +68,7 @@ public static class ReportedMisdetectionTests
         Check(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
             // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
             ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
-        // Minecraft の用語 (brands.txt の redstone・glowstone・netherite)。reds + とね・glows + とね・net + へりて にしない (#3020)
+        // Minecraft の用語 (games.txt の redstone・glowstone・netherite)。reds + とね・glows + とね・net + へりて にしない (#3020)
         Check(("redstone", "redstone"), ("Redstone", "Redstone"), ("glowstone", "glowstone"), ("netherite", "netherite"), ("redstonewotukau", "redstoneをつかう"),
             // 読みと、とね を打った日本語・英単語の tone は今までどおり
             ("reddosuto-nn", "れっどすとーん"), ("soretone", "それとね"), ("tone", "tone"), ("githubtone", "GitHubとね"));

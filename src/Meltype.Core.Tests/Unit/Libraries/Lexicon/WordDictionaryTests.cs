@@ -146,7 +146,7 @@ public static class WordDictionaryTests
     [Fact]
     public static void SpelledWords_MarkRareSpellingsAndWordsWithOnlyRareReadings()
     {
-        // 分野の辞書の英字の固有名詞 (domain-names.generated.txt の ITOH・domain-propernouns.generated.txt の TIS) は、読みがどれも RARE なので綴りも RARE。英字の名前の予測には読みを出さない
+        // 分野の辞書の英字の固有名詞 (person-names.generated.txt の ITOH・propernouns.generated.txt の TIS) は、読みがどれも RARE なので綴りも RARE。英字の名前の予測には読みを出さない
         Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "itoh" && w.Rare && w.Readings.IsEmpty);
         Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "tis" && w.Rare);
         // SPELLING の RARE (web-services.txt の DeNA) は、読みを予測に出す

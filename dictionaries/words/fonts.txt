@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Meltype Contributors
 # 和文フォントの名前 (#2966)。Mozc が文節を分ける (元の|明朝・つく|市民|長) か、出せない名前だけを書く。小塚明朝・新丸ゴ などは Mozc が出す。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+明朝	CLASS NOUN	READING みんちょう
 源ノ明朝	CLASS PROPER_NOUN	READING げんのみんちょう
 源ノ角ゴシック	CLASS PROPER_NOUN	READING げんのかくごしっく
 りょうゴシック	CLASS PROPER_NOUN	READING りょうごしっく

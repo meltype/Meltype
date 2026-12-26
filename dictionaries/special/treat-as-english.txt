@@ -207,7 +207,7 @@ assignee assignees sideload sideloading linpeas ver
 unlicense licence
 # Issue #2607
 efibootmgr
-# ばぐ (general.txt の バグ、Issue #1984) を足すと バグ絵って になる
+# ばぐ (software.txt の バグ、Issue #1984) を足すと バグ絵って になる
 baguette
 # これはngrok が これhangrok になっていた (#2781)
 ngrok
