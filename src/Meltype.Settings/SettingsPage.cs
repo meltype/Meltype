@@ -25,8 +25,6 @@ internal static class SettingsPage
     [
         new("コードのコメント", "種類「コード」のアプリで、日本語を判定するコメントの記号です。",
             [nameof(Settings.CodeCommentSlash), nameof(Settings.CodeCommentBlock), nameof(Settings.CodeCommentHash), nameof(Settings.CodeCommentDash), nameof(Settings.CodeCommentHtml), nameof(Settings.CodeCommentRem)]),
-        new("記号の合成", "続けて打った記号を、1 つの記号に変換します。例: << → 《",
-            [nameof(Settings.Ligatures)]),
         new("Zenzai の詳しい設定", "llama-server・モデル。通常は空のままで使えます。",
             [nameof(Settings.ZenzaiServerPath), nameof(Settings.ZenzaiModelPath)]),
         new("文節の操作", "文節に分けて変換しているときのキーの動きです。",
@@ -75,6 +73,7 @@ internal static class SettingsPage
             }
             rows.Add(Card(item, SettingEditors.Create(new EditorContext(item, store, owner))));
             if (item.Property.Name == nameof(Settings.FileLog)) rows.Add(LogWindow.Item(owner, store));
+            if (item.Property.Name == nameof(Settings.Ligatures)) rows.Add(LigatureWindow.Item(owner, store));
             // 「更新」のうち、どの OS にもある最後の項目の後ろ
             if (item.Property.Name == nameof(Settings.ShowReleaseNotesAfterUpdate)) rows.Add(UpdateItem.Item(owner, store));
             if (OperatingSystem.IsWindows()) rows.AddRange(WindowsCards.After(item));

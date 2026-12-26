@@ -320,7 +320,7 @@ public sealed class Settings
     public Dictionary<string, string> Symbols { get; set; } = [];
 
     [Category("記号・スペース"), DisplayName("記号の合成"),
-     Description("コードや Markdown を書くときは「しない」を選びます。どの列の記号も、Space の候補から選べます。")]
+     Description("続けて打った記号を、1 つの記号に変換します (例: << → 《)。コードや Markdown を書くときは「しない」を選びます。")]
     public LigatureStyle Ligatures { get; set; }
 
     [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動")]

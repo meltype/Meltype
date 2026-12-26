@@ -36,7 +36,6 @@ internal static class SettingEditors
         [nameof(Settings.AppRules)] = AppRuleEditors.Rules,
         [nameof(Settings.ToggleShortcuts)] = ShortcutEditors.ToggleShortcuts,
         [nameof(Settings.Symbols)] = CustomEditors.Symbols,
-        [nameof(Settings.Ligatures)] = CustomEditors.Ligatures,
     };
 
     public static Editor Create(EditorContext context)

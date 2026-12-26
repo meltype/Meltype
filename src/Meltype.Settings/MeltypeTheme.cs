@@ -527,7 +527,7 @@ internal static class MeltypeTheme
         {
             Setters = { new Setter(TextBlock.FontSizeProperty, 16.0) },
         };
-        // 説明の中の、今の設定に当たるところ
+        // 説明の中の、今の設定に当たる列
         yield return new Style(x => x.Is<TextBlock>().Class("hint").Class("chosen"))
         {
             Setters =
