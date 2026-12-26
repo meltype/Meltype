@@ -97,33 +97,97 @@ internal static class CustomEditors
         return new Editor(cells, Wide: true);
     }
 
-    /// <summary>設定「記号の合成」(<see cref="Settings.Ligatures"/>): プルダウンの下に、打った記号と設定ごとの字の表 (<see cref="SymbolLigature.All"/>) を出す。</summary>
+    /// <summary>
+    /// 設定「記号の合成」(<see cref="Settings.Ligatures"/>): プルダウンの下に、打った記号と設定ごとの字の表 (<see cref="SymbolLigature.All"/>) を出し、選んでいる設定の列に色を付ける。
+    /// 開きと閉じの記号は 1 行にまとめる。
+    /// </summary>
     public static Editor Ligatures(EditorContext context)
     {
-        var choice = SettingEditors.Choices(typeof(LigatureStyle), context.Value!, context.Set);
+        // 列は狭い窓で縮め、広い窓でも字どうしを見比べられる幅までにする
+        var table = new Grid { ColumnDefinitions = { new(GridLength.Auto) } };
+        LigatureStyle[] styles = [LigatureStyle.Math, LigatureStyle.Japanese, LigatureStyle.Western];
+        var columns = new Dictionary<LigatureStyle, List<Control>>();
+        foreach (var style in styles)
+        {
+            table.ColumnDefinitions.Add(new(1, GridUnitType.Star) { MaxWidth = 120 });
+            var back = new Border { Classes = { "ligatureColumn" } };
+            columns[style] = [back];
+            Add(back, 0, table.ColumnDefinitions.Count - 1);
+        }
+
+        AddRow(new TextBlock { Text = "入力", Classes = { "hint" } }, style => new TextBlock { Text = SettingsCatalog.ChoiceName(typeof(LigatureStyle), style), Classes = { "ligatureHeader" } });
+        foreach (var row in SymbolLigature.All)
+        {
+            if (SymbolLigature.All.Any(open => open != row && Closing(open) == row.Typed)) continue;
+            SymbolLigature[] pair = [row, .. SymbolLigature.All.Where(close => close != row && close.Typed == Closing(row))];
+            var keys = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            foreach (var ligature in pair)
+            {
+                var key = Pages.Keycap(ligature.Typed);
+                key.MinWidth = 40;
+                key.SetValue(TextElement.FontFamilyProperty, new FontFamily("monospace"));
+                keys.Children.Add(key);
+            }
+            AddRow(keys, style =>
+            {
+                var forms = pair.Select(ligature => ligature.For(style)).OfType<string>().ToList();
+                if (forms.Count == 0) return new TextBlock { Text = "変えない", Classes = { "hint" } };
+                var cell = new TextBlock { Text = string.Join(" ", forms), Classes = { "ligatureForm" } };
+                // – と — のように見分けにくい字は、名前で見分ける
+                ToolTip.SetTip(cell, string.Join("\n", forms.Select(SymbolLigature.Describe)));
+                return cell;
+            });
+        }
+        foreach (var column in columns.Values) Grid.SetRowSpan(column[0], table.RowDefinitions.Count);
+
+        var choice = SettingEditors.Choices(typeof(LigatureStyle), context.Value!, value =>
+        {
+            context.Set(value);
+            Highlight((LigatureStyle)value);
+        });
         choice.HorizontalAlignment = HorizontalAlignment.Left;
         Avalonia.Automation.AutomationProperties.SetName(choice, context.Item.Title);
-        LigatureStyle[] styles = [LigatureStyle.Math, LigatureStyle.Japanese, LigatureStyle.Western];
-        var table = new Grid { ColumnSpacing = 24, RowSpacing = 6, HorizontalAlignment = HorizontalAlignment.Left, ColumnDefinitions = new("Auto,Auto,Auto,Auto") };
-        void Add(Control cell, int row, int column)
+        Highlight((LigatureStyle)context.Value!);
+        return new Editor(new StackPanel { Spacing = 12, Children = { choice, table } }, Wide: true);
+
+        static string Closing(SymbolLigature open) => open.Typed.Replace('<', '>').Replace('[', ']');
+
+        void Highlight(LigatureStyle chosen)
         {
-            cell.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetRow(cell, row);
-            Grid.SetColumn(cell, column);
-            table.Children.Add(cell);
+            foreach (var (style, cells) in columns)
+            {
+                foreach (var cell in cells) cell.Classes.Set("chosen", style == chosen);
+            }
         }
-        table.RowDefinitions.Add(new(GridLength.Auto));
-        Add(new TextBlock { Text = "入力" }, 0, 0);
-        for (var i = 0; i < styles.Length; i++) Add(new TextBlock { Text = SettingsCatalog.ChoiceName(typeof(LigatureStyle), styles[i]) }, 0, i + 1);
-        foreach (var ligature in SymbolLigature.All)
+
+        void AddRow(Control typed, Func<LigatureStyle, Control> cell)
         {
             var row = table.RowDefinitions.Count;
             table.RowDefinitions.Add(new(GridLength.Auto));
-            var key = Pages.Keycap(ligature.Typed);
-            key.SetValue(TextElement.FontFamilyProperty, new FontFamily("monospace"));
-            Add(key, row, 0);
-            for (var i = 0; i < styles.Length; i++) Add(new TextBlock { Text = ligature.For(styles[i]) ?? "" }, row, i + 1);
+            if (row > 0)
+            {
+                var line = new Border { Classes = { "ligatureLine" } };
+                Grid.SetColumnSpan(line, styles.Length + 1);
+                Add(line, row, 0);
+            }
+            typed.VerticalAlignment = VerticalAlignment.Center;
+            typed.Margin = new Avalonia.Thickness(0, 6, 16, 6);
+            Add(typed, row, 0);
+            for (var i = 0; i < styles.Length; i++)
+            {
+                var control = cell(styles[i]);
+                control.HorizontalAlignment = HorizontalAlignment.Center;
+                control.VerticalAlignment = VerticalAlignment.Center;
+                columns[styles[i]].Add(control);
+                Add(control, row, i + 1);
+            }
         }
-        return new Editor(new StackPanel { Spacing = 12, Children = { choice, table } }, Wide: true);
+
+        void Add(Control control, int row, int column)
+        {
+            Grid.SetRow(control, row);
+            Grid.SetColumn(control, column);
+            table.Children.Add(control);
+        }
     }
 }

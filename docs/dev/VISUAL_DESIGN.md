@@ -31,7 +31,7 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | | ButtonInk | ふつうのボタンの文字 | `#075985` | `#CBE6F5` |
 | | Switch | スイッチ・チェックの ON | `#1897DB` | `#6DB6DE` |
 | | RowHover | 押せる行に乗せたとき | `#EAF4FC` | `#3B434D` |
-| 装飾 | PrimarySoft / PrimaryInk | 水色: 見出しの帯・節の見出し・インラインコード | `#DDF1FC` / `#09699C` | `#2D4658` / `#7FC3E8` |
+| 装飾 | PrimarySoft / PrimaryInk | 水色: 見出しの帯・節の見出し・インラインコード・設定「記号の合成」の表で選んでいる列 | `#DDF1FC` / `#09699C` | `#2D4658` / `#7FC3E8` |
 | | SecondarySoft / SecondaryInk | ピンク: 節の見出し・強調 (太字)・必須の印 | `#FFDCE9` / `#A52C60` | `#533443` / `#F7B5CD` |
 | | TertiarySoft / TertiaryInk | 青紫: 3 つ目の分類 | `#E4E9FC` / `#3F5BBE` | `#363D5C` / `#B3C1F8` |
 | | NeutralSoft / NeutralInk | 灰色: 色で目立たせない分類 | `#EAEDF3` / `#4F5A73` | `#4A4952` / `#CDD1DB` |
