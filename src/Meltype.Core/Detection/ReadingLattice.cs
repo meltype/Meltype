@@ -283,6 +283,11 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             return count;
         }
 
+        // 日本語の語 previous が nn で打った ん で終わり、next (日本語でも英語でも) がすぐ後ろの母音から始まるか
+        private bool SplitsAfterDoubledN(LatticeEdge previous, LatticeEdge next) =>
+            previous is { English: false, Neutral: false, Kana: [.., 'ん'] } && previous.End == next.Start && next.Start < length &&
+            lowerText.AsSpan(0, next.Start).EndsWith("nn") && "aiueo".Contains(lowerText[next.Start]);
+
         // position の英字が、次の文字と同じ子音を重ねたもの (tt の t = っ)
         private bool DoubledAt(int position) => position + 1 < length && char.IsAsciiLetter(text[position]) && lowerText[position + 1] == lowerText[position];
 
@@ -292,6 +297,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             var japanese = !edge.English && !edge.Neutral;
             if (japanese) CountJapaneseLinks(from, state, edge, counts);
             else if (state.Sokuon) counts[(int)LinkFeature.DanglingSokuon]++;
+            if (SplitsAfterDoubledN(from.Edge, edge)) counts[(int)LinkFeature.DoubledNBeforeVowel]++;
 
             if (edge.English) CountEnglishLinks(from, state, edge, counts);
             else if (japanese) CountSwitchesToJapanese(from, state, edge, counts);
@@ -666,6 +672,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             {
                 // 一段動詞の使役形 (負けさせた・褒めさせて) は する の使役形と同じかな。日本語の候補を残す
                 if (next.StartsWith("させ", StringComparison.Ordinal) && CommonReadings.IchidanStems.Contains(reading)) continue;
+                // 読みと する の活用の頭を合わせて動詞の活用した形になる (じら|して = じらし|て、じら|される = じらさ|れる) なら、日本語の候補を残す
+                if (JapaneseLexicon.IsCommonInflected(reading + next[0])) continue;
                 return true;
             }
         }
