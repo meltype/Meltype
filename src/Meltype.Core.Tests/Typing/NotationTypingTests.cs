@@ -610,7 +610,7 @@ public static class NotationTypingTests
             ["uikittoswiftui"] = "UIKitとSwiftUI",
             ["uikitsune"] = "ういきつね",
             ["github."] = "GitHub。",
-            ["github..."] = "GitHub...",
+            ["github..."] = "GitHub。。。",
             ["...github"] = "。。。GitHub",
             ["iphone's"] = "iPhone's",
             ["github.example.com"] = "github.example.com",
@@ -1226,8 +1226,8 @@ public static class NotationTypingTests
     [Fact]
     public static void RepeatedMarks_AfterEnglishAndNumbers()
     {
-        // 英語・数字の後ろの ... ,,, は、ライブ変換が OFF でも打ったまま。/// は英語の後ろでも変換する
-        foreach (var (typed, shown, converted) in new[] { ("github///", "GitHub///", "GitHub…"), ("github...", "GitHub...", "GitHub..."), ("github,,,", "GitHub,,,", "GitHub,,,"), ("3...", "3...", "3..."), ("3,,,", "3,,,", "3,,,"), ("file:///", "file:///", "file:///") })
+        // 英語の後ろでも、かなの後ろと同じく変換するときに ... … にする。数字の後ろは、ライブ変換が OFF でも打ったまま
+        foreach (var (typed, shown, converted) in new[] { ("github///", "GitHub///", "GitHub…"), ("github...", "GitHub。。。", "GitHub..."), ("wow...", "wow。。。", "wow..."), ("github,,,", "GitHub、、、", "GitHub,,,"), ("3...", "3...", "3..."), ("3,,,", "3,,,", "3,,,"), ("file:///", "file:///", "file:///") })
         {
             var off = new Keyboard();
             off.Type(typed + "\n");
@@ -1239,6 +1239,11 @@ public static class NotationTypingTests
         var space = new Keyboard();
         space.Type("github/// ");
         Assert.Equal("GitHub…", space.Showing);
+        // 英文の続きの , . は、続けて打っても半角のまま
+        var sentence = new Keyboard();
+        sentence.Host.Document = "I like ";
+        sentence.Type("github...\n");
+        Assert.Equal("I like GitHub...", sentence.Host.Document);
     }
 
     // #495

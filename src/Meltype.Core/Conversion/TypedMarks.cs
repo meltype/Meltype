@@ -11,7 +11,7 @@ internal enum MarkRole
     /// <summary>小数点・桁区切り (1.5、1,000) と、数字の後ろに続けた , . (3...)。</summary>
     Number,
 
-    /// <summary>英数字の名前の中の . (tetr.io) と、英語の後ろに続けた , . (github...)。</summary>
+    /// <summary>英数字の名前の中の . (tetr.io)。</summary>
     Name,
 
     /// <summary>句読点。</summary>
@@ -52,8 +52,7 @@ internal static class TypedMarks
         // 3 つ以上続けて打った , . は、並び全体を同じ役割にする。句読点にした並びは、変換するときに ... にする (RepeatedMarks)。
         // 数字の後ろの , も打ったまま: 数字だけの入力 (3,,,) は変換を通らず、後から ,,, にできない
         if (end - start >= 3)
-            return start > 0 && units[start - 1].Raw is [var digit] && char.IsAsciiDigit(digit) ? MarkRole.Number
-                : JoinsName(units, start, env) ? MarkRole.Name : MarkRole.Punctuation;
+            return start > 0 && units[start - 1].Raw is [var digit] && char.IsAsciiDigit(digit) ? MarkRole.Number : MarkRole.Punctuation;
         var next = NextChar(state, i);
         if (i > 0 && units[i - 1].Raw is [var previous] && char.IsAsciiDigit(previous))
         {
