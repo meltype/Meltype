@@ -39,12 +39,11 @@ internal sealed class ContextRules
     /// <summary>
     /// 文節の読み (はしを) と変換エンジンの結果 (engineText: 橋を) に対して、前後の文字列 (surrounding) の手がかりに合う候補 (箸を) を返す。無ければ null。
     /// 辞書にある最長の先頭部分で探し、残り (を) はそのまま付ける。手がかりが多く当たった規則を優先する。
-    /// 残りがあるときは、語の境界と活用を Meltype では判定せず、変換エンジンに確かめる (issue #348)。
-    /// 変換エンジンの結果が「先頭部分の語 + 残りのかな」になっていて、その語が先頭部分の読みの変換 (同じ規則の候補か、
-    /// convertStem で先頭部分だけを変換した結果) であるときだけ置き換える。
-    /// 隠して は かく の変換ではないので 書くして に、変わった は かわ の変換ではないので 川った に、確認 は にん で終わらないので 書くにん にしない。
+    /// 残りがあるときは、語の境界と活用を Meltype では判定せず、変換エンジンの結果で確かめる (issue #348)。
+    /// 変換エンジンの結果が「先頭部分の語 + 残りのかな」になっていて、その語が先頭部分の読みそのものか同じ規則の候補であるときだけ置き換える。
+    /// 隠して は かく の規則の候補ではないので 書くして に、変わった は かわ の規則の候補ではないので 川った に、確認 は にん で終わらないので 書くにん にしない。
     /// </summary>
-    public async Task<string?> ChooseAsync(string reading, string surrounding, string engineText, Func<string, Task<string?>> convertStem)
+    public string? Choose(string reading, string surrounding, string engineText)
     {
         if (surrounding.Length == 0) return null;
         for (var length = reading.Length; length >= 1; length--)
@@ -56,7 +55,7 @@ internal sealed class ContextRules
             {
                 if (!EndingHeads.Contains(ending[0]) || !engineText.EndsWith(ending, StringComparison.Ordinal)) return null;
                 var stem = engineText[..^ending.Length];
-                if (stem != head && !list.Any(rule => rule.Candidate == stem) && await convertStem(head).ConfigureAwait(false) != stem) return null;
+                if (stem != head && !list.Any(rule => rule.Candidate == stem)) return null;
             }
             var best = list
                 .Select(rule => (rule.Candidate, Hits: rule.Cues.Count(cue => HasCue(surrounding, cue))))

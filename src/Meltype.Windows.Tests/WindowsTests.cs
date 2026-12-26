@@ -165,7 +165,7 @@ public static class WindowsTests
         if (!File.Exists(server)) return; // mozc_server が無い環境
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-dispose-{Environment.ProcessId}");
         static int Servers() => System.Diagnostics.Process.GetProcessesByName("mozc_server").Length;
-        var mozc = new MozcConverter(new MozcServer(server, profile));
+        var mozc = new MozcConverter(new MozcServer(server, profile), Dictionary.EngineFixes.Contains);
         try
         {
             if (mozc.Convert("てすと", null) is null) return; // 起動できない環境

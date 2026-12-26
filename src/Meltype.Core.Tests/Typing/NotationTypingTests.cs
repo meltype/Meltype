@@ -1021,6 +1021,25 @@ public static class NotationTypingTests
         Assert.Equal("１つ", TextChars.NormalizeHalfWidth("１つ", "ひとつ"), "読みに半角数字が無ければそのまま");
     }
     [Fact]
+    public static void EnglishEndingWithDigits_SpaceCommitsWithSpace()
+    {
+        // #3187: 英語の後ろが半角のまま数字で終わるなら、変換する日本語が無いので、確定して空白を入れる
+        foreach (var typed in new[] { "T3", "MP3", "mp4", "Web2", "IPv4", "Base64", "GPT-4", "Web2.0", "Python3.12", "v1.2", "MP3/MP4", "T3 Code", "Web2.0 Code" })
+        {
+            var k = new Keyboard();
+            k.Type(typed + " ");
+            Assert.Equal(typed + " ", k.Host.Document, typed);
+        }
+
+        // かな・記号で終わるか、英語と数字の間に日本語の記号があるなら変換する
+        foreach (var typed in new[] { "sample3ko", "Web2.0ha", "kyouha3", "x64,", "MP3.", "google[", "google[3", "google3n" })
+        {
+            var k = new Keyboard();
+            k.Type(typed + " ");
+            Assert.Equal("", k.Host.Document, typed);
+        }
+    }
+    [Fact]
     public static void SpaceAroundEnglish_AddsHalfWidthSpaces()
     {
         // Twitter の要望: 半角英語の前後に半角スペース (設定、最初は OFF)

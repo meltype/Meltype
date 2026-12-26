@@ -44,10 +44,10 @@ public static class FrontProtocolTests
             // 送る入力欄の事実
             Others: ["app", "selection"]),
         new("端末", "tui/meltype-tty", source => source, new([], Index: true),
-            // 端末はキーをすべて送り (capture を見ない)、canRemove: false なので removeBefore は来ない。案内 (hint) は端末に届かないキーも書くので出さない。変換中の文字は行に重ねて出すだけで、中のカーソルは描かない
+            // 端末はキーをすべて送り (capture を見ない)。案内 (hint) は端末に届かないキーも書くので出さない。変換中の文字は行に重ねて出すだけで、中のカーソルは描かない
             Unused: ["version", "state", "handlesInput", "imeOpen", "languageMode", "modeIndicatorMs", "capture", "printableAscii",
                 "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "altKeys", "revision", "insertByPaste",
-                "removeBefore", "hint", "notes", "colors", "selectedMeaning", "caretBack"],
+                "hint", "notes", "colors", "selectedMeaning", "caretBack"],
             // 送る入力欄の traits
             Others: ["Terminal"]),
         new("Android", "android/app/src/main/kotlin/app/meltype/keyboard/core/ImeJson.kt", source => source,
@@ -130,7 +130,7 @@ public static class FrontProtocolTests
     {
         var state = new ImeState { Capture = new ImeCapture { Shortcuts = [new(0x19, 0)], CtrlKeysWhileComposing = [new(0x48, 2)] } };
         var view = new CompositionView("x", ["x", "y"], 0, true, "h", ["x"], 0);
-        var json = new ImeOutput(state, new SessionResult(true, [new TextEdit(0, "x")], view)).ToJson();
+        var json = new ImeOutput(state, new SessionResult(true, [new TextEdit("x")], view)).ToJson();
         var names = new HashSet<string>();
         Collect(JsonElement.Parse(json), names);
         return names;

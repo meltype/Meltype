@@ -107,7 +107,7 @@ stub が impl をロードし、Meltype の更新後は、アプリを再起動�
 | ITfCompositionSink | アプリの側が変換中の文字を確定したとき (打っている途中で、キャレットがその後ろのままなら、次のキーで変換中に戻して続ける。空のノートに最初の文字を入れたときに、アプリが入力欄を作り直して確定することがあるため) |
 | ITfDisplayAttributeProvider | 下線の種類 (打っている途中は点線、変換した文節は細線、選んでいる文節は太線) |
 | ITfCompartmentEventSink | 日本語 ⇔ 英数 (IME の ON/OFF)。半角/全角 と、タスクバーの「あ / A」のボタン (ITfLangBarItemButton) のクリックで切り替える。右クリックでは切り替えず、`{"openSettings":true}` で Meltype.exe に「Meltype」を開かせる |
-| ITfCandidateListUIElement | 候補の一覧を UI Element として `ITfUIElementMgr` に知らせる (`impl/src/tip/candidates/`)。アプリが自分で描くと答えたら (`BeginUIElement` の show が FALSE) 窓は出さない |
+| ITfCandidateListUIElement | 候補の一覧を UI Element として `ITfUIElementMgr` に知らせる (`impl/src/tip/candidates/`)。アプリが自分で描くと答えたら (`BeginUIElement` の show が FALSE) 窓は出さない。窓は入力欄の窓 (`ITfContextView::GetWnd`、取れなければ `GetFocus`) が所有する。所有者が無いと、上の層に出る Windows の検索・スタートメニューの裏に隠れる |
 
 ゲームなど、候補を自分で描くアプリ (UILess) は、スレッドを `TF_TMAE_UIELEMENTENABLEDONLY` で始め、`GUID_TFCAT_TIPCAP_UIELEMENTENABLED` に登録した IME だけを有効にする。
 登録していないと、そのアプリでは IME が動かず、打ったキーがそのまま入る。そのため、このカテゴリに登録し、候補の一覧は必ず `ITfUIElementMgr` を通して出す。
@@ -151,8 +151,7 @@ Excel はセルを選択した状態から文字を打ち始めると、同じ `
    入力欄の事実は、キャレット (変換中なら変換中の文字) の前 4000 文字と後ろ 20 文字、変換中か、入力を覚えないように求める入力欄か。
    変換中なのに本体に入力の続きが無ければ (つなぎ直した)、本体は新しく始めずに受け持たない。DLL は変換中の文字を消さずに確定する。
    応答の `state` は毎回まるごと置き換え (`revision` が古いものは捨てる)、`state.imeOpen` を IME の開閉 (コンパートメント) に入れる
-3. `commits` を確定し、`view` を未確定の文字として置く。`removeBefore` のある確定は、キャレットの前のその文字を消して入れ直す (確定し直し)。
-   `removeBefore` が入力欄の文字と違えば (アプリが書き換えた・前の文字を読めない) 消さない。1 つの応答の中の確定は、前の確定の後ろに続けて入れる
+3. `commits` を確定し、`view` を未確定の文字として置く。1 つの応答の中の確定は、前の確定の後ろに続けて入れる
    (クリックで確定したとき、クリックした所に入らないように)。クリック・別の入力欄で確定するときの `CommitRequested` には `caret.moved` を付ける。
    アプリが変換中の文字を確定したときは `CommittedByApp` を送る (本体は確定を返さない)
    通常のコンテキストでは、`moveCaretBack` のある確定と同じ編集セッションで選択位置を移し、続きも反映する。
@@ -162,7 +161,8 @@ Excel はセルを選択した状態から文字を打ち始めると、同じ `
    確定に使った Enter は消費し、アプリへ送り直さない。
 4. 変換中で候補が 2 つ以上あるか、「もしかして」があれば、候補の一覧を出す
 5. 受け取ったあとでサーバーが使わなかったキー (変換中に一時停止した・時間内に応答が無かったときの Enter など) は、確定してから SendInput でアプリに送り直す
-   (送り直したキーには印 dwExtraInfo を付けて見分ける)。送り込みを許されていないアプリ (ストアアプリなど) では届かないことがあるので、
+   (送り直したキーには印 dwExtraInfo を付けて見分ける)。送り直すのは押したキーそのもので、本体に送るために正規化したキーではない
+   (かなキーの 0xF2 を正規化した VK_KANA (0x15) を送ると、日本語の配列では OS のかなロックが切り替わり、アプリに通す英字が半角カタカナになる)。送り込みを許されていないアプリ (ストアアプリなど) では届かないことがあるので、
    前もって分かるキー (Ctrl・Alt 付き、パスワード欄、IME を使わない文書、本体が受け持たない入力欄) は受け取らずに通す。送り直したキーは、そのあいだに打ったキーより後に届く (まれに順番が入れ替わる)。
    指がキーを押したまま送り直すので、アプリには押したままの繰り返し (repeat) として届き、離したことは本物と送り直しの 2 回届く
 6. 時間内に応答が無ければ、変換中の文字を確定し、打った文字はその場で入れる (送り直すと、その間に打った次のキーより後に届いて順番が入れ替わる)
@@ -213,7 +213,7 @@ sequenceDiagram
   要求は `{"impl":impl の SHA-256,"thread":入力スレッド,"x":…,"y":…,"event":{ImeEvent}}` (`TipRequest`)。`thread`・`x`・`y` は Meltype.exe が入力モードの表示と、自分の UI スレッドからの要求を見分けるのに使い、本体には渡さない。
   応答は `ImeOutput` (`{"version":…,"state":{…},"result":{…}}`)。別ビルドの impl には `{"stale":true}` (上の「stub と impl」)、パースできない要求には `{"active":false,…}` を返し、DLL はどちらもキーを消費しない
 - キャレットの通知 (`CaretMoved`) には、直前にアプリへ通したキー (`caret.passedKey`) を含める。
-- 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・受け持たない間に設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
+- 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
 - `{"openSettings":true}` (タスクバーの「あ / A」の右クリックと、ほかのアプリが IME を起動せずに設定を開くときの `ITfFnConfigure::Show`) には、「Meltype」を開くのを待たずに `{}` を返す。アプリのプロセスからは設定アプリを起動できない (ストアアプリ) ので、Meltype.exe が起動する。DLL は前面のアプリのプロセスから、パイプの相手の Meltype.exe にだけ `AllowSetForegroundWindow` で前に出す権利を渡す。
   DLL は、応答が `{}` (空のオブジェクト) のときだけ受け付けたとみなし (`parse_accepted`)、`{"stale":true}`・`{"active":false,…}`・応答なしでは `Show` から失敗を返す (呼んだ側が代わりの画面を出せる)。この応答に項目を足すと、設定画面が開いても `Show` は失敗を返すので、変えるときは両方を直す
 - impl は、TSF・Windows から呼ばれる入口 (COM のメソッドとウィンドウプロシージャ。`impl/src/tip/guard.rs`) で panic を止め、その呼び出しだけを失敗にして動き続ける (入力先のアプリを落とさない)。panic の場所と内容は、tip-log の設定にかかわらず `tip.log` に書き、`{"panic":"…"}` で Meltype.exe に送る。Meltype.exe はログに書き、アプリごとに 1 回通知を出す

@@ -1,13 +1,13 @@
 # Linux 版 (linux/、IBus・fcitx5) をビルドしてテストし、ビルド済みのファイルの zip と .deb・.rpm・pacman・Flatpak のパッケージを Artifacts に置く。
 #   app・rpm・rpm-el9・pacman・flatpak … Linux 版・Mozc (mozc_server)・共通部分を変えた main、手動実行、release.yml (タグ) から呼ばれたとき
-#                       Linux 版のコードを変えた Pull Request では、app のビルドとテストだけを流す (.deb・.rpm・pacman・Flatpak のパッケージは作らない)
+#                       Linux 版のコードを変えた Pull Request では、app の x64 のビルドとテストだけを流す (arm64 のビルドと .deb・.rpm・pacman・Flatpak のパッケージは作らない)
 #   ime-ci   … IME の E2E の基盤 (linux/ime-tests) の契約のテスト
 #   ime-real … app が作った x64 の zip を、IBus と Chromium で実際に打って確かめる
 # リリースへの添付と apt・dnf・pacman・Flatpak のリポジトリの公開は release.yml。
 name: linux
 
 on:
-  # Core・辞書だけの変更は core.yml のテストと lint.yml の NativeAOT のアナライザーで見るので、ここでは流さない
+  # Core・辞書だけの変更は core.yml のテストと windows.yml の NativeAOT のアナライザーで見るので、ここでは流さない
   pull_request:
     paths:
       - 'linux/**'
@@ -70,13 +70,12 @@ jobs:
   app:
     # x64 と arm64 を、それぞれの CPU のランナーでビルドする (Mozc の Bazel のビルドは、ビルドしているマシンの CPU 向けになる)。
     # zip の名前の最後 (asset) は、x64 は以前からの linux のまま (nix-meltype などがこの名前でリリースから取るため)
+    # Pull Request では x64 だけビルドする (Free プランの同時実行の枠を空け、ほかの Pull Request の待ち時間を減らすため)。
+    # arm64 でしか出ない破綻は main への push で見つかるので、linux/ を変えた Pull Request で確かめるときは
+    # gh workflow run linux --ref <ブランチ> で手動実行する
     strategy:
       matrix:
-        include:
-          - runner: ubuntu-24.04
-            asset: linux
-          - runner: ubuntu-24.04-arm
-            asset: linux-arm64
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"runner":"ubuntu-24.04","asset":"linux"}]' || '[{"runner":"ubuntu-24.04","asset":"linux"},{"runner":"ubuntu-24.04-arm","asset":"linux-arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:

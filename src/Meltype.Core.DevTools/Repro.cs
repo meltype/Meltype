@@ -137,7 +137,7 @@ internal static class Repro
             return keyboard;
         }
         string Typed(TypingHarness.FakeHost host) => host.Document.StartsWith(context, StringComparison.Ordinal) ? host.Document[context.Length..]
-            : throw new InvalidOperationException($"確定し直しで前の文 ({context}) まで消しました: {host.Document}");
+            : throw new InvalidOperationException($"前の文 ({context}) を書き換えました: {host.Document}");
         var k = Start();
         k.Type(typed);
         var showing = k.Showing;
@@ -187,7 +187,7 @@ internal static class Repro
     }
 }
 
-/// <summary>Pull Request のチェック (.github/workflows/core.yml・pr-expectations.yml) で使う結果の出力。</summary>
+/// <summary>Pull Request のチェック (.github/workflows/core.yml) で使う結果の出力と、例の確かめ方。</summary>
 internal static class Checks
 {
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
@@ -211,18 +211,6 @@ internal static class Checks
         Console.WriteLine($"正解した例: {cases.Count(c => c.ok == true)}/{cases.Count(c => c.ok is not null)}、期待の無い例: {cases.Count(c => c.ok is null)}");
     }
 
-    /// <summary>「入力 → 期待」の一覧を確かめた結果を JSON で出す (チェック「報告の再現」が Pull Request の本文の例に使う)。</summary>
-    public static void Expect(Henkan henkan, string input, string output) =>
-        File.WriteAllText(output, JsonSerializer.Serialize(Expectations(henkan, ReadCases(input)).Select(e => new { typed = e.Typed, expected = e.Expected, kind = e.Kind, actual = e.Actual, ok = e.Ok }), Json));
-
-    /// <summary>1 行に「入力&lt;Tab&gt;期待」の一覧。</summary>
-    private static List<(string Typed, string Expected)> ReadCases(string file) => File.ReadAllLines(file).Select(line =>
-    {
-        var parts = line.Split('\t');
-        if (parts.Length != 2) throw new FormatException($"Expected exactly two tab-separated columns in {file}: {line}");
-        return (parts[0].Trim(), parts[1].Trim());
-    }).Where(c => c.Item1.Length > 0 && c.Item2.Length > 0).ToList();
-
     /// <summary>例の入力。かなだけなら読み、ほかは打つキー。</summary>
     private abstract record Input
     {
@@ -239,7 +227,8 @@ internal static class Checks
 
     internal sealed record Expectation(string Typed, string Expected, string Kind, string Actual, bool Ok);
 
-    /// <summary>1 つの例を、アプリと同じ Meltype キーボード (--judge-only でなければ Mozc で変換) で確かめる。前に確かめた例の影響は受けない。</summary>
+    /// <summary>1 つの例を、アプリと同じ Meltype キーボード (--judge-only でなければ Mozc で変換) で確かめる。前に確かめた例の影響は受けない。
+    /// 呼ぶのは ConversionCaseTests (Typing/ConversionCases/ の TSV)。</summary>
     internal static Expectation Verify(Henkan henkan, string typed, string expected)
     {
         switch (Input.Parse(typed))
@@ -264,14 +253,6 @@ internal static class Checks
             default:
                 throw new InvalidOperationException($"入力の種類を確かめていません: {typed}");
         }
-    }
-
-    private static List<Expectation> Expectations(Henkan henkan, IEnumerable<(string Typed, string Expected)> list)
-    {
-        var results = list.Select(c => Verify(henkan, c.Typed, c.Expected)).ToList();
-        // MozcConverter は失敗を null や空の候補で返すので、Mozc なしの結果で通っていないことを確かめる
-        if (henkan.Engine is { } mozc && mozc.ConvertText("にほんご", null) is null) throw new InvalidOperationException("Mozc を起動できないか、Mozc が応答しませんでした");
-        return results;
     }
 }
 
@@ -303,7 +284,7 @@ internal sealed class Henkan
     /// <param name="judgeOnly">変換エンジンを使わず、判定だけで打つ (--judge-only)。</param>
     public Henkan(bool judgeOnly)
     {
-        _mozc = new(() => judgeOnly ? null : WithBuiltInPhrases(new MozcZenzaiEngine.MozcConverter(new MozcZenzaiEngine.MozcServer(MozcServerPath.Find(), ProfileDirectory))));
+        _mozc = new(() => judgeOnly ? null : WithBuiltInPhrases(new MozcZenzaiEngine.MozcConverter(new MozcZenzaiEngine.MozcServer(MozcServerPath.Find(), ProfileDirectory), Meltype.Dictionary.EngineFixes.Contains)));
         _zenzai = new(() =>
             // Zenzai の答えは Mozc の候補で確かめるので、Mozc が無い (--judge-only) なら使わない
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&

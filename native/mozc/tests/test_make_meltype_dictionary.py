@@ -42,8 +42,13 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
         (dictionary / "id.def").write_text(ID_DEF, encoding="utf-8")
         # Mozc の辞書にある語 (はたけ → 畑)
         (dictionary / "dictionary00.txt").write_text("はたけ\t1851\t1851\t5000\t畑\n", encoding="utf-8")
-        self.words = root / "words"
-        self.words.mkdir()
+        self.dictionaries = root / "dictionaries"
+        self.words = self.dictionaries / "words"
+        self.words.mkdir(parents=True)
+        self.special = self.dictionaries / "special"
+        self.special.mkdir()
+        for name in self.module.FIX_NAMES:
+            (self.special / name).write_text("", encoding="utf-8")
 
     def tearDown(self):
         self.temp.cleanup()
@@ -52,7 +57,7 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
         (self.words / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def run_script(self) -> list[str]:
-        self.assertEqual(self.module.main(["--mozc-src", str(self.mozc), "--words", str(self.words)]), 0)
+        self.assertEqual(self.module.main(["--mozc-src", str(self.mozc), "--dictionaries", str(self.dictionaries)]), 0)
         return (self.mozc / "data" / "dictionary_oss" / "dictionary_meltype.txt").read_text(encoding="utf-8").splitlines()
 
     def test_writes_words_that_mozc_does_not_have(self):
@@ -97,6 +102,20 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
         self.write_words("it.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ RARE")
         self.write_words("general.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ")
         self.assertEqual(self.run_script(), ["きょうぷろ\t1851\t1851\t5000\t競プロ"])
+
+    def test_writes_engine_fixes_even_if_mozc_has_them(self):
+        # 変換エンジンの補正の語句は、Mozc が知っているけど区切り方・スコアリングを間違える語句
+        (self.special / "cheap-zenzai-clone.txt").write_text("\n".join([
+            "# コメント",
+            "畑\tCLASS NOUN\tREADING はたけ",
+            "やないの\tCLASS INTERJECTION\tREADING やないの",
+            "揚げ足取る\tCLASS VERB_GODAN_R\tREADING あげあしとる",
+        ]) + "\n", encoding="utf-8")
+        self.write_words("general.txt", "やないの\tCLASS INTERJECTION\tREADING やないの")
+        self.assertEqual(self.run_script(), [
+            "やないの\t2591\t2591\t3500\tやないの",
+            "はたけ\t1851\t1851\t3500\t畑",
+        ])
 
 
 if __name__ == "__main__":

@@ -82,7 +82,7 @@ internal static class TypingHarness
     }
     /// <summary>
     /// 入力欄のアプリ。確定した文字・アプリに通したキーを入力欄の文字 (Document) に入れ、出来事を Events に記録する
-    /// (text:確定した文字、bs:確定し直しで消した数、down:本体が受け取ってからアプリに通したキー、passed:本体を通らずにアプリに届いたキー、
+    /// (text:確定した文字、down:本体が受け取ってからアプリに通したキー、passed:本体を通らずにアプリに届いたキー、
     /// replace:選択していた文字:置き換えた文字)。
     /// </summary>
     internal sealed class FakeHost
@@ -93,7 +93,6 @@ internal static class TypingHarness
         /// <summary>変換ボックスの表示 (本体がフロントに渡したもの)。</summary>
         public CompositionView? View { get; private set; }
         public bool PhysicalShift { get; set; }
-        public bool CanDeleteBackward { get; set; } = true;
 
         /// <summary>入力欄で選んでいる文字と、OS が求めたその読み (再変換)。確定した文字で置き換わる。</summary>
         public ReconversionSelection? Selection { get; set; }
@@ -107,7 +106,7 @@ internal static class TypingHarness
         /// <summary>フロントが渡すキャレットの前の文字。</summary>
         public string Before => PrecedingText ?? Document;
 
-        /// <summary>入力欄の中身 (確定した文字列と、確定し直すときの削除を反映したもの)。打つ前に入れた文字列は、キャレットの前の文になる。</summary>
+        /// <summary>入力欄の中身 (確定した文字列を反映したもの)。打つ前に入れた文字列は、キャレットの前の文になる。</summary>
         public string Document { get; set; } = "";
 
         public string? ClipboardText { get; set; }
@@ -119,11 +118,6 @@ internal static class TypingHarness
             View = result.View;
             foreach (var edit in result.Commits)
             {
-                if (edit.DeleteBefore > 0)
-                {
-                    Events.Add($"bs:{edit.DeleteBefore}");
-                    Document = Document[..Math.Max(0, Document.Length - edit.DeleteBefore)];
-                }
                 if (Selection is { } selection)
                 {
                     Events.Add($"replace:{selection.Text}:{edit.Text}");
@@ -355,7 +349,6 @@ internal static class TypingHarness
                     Composing = _composing,
                     App = Code ? "Code.exe" : null,
                     Traits = Private ? [ImeTrait.Private] : [],
-                    CanRemove = Host.CanDeleteBackward,
                 },
             });
             _state = output.State;
@@ -477,7 +470,7 @@ internal static class TypingHarness
     }
     /// <summary>文脈の手がかり辞書を、変換エンジンがかなのまま返した文節に使う (残りの前の部分は先頭部分の読みのまま)。</summary>
     internal static string? ChooseKana(MozcZenzaiEngine.ContextRules rules, string reading, string surrounding) =>
-        rules.ChooseAsync(reading, surrounding, reading, head => Task.FromResult<string?>(head)).GetAwaiter().GetResult();
+        rules.Choose(reading, surrounding, reading);
 
     /// <summary>同梱の文脈の手がかり辞書。</summary>
     internal static MozcZenzaiEngine.ContextRules BuiltInContextRules => LoadedContextRules.Value;

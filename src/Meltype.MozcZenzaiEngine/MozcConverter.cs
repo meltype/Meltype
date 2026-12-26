@@ -37,10 +37,18 @@ public sealed class MozcConverter : IConversionEngine, IDisposable
     // 終了した。終了のあとで裏の処理 (変換・WarmUp) が動いても、Mozc を起動し直さない
     private volatile bool _disposed;
 
+    // 文節 (読み, 表記) が変換エンジンの補正の語句か (Meltype.Core の Dictionary.EngineFixes)
+    private readonly Func<string, string, bool> _isEngineFix;
+
     /// <param name="engine">Mozc。この MozcConverter が Dispose する。</param>
-    public MozcConverter(IMozcEngine engine, TimeProvider? time = null)
+    /// <param name="isEngineFix">
+    /// 文節 (読み, 表記) が、Mozc のデータに入れた変換エンジンの補正の語句か。Mozc はデータの語に印を付けないので、ユーザー辞書の語と同じく扱うために見分ける
+    /// (<see cref="ConversionClause.UserWord"/>)。
+    /// </param>
+    public MozcConverter(IMozcEngine engine, Func<string, string, bool> isEngineFix, TimeProvider? time = null)
     {
         _engine = engine;
+        _isEngineFix = isEngineFix;
         _time = time ?? TimeProvider.System;
     }
 
@@ -178,9 +186,13 @@ public sealed class MozcConverter : IConversionEngine, IDisposable
         }
     }
 
-    private static List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithCandidates(List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? segments) =>
+    private List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithCandidates(List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? segments) =>
         segments is { Count: > 0 }
-            ? segments.Select(s => (new ConversionClause(s.Reading, (s.Candidates.Count > 0 ? s.Candidates[0] : null) ?? s.Reading) { UserWord = s.UserWord }, s.Candidates)).ToList()
+            ? segments.Select(s =>
+            {
+                var text = (s.Candidates.Count > 0 ? s.Candidates[0] : null) ?? s.Reading;
+                return (new ConversionClause(s.Reading, text) { UserWord = s.UserWord || _isEngineFix(s.Reading, text) }, s.Candidates);
+            }).ToList()
             : null;
 
     /// <summary>

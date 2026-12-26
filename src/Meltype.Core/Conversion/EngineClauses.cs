@@ -139,16 +139,16 @@ internal static class EngineClauses
     /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、
     /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
     /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
-    /// 語の辞書の英数字とかなが混ざる読み (みとうjr・iggそがいやく) は Mozc のデータにあるので、英数字も変換エンジンに渡す。
-    /// 語の辞書の記号とかなが混ざる読み (→ の ー>) は Mozc のデータに無いので、かなもそのままにして 1 つの文節にし、候補を語の辞書で引く (KeptClause)。
+    /// 語の辞書の ASCII とかなが混ざる読み (みとうjr・iggそがいやく・み=ご) は Mozc のデータにあるので、ASCII も変換エンジンに渡す。
+    /// 語の辞書の記号の語の ASCII とかなが混ざる読み (→ の ー>) は Mozc のデータに無いので、かなもそのままにして 1 つの文節にし、候補を語の辞書で引く (KeptClause)。
     /// かなだけを変換エンジンに渡すと、ー と > の 2 つの文節に分かれ、読み全体の語 (→) が出ない (#3064)。
     /// </summary>
     private static bool[] KeptChars(string kana)
     {
         var keep = new bool[kana.Length];
-        for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]);
-        foreach (var reading in CommonReadings.AsciiKana) Fill(reading, false);
-        foreach (var reading in SymbolKana.Value) Fill(reading, true);
+        var words = CommonReadings.InAsciiKana(kana);
+        for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]) && !words[i];
+        foreach (var reading in SymbolKana.Value) Fill(reading);
         for (var i = 0; i < kana.Length; i++)
         {
             if (!char.IsAsciiDigit(kana[i])) continue;
@@ -160,10 +160,10 @@ internal static class EngineClauses
         }
         return keep;
 
-        void Fill(string reading, bool value)
+        void Fill(string reading)
         {
             for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
-                Array.Fill(keep, value, at, reading.Length);
+                Array.Fill(keep, true, at, reading.Length);
         }
     }
 

@@ -28,13 +28,14 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の�
 `mozc_server` の隣に置く Mozc のデータ `mozc.data` は、Mozc の辞書に次の語を足したものです。
 
 - Meltype の語の辞書の語のうち、Mozc の辞書に無い活用しない日本語の語 (選び方は `make-meltype-dictionary.py` の先頭)
+- Mozc・Zenzai の誤変換を直す語句 (`dictionaries/special/cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`) のうち、活用しない語句。Mozc の辞書にある語句も入れる。Mozc がこの語句にした文節は、Zenzai の答えで置き換えません (`EngineFixes.cs`)
 - Mozc-UT の辞書 (`UT_DICTIONARIES`) の語。人名・地名・SudachiDict・NEologd・EDICT2・SKK-JISYO の 6 つで、コストを 1000 上げて入れる (値の理由は `merge-ut-dictionary.py` の `COST_OFFSET`)。新しい版が出たら `ut-dictionaries-update.yml` が Issue を立てるので、`UT_DICTIONARIES` の commit と SHA-256 を替え、`MOZC-UT-NOTICE.txt` を確かめる
 
 Core は `mozc_server` につないだら、Mozc の命令 `SEND_ENGINE_RELOAD_REQUEST` で `mozc.data` を読ませます (`MozcServer.LoadData`)。
 `mozc_server` は語を空にしてビルドし、`mozc.data` は Mozc のデータのターゲット (`//data_manager/oss:mozc_dataset_for_oss`) だけをビルドするので、語の辞書を変えても `mozc_server` は変わりません。
 `mozc.data` は、同じ Mozc (`MOZC_COMMIT`) から作った `mozc_server` でしか読めません。ビルドスクリプトは、Mozc-UT の辞書を Mozc を置く場所の `ut-dictionaries/` に取ってきて、次のビルドで使い回します。
 
-Mozc のユーザー辞書は、語が 100 語ほど増えるとほかの語が効かなくなるので (#3047)、語の辞書の活用する語と、Mozc・Zenzai の誤変換を直す語 (`dictionaries/special/cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`) だけを渡します (`UserDictionary.cs`)。
+Mozc のユーザー辞書の語のコストには、語の数に応じた値 (500 × ln(語数 + 1)) が足されるので、語が増えるほど語が効かなくなります (#3047)。ユーザー辞書には、利用者の登録した語のほかは、語の辞書と誤変換を直す語句の活用する語だけを渡します (`UserDictionary.cs`)。
 
 ## パッチ
 

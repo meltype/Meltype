@@ -98,7 +98,7 @@ public static class MozcConverterTests
     {
         // 見せる答えを探すだけの問い合わせ (再描画) は、変換エンジンへの依頼を出さない
         var helper = new FakeMozc((_, reading) => reading + "\x1f" + reading.ToUpperInvariant());
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         using var service = new ConversionService(mozc);
         Assert.True(service.Live("かな", cachedOnly: true).Convert("かな", null, null, ConversionUse.Sentence) is null, "控えに無ければ null");
         Assert.Equal(0, helper.Requests.Count(r => r.StartsWith("C\t", StringComparison.Ordinal)));
@@ -114,7 +114,7 @@ public static class MozcConverterTests
     {
         // Zenzai を使わない設定・入っていない PC では、Mozc の答えを返す
         var helper = new FakeMozc((_, reading) => reading + "\x1f漢字");
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         using var zenzai = new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf", "/no/such/zenzai-servers");
         Assert.Equal("漢字", new HybridConverter(mozc, Detection.KnownEnglish.Contains, () => zenzai).Convert("かんじ", null)?[0].Text);
         Assert.Equal("漢字", new HybridConverter(mozc, Detection.KnownEnglish.Contains).Convert("かんじ", null)?[0].Text);
@@ -132,7 +132,7 @@ public static class MozcConverterTests
                 _ => reading + '\x1f' + reading,
             },
             text => text switch { "入力" => "にゅうりょく", "設定を変更" => "せっていをへんこう", "設定を" => "せっていを", "分泌" => "ぶんぴつ", _ => "" });
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         Assert.Equal("にゅうりょ", Drop(mozc, "にゅうりょ", "入力"), "打っていない く まで補った答え");
         Assert.Equal("設定をへんこ", Drop(mozc, "せっていをへんこ", "設定を変更"), "打ち終えた前の文節は変換したまま");
         Assert.Equal("入力", Drop(mozc, "にゅうりょく", "入力"), "打ち終えた語");

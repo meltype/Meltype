@@ -75,7 +75,7 @@ internal sealed class CorrectingConverter(IConversionEngine inner, ConversionHis
     private async Task<IReadOnlyList<ConversionClause>?> AnswerAsync(Ask ask, string kana, string? before, string? after, CancellationToken cancel)
     {
         var shaped = await ShapedAsync(ask, kana, before, after, marks: true, cancel).ConfigureAwait(false);
-        var parts = shaped is null ? [.. new ConversionClause(kana, kana).SplitAtMarks()] : await JoinSmallKanaAsync(ask, shaped, before, after, cancel).ConfigureAwait(false);
+        var parts = shaped is null ? [.. new ConversionClause(kana, kana).SplitAtMarks()] : FixSmallKana(shaped);
         var texts = parts.Select(p => NormalizeHalfWidth(p.Text, p.Reading)).ToList();
         var result = new List<ConversionClause>(parts.Count);
         var corrected = false;
@@ -84,8 +84,7 @@ internal sealed class CorrectingConverter(IConversionEngine inner, ConversionHis
             var part = parts[i];
             var text = texts[i];
             var others = string.Concat(texts.Where((_, k) => k != i));
-            var preferred = await rules.ChooseAsync(part.Reading, Cue(before) + others + after, text, head => StandaloneAsync(head, cancel)).ConfigureAwait(false)
-                ?? (learning() ? history.Get(part.Reading) : null);
+            var preferred = rules.Choose(part.Reading, Cue(before) + others + after, text) ?? (learning() ? history.Get(part.Reading) : null);
             // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
             // Mozc がユーザー辞書の語にした記号 (なかてん → ・) はそのまま
             preferred ??= IsSymbolOnly(text) && part.Reading.All(KanaChars.IsHiragana) && !part.UserWord ? part.Reading : null;
@@ -118,10 +117,6 @@ internal sealed class CorrectingConverter(IConversionEngine inner, ConversionHis
     /// 入力欄の前のほうにある語まで見ると、別の話題の語でも当たる。
     /// </summary>
     private static string Cue(string? before) => before is null ? "" : before[^Math.Min(20, before.Length)..];
-
-    /// <summary>読み kana だけを前後の文脈なしで変換した文字 (Mozc の辞書を引くだけ)。変換できなければかなのまま。</summary>
-    private async Task<string?> StandaloneAsync(string kana, CancellationToken cancel) =>
-        await inner.LookupAsync(kana, null, null, cancel).ConfigureAwait(false) is { Count: > 0 } clauses ? NormalizeHalfWidth(string.Concat(clauses.Select(c => c.Text)), kana) : kana;
 
     /// <summary>
     /// 読み kana を Mozc・Zenzai に頼み、答えの文節を Meltype の読みの区切りにする。
@@ -190,29 +185,28 @@ internal sealed class CorrectingConverter(IConversionEngine inner, ConversionHis
     }
 
     /// <summary>
-    /// 小書きのかな (ぃ ぇ ゃ …) で始まる文節は前の文節とつなげる。小書きのかなから始まる語は無いので、
-    /// 変換エンジンの知らない語を区切り間違えたもの (こうぃ → 光|ぃ)。つなげた読みは、その文節だけで頼み直す
-    /// (こうぃ → コウィ。wi で打っていれば こゐ も候補に出る)。
+    /// 小書きのかな (ぃ ぇ ゃ …) で始まる文節を前の文節につなぎ、かなでない文字の後ろに小書きのかなが残る文節は、読みをカタカナにする
+    /// (こうぃ → 光|ぃ → コウィ。wi で打っていれば こゐ も候補に出る)。
+    /// 小書きのかなから始まる語も、漢字・英字の後ろに小書きのかなが付く語も無いので、どちらも Mozc・Zenzai が知らない語を変換し損ねたもの。
+    /// 文節をつないだものだけでなく文節の並び全体を見るのは、Mozc が こう|ぃ に区切る読みを、Zenzai は 光ぃ と 1 文節で答えるため。
+    /// Mozc・Zenzai には頼み直さない (同じ読みを同じ辞書で変換するので、区切りは変わらない)。
     /// </summary>
-    private static async Task<List<ConversionClause>> JoinSmallKanaAsync(Ask ask, List<ConversionClause> parts, string? before, string? after, CancellationToken cancel)
+    private static List<ConversionClause> FixSmallKana(List<ConversionClause> parts)
     {
-        if (!parts.Skip(1).Any(p => p.Reading.Length > 0 && KanaChars.IsSmallKana(p.Reading[0]))) return parts;
         var joined = new List<ConversionClause>();
         foreach (var part in parts)
         {
             if (joined.Count > 0 && part.Reading.Length > 0 && KanaChars.IsSmallKana(part.Reading[0]))
-            {
-                var reading = joined[^1].Reading + part.Reading;
-                var answer = await ShapedAsync(ask, reading, before + string.Concat(joined.Take(joined.Count - 1).Select(c => c.Text)), after, marks: false, cancel).ConfigureAwait(false);
-                var text = NormalizeHalfWidth(answer is { Count: > 0 } ? string.Concat(answer.Select(c => c.Text)) : reading, reading);
-                // 変換しても漢字の後ろに小書きのかなが残る (光ぃ) なら、カタカナ (コウィ) にする。
-                if (Enumerable.Range(1, Math.Max(0, text.Length - 1)).Any(i => KanaChars.IsSmallKana(text[i]) && !KanaChars.IsKana(text[i - 1]))) text = KanaChars.ToKatakana(reading);
-                joined[^1] = new ConversionClause(reading, text);
-            }
+                joined[^1] = new ConversionClause(joined[^1].Reading + part.Reading, joined[^1].Text + part.Text);
             else joined.Add(part);
         }
-        return joined;
+        // カタカナにした文節は Mozc・Zenzai の答えを捨てるので、候補も Zenzai の答えも引き継がない
+        return [.. joined.Select(c => HasStrandedSmallKana(c.Text) ? new ConversionClause(c.Reading, KanaChars.ToKatakana(c.Reading)) : c)];
     }
+
+    /// <summary>文字の 2 文字目以降に、かなでない文字 (漢字・英字) の後ろの小書きのかな (光ぃ の ぃ) があるか。</summary>
+    private static bool HasStrandedSmallKana(string text) =>
+        Enumerable.Range(1, Math.Max(0, text.Length - 1)).Any(i => KanaChars.IsSmallKana(text[i]) && !KanaChars.IsKana(text[i - 1]));
 
     // 助詞だけの文節の読み (ワークアラウンド (Mozc の誤変換) で、かなに戻す読み)
     private static readonly FrozenSet<string> MozcParticles = ["は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "から", "まで", "より"];

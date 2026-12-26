@@ -18,6 +18,7 @@ internal enum Platform
     Windows = 1,
     Mac = 2,
     Linux = 4,
+    Android = 8,
 }
 
 /// <summary>
@@ -205,6 +206,9 @@ public sealed class Settings
     // 設定画面は、分類の中の項目をここに書いた順に並べる。分類の並びは設定アプリ (src/Meltype.Settings) の MainWindow.PageOrder
     [Category("Meltype"), DisplayName("有効にする")]
     public bool Enabled { get; set; } = true;
+
+    [Browsable(false), Platforms(Platform.Android), Description("Android でコピーしたものをクリップボード履歴に記録する。")]
+    public bool ClipboardHistoryEnabled { get; set; }
 
     [Category("Meltype"), DisplayName("動作モード"), Platforms(Platform.Windows)]
     [JsonConverter(typeof(InputModeJsonConverter))]
@@ -507,6 +511,8 @@ public sealed class Settings
     [
         nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
+        // 履歴の許可は、この端末で選んだものを使う。
+        nameof(ClipboardHistoryEnabled),
     ];
 
     /// <summary>旧文字列を共通のキー一覧へ追加し、既存の登録と重なるものは一つにまとめる。</summary>

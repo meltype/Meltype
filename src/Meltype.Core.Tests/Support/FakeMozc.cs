@@ -22,11 +22,14 @@ internal sealed class FakeMozc(Func<string, string, string?> convert, Func<strin
     public override int Launches => _launches;
 
     /// <summary><see cref="Answer"/> で答える Mozc。starting は <see cref="FakeMozc"/> の starting。</summary>
-    public static MozcConverter Converter(ManualResetEventSlim? starting = null) => new(new FakeMozc(Answer, starting: starting));
+    public static MozcConverter Converter(ManualResetEventSlim? starting = null) => Converter(new FakeMozc(Answer, starting: starting));
+
+    /// <summary>アプリ (MeltypeRuntime) と同じく、変換エンジンの補正の語句を見分けて engine に頼む MozcConverter。</summary>
+    public static MozcConverter Converter(IMozcEngine engine, TimeProvider? time = null) => new(engine, Dictionary.EngineFixes.Contains, time);
 
     /// <summary>読み slowReading の答えだけ、hold が Set されるまで返さない Mozc (Mozc が答えている途中のテスト用)。</summary>
     public static MozcConverter Holding(string slowReading, ManualResetEventSlim hold) =>
-        new(new FakeMozc((context, reading) =>
+        Converter(new FakeMozc((context, reading) =>
         {
             if (reading == slowReading) hold.Wait();
             return Answer(context, reading);

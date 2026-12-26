@@ -577,6 +577,26 @@ public static class SegmentationTests
             ("mudawodecluttersuru", "むだをdeclutterする"));
     }
     [Fact]
+    public static void InflectionAuxiliaryOnly_IsKanaOnlyAfterJapaneseBeforeCaret()
+    {
+        // #3202: 付属語 (てえ・れ) だけを打った入力は、キャレットの前の日本語の続きのときだけ付属語として読む。
+        // 前が分からない・英語なら英字のまま (Unix の tee)。前が日本語でも、後ろに続きがあれば付属語にしない (teenage)
+        foreach (var (before, typed, expected) in new (string?, string, string)[]
+        {
+            ("歌い", "tee", "てえ"),
+            ("歌っ", "teruyo", "てるよ"),
+            ("歌い", "teenage", "teenage"),
+            (null, "tee", "tee"),
+            ("echo hi | ", "tee", "tee"),
+        })
+        {
+            var k = new Keyboard();
+            k.Host.PrecedingText = before;
+            k.Type(typed);
+            Assert.Equal(expected, k.Showing, $"前=「{before}」 {typed}");
+        }
+    }
+    [Fact]
     public static void DLsite_IsVerbOnlyAfterJapanese()
     {
         // #886: dl + して は shite と打てば dlして。dlsite はサイト名 (DLsite) のまま。

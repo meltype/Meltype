@@ -49,7 +49,7 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
             let text = if fake.commit_result.is_empty() { fake.pending_text.clone() } else { fake.commit_result.clone() };
             fake.committed_text.push(text.clone());
             fake.commit_fields.push(!event["field"].is_null());
-            commits = json!([{"text": text, "removeBefore": null, "moveCaretBack": 0, "insertByPaste": false}]);
+            commits = json!([{"text": text,"moveCaretBack": 0, "insertByPaste": false}]);
             fake.pending_text.clear();
         } else if kind == "CommittedByApp" {
             fake.app_commits += 1;
@@ -68,7 +68,7 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
     fake.revision += 1;
     json!({
         "version": 1,
-        "state": {"handlesInput": fake.handles_input, "imeOpen": open, "languageMode": if open { "Japanese" } else { "Alphanumeric" },
+        "state": {"handlesInput": fake.handles_input, "imeOpen": open, "languageMode": if fake.handles_input && open { "Japanese" } else { "Alphanumeric" },
             "modeIndicatorMs": if toggle { 1200 } else { 0 },
             "capture": {"printableAscii": true, "shortcuts": [{"vk": 32, "modifiers": 0}],
                 "ctrlKeysWhileComposing": [], "altKeys": false},

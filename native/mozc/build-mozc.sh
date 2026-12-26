@@ -3,14 +3,14 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Mozc の変換サーバー (mozc_server) に mozc.patch を当てて、Linux・macOS 用にビルドする (Windows 版は Build-Mozc.ps1)。
-# Meltype の語の辞書の語と Mozc-UT の辞書 (UT_DICTIONARIES に固定したもの) を足した Mozc のデータ (mozc.data) もビルドする。
+# Meltype の語の辞書の語・変換エンジンの補正の語句と Mozc-UT の辞書 (UT_DICTIONARIES に固定したもの) を足した Mozc のデータ (mozc.data) もビルドする。
 # Core は mozc_server を起動したら mozc.data を読ませる。取ってきた Mozc-UT の辞書は、Mozc を置く場所の ut-dictionaries/ に置いて使い回す。
 #   native/mozc/build-mozc.sh [Mozc を置く場所 (既定: ~/mozc)] [Bazel のディスクキャッシュ]
 # 必要なもの: git、Bazelisk (bazel、環境変数 BAZEL で場所を指定できる)、perl、Python 3.10 以降 (PYTHON で場所を指定できる)、
 # Linux は clang と Mozc の Linux のビルドに要るライブラリ (README.md)、macOS は Xcode。
 # できたもの (mozc_server・mozc.data) は native/mozc/bin/linux/ (macOS は bin/mac/) に置く。
-# 環境変数 MELTYPE_WORDS に語の辞書のフォルダー、MELTYPE_MOZC_OUT に置く場所を指定できる
-# (「精度の比較」が main の語の辞書で main の側の mozc.data を作る。core.yml)。
+# 環境変数 MELTYPE_DICTIONARIES に辞書のフォルダー (dictionaries)、MELTYPE_MOZC_OUT に置く場所を指定できる
+# (「精度の比較」が main の辞書で main の側の mozc.data を作る。core.yml)。
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 mozc="${1:-$HOME/mozc}"
@@ -23,7 +23,7 @@ case "$(uname -s)" in
 esac
 out="${MELTYPE_MOZC_OUT:-$here/bin/$platform}"
 # 後で Mozc のソースに cd するので、相対パスを今のフォルダーから解決しておく (無いフォルダーならここで止まる)
-words="$(cd "${MELTYPE_WORDS:-$here/../../dictionaries/words}" && pwd)"
+dictionaries="$(cd "${MELTYPE_DICTIONARIES:-$here/../../dictionaries}" && pwd)"
 
 # src の有無ではなく .git で見る (GitHub Actions のキャッシュが src/third_party_cache だけを先に戻すため)。
 if [[ ! -d "$mozc/.git" ]]; then
@@ -107,7 +107,7 @@ options+=("--downloader_config=$here/bazel-downloader.cfg")
 # (Mozc は版の違うデータを読まない)。mozc_server の options から、ターゲットだけを替える。
 # どちらもビルドできてから置くので、失敗したら前の mozc_server と mozc.data の組が残る
 "$python" "$here/merge-ut-dictionary.py" --mozc-src "$src" --cache "$mozc/ut-dictionaries"
-"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --words "$words"
+"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --dictionaries "$dictionaries"
 data_options=("${options[@]}")
 data_options[1]=//data_manager/oss:mozc_dataset_for_oss
 "${BAZEL:-bazel}" "${data_options[@]}"

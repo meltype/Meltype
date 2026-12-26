@@ -8,7 +8,7 @@ namespace Meltype.DevTools;
 /// OS に依存しない部分 (Meltype.Core) の調査・計測の CLI。どの OS でも動く。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
-/// 打って変換するもの (--repro・--henkan・--jht・--perf・--expect) は、アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する。
+/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
 /// </summary>
 internal static class Program
@@ -68,11 +68,6 @@ internal static class Program
             case "--perf-compare":
                 // --perf-compare 前.json 後.json: --perf の結果を 2 つ比べる
                 Performance.Compare(args[1], args[2]);
-                return 0;
-            case "--expect":
-                // --expect 入力ファイル 出力ファイル: 「入力<Tab>期待」の一覧を確かめる (Pull Request のチェック「報告の再現」用)
-                Checks.Expect(henkan, args[1], args[2]);
-                henkan.Shutdown();
                 return 0;
             case "--henkan":
                 henkan.Run(string.Join(" ", args.Skip(1)));
