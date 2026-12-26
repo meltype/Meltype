@@ -103,15 +103,13 @@ public static class UserDictionaryEngineTests
         // 変換エンジンの補正の語句 (本垢: cheap-zenzai-clone.txt) は mozc.data に入っていて、Mozc の候補に印が付かない
         var helper = new FakeHelper("OK") { Conversion = "これ\x1fこれ\x1eほんあかだね\x1f本垢だね\x1f本赤だね" };
         using var mozc = new MozcConverter(helper);
-        var fixedPhrase = mozc.ConvertWithCandidatesNow("これほんあかだね")!;
+        var fixedPhrase = mozc.Segments("これほんあかだね")!;
         Assert.Equal("これ:False|本垢だね:True", string.Join("|", fixedPhrase.Select(s => $"{s.Clause.Text}:{s.Clause.UserWord}")), "語句の後ろに助詞・助動詞が付いた文節も語句の文節");
-        Assert.Equal("これ|本垢だね", Text(HybridConverter.Choose(fixedPhrase, [new("これほんあかだね", "これ本赤だね")])), "Mozc が選んだ語句は、Zenzai の答えで置き換えない");
+        Assert.True(HybridConverter.Build(mozc, "これほんあかだね", "これ本赤だね", fixedPhrase) is null, "Mozc が選んだ語句は、Zenzai の答えで置き換えない");
 
         helper.Conversion = "ほんあかだね\x1f本赤だね\x1f本垢だね";
-        var other = mozc.ConvertWithCandidatesNow("ほんあかだね")!;
+        var other = mozc.Segments("ほんあかだね")!;
         Assert.False(other[0].Clause.UserWord, "Mozc が語句の表記にしなければ語句の文節でない");
-
-        static string Text(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => c.Text) ?? []);
     }
 
     [Fact]

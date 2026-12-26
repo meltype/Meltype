@@ -495,7 +495,16 @@ public static class ZenzaiConverterTests
     [Fact]
     public static void Service_AnswersLater_AndNotifies()
     {
-        using var server = new FakeServer { Answer = p => p.Contains("キョウ") ? "今日</s>" : "" };
+        // 確かめ終わるまで答えを止める (止めないと、答えが無いことを確かめる前に答えが届くことがある)
+        using var release = new ManualResetEventSlim();
+        using var server = new FakeServer
+        {
+            Answer = p =>
+            {
+                release.Wait();
+                return p.Contains("キョウ") ? "今日</s>" : "";
+            },
+        };
         using var mozc = FakeMozc.Converter();
         using var zenzai = Zenzai(server);
         using var service = new ConversionService(Hybrid(mozc, () => zenzai));
@@ -503,6 +512,7 @@ public static class ZenzaiConverterTests
         service.ResultReady += ready.Set;
 
         Assert.True(service.Convert("きょう", "朝", ConversionUse.Sentence, wait: false) is null, "答えが無ければ待たない");
+        release.Set();
         Assert.True(ready.Wait(5000), "答えが届いたら知らせる");
         Assert.True(service.Convert("きょう", "朝", ConversionUse.Sentence, wait: false) is [{ Text: "今日" }], "届いた答えを返す");
         Assert.Equal(1, server.Prompts.Count, "同じ要求を 2 回送らない");
