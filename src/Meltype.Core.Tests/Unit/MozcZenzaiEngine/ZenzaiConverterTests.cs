@@ -463,8 +463,8 @@ public static class ZenzaiConverterTests
         using var zenzai = Zenzai(server);
         var session = new TestSession(() => new Settings { LiveConversion = true }, Hybrid(mozc, () => zenzai), lateResults: true);
 
-        SessionFacadeTests.Type(session, "kishagakita");
-        string? view = null;
+        // 答えが打ち終える前に届くと、打った出力に出て、RefreshConversion は変わらない (null) を返す
+        var view = SessionFacadeTests.Type(session, "kishagakita")[^1].View?.Text;
         Assert.True(SpinWait.SpinUntil(() => (view = session.RefreshConversion()?.View?.Text ?? view) == "記者が来た", 5000), $"Zenzai の答えが無ければ Mozc の答え ({view})");
         var asked = server.Prompts.Count(p => p.Contains("キシャガキタ"));
         for (var i = 0; i < 5; i++) session.RefreshConversion();
