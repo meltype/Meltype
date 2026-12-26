@@ -1,0 +1,14 @@
+# 頭が英単語 (par・tap・bar・jira) と同じ綴りの日本語の語が、英単語 + かなに割れていた
+parotto	パロット
+tapurukouzoutai	タプル構造体
+baroiina	バロいいな
+jirasi	焦らし
+jirasu	焦らす
+# 偽陽性になりそうな入力
+parde	parで
+tapsuru	tapする
+bardeosake	barでお酒
+baroque	baroque
+barondesu	baronです
+jirani	Jiraに
+jirawo	Jiraを

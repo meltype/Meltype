@@ -283,6 +283,11 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             return count;
         }
 
+        // 日本語の語 previous が nn で打った ん で終わり、next (日本語でも英語でも) がすぐ後ろの母音から始まるか
+        private bool SplitsAfterDoubledN(LatticeEdge previous, LatticeEdge next) =>
+            previous is { English: false, Neutral: false, Kana: [.., 'ん'] } && previous.End == next.Start && next.Start < length &&
+            lowerText.AsSpan(0, next.Start).EndsWith("nn") && "aiueo".Contains(lowerText[next.Start]);
+
         // position の英字が、次の文字と同じ子音を重ねたもの (tt の t = っ)
         private bool DoubledAt(int position) => position + 1 < length && char.IsAsciiLetter(text[position]) && lowerText[position + 1] == lowerText[position];
 
@@ -292,6 +297,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             var japanese = !edge.English && !edge.Neutral;
             if (japanese) CountJapaneseLinks(from, state, edge, counts);
             else if (state.Sokuon) counts[(int)LinkFeature.DanglingSokuon]++;
+            if (SplitsAfterDoubledN(from.Edge, edge)) counts[(int)LinkFeature.DoubledNBeforeVowel]++;
 
             if (edge.English) CountEnglishLinks(from, state, edge, counts);
             else if (japanese) CountSwitchesToJapanese(from, state, edge, counts);
@@ -666,6 +672,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             {
                 // 一段動詞の使役形 (負けさせた・褒めさせて) は する の使役形と同じかな。日本語の候補を残す
                 if (next.StartsWith("させ", StringComparison.Ordinal) && CommonReadings.IchidanStems.Contains(reading)) continue;
+                // 読みと する の活用の頭を合わせて動詞の活用した形になる (じら|して = じらし|て、じら|される = じらさ|れる) なら、日本語の候補を残す
+                if (JapaneseLexicon.IsCommonInflected(reading + next[0])) continue;
                 return true;
             }
         }
@@ -1178,6 +1186,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         if (lower.Any(c => char.IsAsciiDigit(c) || c is '/' or '_' or '+')) return RawEnd(end);
         var readable = IsReadableName(lower);
         if (ParticleAfterShortSuffix(learning, lower, readable) is > 0 and var stemLength) return prepared.RawOffsets[start] + stemLength;
+        // ローマ字の単位の途中 (Green|no の nn) では分けない。残りの n + の が んお になる
+        if (!readable && CapitalizedWordBeforeJapanese(learning, name) is > 0 and var wordLength &&
+            Enumerable.Range(start, end - start).Any(k => prepared.RawOffsets[k] == prepared.RawOffsets[start] + wordLength)) return prepared.RawOffsets[start] + wordLength;
         if (!readable && JapaneseAfterUnreadable(prepared, units, start, end, pending) is >= 0 and var split) return RawEnd(split);
         // 最後までローマ字として読める語 (Meltype.desu) は、ふつうに判定する
         return readable ? -1 : RawEnd(end);
@@ -1228,13 +1239,37 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         for (var k = start + 1; k < end; k++)
         {
             var stem = prepared.RawRange(start, k).ToLowerInvariant();
-            if (IsReadableName(stem)) continue;
             var rest = (prepared.RawRange(k, end) + (end == units.Count ? pending : "")).ToLowerInvariant();
+            if (IsReadableName(stem)) continue;
             if (!IsReadableName(rest)) continue;
             var particle = TrailingParticles.FirstOrDefault(p => rest.StartsWith(p, StringComparison.Ordinal)) ?? "";
             var kana = Words.Romaji.ConvertLenient(rest[particle.Length..], final: true);
             for (var length = 3; length <= kana.Length; length++)
                 if (JapaneseLexicon.CommonWordCost(kana.AsSpan(0, length)) is not null || CommonReadings.Katakana.Contains(kana.AsSpan(0, length))) return k;
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// 名前の最後の . - の後ろが、大文字で始まる英単語 + 最後まで読める日本語 (Meltype.Windows|ppoi) なら、その日本語の前までの長さ。無ければ -1。
+    /// 大文字で始まる英単語は拡張子でなく名前なので、後ろが短い日本語でも分ける。
+    /// 一番長い英単語の後ろで分ける (Foo.Apple|no を App|leno にしない)。途中にまた大文字がある名前 (App.WindowState)、
+    /// 全体が英単語かその打ちかけ (Foo.Textarea・Foo.Forma)、英単語をつないだ語 (Foo.Filename) は、1 つの名前なので分けない。
+    /// </summary>
+    private int CapitalizedWordBeforeJapanese(LanguageMemory? learning, string name)
+    {
+        var start = name.LastIndexOfAny(['.', '-']) + 1;
+        var label = name[start..];
+        if (label is not [>= 'A' and <= 'Z', .. var tail] || !tail.All(char.IsAsciiLetterLower)) return -1;
+        if (Words.IsKnownEnglishWord(learning, label) || Words.IsEnglishPrefix(label.ToLowerInvariant())) return -1;
+        for (var length = label.Length - 1; length >= 3; length--)
+        {
+            if (!Words.IsKnownEnglishWord(learning, label[..length])) continue;
+            var rest = label[length..];
+            // no・made のように助詞と同じ綴りの英単語は日本語
+            if (Words.IsKnownEnglishWord(learning, rest) && !TrailingParticles.Contains(rest)) return -1;
+            // っ から始まる日本語 (っぽい) も読む
+            return Words.Romaji.AnalyzeFragment(rest, final: true) is { IsValid: true, Partial: "" } ? start + length : -1;
         }
         return -1;
     }
