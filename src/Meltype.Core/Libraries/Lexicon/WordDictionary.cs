@@ -241,11 +241,6 @@ internal static class WordDictionary
     /// <summary>語の辞書の、記号の語 (CLASS SYMBOL) でない語の ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>)。日本語の語の読み (<see cref="JudgingTexts"/>) には入らない。</summary>
     public static ImmutableArray<string> AsciiKanaReadings() => ReadingsWhere((reading, wordClass) => wordClass != WordClass.Symbol && IsAsciiKana(reading));
 
-    /// <summary>
-    /// 語の辞書の、記号の語の ASCII とかなが混ざる読み (→ の ー>)。記号の語は Mozc に渡さないので、変換では Meltype がこの読みを 1 つの文節にして候補を引く (Conversion の EngineClauses)。
-    /// </summary>
-    public static ImmutableArray<string> SymbolKanaReadings() => ReadingsWhere((reading, wordClass) => wordClass == WordClass.Symbol && IsAsciiKana(reading));
-
     private delegate bool ReadingFilter(ReadOnlySpan<char> reading, WordClass wordClass);
 
     private static ImmutableArray<string> ReadingsWhere(ReadingFilter filter)
