@@ -115,11 +115,19 @@ internal sealed class ConversionHistory
 
     /// <summary>
     /// 覚える読みか。1 文字のかな・英字 (き → 記) を覚えると、関係ない変換 (き + ごうとう) まで巻き込むので 2 文字以上だけ。
-    /// ただし数字・記号の 1 文字 (1 → ①、( → （) は、かなの途中に巻き込まれないので覚える (issue #672)。
+    /// ただし数字・記号の 1 文字 (1 → ①、( → （) は覚える (issue #672)。語の一部の数字は <see cref="IsPartOfWord"/> で除き、
+    /// 英数字と一緒に打った記号は変換する側が打ったままにする (AnswerFixes.KeepTypedSymbols)。
     /// 読み込むときも同じ条件で選ぶ (違うと、覚えた 1 → ① が再起動で消える: issue #2267)。
     /// </summary>
     internal static bool IsLearnableReading(string reading) =>
         reading.Length >= 2 || reading.Length == 1 && reading[0] is < 'ぁ' or > 'ヿ' && !char.IsAsciiLetter(reading[0]);
+
+    /// <summary>
+    /// 数字だけの読み reading が、入力 input の語の一部か (第1位・1日・中1 の 1)。
+    /// 数字だけを打って選んだ 1 → ① と、語の中の 1 は、読みが同じでも別の変換なので、語の中の数字は覚えず、覚えたものも使わない (issue #3005)。
+    /// 覚える側と使う側の条件がずれないように、どちらもここで決める。
+    /// </summary>
+    internal static bool IsPartOfWord(string reading, string input) => reading.All(char.IsAsciiDigit) && input != reading;
 
     /// <summary>
     /// 前の版が覚えた記号だけの読み (？ ＊ ’ ” ￥) を、打った半角の読み (? * ' " \) にする。今の版は、記号を打った半角のまま読みにする。

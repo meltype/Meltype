@@ -42,11 +42,15 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (Ime の IImeEnvironment.OtherTipVersion。「ばーじょん」の候補に出す)。</summary>
     public Func<string?> OtherTipVersion { get; init; } = () => null;
 
-    /// <summary>ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。</summary>
-    public string? LearnedConversion(string reading) => Sources.History?.Get(reading);
+    /// <summary>
+    /// ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。
+    /// text は reading を含む入力。語の一部の数字には使わない (<see cref="ConversionHistory.IsPartOfWord"/>)。
+    /// </summary>
+    public string? LearnedConversion(string reading, CompositionTextState text) =>
+        ConversionHistory.IsPartOfWord(reading, text.TypedRaw) ? null : Sources.History?.Get(reading);
 
     /// <inheritdoc/>
-    protected override string? ProperNounCanonical(string word) => LearnedConversion(word) == word ? null : base.ProperNounCanonical(word);
+    protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
 }
 
 /// <summary>文節を作る処理が使う辞書・学習データと、設定でない外の入力。Composition の CompositionServices がこれを継ぐ。</summary>

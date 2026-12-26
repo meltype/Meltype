@@ -87,10 +87,13 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     private void LearnConversions(IReadOnlyList<ChosenClause> clauses)
     {
         if (services.History is not { } history) return;
+        var input = string.Concat(clauses.Select(c => c.Reading));
         foreach (var clause in clauses.Where(c => !c.IsEnglish && c.Changed && ConversionHistory.IsLearnableReading(c.Reading)))
         {
-            // 打ったままの英字を選んだのは、上で英語として覚えた。
-            if (clause.Text == clause.Raw) continue;
+            // 打ったままの英字を選んだのは、上で英語として覚えた。打ったままが読みと同じ (数字の 1) なら英語の学習は効かないので、
+            // ここで覚える (覚えた 1 → ① から 1 に選び直しても、次にまた ① になる: issue #3005)。
+            if (clause.Text == clause.Raw && clause.Raw != clause.Reading) continue;
+            if (ConversionHistory.IsPartOfWord(clause.Reading, input)) continue;
             // 英訳は上で英訳の記録に入れた (ここで覚えると次から 1 番目に出てしまう)。
             if (clause.Translations.Contains(clause.Text)) continue;
             if (!Learnable(clause)) continue;
