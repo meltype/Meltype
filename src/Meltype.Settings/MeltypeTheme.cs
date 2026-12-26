@@ -316,39 +316,6 @@ internal static class MeltypeTheme
                 new Setter(StackPanel.SpacingProperty, 12.0),
             },
         };
-        // 設定「記号の合成」の表 (<see cref="CustomEditors.Ligatures"/>)。chosen は選んでいる設定の列
-        yield return new Style(x => x.OfType<Border>().Class("ligatureColumn"))
-        {
-            Setters = { new Setter(Border.CornerRadiusProperty, new CornerRadius(ControlRadius)) },
-        };
-        yield return new Style(x => x.OfType<Border>().Class("ligatureColumn").Class("chosen"))
-        {
-            Setters = { new Setter(Border.BackgroundProperty, Brush("MeltPrimarySoft")) },
-        };
-        yield return new Style(x => x.OfType<Border>().Class("ligatureLine"))
-        {
-            Setters =
-            {
-                new Setter(Border.BorderBrushProperty, Brush("MeltLine")),
-                new Setter(Border.BorderThicknessProperty, new Thickness(0, 1, 0, 0)),
-            },
-        };
-        // 記号の細かい形 (≤ と ≦、… と ⋯) を見分けられる大きさにする
-        yield return new Style(x => x.OfType<TextBlock>().Class("ligatureForm"))
-        {
-            Setters = { new Setter(TextBlock.FontSizeProperty, 20.0) },
-        };
-        foreach (var text in new[] { "ligatureHeader", "ligatureForm" })
-        {
-            yield return new Style(x => x.OfType<TextBlock>().Class(text).Class("chosen"))
-            {
-                Setters = { new Setter(TextBlock.ForegroundProperty, Brush("MeltPrimaryInk")) },
-            };
-        }
-        yield return new Style(x => x.OfType<TextBlock>().Class("ligatureHeader").Class("chosen"))
-        {
-            Setters = { new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold) },
-        };
         // 入力プレビュー・ポップアップの下の帯。左の一覧と同じ桜色の地で、ページを打って試す場所として分ける
         yield return new Style(x => x.OfType<Border>().Class("preview"))
         {
@@ -553,6 +520,20 @@ internal static class MeltypeTheme
                 new Setter(TextBlock.ForegroundProperty, Brush("MeltMuted")),
                 new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap),
                 new Setter(TextBlock.FontSizeProperty, 13.0),
+            },
+        };
+        // 説明の中の記号。細かい形 (≤ と ≦、… と ⋯) を見分けられる大きさにする
+        yield return new Style(x => x.Is<TextBlock>().Class("hint").Class("symbol"))
+        {
+            Setters = { new Setter(TextBlock.FontSizeProperty, 16.0) },
+        };
+        // 説明の中の、今の設定に当たるところ
+        yield return new Style(x => x.Is<TextBlock>().Class("hint").Class("chosen"))
+        {
+            Setters =
+            {
+                new Setter(TextBlock.ForegroundProperty, Brush("MeltInk")),
+                new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold),
             },
         };
         yield return new Style(x => x.Is<TextBlock>().Class("error"))

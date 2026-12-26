@@ -98,46 +98,31 @@ internal static class CustomEditors
     }
 
     /// <summary>
-    /// 設定「記号の合成」(<see cref="Settings.Ligatures"/>): プルダウンの下に、打った記号と設定ごとの字の表 (<see cref="SymbolLigature.All"/>) を出し、選んでいる設定の列に色を付ける。
-    /// 開きと閉じの記号は 1 行にまとめる。
+    /// 設定「記号の合成」(<see cref="Settings.Ligatures"/>): プルダウンの下に、設定ごとの違いの表 (<see cref="SymbolLigature.All"/>) を出す。
+    /// 変えるのはプルダウンだけなので、表は説明と同じ見た目にし、選んでいる設定の列だけ文字を濃くする。開きと閉じの記号は 1 行にまとめる。
     /// </summary>
     public static Editor Ligatures(EditorContext context)
     {
-        // 列は狭い窓で縮め、広い窓でも字どうしを見比べられる幅までにする
-        var table = new Grid { ColumnDefinitions = { new(GridLength.Auto) } };
         LigatureStyle[] styles = [LigatureStyle.Math, LigatureStyle.Japanese, LigatureStyle.Western];
-        var columns = new Dictionary<LigatureStyle, List<Control>>();
-        foreach (var style in styles)
-        {
-            table.ColumnDefinitions.Add(new(1, GridUnitType.Star) { MaxWidth = 120 });
-            var back = new Border { Classes = { "ligatureColumn" } };
-            columns[style] = [back];
-            Add(back, 0, table.ColumnDefinitions.Count - 1);
-        }
+        var cells = styles.ToDictionary(style => style, _ => new List<TextBlock>());
+        // 列は狭い窓で縮め、広い窓でも字どうしを見比べられる幅までにする
+        var table = new Grid { ColumnDefinitions = { new(GridLength.Auto) { MinWidth = 88 } } };
+        foreach (var _ in styles) table.ColumnDefinitions.Add(new(1, GridUnitType.Star) { MaxWidth = 104 });
 
-        AddRow(new TextBlock { Text = "入力", Classes = { "hint" } }, style => new TextBlock { Text = SettingsCatalog.ChoiceName(typeof(LigatureStyle), style), Classes = { "ligatureHeader" } });
+        AddRow(new TextBlock { Text = "入力", Classes = { "hint" } }, style => new TextBlock { Text = SettingsCatalog.ChoiceName(typeof(LigatureStyle), style), Classes = { "hint" } });
         foreach (var row in SymbolLigature.All)
         {
             if (SymbolLigature.All.Any(open => open != row && Closing(open) == row.Typed)) continue;
             SymbolLigature[] pair = [row, .. SymbolLigature.All.Where(close => close != row && close.Typed == Closing(row))];
-            var keys = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            foreach (var ligature in pair)
-            {
-                var key = Pages.Keycap(ligature.Typed);
-                key.MinWidth = 40;
-                key.SetValue(TextElement.FontFamilyProperty, new FontFamily("monospace"));
-                keys.Children.Add(key);
-            }
-            AddRow(keys, style =>
+            AddRow(new TextBlock { Text = string.Join(" ", pair.Select(ligature => ligature.Typed)), Classes = { "hint" }, FontFamily = new FontFamily("monospace") }, style =>
             {
                 var forms = pair.Select(ligature => ligature.For(style)).OfType<string>().ToList();
                 if (forms.Count == 0) return new TextBlock { Text = "変換しない", Classes = { "hint" } };
-                var cell = new TextBlock { Text = string.Join(" ", forms), Classes = { "ligatureForm" } };
+                var cell = new TextBlock { Text = string.Join(" ", forms), Classes = { "hint", "symbol" } };
                 ToolTip.SetTip(cell, string.Join("\n", forms.Select(SymbolName.Of).OfType<SymbolName>().Select(name => $"{name.Name}: {name.Description}")));
                 return cell;
             });
         }
-        foreach (var column in columns.Values) Grid.SetRowSpan(column[0], table.RowDefinitions.Count);
 
         var choice = SettingEditors.Choices(typeof(LigatureStyle), context.Value!, value =>
         {
@@ -147,46 +132,36 @@ internal static class CustomEditors
         choice.HorizontalAlignment = HorizontalAlignment.Left;
         Avalonia.Automation.AutomationProperties.SetName(choice, context.Item.Title);
         Highlight((LigatureStyle)context.Value!);
-        return new Editor(new StackPanel { Spacing = 12, Children = { choice, table } }, Wide: true);
+        return new Editor(new StackPanel { Spacing = 16, Children = { choice, new StackPanel { Spacing = 8, Children = { Pages.Hint("設定ごとの違い"), table } } } }, Wide: true);
 
         static string Closing(SymbolLigature open) => open.Typed.Replace('<', '>').Replace('[', ']');
 
         void Highlight(LigatureStyle chosen)
         {
-            foreach (var (style, cells) in columns)
+            foreach (var (style, column) in cells)
             {
-                foreach (var cell in cells) cell.Classes.Set("chosen", style == chosen);
+                foreach (var cell in column) cell.Classes.Set("chosen", style == chosen);
             }
         }
 
-        void AddRow(Control typed, Func<LigatureStyle, Control> cell)
+        void AddRow(TextBlock typed, Func<LigatureStyle, TextBlock> cell)
         {
-            var row = table.RowDefinitions.Count;
-            table.RowDefinitions.Add(new(GridLength.Auto));
-            if (row > 0)
-            {
-                var line = new Border { Classes = { "ligatureLine" } };
-                Grid.SetColumnSpan(line, styles.Length + 1);
-                Add(line, row, 0);
-            }
-            typed.VerticalAlignment = VerticalAlignment.Center;
-            typed.Margin = new Avalonia.Thickness(0, 6, 16, 6);
-            Add(typed, row, 0);
+            table.RowDefinitions.Add(new(GridLength.Auto) { MinHeight = 26 });
+            Add(typed, 0);
             for (var i = 0; i < styles.Length; i++)
             {
-                var control = cell(styles[i]);
-                control.HorizontalAlignment = HorizontalAlignment.Center;
-                control.VerticalAlignment = VerticalAlignment.Center;
-                columns[styles[i]].Add(control);
-                Add(control, row, i + 1);
+                var text = cell(styles[i]);
+                cells[styles[i]].Add(text);
+                Add(text, i + 1);
             }
         }
 
-        void Add(Control control, int row, int column)
+        void Add(TextBlock text, int column)
         {
-            Grid.SetRow(control, row);
-            Grid.SetColumn(control, column);
-            table.Children.Add(control);
+            text.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetRow(text, table.RowDefinitions.Count - 1);
+            Grid.SetColumn(text, column);
+            table.Children.Add(text);
         }
     }
 }
