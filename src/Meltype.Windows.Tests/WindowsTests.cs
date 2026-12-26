@@ -160,8 +160,8 @@ public static class WindowsTests
     public static void Mozc_DoesNotRestartAfterDispose()
     {
         // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。mozc_server を起動し直さない
-        var server = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
-            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
+        // Build-Mozc.ps1 がビルドした mozc_server.exe
+        var server = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
         if (!File.Exists(server)) return; // mozc_server が無い環境
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-dispose-{Environment.ProcessId}");
         static int Servers() => System.Diagnostics.Process.GetProcessesByName("mozc_server").Length;

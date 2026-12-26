@@ -8,9 +8,8 @@
 #   native/mozc/build-mozc.sh [Mozc を置く場所 (既定: ~/mozc)] [Bazel のディスクキャッシュ]
 # 必要なもの: git、Bazelisk (bazel、環境変数 BAZEL で場所を指定できる)、perl、Python 3.10 以降 (PYTHON で場所を指定できる)、
 # Linux は clang と Mozc の Linux のビルドに要るライブラリ (README.md)、macOS は Xcode。
-# できたもの (mozc_server・mozc.data) は native/mozc/bin/linux/ (macOS は bin/mac/) に置く。
-# 環境変数 MELTYPE_DICTIONARIES に辞書のフォルダー (dictionaries)、MELTYPE_MOZC_OUT に置く場所を指定できる
-# (「精度の比較」が main の辞書で main の側の mozc.data を作る。core.yml)。
+# できたもの (mozc_server・mozc.data) は native/mozc/bin/linux/ (macOS は bin/mac/) に置き、配布物に同梱する。
+# テストと DevTools は native/engines.py が、Mozc の鍵が変わったときにこのスクリプトでビルドし直して使う。
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 mozc="${1:-$HOME/mozc}"
@@ -21,17 +20,20 @@ case "$(uname -s)" in
     Darwin) platform=mac; bazel_config=oss_macos ;;
     *) echo "対応していない OS です: $(uname -s)" >&2; exit 1 ;;
 esac
-out="${MELTYPE_MOZC_OUT:-$here/bin/$platform}"
-# 後で Mozc のソースに cd するので、相対パスを今のフォルダーから解決しておく (無いフォルダーならここで止まる)
-dictionaries="$(cd "${MELTYPE_DICTIONARIES:-$here/../../dictionaries}" && pwd)"
+out="$here/bin/$platform"
+dictionaries="$(cd "$here/../../dictionaries" && pwd)"
 
 # src の有無ではなく .git で見る (GitHub Actions のキャッシュが src/third_party_cache だけを先に戻すため)。
 if [[ ! -d "$mozc/.git" ]]; then
     mkdir -p "$mozc"
     git -C "$mozc" init -q
     git -C "$mozc" remote add origin https://github.com/google/mozc.git
+fi
+# 前に取ってきた版が MOZC_COMMIT と違えば取り直す (取ってきていなければ HEAD は空)。
+# 前に当てたパッチと BUILD.bazel に足した行は、-f で捨てる (Mozc を置く場所はビルドの作業場所で、作業中の変更は置かない。native/mozc/AGENTS.md)
+if [[ "$(git -C "$mozc" rev-parse -q --verify HEAD || true)" != "$commit" ]]; then
     git -C "$mozc" fetch -q --depth 1 origin "$commit"
-    git -C "$mozc" checkout -q FETCH_HEAD
+    git -C "$mozc" checkout -q -f FETCH_HEAD
     git -C "$mozc" submodule update -q --init --recursive --depth 1
 fi
 src="$mozc/src"
@@ -44,8 +46,6 @@ out="$(cd "$out" && pwd)"
 # mozc_server はどちらも空にしてビルドし、語は mozc.data にだけ入れる (語を変えても mozc_server は変わらない)。
 # BUILD.bazel は "dictionary09.txt", の行を目印に、その次の行に足す。同じ書き換えを Build-Mozc.ps1 も行い、
 # merge-ut-dictionary.py (ensure_registered) が足した行を確かめるので、Mozc の BUILD.bazel の形が変わったら 3 か所を直す。
-# Build-Mozc.ps1 は Mozc の版を変える前に、足した行を消している。このスクリプトは Mozc が無いときに
-# 取るだけで版を変えないので要らないが、版を合わせる処理を足すときは同じ手当てが要る。
 # Android の mozc.data を作る android/tools/build-mozc.sh も、dictionary_meltype.txt を同じように BUILD.bazel に足す。
 dictionary_build="$src/data/dictionary_oss/BUILD.bazel"
 for name in dictionary_ut.txt dictionary_meltype.txt; do
@@ -65,6 +65,8 @@ if ! command -v "$python" >/dev/null 2>&1; then
     echo "エラー: Python 3.10 以降が見つかりません ($python)。Meltype の語の辞書と Mozc-UT の辞書を Mozc の辞書の形にするのに使います。" >&2
     exit 1
 fi
+# ビルドを始めるときの Mozc の鍵 (native/engines.py)。ビルドしたものに書き添え、engines.py が今の鍵と比べる
+key="$("$python" "$here/../engines.py" mozc-key)"
 
 # Meltype のパッチ (mozc.patch) を当てる。前に当てたものは戻してから当てる (パッチの変更を反映する)
 patched=()
@@ -122,4 +124,5 @@ cp -f "$here/MOZC-UT-NOTICE.txt" "$out/"
 # ビルドした mozc.patch・MOZC_COMMIT の写し。linux/build-cli.sh・mac/build.sh が今のものと比べ、
 # パッチや版を変えた後に前の mozc_server を同梱しない (Core の使う Mozc の命令が無いことがある)
 cp -f "$here/mozc.patch" "$here/MOZC_COMMIT" "$out/"
+echo "$key" > "$out/engines-key"
 echo "作成しました: $out/mozc_server・$out/mozc.data"

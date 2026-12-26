@@ -4,15 +4,16 @@
 # 分野ごとの辞書 dictionaries/words/*.generated.txt を、外部の辞書から作る (#1650)。
 # 出力は「読み<Tab>表記<Tab>CLASS[<Tab>SHORTENED]」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
 #
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/medical.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/it.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/words/stations.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/propernouns.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/person-names.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/laws.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/railways.generated.txt
+#   python3 tools/make-external-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/medical.generated.txt
+#   python3 tools/make-external-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/it.generated.txt
+#   python3 tools/make-external-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/words/stations.generated.txt
+#   python3 tools/make-external-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/propernouns.generated.txt
+#   python3 tools/make-external-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/person-names.generated.txt
+#   python3 tools/make-external-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/laws.generated.txt
+#   python3 tools/make-external-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/railways.generated.txt
 #
-# どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
+# どの辞書も、Mozc に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。Mozc は native/engines.py が用意するもので、
+# この worktree の語の辞書の語を入れた mozc.data を読む。作り直す辞書の語も Mozc が出せる語として除かれるので、先にその辞書のファイルを空にしてから実行する。
 #
 # 入手先:
 #   JMED-DICT-mini: https://sociocom.naist.jp/jmed-dict/ (zip を展開したフォルダーを渡す)
@@ -439,7 +440,7 @@ def main():
     for line in header:
         print(line)
     print('# 正式名称の読みは Mozc が出せる語を除き、略称の読みは Mozc の逆変換または例外表で生成した。')
-    print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py {kind} … | node tools/to-word-dictionary.ts')
+    print(f'# 作り直し: python3 tools/make-external-dictionaries.py {kind} … | node tools/to-word-dictionary.ts')
     print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。SHORTENED は略称の読み。')
     word_class = CLASSES[kind]
     # 分野の語は、よく使う語でない語 (RARE) にする

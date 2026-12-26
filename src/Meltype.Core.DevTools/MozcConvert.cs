@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace Meltype.DevTools;
 
 /// <summary>
-/// --mozc-convert: 標準入力から 1 行に 1 つ文字列を受け取り、Mozc (<see cref="MozcServerPath"/>) の変換を JSON で返す。
+/// --mozc-convert: 標準入力から 1 行に 1 つ文字列を受け取り、Mozc (<see cref="Engines"/>) の変換を JSON で返す。
 /// --reverse では、逆変換した読みを [[読み]] の形で返す。通常変換では文節ごとに [読み, 候補1, 候補2, …] を返す。
 /// Meltype の語句はユーザー辞書に渡さないので、Mozc だけが出せる語が分かる。
 /// tools/make-external-dictionaries.py が使う。
@@ -17,7 +17,7 @@ internal static class MozcConvert
 
     public static void Run(bool reverse = false)
     {
-        var server = MozcServerPath.Find();
+        var server = Engines.Current.Mozc;
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-convert-{Environment.ProcessId}");
         var mozc = new Conversion.Engines.MozcServer(server, profile);
         try

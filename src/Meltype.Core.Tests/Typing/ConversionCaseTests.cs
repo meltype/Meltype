@@ -7,7 +7,7 @@ namespace Meltype.Tests;
 /// Typing/ConversionCases/ の TSV (<see cref="CaseFiles"/>) の 1 行を、Mozc で変換して確かめる (<see cref="Checks.Verify"/>)。
 /// Pull Request で直した挙動の例は、PR の本文ではなくここに置く (本文は PR がマージされると残らず、リグレッションを検出できないため)。
 /// 今の実装で期待どおりにならない例は *.skip.tsv に置く (skip になる)。
-/// mozc.data に語の辞書の語が入るので、このブランチでビルドした Mozc (環境変数 MELTYPE_MOZC) だけで確かめる。無ければ skip する (CI の core が用意する)。
+/// mozc.data に辞書の語が入るので、この worktree の辞書で組み立てた Mozc (<see cref="Engines"/>) で確かめる。
 /// </summary>
 public sealed class ConversionCaseTests(ConversionCaseTests.Mozc mozc) : IClassFixture<ConversionCaseTests.Mozc>
 {
@@ -21,11 +21,10 @@ public sealed class ConversionCaseTests(ConversionCaseTests.Mozc mozc) : IClassF
 
     public static IEnumerable<TheoryDataRow<string, int, string, string>> Cases()
     {
-        var noMozc = string.IsNullOrEmpty(Environment.GetEnvironmentVariable("MELTYPE_MOZC"));
         foreach (var row in CaseFiles.Read("ConversionCases"))
         {
             if (row.Data.Item1.EndsWith(".skip.tsv", StringComparison.Ordinal)) row.Skip = "今の実装では期待どおりにならない";
-            else if (noMozc) row.Skip = "MELTYPE_MOZC が無い";
+            else if (Engines.Unsupported is { } reason) row.Skip = reason;
             yield return row;
         }
     }

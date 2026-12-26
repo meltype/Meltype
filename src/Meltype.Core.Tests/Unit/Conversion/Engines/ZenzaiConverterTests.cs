@@ -936,15 +936,14 @@ public static class ZenzaiConverterTests
     private static string Joined(IReadOnlyList<ConversionClause>? clauses) => clauses is null ? "(null)" : string.Join("|", clauses.Select(c => $"{c.Reading}→{c.Text}"));
 
     /// <summary>
-    /// 本物の llama-server・zenz のモデル・Mozc (環境変数 MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL・MELTYPE_MOZC)。無ければテストを skip する (CI の core が用意する)。
+    /// 本物の llama-server・zenz のモデル・Mozc (<see cref="Engines"/>)。Zenzai を使えない OS では skip する。
     /// </summary>
     private static (string Server, string Model, string Mozc) RealEngines()
     {
-        var server = Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER");
-        var model = Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL");
-        var mozc = Environment.GetEnvironmentVariable("MELTYPE_MOZC");
-        Assert.SkipWhen(string.IsNullOrEmpty(server) || string.IsNullOrEmpty(model) || string.IsNullOrEmpty(mozc), "MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL・MELTYPE_MOZC が無い");
-        return (server, model, mozc);
+        Assert.SkipWhen(Engines.Unsupported is not null, Engines.Unsupported ?? "");
+        var engines = Engines.Current;
+        Assert.SkipWhen(engines.Zenzai is null, "この OS の llama-server は native/engines.py が用意しない");
+        return (engines.Zenzai.Server, engines.Zenzai.Model, engines.Mozc);
     }
 
     /// <summary>
