@@ -35,7 +35,8 @@
 階名唱	CLASS NOUN	READING かいめいしょう RARE
 音組織	CLASS NOUN	READING おんそしき RARE
 # 調・転調
-下属調	CLASS NOUN	READING かぞくちょう RARE
+# 下属調 は Mozc の辞書にあるので mozc.data に入らない。RARE を外して読み全体の候補に出す (最初の候補は 家族長 のまま)。文の中の 下属調に などは zenzai-guesses-wrong.txt
+下属調	CLASS NOUN	READING かぞくちょう
 同名調	CLASS NOUN	READING どうめいちょう RARE
 関係調	CLASS NOUN	READING かんけいちょう RARE
 移旋	CLASS NOUN	READING いせん RARE

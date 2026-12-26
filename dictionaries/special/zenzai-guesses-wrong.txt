@@ -64,6 +64,10 @@
 平行調	CLASS NOUN	READING へいこうちょう
 同主調	CLASS NOUN	READING どうしゅちょう
 近親調	CLASS NOUN	READING きんしんちょう
+# 下属調 だけで入れると 家族超大好き が 下属調大好き になるので、助詞の付いた形で入れる
+下属調に	CLASS NOUN	READING かぞくちょうに
+下属調の	CLASS NOUN	READING かぞくちょうの
+下属調へ	CLASS NOUN	READING かぞくちょうへ
 遠隔調	CLASS NOUN	READING えんかくちょう
 異名同音	CLASS NOUN	READING いめいどうおん
 嬰記号	CLASS NOUN	READING えいきごう
