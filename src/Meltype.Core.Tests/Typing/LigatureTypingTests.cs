@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
+using Meltype.Input;
 using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests.Typing;
@@ -102,6 +103,22 @@ public static class LigatureTypingTests
                     Assert.True(candidates.Contains(form), $"{style} の {row.Typed} の候補に {form} が無い: {string.Join(" ", candidates)}");
             }
         }
+    }
+
+    // 「しない」で /// を … にしたい人は、→ で /// の文節を選んで候補から選ぶ
+    [Theory]
+    [InlineData("sorede///")]
+    [InlineData("kareha///")]
+    public static void Off_EllipsisIsACandidateOfTheSlashes(string typed)
+    {
+        var k = new Keyboard();
+        k.Type(typed + " ");
+        k.Press(VirtualKeys.Right);
+        var candidates = k.Host.View!.Candidates;
+        Assert.Contains("///", candidates);
+        k.SelectCandidate(candidates.ToList().IndexOf("…"));
+        k.Type("\n");
+        Assert.EndsWith("…", k.Host.Document);
     }
 
     // 「記号の形」で / を ・ にした人は、/// で中点を並べられる
