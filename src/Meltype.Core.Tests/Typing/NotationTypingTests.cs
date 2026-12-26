@@ -183,14 +183,18 @@ public static class NotationTypingTests
     [Fact]
     public static void RepeatedPeriods_OfferOneJapaneseStopPerKey()
     {
-        // #2698: 続けた , も打ったまま入り (,,,, が .... になっていた)、打った数の読点を候補に出す
+        // #2698: 続けた , も打ったまま入り (,,,, が .... になっていた)、打った数の読点を候補に出す。
+        // ライブ変換が OFF なら、変換するまで句読点のまま (#3606)
         foreach (var (mark, count, style, punctuation) in new[] { ('.', 3, PunctuationStyle.Japanese, '。'), ('.', 4, PunctuationStyle.Japanese, '。'), ('.', 6, PunctuationStyle.Japanese, '。'), ('.', 4, PunctuationStyle.FullWidthCommaPeriod, '．'), (',', 3, PunctuationStyle.Japanese, '、'), (',', 4, PunctuationStyle.Japanese, '、'), (',', 4, PunctuationStyle.FullWidthCommaPeriod, '，') })
         {
             var raw = new string(mark, count);
             var expected = new string(punctuation, count);
-            var typed = new Keyboard { Punctuation = style };
-            typed.Type(raw + "\n");
-            Assert.Equal(raw, typed.Host.Document);
+            foreach (var live in new[] { true, false })
+            {
+                var typed = new Keyboard(live: live) { Punctuation = style };
+                typed.Type(raw + "\n");
+                Assert.Equal(live ? raw : expected, typed.Host.Document);
+            }
             var keyboard = new Keyboard { Punctuation = style };
             keyboard.Type(raw + " ");
             var candidates = keyboard.Host.View!.Candidates;
@@ -606,8 +610,8 @@ public static class NotationTypingTests
             ["uikittoswiftui"] = "UIKitとSwiftUI",
             ["uikitsune"] = "ういきつね",
             ["github."] = "GitHub。",
-            ["github..."] = "GitHub...",
-            ["...github"] = "...GitHub",
+            ["github..."] = "GitHub。。。",
+            ["...github"] = "。。。GitHub",
             ["iphone's"] = "iPhone's",
             ["github.example.com"] = "github.example.com",
             ["google.github"] = "google.github",
@@ -800,7 +804,7 @@ public static class NotationTypingTests
         // 報告: かぎかっこが入力できない。
         var cases = new Dictionary<string, string>
         {
-            ["[kagi]"] = "「かぎ」", ["-"] = "-", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = ",,,", ["\\"] = "￥", [","] = "、",
+            ["[kagi]"] = "「かぎ」", ["-"] = "-", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = "、、、", ["\\"] = "￥", [","] = "、",
             // 報告: Shift で打つ記号が全角で打てない、/ が打てない。英語の中では半角のまま。
             ["$%&"] = "＄％＆", ["kyouha(tenki)"] = "きょうは(てんき)", ["hello@example"] = "hello@example",
             ["tetr.io"] = "tetr.io", ["Wakatte.TV"] = "Wakatte.TV", ["J-core"] = "J-core", ["p-hub"] = "p-hub", ["talk-admin"] = "talk-admin",
@@ -1201,10 +1205,10 @@ public static class NotationTypingTests
     [Fact]
     public static void SlashEllipsisOffersMiddleDots()
     {
-        // /// は … のまま。中点を並べたいときは Space の候補で選ぶ (打った / の数だけ中点にする)
+        // 中点を並べたいときは Space の候補で選ぶ (打った / の数だけ中点にする)
         foreach (var (typed, dots) in new[] { ("///", "・・・"), ("////", "・・・・") })
         {
-            var k = new Keyboard();
+            var k = new Keyboard(live: true);
             k.Host.Document = "それで";
             k.Type(typed);
             Assert.Equal(new string('…', (typed.Length + 2) / 3), k.Showing);
@@ -1215,7 +1219,31 @@ public static class NotationTypingTests
             k.Type("\n");
             Assert.Equal("それで" + dots, k.Host.Document);
         }
-        AssertCommitted(("sorede///", "それで…"), ("file:///", "file:///"));
+        AssertCommitted(("sorede///", "それで///"), ("file:///", "file:///"));
+    }
+
+    // #3606
+    [Fact]
+    public static void RepeatedMarks_AfterEnglishAndNumbers()
+    {
+        // 英語の後ろでも、かなの後ろと同じく変換するときに ... … にする。数字の後ろは、ライブ変換が OFF でも打ったまま
+        foreach (var (typed, shown, converted) in new[] { ("github///", "GitHub///", "GitHub…"), ("github...", "GitHub。。。", "GitHub..."), ("wow...", "wow。。。", "wow..."), ("github,,,", "GitHub、、、", "GitHub,,,"), ("3...", "3...", "3..."), ("3,,,", "3,,,", "3,,,"), ("file:///", "file:///", "file:///") })
+        {
+            var off = new Keyboard();
+            off.Type(typed + "\n");
+            Assert.Equal(shown, off.Host.Document, typed);
+            var live = new Keyboard(live: true);
+            live.Type(typed + "\n");
+            Assert.Equal(converted, live.Host.Document, typed);
+        }
+        var space = new Keyboard();
+        space.Type("github/// ");
+        Assert.Equal("GitHub…", space.Showing);
+        // 英文の続きの , . は、続けて打っても半角のまま
+        var sentence = new Keyboard();
+        sentence.Host.Document = "I like ";
+        sentence.Type("github...\n");
+        Assert.Equal("I like GitHub...", sentence.Host.Document);
     }
 
     // #495
@@ -1226,7 +1254,7 @@ public static class NotationTypingTests
         foreach (var (count, ellipsis) in expected)
         {
             var k = new Keyboard();
-            k.Type("naruhodo" + new string('/', count) + "\n");
+            k.Type("naruhodo" + new string('/', count) + " \n");
             Assert.Equal("なるほど" + ellipsis, k.Host.Document, $"/ を {count} 個");
         }
     }

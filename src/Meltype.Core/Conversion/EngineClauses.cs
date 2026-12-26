@@ -105,6 +105,18 @@ internal static class EngineClauses
     /// </summary>
     internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use)
     {
+        var result = new List<Clause>();
+        foreach (var part in RepeatedMarks.Split(kana))
+        {
+            if (RepeatedMarks.Is(part)) result.Add(RepeatedMarks.Clause(part, env));
+            else result.AddRange(ConvertPart(text, env, part, before + string.Concat(result.Select(c => c.First)), use));
+        }
+        return result;
+    }
+
+    /// <summary><see cref="ConvertJapaneseSegment"/> の、続けて打った記号 (<see cref="RepeatedMarks"/>) のほかの部分。</summary>
+    private static List<Clause> ConvertPart(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use)
+    {
         var keep = KeptChars(kana);
         if (keep.Any(k => k))
         {
@@ -138,7 +150,7 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @)。
+    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (@ #)。
     /// 記号が隣にあると、変換エンジンは語の順位を変える (Mozc の #きょう → #強、Zenzai の *きょう* → *京*)。
     /// 数字は、記号・英字とつながっていればそのまま (変換エンジンに渡すと 10:30に が 10|:|30に に分かれる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
     /// 語の辞書の ASCII とかなが混ざる読み (みとうjr・iggそがいやく・み=ご) は Mozc のデータにあるので、ASCII も変換エンジンに渡す。

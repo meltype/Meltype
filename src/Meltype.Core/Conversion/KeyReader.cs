@@ -66,46 +66,8 @@ internal static class KeyReader
 
     public static void ReadLetter(TextReading state, TextEnv env, char c)
     {
-        if (c == '/' && ReadEllipsis(state)) return;
         if (char.IsAsciiLetter(c)) ReadAsciiLetter(state, env, c);
         else ReadSymbolOrDigit(state, env, c);
-    }
-
-    /// <summary>/ を続けて打った三点リーダー (…) なら、単位に足して true。</summary>
-    private static bool ReadEllipsis(TextReading state)
-    {
-        // … になった / の続きの / は、同じ … に足す (4〜6 個で ……、7〜9 個で ………: 3 個ごとに … を 1 つ増やす。issue #495)
-        if (state.Pending.Length == 0 && state.Units.Count >= 1 && state.Units[^1] is { Kana: [.., '…'] } ellipsis && ellipsis.Raw.Length >= 3 && ellipsis.Raw.All(x => x == '/') &&
-            ellipsis.Kana.All(x => x == '…'))
-        {
-            var raw = ellipsis.Raw + "/";
-            state.Units[^1] = new CompositionUnit(new string('…', (raw.Length + 2) / 3), raw);
-            return true;
-        }
-        // / を 3 つ続けて打ったら … (三点リーダー)。URL (file:///) の : の後ろは除く。
-        if (state.Pending.Length != 0 || state.Units.Count < 2 || state.Units[^1].Raw != "/" || state.Units[^2].Raw != "/" ||
-            state.Units.Count >= 3 && state.Units[^3].Raw == ":") return false;
-        state.Units.RemoveRange(state.Units.Count - 2, 2);
-        state.Units.Add(new CompositionUnit("…", "///"));
-        return true;
-    }
-
-    /// <summary>
-    /// 続けて打った / の三点リーダー (<see cref="ReadEllipsis"/> の … ……) を、/ を 1 つずつ読んだ中点 (・) に戻した text。打った / の数だけ中点にする (//// → ・・・・)。
-    /// 中点を並べたい文のために変換の候補に出す。raw の / の並びと text の … の並びの数が合わなければ、どれを戻すか決まらないので null。
-    /// </summary>
-    public static string? SlashesAsDots(string text, string raw)
-    {
-        // ReadEllipsis と同じく、: の後ろの / (file:///) は … にしていない
-        var slashes = System.Text.RegularExpressions.Regex.Matches(raw, "(?<!:)/{3,}");
-        var ellipses = System.Text.RegularExpressions.Regex.Matches(text, "…+");
-        if (slashes.Count == 0 || slashes.Count != ellipses.Count) return null;
-        var dots = new StringBuilder(text);
-        for (var i = ellipses.Count - 1; i >= 0; i--)
-        {
-            dots.Remove(ellipses[i].Index, ellipses[i].Length).Insert(ellipses[i].Index, new string('・', slashes[i].Length));
-        }
-        return dots.ToString();
     }
 
     private static void ReadAsciiLetter(TextReading state, TextEnv env, char c)

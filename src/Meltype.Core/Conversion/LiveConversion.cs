@@ -23,10 +23,14 @@ internal static class LiveConversion
     internal static IReadOnlyList<TypingClause.Japanese> LiveAnswer(CompositionTextState text, ConversionEnv env, string kana, string before, bool wait)
     {
         // 記号 (～ ! ? …) は数えない。かなが短いうちに記号を足しただけで、的外れな漢字にしない (な～～～ が 名～～～ になっていた: issue #505)
-        if (!CountsAsLive(kana)) return [new TypingClause.Kana(kana)];
+        if (!CountsAsLive(kana)) return Unconverted(text, env, kana, before);
         // 答えを後から受け取れないフロントは、見せるときも答えを待つ
         return wait || !env.LateResults ? ConvertLive(text, env, kana, before) : Shown(text, env, kana, before);
     }
+
+    /// <summary>変換エンジンに頼まない読みの文節。続けて打った記号 (///・...) だけを変換し、ほかはかなのまま。</summary>
+    private static List<TypingClause.Japanese> Unconverted(CompositionTextState text, ConversionEnv env, string kana, string before) =>
+        [.. RepeatedMarks.Split(kana).SelectMany(IEnumerable<TypingClause.Japanese> (part) => RepeatedMarks.Is(part) ? ConvertLive(text, env, part, before) : [new TypingClause.Kana(part)])];
 
     private static List<TypingClause.Converted> ConvertLive(CompositionTextState text, ConversionEnv env, string kana, string before)
     {
@@ -53,7 +57,7 @@ internal static class LiveConversion
         if (live.Outcome == LiveOutcome.NotAsked && clauses is [_, .., var last] && last.Reading.All(char.IsAsciiLetter))
             return [.. Shown(text, env, kana[..^last.Reading.Length], before), last];
         if (live.Outcome != LiveOutcome.Missed) return [.. clauses];
-        return AnsweredHead(text, env, kana, before) is var (head, end) ? [.. head, new TypingClause.Kana(kana[end..])] : [.. clauses];
+        return AnsweredHead(text, env, kana, before) is var (head, end) ? [.. head, .. Unconverted(text, env, kana[end..], before)] : [.. clauses];
     }
 
     /// <summary>

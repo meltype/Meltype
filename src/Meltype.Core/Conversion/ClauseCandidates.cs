@@ -72,8 +72,6 @@ internal static class ClauseCandidates
         {
             // 英語を含む区切り (midika → 身近 の候補に midiか)
             if (raw.All(char.IsAsciiLetter) && EnglishSplit(env, raw) is { } split && !built.Contains(split)) built.Add(split);
-            // /// で打った … を中点に戻した形 (それで・・・)
-            if (built.Count > 0 && KeyReader.SlashesAsDots(built[0], raw) is { } dots && !built.Contains(dots)) built.Add(dots);
             foreach (var candidate in new[] { raw, TextChars.ToFullWidth(raw) })
             {
                 if (!built.Contains(candidate)) built.Add(candidate);
