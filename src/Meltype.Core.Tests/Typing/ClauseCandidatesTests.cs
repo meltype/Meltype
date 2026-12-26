@@ -406,9 +406,12 @@ public static class ClauseCandidatesTests
         k.Press(VirtualKeys.Space);
         Assert.True(k.Host.View!.Candidates.Contains("…"), string.Join(",", k.Host.View.Candidates));
         Assert.True(k.Host.View.Candidates.Contains("..."), "打ったままのピリオドも残す");
-        var literal = new Keyboard();
-        literal.Type("...\n");
-        Assert.Equal("...", literal.Host.Document);
+        foreach (var (live, expected) in new[] { (true, "..."), (false, "。。。") })
+        {
+            var literal = new Keyboard(live: live);
+            literal.Type("...\n");
+            Assert.Equal(expected, literal.Host.Document);
+        }
     }
     [Fact]
     public static void ArrowReading_IsOneClauseWithArrowCandidate()

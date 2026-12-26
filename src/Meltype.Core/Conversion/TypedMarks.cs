@@ -8,13 +8,10 @@ namespace Meltype.Conversion;
 /// <summary>打った , . の役割。英語の区間と保護区間の中の , . は、役割によらず打ったままになる。</summary>
 internal enum MarkRole
 {
-    /// <summary>小数点・桁区切り (1.5、1,000)。</summary>
+    /// <summary>小数点・桁区切り (1.5、1,000) と、数字の後ろに続けた , . (3...)。</summary>
     Number,
 
-    /// <summary>3 つ以上続けて打った (... ,,,,)。打ったまま入り、句読点 (。。。 、、、、) は変換の候補に出す (RepeatedPeriodsConversion)。</summary>
-    Ellipsis,
-
-    /// <summary>英数字の名前の中の . (tetr.io)。</summary>
+    /// <summary>英数字の名前の中の . (tetr.io) と、英語の後ろに続けた , . (github...)。</summary>
     Name,
 
     /// <summary>句読点。</summary>
@@ -40,8 +37,7 @@ internal static class TypedMarks
 
     private static string Text(MarkRole role, string raw) => role switch
     {
-        // 続けた , は打ったまま (#2698: ,,,, が .... になっていた)
-        MarkRole.Number or MarkRole.Name or MarkRole.Ellipsis => raw,
+        MarkRole.Number or MarkRole.Name => raw,
         // 読みでは設定によらず 、 。 (設定の句読点は文字列にするときに当てる)
         MarkRole.Punctuation => raw == "," ? "、" : "。",
         _ => throw new InvalidOperationException($"不明な MarkRole: {role}"),
@@ -53,7 +49,11 @@ internal static class TypedMarks
         var (start, end) = (i, i + 1);
         while (start > 0 && IsMark(units[start - 1])) start--;
         while (end < units.Count && IsMark(units[end])) end++;
-        if (end - start >= 3) return MarkRole.Ellipsis;
+        // 3 つ以上続けて打った , . は、並び全体を同じ役割にする。句読点にした並びは、変換するときに ... にする (RepeatedMarks)。
+        // 数字の後ろの , も打ったまま: 数字だけの入力 (3,,,) は変換を通らず、後から ,,, にできない
+        if (end - start >= 3)
+            return start > 0 && units[start - 1].Raw is [var digit] && char.IsAsciiDigit(digit) ? MarkRole.Number
+                : JoinsName(units, start, env) ? MarkRole.Name : MarkRole.Punctuation;
         var next = NextChar(state, i);
         if (i > 0 && units[i - 1].Raw is [var previous] && char.IsAsciiDigit(previous))
         {

@@ -521,7 +521,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         // 英文の中の記号 (, . ! ? -) は半角のまま
         // 日本語の後ろの英単語でも、拡張子・ドメインの前の . (今のAGENTS.md) は半角のまま (#2581)
         private bool KeepsHalfWidthSymbol(int unit, LatticeState state) =>
-            unit >= 0 && IsAsciiSymbol(units[unit]) && state.PreviousEnglish &&
+            unit >= 0 && IsAsciiSymbol(units[unit]) && !IsSlashEllipsis(units, unit) && state.PreviousEnglish &&
             (state.AllEnglish || units[unit].Raw == "." && lattice.DotSuffixEnd(prepared, learning, units, unit + 1, pending) > unit + 1) &&
             KeepsPunctuationAfterEnglish(units, unit, pending, conditions.PunctuateAfterEnglish);
 
@@ -1363,6 +1363,15 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         if (units[i].Raw is not ("," or ".") || !punctuateAfterEnglish) return true;
         var next = i + 1 < units.Count ? units[i + 1].Raw : pending;
         return units[i].Raw == "." && next.Length > 0 && char.IsAsciiLetterOrDigit(next[0]);
+    }
+
+    /// <summary>units[i] が、変換で … にする、3 つ以上続けて打った / か。: の後ろの / は URL (file:///)。</summary>
+    private static bool IsSlashEllipsis(IReadOnlyList<CompositionUnit> units, int i)
+    {
+        var (start, end) = (i, i);
+        while (start > 0 && units[start - 1].Raw == "/") start--;
+        while (end < units.Count && units[end].Raw == "/") end++;
+        return end - start >= 3 && (start == 0 || units[start - 1].Raw != ":");
     }
 
     /// <summary>英文の中では半角のままにする記号。[ ] は日本語の入力では「」なので含めない (英単語の後ろでも「」: bot「Thinking」)。</summary>
