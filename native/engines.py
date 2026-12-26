@@ -89,7 +89,9 @@ def ensure_mozc() -> Path:
         lock.parent.mkdir(parents=True, exist_ok=True)
         with lock.open("w") as file:
             fcntl.flock(file, fcntl.LOCK_EX)
-            build("native/mozc/build-mozc.sh")
+            # 待っている間に、同じ worktree のほかの engines.py (テストと DevTools を同時に動かしたとき) がビルドしていることがある
+            if not built():
+                build("native/mozc/build-mozc.sh")
         if not built():
             raise EngineError("build-mozc.sh がビルドしている間に、Mozc の版・パッチか辞書が変わりました。もう一度実行してください")
     return folder / "mozc_server"
