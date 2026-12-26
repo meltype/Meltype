@@ -39,6 +39,7 @@ internal sealed record UtilityContext(
     Func<string?> OtherTipVersion,
     string? PrecedingText,
     UserDictionary? UserDictionary,
+    CandidateDictionary? Candidates,
     string? SelectionAtStart = null);
 
 internal enum UtilityPlacement
@@ -54,7 +55,7 @@ internal enum UtilityPlacement
 
     /// <summary>
     /// 最初の候補と辞書の語 (ユーザー辞書・補助辞書) の後ろ、変換エンジンのほかの候補の前に足す (いう → いう・おっしゃる・申す … 言う)。
-    /// 変換エンジンの候補と同じように選ぶ語 (敬語の言い換え) のとき。Append では、変換エンジンの候補の一覧 (数十件) の後ろになる。
+    /// 変換エンジンの候補と同じように選ぶ語 (敬語の言い換え・略称の読みの語) のとき。Append では、変換エンジンの候補の一覧 (数十件) の後ろになる。
     /// </summary>
     AfterFirst,
 
@@ -134,6 +135,7 @@ internal static class UtilityConversions
         new PitchConversion(),
         new ElementConversion(),
         new KeigoWordConversion(),
+        new ShortenedReadingConversion(),
         new CurrencyConversion(),
         new ClipboardConversion(),
         new UuidConversion(),

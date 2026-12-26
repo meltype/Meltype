@@ -235,7 +235,8 @@ internal static class Checks
         {
             case Input.Reading(var reading):
                 {
-                    var found = Dictionary.CandidateDictionary.Load(null).Lookup(reading).Concat(Conversion.ClauseCandidates.AnswerCandidates(henkan.Engine?.ConvertClauses(reading, null))).Distinct().ToList();
+                    var dictionary = Dictionary.CandidateDictionary.Load(null);
+                    var found = dictionary.Lookup(reading).Concat(dictionary.LookupShortened(reading)).Concat(Conversion.ClauseCandidates.AnswerCandidates(henkan.Engine?.ConvertClauses(reading, null))).Distinct().ToList();
                     return new(typed, expected, "候補", string.Join(" ", found.Take(12)), found.Contains(expected));
                 }
             case Input.Keys(var keys):
