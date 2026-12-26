@@ -8,7 +8,8 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -415,7 +416,7 @@ public static class ConversionTests
         // かなのすぐ後ろの ? は ？ を付けて変換エンジンに頼む (ちがくない だけでは 土地学内)。Mozc は付けた ？ を ? でも ？ でも返す
         foreach (var answer in new[] { "?", "？" })
         {
-            using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "ちがくない？"
+            using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading == "ちがくない？"
                 ? "ちがくない\x1f違くない\x1e？\x1f" + answer
                 : reading + '\x1f' + (reading == "ちがくない" ? "土地学内" : reading)));
             var k = new Keyboard(converter: mozc);
@@ -432,7 +433,7 @@ public static class ConversionTests
         {
             foreach (var (typed, expected) in new[] { ("mi=go", "ミ＝ゴ"), ("kotae=3", half ? "答え=3" : "答え＝3") })
             {
-                using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+                using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading switch
                 {
                     "み=ご" => "み=ご\x1fミ＝ゴ",
                     "こたえ" => "こたえ\x1f答え",
@@ -465,7 +466,7 @@ public static class ConversionTests
         }
 
         // ライブ変換の確定 (Enter) も、Space と同じ読み (入力途中の子音 r を含む みとうjr) で変換する
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading + '\x1f' + (reading == "みとうjr" ? "未踏ジュニア" : reading)));
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading + '\x1f' + (reading == "みとうjr" ? "未踏ジュニア" : reading)));
         var live = new Keyboard(live: true, converter: mozc);
         live.Type("mitoujr");
         live.Press(VirtualKeys.Return);

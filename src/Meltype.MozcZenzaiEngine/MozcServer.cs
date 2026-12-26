@@ -11,7 +11,7 @@ using Mozc.Commands;
 using Mozc.Ipc;
 using Mozc.UserDictionary;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 // Meltype.Input (名前空間) と同じ名前なので、この名前空間の中で別名にする
 using Input = Mozc.Commands.Input;
@@ -24,7 +24,7 @@ using Input = Mozc.Commands.Input;
 /// </summary>
 /// <param name="serverPath">mozc_server の実行ファイル。</param>
 /// <param name="profileDirectory">Mozc のプロファイル (ユーザー辞書と IPC のキーのファイルを置く)。</param>
-internal sealed partial class MozcServer(string serverPath, string profileDirectory) : IMozcEngine
+public sealed partial class MozcServer(string serverPath, string profileDirectory) : IMozcEngine
 {
     // 1 回のやり取り
     private const int TimeoutMs = 1500;
@@ -141,7 +141,7 @@ internal sealed partial class MozcServer(string serverPath, string profileDirect
             File.WriteAllBytes(temporary, storage.ToByteArray());
             File.Move(temporary, file, overwrite: true);
         }
-        catch (Exception ex) when (Config.DataFile.IsFileError(ex))
+        catch (Exception ex) when (IsFileError(ex))
         {
             Diagnostics.Log.Warn($"Mozc のユーザー辞書を書けませんでした: {ex.Message}");
             return null;
@@ -158,6 +158,9 @@ internal sealed partial class MozcServer(string serverPath, string profileDirect
     public void Dispose() => Reset();
 
     // Mozc に渡せる読みか。渡せない読みは変換できないものとして扱う (失敗ではない)
+    // ファイル・パイプの失敗 (Mozc が落ちた・データを書けない)。ほかの例外はコードの誤りなので投げる
+    private static bool IsFileError(Exception ex) => ex is IOException or UnauthorizedAccessException;
+
     private static bool IsConvertible(string text) => text.Length is > 0 and <= MaxReadingLength && !text.Any(char.IsControl);
 
     /// <summary>
@@ -343,7 +346,7 @@ internal sealed partial class MozcServer(string serverPath, string profileDirect
             using var file = OpenKeyFile();
             info = IPCPathInfo.Parser.ParseFrom(file);
         }
-        catch (Exception ex) when (Config.DataFile.IsFileError(ex) || ex is InvalidProtocolBufferException)
+        catch (Exception ex) when (IsFileError(ex) || ex is InvalidProtocolBufferException)
         {
             // まだ無い・書いている途中
             return false;
@@ -510,7 +513,7 @@ internal sealed partial class MozcServer(string serverPath, string profileDirect
             _process = OperatingSystem.IsWindows() ? WindowsMozcServer.Start(serverPath, profileDirectory) : StartProcess();
             return true;
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException || Config.DataFile.IsFileError(ex))
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or ArgumentException || IsFileError(ex))
         {
             // 実行ファイルを動かせない (権限が無い・壊れている) か、プロファイルのフォルダを作れない
             Diagnostics.Log.Warn($"Mozc を起動できませんでした: {ex.Message}");

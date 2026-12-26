@@ -8,7 +8,8 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -710,7 +711,7 @@ public static class ClauseCandidatesTests
     public static void Abbreviations_OfferTheFullNameInParentheses()
     {
         // 英字の略語の読みには、正式名を括弧で添えた候補を出す (なとー → NATO(北大西洋条約機構))。補足なので最初の候補にはしない
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading + '\x1f' + reading));
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading + '\x1f' + reading));
         var abbreviation = new Keyboard(converter: mozc);
         abbreviation.Type("nato- ");
         Assert.NotEqual("NATO(北大西洋条約機構)", abbreviation.Host.View!.Candidates[0]);
@@ -852,7 +853,7 @@ public static class ClauseCandidatesTests
         Assert.True(k.Host.View!.Candidates.Contains("今日は負け"), string.Join(" ", k.Host.View.Candidates));
     }
 
-    /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IKanjiConverter.LookupAsync"/>) の読みを記録する。</summary>
+    /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IConversionEngine.LookupAsync"/>) の読みを記録する。</summary>
     private sealed class RecordingStandaloneConverter : SyncConverter
     {
         private readonly FakeConverter _inner = new();
@@ -862,13 +863,13 @@ public static class ClauseCandidatesTests
         public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
         {
             lock (WithZenzai) WithZenzai.Add(hiragana);
-            return ((IKanjiConverter)_inner).Convert(hiragana, before);
+            return ((IConversionEngine)_inner).Convert(hiragana, before);
         }
 
         public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before)
         {
             lock (WithoutZenzai) WithoutZenzai.Add(hiragana);
-            return ((IKanjiConverter)_inner).Convert(hiragana, before);
+            return ((IConversionEngine)_inner).Convert(hiragana, before);
         }
     }
 

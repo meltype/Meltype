@@ -2,15 +2,16 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 /// <summary>
 /// Mozc (Google 日本語入力のオープンソース版、BSD-3-Clause) の変換エンジン。<see cref="IMozcEngine"/> に 1 つずつ変換を頼む。
 /// Mozc が無い・起動できない・応答しないときは null を返す (呼び出し側はかなのまま見せる)。
 /// </summary>
-internal sealed class MozcConverter : IKanjiConverter, IDisposable
+public sealed class MozcConverter : IConversionEngine, IDisposable
 {
     private readonly IMozcEngine _engine;
     // Mozc とのやり取りの順番を守る。応答を待つ間も持つ
@@ -36,10 +37,18 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     // 終了した。終了のあとで裏の処理 (変換・WarmUp) が動いても、Mozc を起動し直さない
     private volatile bool _disposed;
 
+    // 文節 (読み, 表記) が変換エンジンの補正の語句か (Meltype.Core の Dictionary.EngineFixes)
+    private readonly Func<string, string, bool> _isEngineFix;
+
     /// <param name="engine">Mozc。この MozcConverter が Dispose する。</param>
-    public MozcConverter(IMozcEngine engine, TimeProvider? time = null)
+    /// <param name="isEngineFix">
+    /// 文節 (読み, 表記) が、Mozc のデータに入れた変換エンジンの補正の語句か。Mozc はデータの語に印を付けないので、ユーザー辞書の語と同じく扱うために見分ける
+    /// (<see cref="ConversionClause.UserWord"/>)。
+    /// </param>
+    public MozcConverter(IMozcEngine engine, Func<string, string, bool> isEngineFix, TimeProvider? time = null)
     {
         _engine = engine;
+        _isEngineFix = isEngineFix;
         _time = time ?? TimeProvider.System;
     }
 
@@ -50,10 +59,10 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     public bool IsAvailable => IsInstalled && (_failures < 3 || _time.GetElapsedTime(Interlocked.Read(ref _gaveUpAt)) >= RetryAfter);
 
     /// <summary>
-    /// 文節に区切った変換と、文節ごとの候補。Mozc は文の変換も辞書を引くだけなので、<see cref="IKanjiConverter.LookupAsync"/> と同じ答え。
+    /// 文節に区切った変換と、文節ごとの候補。Mozc は文の変換も辞書を引くだけなので、<see cref="IConversionEngine.LookupAsync"/> と同じ答え。
     /// Mozc の応答 (起動していなければ起動) を待つ。
     /// 前の文脈 (before) は Mozc に渡さない (Mozc の文脈はいつも空)。Mozc は前の文字列のうち最後の英数字の語しか文脈にせず、
-    /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Conversion の EngineClauses.EngineRequest)。
+    /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Meltype.Core の EngineClauses.EngineRequest)。
     /// </summary>
     public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Segments(hiragana)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
 
@@ -177,12 +186,12 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
         }
     }
 
-    private static List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithCandidates(List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? segments) =>
+    private List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithCandidates(List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? segments) =>
         segments is { Count: > 0 }
             ? segments.Select(s =>
             {
                 var text = (s.Candidates.Count > 0 ? s.Candidates[0] : null) ?? s.Reading;
-                return (new ConversionClause(s.Reading, text) { UserWord = s.UserWord || EngineFixes.Contains(s.Reading, text) }, s.Candidates);
+                return (new ConversionClause(s.Reading, text) { UserWord = s.UserWord || _isEngineFix(s.Reading, text) }, s.Candidates);
             }).ToList()
             : null;
 
@@ -325,4 +334,4 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
 /// MozcConverter の計測値 (起動してからの合計)。Requests は変換、
 /// HelperCalls / HelperTime は Mozc とのやり取り (変換・逆変換)、HelperWorkingSet は Mozc の使っているメモリ (起動していなければ 0)。
 /// </summary>
-internal readonly record struct MozcStatistics(long Requests, long HelperCalls, TimeSpan HelperTime, long HelperWorkingSet);
+public readonly record struct MozcStatistics(long Requests, long HelperCalls, TimeSpan HelperTime, long HelperWorkingSet);

@@ -62,7 +62,7 @@ internal static class WordDictionary
 
     /// <summary>
     /// Mozc・Zenzai が誤変換する語句の辞書 (dictionaries/special/ のファイル)。変換では Mozc の辞書に入れて、Mozc がこの語句にした文節を
-    /// Zenzai の答えで置き換えず (Conversion.Engines.EngineFixes)、日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
+    /// Zenzai の答えで置き換えず (Dictionary.EngineFixes)、日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
     /// 扱いはどのファイルも同じで、ファイルは語の意味で分けてある
     /// (cheap-zenzai-clone.txt: Mozc が知っているけど、スコアリングを間違える語。zenzai-guesses-wrong.txt: Mozc は正しく、Zenz が間違える語)。
     /// native/mozc/make-meltype-dictionary.py の FIX_NAMES も同じファイル。

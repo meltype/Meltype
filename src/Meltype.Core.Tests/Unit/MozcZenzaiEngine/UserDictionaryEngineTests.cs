@@ -3,7 +3,8 @@
 
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 
 namespace Meltype.Tests;
@@ -83,7 +84,7 @@ public static class UserDictionaryEngineTests
     {
         // Mozc は、ユーザー辞書の語を含む候補 (活用した形も) の頭に GS を付けて返す
         var helper = new FakeHelper("OK") { Conversion = "とった\x1f\x1d撮った\x1f取った\x1eから\x1fから" };
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         var took = mozc.Segments("とったから")!;
         Assert.Equal("撮った:True:撮った,取った|から:False:から", string.Join("|", took.Select(s => $"{s.Clause.Text}:{s.Clause.UserWord}:{string.Join(",", s.Candidates)}")), "印を外した候補と、登録語の文節か");
         Assert.True(HybridConverter.Build(mozc, "とったから", "取ったから", took) is null, "Mozc が選んだ登録語は、Zenzai の答えで置き換えない");
@@ -102,7 +103,7 @@ public static class UserDictionaryEngineTests
     {
         // 変換エンジンの補正の語句 (本垢: cheap-zenzai-clone.txt) は mozc.data に入っていて、Mozc の候補に印が付かない
         var helper = new FakeHelper("OK") { Conversion = "これ\x1fこれ\x1eほんあかだね\x1f本垢だね\x1f本赤だね" };
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         var fixedPhrase = mozc.Segments("これほんあかだね")!;
         Assert.Equal("これ:False|本垢だね:True", string.Join("|", fixedPhrase.Select(s => $"{s.Clause.Text}:{s.Clause.UserWord}")), "語句の後ろに助詞・助動詞が付いた文節も語句の文節");
         Assert.True(HybridConverter.Build(mozc, "これほんあかだね", "これ本赤だね", fixedPhrase) is null, "Mozc が選んだ語句は、Zenzai の答えで置き換えない");
@@ -116,7 +117,7 @@ public static class UserDictionaryEngineTests
     public static void Zenzai_KeepsTheMozcCandidatesOfEachClause()
     {
         // 入力中の文節の候補は、変換と一緒に返る候補から作る。Zenzai の答えに合わせた文節も、登録語の文節も、Mozc の候補の一覧を持つ
-        using var mozc = new MozcConverter(new FakeHelper("OK"));
+        using var mozc = FakeMozc.Converter(new FakeHelper("OK"));
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> sentence = [(new("しのが", "紫乃が") { UserWord = true }, ["紫乃が", "篠が"]), (new("きた", "来た"), ["来た", "北"])];
         Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Build(mozc, "しのがきた", "紫乃が北", sentence)), "Zenzai の答えに合わせた文節");
         Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Build(mozc, "しのがきた", "紫乃が来た", sentence)), "Mozc と同じ答え");
@@ -131,7 +132,7 @@ public static class UserDictionaryEngineTests
     {
         var helper = new FakeHelper("OK");
         helper.Next.Enqueue(null);
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         Assert.Equal(false, mozc.SetUserDictionary([("しの", "紫乃", "名詞")]), "答えなかった");
         mozc.Reading("紫乃");
         Assert.Equal("D\tしの\x1f紫乃\x1f名詞|D\tしの\x1f紫乃\x1f名詞|R\t紫乃", string.Join("|", helper.Requests), "次の要求の前に送り直す");
@@ -143,7 +144,7 @@ public static class UserDictionaryEngineTests
     public static void FailedResend_DoesNotCacheResultsWithoutTheDictionary()
     {
         var helper = new FakeHelper("OK") { Conversion = "しの\x1f紫乃" };
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         mozc.SetUserDictionary([("しの", "紫乃", "名詞")]);
         // Mozc が落ちて起動し直し、送り直したユーザー辞書に答えなかった
         helper.LaunchCount++;
@@ -157,7 +158,7 @@ public static class UserDictionaryEngineTests
     public static void FailedUpdate_DoesNotKeepResultsOfTheOldWords()
     {
         var helper = new FakeHelper("OK") { Conversion = "しの\x1f篠" };
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         Assert.Equal("篠", mozc.ConvertText("しの", null) ?? "");
         helper.Next.Enqueue(null);
         Assert.Equal(false, mozc.SetUserDictionary([("しの", "紫乃", "名詞")]), "答えなかった");
@@ -175,10 +176,10 @@ public static class UserDictionaryEngineTests
     public static void SetUserDictionary_SendsWordsAndAcceptsOnlyOk()
     {
         var helper = new FakeHelper("OK");
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         Assert.True(mozc.SetUserDictionary([("しの", "紫乃", "名詞"), ("き\tごう", "記号", "名詞")]), "OK なら受け取った");
         Assert.Equal("D\tしの\x1f紫乃\x1f名詞\x1eき ごう\x1f記号\x1f名詞", helper.Requests.Single());
-        using var old = new MozcConverter(new FakeHelper(""));
+        using var old = FakeMozc.Converter(new FakeHelper(""));
         Assert.Equal(false, old.SetUserDictionary([("しの", "紫乃", "名詞")]), "OK でない答え (空行) は受け取っていない");
     }
 
@@ -186,7 +187,7 @@ public static class UserDictionaryEngineTests
     public static void SetUserDictionary_ResentAfterHelperRestarts()
     {
         var helper = new FakeHelper("OK");
-        using var mozc = new MozcConverter(helper);
+        using var mozc = FakeMozc.Converter(helper);
         mozc.SetUserDictionary([("しの", "紫乃", "名詞")]);
         mozc.Reading("紫乃");
         Assert.Equal(2, helper.Requests.Count, "起動し直していなければ送り直さない: " + string.Join(" / ", helper.Requests));
@@ -218,7 +219,7 @@ public static class UserDictionaryEngineTests
         var helper = new FakeHelper("OK");
         for (var i = 0; i < 3; i++) helper.Next.Enqueue(null);
         var time = new FakeTimeProvider();
-        using var mozc = new MozcConverter(helper, time);
+        using var mozc = FakeMozc.Converter(helper, time);
         for (var i = 0; i < 3; i++) mozc.Reading("漢字" + i);
         Assert.True(!mozc.IsAvailable, "3 回答えなかったら、しばらく諦める");
         time.Advance(MozcConverter.RetryAfter - TimeSpan.FromMilliseconds(1));

@@ -10,6 +10,8 @@
 | フォルダー | 中身 |
 |---|---|
 | `src/Meltype.Core/` | 入力の判断を受け持つ部分 (Windows・Mac・Linux・TTY・Android 共通)。英語 / 日本語の判定・ローマ字・変換ボックスの中身・辞書・学習・設定 |
+| `src/Meltype.MozcZenzaiEngine/` | Mozc と Zenzai の変換エンジン (mozc_server・llama-server とのやり取り)。Meltype.Base だけを参照する |
+| `src/Meltype.Base/` | Meltype.Core と変換エンジンの両方が使う部品 (変換エンジンとの契約・文字の判定・ログ) |
 | `src/Meltype.Windows/` | Windows 版 (キーボードフック・変換ボックスの画面・IMM32 / TSF・UI Automation・トレイ) |
 | `src/Meltype.Core.CApi/` | Mac・Linux・TTY・Android 版から呼ぶ C の関数 (Meltype.Core を NativeAOT で dylib・so にする) |
 | `tui/` | Linux の pty で動く端末版 (`meltype-tty`、Python) |
@@ -35,11 +37,11 @@
 
 - `Ime/`: `ImeHost`・`ImeSession` (入力の判断を受け持ち、各 OS のフロントはこれを呼ぶ)・部品の組み立て (`MeltypeRuntime`)・コードの行の判定
 - `Composition/`: 変換ボックスの状態と出来事の処理 (場面の遷移・キー・F6〜F10・文節の移動・候補の選択・確定・学習の呼び出し)
-- `Conversion/`: 打ったキーの読み・英日の区間分け・文節を作る処理・候補の元の一覧・変換サービス。`Conversion/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)、`Conversion/Engines/` は変換エンジン (Mozc・Zenzai) とのやり取り
+- `Conversion/`: 打ったキーの読み・英日の区間分け・文節を作る処理・候補の元の一覧・変換サービス。`Conversion/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)
 - `Detection/`: ローマ字・英語・辞書・かなの判定と、英語か日本語かの学習
 - `Learning/`: 変換の学習と予測変換
 - `Dictionary/`: ユーザー辞書・補助辞書・英訳・意味・もしかしての辞書・スニペット
-- `Libraries/Chars/`・`Libraries/Lexicon/`: どこからでも使う文字の判定と、同梱の辞書の読み込み
+- `Libraries/Lexicon/`: 同梱の辞書の読み込み
 - `Input/`・`Config/`・`Diagnostics/`: キーの表し方・設定・ログと誤判定の報告
 
 ## Windows でビルドして試す

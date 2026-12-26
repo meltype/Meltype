@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.Versioning;
 using Google.Protobuf;
-using Meltype.Conversion.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.DevTools;
 using Mozc.Commands;
 using Mozc.Ipc;
@@ -95,7 +95,7 @@ public static class MozcServerTests
         var server = Environment.GetEnvironmentVariable("MELTYPE_MOZC");
         Assert.SkipWhen(string.IsNullOrEmpty(server), "MELTYPE_MOZC が無い");
         using var directory = new TempDirectory();
-        using var mozc = new MozcConverter(new MozcServer(server, directory.File("mozc")));
+        using var mozc = FakeMozc.Converter(new MozcServer(server, directory.File("mozc")));
         Assert.Equal("F1", mozc.Convert("えふわん", null)?[0].Text);
     }
 }

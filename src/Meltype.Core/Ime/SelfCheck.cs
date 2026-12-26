@@ -8,8 +8,9 @@ using Meltype.Composition;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Learning;
+using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.Ime;
 
@@ -166,8 +167,12 @@ public static class SelfCheck
         public string? OtherTipVersion => null;
     }
 
-    private sealed class NoConverter : IKanjiConverter
+    private sealed class NoConverter : IConversionEngine
     {
         public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
+
+        public string? Reading(string text) => null;
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => false;
     }
 }

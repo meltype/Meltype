@@ -5,12 +5,13 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Meltype.Libraries.Lexicon;
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.Dictionary;
 
 /// <summary>
 /// 変換エンジンの補正の語句 (dictionaries/special/ の <see cref="WordDictionary.EngineFixNames"/>)。語句は Mozc の辞書に入れてあり
 /// (活用しない語句は mozc.data、活用する語句は Mozc のユーザー辞書)、Mozc がこの語句にした文節は Zenzai の答えで置き換えない
-/// (<see cref="ConversionClause.UserWord"/>)。mozc.data の語には、どの辞書の語かを表す印が Mozc の候補に付かないので、読みと表記で見分ける。
+/// (<see cref="Engines.ConversionClause.UserWord"/>)。mozc.data の語には、どの辞書の語かを表す印が Mozc の候補に付かないので、読みと表記で見分ける。
+/// 変換エンジンは Meltype の辞書を読まないので、<see cref="Contains"/> を MozcZenzaiEngine.MozcConverter に渡す。
 /// </summary>
 internal static class EngineFixes
 {

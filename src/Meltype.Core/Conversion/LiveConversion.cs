@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Conversion.Engines;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 

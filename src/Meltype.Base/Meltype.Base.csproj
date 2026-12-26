@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Meltype.Core と変換エンジン (Meltype.MozcZenzaiEngine) の両方が使う、ほかに依存しない部品 (変換エンジンとの契約 Engines・文字の種類の判定・ログ)。 -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Meltype.Base</AssemblyName>
+    <RootNamespace>Meltype</RootNamespace>
+  </PropertyGroup>
+</Project>

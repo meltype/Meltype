@@ -5,7 +5,7 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 
@@ -98,7 +98,7 @@ public static class RuntimeTests
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><array><dict><key>phrase</key><string>雪代</string><key>shortcut</key><string>ゆきしろ</string></dict></array></plist>
             """);
-        new TestSession(runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()), _ => null), () => runtime.Settings.Current)
+        new TestSession(runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter())), () => runtime.Settings.Current)
             .HandleKey('A', 'a', false, false, false, false);
         Assert.Equal("雪代", runtime.UserDictionary.Lookup("ゆきしろ") is [var word, ..] ? word : "(なし)");
     }

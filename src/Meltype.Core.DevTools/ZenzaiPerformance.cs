@@ -3,7 +3,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Meltype.Conversion.Engines;
+using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.DevTools;
 
@@ -26,7 +26,7 @@ internal static class ZenzaiPerformance
         if (readings.Count == 0) throw new InvalidOperationException("読みがありません");
         if (henkan.StartZenzai() is { } error) throw new InvalidOperationException(error);
         var zenzai = henkan.ZenzaiEngine!;
-        var converter = new HybridConverter(henkan.Engine!, () => zenzai, budget: Henkan.Budget);
+        var converter = new HybridConverter(henkan.Engine!, Detection.KnownEnglish.Contains, () => zenzai, budget: Henkan.Budget);
 
         string Convert(string reading)
         {

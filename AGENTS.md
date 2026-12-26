@@ -48,9 +48,11 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
 | 端末 (pty) | `tui/meltype-tty` | 同じフォルダーの `libMeltypeNative.so` を dlopen する。`tui/build.sh` が同梱する |
 | Android | `android/app/src/main/kotlin/app/meltype/keyboard/KeyboardService.kt`・`core/ImeJson.kt` (イベントと応答の JSON) | `src/Meltype.Core.CApi` を Android 向けにビルドした `libMeltypeNative.so` を JNI (`android/app/src/main/cpp/meltype_jni.cpp`) から呼ぶ |
 
-変換エンジンは Core が別プロセスで実行する。Mozc は `mozc_server` (Mozc に `native/mozc/mozc.patch` を当ててビルドしたもの。Core の `src/Meltype.Core/Conversion/Engines/MozcServer.cs` が Mozc の IPC で Mozc の命令を送る)、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、1 行の要求 (`src/Meltype.Core/Conversion/Engines/LineMozcEngine.cs`) に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
+変換エンジンは別プロセスで実行し、`src/Meltype.MozcZenzaiEngine` が呼ぶ。Mozc は `mozc_server` (Mozc に `native/mozc/mozc.patch` を当ててビルドしたもの。`src/Meltype.MozcZenzaiEngine/MozcServer.cs` が Mozc の IPC で Mozc の命令を送る)、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、1 行の要求 (`src/Meltype.MozcZenzaiEngine/LineMozcEngine.cs`) に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
 
-`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`・`Conversion.Engines`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。 `ClipboardHistory` は入力の判定・変換から独立し、`Config`・`Diagnostics` だけを参照する。
+`src/Meltype.Base` (変換エンジンとの契約 `Engines.IConversionEngine`・文字の判定 `Libraries.Chars`・ログ `Diagnostics.Log`) と `src/Meltype.MozcZenzaiEngine` (Mozc と Zenzai の変換エンジン) は、Core から分けたプロジェクト。変換エンジンは Base だけを参照し、精度を上げた別の変換エンジンと差し替えられるようにする。Core で変換エンジンを持つのは変換サービス (`Conversion.ConversionService`) だけで、変換・逆変換・ユーザー辞書の入れ替えはすべて変換サービスに頼む。変換エンジンの具体的な型は、作る `MeltypeRuntime.CreateConverter`、Mozc を直接確かめる自己診断 (`Ime/SelfCheck.cs`)、Android の Mozc (`LineMozcEngine`) だけが使う。変換エンジンには判定・辞書などの Meltype の知識を置かず、知識が要る判定は Core から関数で渡す (英単語の判定 `Detection.KnownEnglish`・変換エンジンの補正の語句 `Dictionary.EngineFixes`)。
+
+`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。 `ClipboardHistory` は入力の判定・変換から独立し、`Config`・`Diagnostics` だけを参照する。
 
 `CompositionController` はイベントの入口だけを担当し、キー・変換・確定・表示を別の class に分離する。
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 
 namespace Meltype.Tests;
 
@@ -10,12 +10,16 @@ namespace Meltype.Tests;
 /// (thread pool のスレッドで呼ぶので、待っても打鍵は止まらない。Space は答えるまで待つ)。
 /// </summary>
 /// <param name="clauses">(読み, 文脈) → 文節。変換できなければ null。</param>
-/// <param name="lookup">辞書だけの変換 (<see cref="IKanjiConverter.LookupAsync"/>)。null なら clauses。</param>
+/// <param name="lookup">辞書だけの変換 (<see cref="IConversionEngine.LookupAsync"/>)。null なら clauses。</param>
 internal sealed class BackgroundCallbackConverter(
-    Func<string, string?, IReadOnlyList<ConversionClause>?> clauses, Func<string, string?, IReadOnlyList<ConversionClause>?>? lookup = null) : IKanjiConverter
+    Func<string, string?, IReadOnlyList<ConversionClause>?> clauses, Func<string, string?, IReadOnlyList<ConversionClause>?>? lookup = null) : IConversionEngine
 {
     public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.Run(() => clauses(hiragana, before), CancellationToken.None);
 
     public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
         Task.Run(() => (lookup ?? clauses)(hiragana, before), CancellationToken.None);
+
+    public string? Reading(string text) => null;
+
+    public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => false;
 }

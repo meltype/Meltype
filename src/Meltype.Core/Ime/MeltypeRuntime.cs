@@ -8,10 +8,10 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Conversion.Utility.NowPlaying;
 
 namespace Meltype.Ime;
@@ -137,19 +137,16 @@ public sealed class MeltypeRuntime : IDisposable
     public bool StartConverter(string appDirectory, IMozcEngine? mozc = null)
     {
         var converter = CreateConverter(appDirectory, mozc);
-        _converter = converter;
         // 入力欄どうしで、答えの控えを共有する
         _conversion = new ConversionService(converter);
         // 変換エンジンより先に止める (答えていない要求を取り消してから変換エンジンを止める)
         _converters.Insert(0, _conversion);
+        ConnectUserDictionary();
         converter.WarmUp();
         return converter.MozcInstalled;
     }
 
-    private HybridConverter? _converter;
     private ConversionService? _conversion;
-
-    private HybridConverter Converter => _converter ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 
     private ConversionService Conversion => _conversion ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 
@@ -166,7 +163,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     /// <param name="countKeys">受け持った打鍵を数える (<see cref="StartKeyCount"/> を呼んだとき)。フックで数える Windows では付けない。</param>
     public ImeHost CreateHost(IImeEnvironment environment, Func<Settings> settings, Func<bool> lateResults, bool countKeys = false) =>
-        new(environment, SessionParts(Conversion, Converter.Reading) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
+        new(environment, SessionParts(Conversion) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
 
     private KeyCounter? _keyCounter;
     private ITimer? _keyCountSave;
@@ -200,16 +197,14 @@ public sealed class MeltypeRuntime : IDisposable
         // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
-        var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), _time);
+        var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), EngineFixes.Contains, _time);
         var zenzai = new ZenzaiHolder((server, model) => ZenzaiHolder.CreateAndWarmUp(server, model, records, _time), _time);
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
-        var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
+        return new HybridConverter(mozc, Detection.KnownEnglish.Contains, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""), _time);
-        ConnectUserDictionary(converter);
-        return converter;
     }
 
     /// <summary>同梱の mozc_server の実行ファイル。</summary>
@@ -242,10 +237,11 @@ public sealed class MeltypeRuntime : IDisposable
     private int _engineDictionarySent = -1;
 
     /// <summary>
-    /// ユーザー辞書の語を Mozc に渡す (変換エンジンを作ったとき・語が変わったとき)。Mozc の応答を待つので裏のスレッドで送る。
+    /// ユーザー辞書の語を、入力欄が使う変換エンジンに渡す (変換エンジンを用意したとき・語が変わったとき)。変換エンジンの応答を待つので裏のスレッドで送る。
     /// </summary>
-    private void ConnectUserDictionary(HybridConverter converter)
+    private void ConnectUserDictionary()
     {
+        var conversion = Conversion;
         void Send()
         {
             var (version, words) = UserDictionary.EngineWords();
@@ -256,7 +252,7 @@ public sealed class MeltypeRuntime : IDisposable
                     // 後から変わった語をもう送った
                     if (version < _engineDictionarySent) return;
                     _engineDictionarySent = version;
-                    converter.SetUserDictionary([.. words.Select(w => (w.Reading, w.Word, w.Pos))]);
+                    conversion.SetUserDictionary([.. words.Select(w => (w.Reading, w.Word, w.Pos))]);
                 }
             });
         }
@@ -268,8 +264,7 @@ public sealed class MeltypeRuntime : IDisposable
     public Func<string?> ZenzaiStatus { get; private set; } = () => null;
 
     /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。conversion は変換エンジンに頼む変換サービス (テストでは偽物の変換エンジンのもの)。</summary>
-    /// <param name="readingOf">漢字かな交じりの文の読み (<see cref="HybridConverter.Reading"/>)。</param>
-    internal SessionParts SessionParts(ConversionService conversion, Func<string, string?> readingOf)
+    internal SessionParts SessionParts(ConversionService conversion)
     {
         var services = _shared with
         {
@@ -278,7 +273,6 @@ public sealed class MeltypeRuntime : IDisposable
         };
         return new SessionParts(Detector, conversion, services)
         {
-            ReadingOf = readingOf,
             NowPlaying = () => _nowPlaying?.Read(),
             Time = _time,
         };

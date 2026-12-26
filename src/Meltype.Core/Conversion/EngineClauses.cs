@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Notation;
 using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;

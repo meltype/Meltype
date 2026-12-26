@@ -9,7 +9,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -274,7 +274,7 @@ internal static class TypingHarness
         /// <summary>補助辞書。ユーザーの candidates.txt の語は <see cref="CandidateDictionary.Add"/> で足す。</summary>
         public CandidateDictionary Candidates { get; } = CandidateDictionary.Load(null);
 
-        public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IKanjiConverter? converter = null,
+        public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IConversionEngine? converter = null,
             Func<string, IReadOnlyList<string>>? moreCandidates = null, UserDictionary? userDictionary = null, LanguageMemory? languages = null,
             TranslationDictionary? translations = null, ChoiceCounts? translationHistory = null, ChoiceCounts? utilityFormats = null, Predictor? predictor = null,
             Func<DateTime>? now = null, Meltype.Config.TypedKeysStyle typedKeys = Meltype.Config.TypedKeysStyle.Off, bool tabConversion = false, bool englishNamePredictions = false,
@@ -308,10 +308,9 @@ internal static class TypingHarness
                 Now = now ?? (() => DateTime.Now),
             };
             MeltypeRuntime.Connect(detector, services);
-            _ime = new ImeHost(this, new SessionParts(detector,
-                conversion ?? new ConversionService(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates)), services)
+            var engine = new SelectionReadings(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates), () => Host.Selection);
+            _ime = new ImeHost(this, new SessionParts(detector, conversion ?? new ConversionService(engine), services)
             {
-                ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
                 NowPlaying = () => Host.NowPlaying,
                 Time = _time,
             }, () => Settings);

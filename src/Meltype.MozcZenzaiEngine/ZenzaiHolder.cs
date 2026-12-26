@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Conversion.Engines;
+namespace Meltype.MozcZenzaiEngine;
 
 /// <summary>
 /// Zenzai (llama-server + zenz の GGUF) の持ち主。設定で ON のときだけ作り、指定の場所が変わるたびに作り直す。
@@ -11,7 +11,7 @@ namespace Meltype.Conversion.Engines;
 /// 止める (Dispose) のはここだけで、使う側 (HybridConverter) は止めない。
 /// </summary>
 /// <param name="create">llama-server と GGUF の場所から作る (Meltype では <see cref="CreateAndWarmUp"/>)。</param>
-internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, TimeProvider? time = null)
+public sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, TimeProvider? time = null)
     : IDisposable
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -136,7 +136,7 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
 
     /// <summary>llama-server を起動して、最初の変換を待たずにモデルを読ませておく。</summary>
     /// <param name="serverRecords">起動した llama-server を記録するフォルダー (<see cref="ZenzaiConverter.ServerRecords"/>)。</param>
-    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, TimeProvider? time)
+    public static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, TimeProvider? time)
     {
         var zenzai = new ZenzaiConverter(server, model, serverRecords, time: time);
         try

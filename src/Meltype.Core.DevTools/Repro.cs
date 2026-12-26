@@ -276,24 +276,24 @@ internal sealed class Henkan
         try { if (Directory.Exists(ProfileDirectory)) Directory.Delete(ProfileDirectory, recursive: true); } catch { }
     }
 
-    private readonly Lazy<Conversion.Engines.MozcConverter?> _mozc;
-    private readonly Lazy<Conversion.Engines.ZenzaiConverter?> _zenzai;
+    private readonly Lazy<MozcZenzaiEngine.MozcConverter?> _mozc;
+    private readonly Lazy<MozcZenzaiEngine.ZenzaiConverter?> _zenzai;
     private readonly Lazy<Dictionary.TranslationDictionary> _translations = new(Dictionary.TranslationDictionary.Load);
 
     /// <param name="judgeOnly">変換エンジンを使わず、判定だけで打つ (--judge-only)。</param>
     public Henkan(bool judgeOnly)
     {
-        _mozc = new(() => judgeOnly ? null : WithBuiltInPhrases(new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), ProfileDirectory))));
+        _mozc = new(() => judgeOnly ? null : WithBuiltInPhrases(new MozcZenzaiEngine.MozcConverter(new MozcZenzaiEngine.MozcServer(MozcServerPath.Find(), ProfileDirectory), Meltype.Dictionary.EngineFixes.Contains)));
         _zenzai = new(() =>
             // Zenzai の答えは Mozc の候補で確かめるので、Mozc が無い (--judge-only) なら使わない
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model && _mozc.Value is not null
-                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory))
+                ? new MozcZenzaiEngine.ZenzaiConverter(server, model, MozcZenzaiEngine.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory))
                 : null);
     }
 
     /// <summary>アプリ (MeltypeRuntime) と同じく、同梱の語句を Mozc のユーザー辞書に渡す。</summary>
-    private static Conversion.Engines.MozcConverter WithBuiltInPhrases(Conversion.Engines.MozcConverter mozc)
+    private static MozcZenzaiEngine.MozcConverter WithBuiltInPhrases(MozcZenzaiEngine.MozcConverter mozc)
     {
         if (!mozc.SetUserDictionary([.. new Meltype.Dictionary.UserDictionary(null).EngineWords().Words.Select(w => (w.Reading, w.Word, w.Pos))]))
             throw new InvalidOperationException("Mozc が同梱の語句を受け取りませんでした");
@@ -301,13 +301,13 @@ internal sealed class Henkan
     }
 
     /// <summary>
-    /// 変換の答えを待つ上限 (<see cref="Conversion.Engines.HybridConverter.DefaultBudget"/>)。bot の runner は CPU だけで計算するので、アプリより長く待つ
+    /// 変換の答えを待つ上限 (<see cref="MozcZenzaiEngine.HybridConverter.DefaultBudget"/>)。bot の runner は CPU だけで計算するので、アプリより長く待つ
     /// (待ちきれなかった Zenzai の答えは捨てて、しばらく休む)。Mozc の起動も待つ。
     /// </summary>
     internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
 
     /// <summary>MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL の Zenzai (無ければ null)。</summary>
-    public Conversion.Engines.ZenzaiConverter? ZenzaiEngine => _zenzai.Value;
+    public MozcZenzaiEngine.ZenzaiConverter? ZenzaiEngine => _zenzai.Value;
 
     /// <summary>MELTYPE_ZENZAI_SERVER と MELTYPE_ZENZAI_MODEL があるか (ファイルがあるかは <see cref="StartZenzai"/> で確かめる)。</summary>
     public bool HasZenzai => _zenzai.Value is not null;
@@ -341,7 +341,7 @@ internal sealed class Henkan
     };
 
     /// <summary>Mozc (--judge-only なら null)。</summary>
-    public Conversion.Engines.MozcConverter? Engine => _mozc.Value;
+    public MozcZenzaiEngine.MozcConverter? Engine => _mozc.Value;
 
     public Dictionary.TranslationDictionary TranslationDictionary => _translations.Value;
 
@@ -361,7 +361,7 @@ internal sealed class Henkan
     public TypingHarness.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
     {
         // アプリと同じく Mozc と Zenzai を合わせた変換エンジンを使う。答えが届くまで待つ (LateResults にしない)
-        var converter = _mozc.Value is { } engine ? new Conversion.Engines.HybridConverter(engine, zenzai ? () => _zenzai.Value : null, budget: Budget) : null;
+        var converter = _mozc.Value is { } engine ? new MozcZenzaiEngine.HybridConverter(engine, Detection.KnownEnglish.Contains, zenzai ? () => _zenzai.Value : null, budget: Budget) : null;
         return new(live: true, history: history, converter: converter,
             userDictionary: new Meltype.Dictionary.UserDictionary(null), languages: languages, translations: _translations.Value)
         { Private = true };

@@ -10,7 +10,6 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 

@@ -7,7 +7,8 @@ using System.Text.Json;
 using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -98,7 +99,7 @@ public static class ZenzaiConverterTests
     private static ZenzaiConverter Zenzai(FakeServer server, TimeProvider? time = null) => new(server.Endpoint, time ?? new FakeTimeProvider());
 
     /// <summary>Zenzai を使う変換エンジン。予算は time (既定は進めない偽の時計) で測るので、テストが進めない限り Zenzai は遅れない。</summary>
-    private static HybridConverter Hybrid(MozcConverter mozc, Func<ZenzaiConverter?> zenzai, TimeProvider? time = null) => new(mozc, zenzai, time ?? new FakeTimeProvider());
+    private static HybridConverter Hybrid(MozcConverter mozc, Func<ZenzaiConverter?> zenzai, TimeProvider? time = null) => new(mozc, Detection.KnownEnglish.Contains, zenzai, time ?? new FakeTimeProvider());
 
     /// <summary>zenzai の答えを mozc の候補で作った文節 (<see cref="HybridConverter.ConvertAsync"/> が Zenzai の答えを使ったときだけ)。答えない・作れなければ null。</summary>
     private static IReadOnlyList<ConversionClause>? Answer(ZenzaiConverter zenzai, MozcConverter mozc, string hiragana, string? before, TimeProvider? time = null) =>
@@ -136,31 +137,31 @@ public static class ZenzaiConverterTests
     {
         // 答えのかなが読みと合わないものは使わない
         // #1675: はーどうぇ (打ちかけ) を ハードウェアウェア… にした答え (繰り返しの回数によらない)
-        Assert.True(!ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェアウェアウェアウェアウェアウェア"), "繰り返し続けた答え");
-        Assert.True(!ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェアウェア"), "2 回の繰り返し");
+        Assert.True(!ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェアウェアウェアウェアウェアウェア", Detection.KnownEnglish.Contains), "繰り返し続けた答え");
+        Assert.True(!ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェアウェア", Detection.KnownEnglish.Contains), "2 回の繰り返し");
         // #1511: きょうはで の後ろに で が続く答え・直前の文節の混入
-        Assert.True(!ZenzaiConverter.IsPlausible("きょうはで", "今日はでで"), "同じ字が続く答え");
-        Assert.True(!ZenzaiConverter.IsPlausible("なまえ", "名前は魚の"), "直前の文節の混入");
-        Assert.True(!ZenzaiConverter.IsPlausible("はははははは", "ははははは"), "1 文字落ちた答え");
+        Assert.True(!ZenzaiConverter.IsPlausible("きょうはで", "今日はでで", Detection.KnownEnglish.Contains), "同じ字が続く答え");
+        Assert.True(!ZenzaiConverter.IsPlausible("なまえ", "名前は魚の", Detection.KnownEnglish.Contains), "直前の文節の混入");
+        Assert.True(!ZenzaiConverter.IsPlausible("はははははは", "ははははは", Detection.KnownEnglish.Contains), "1 文字落ちた答え");
         // 読みと合う答えは使う
-        Assert.True(ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェ"), "打ちかけのまま");
-        Assert.True(ZenzaiConverter.IsPlausible("きょうはで", "今日はで"), "今日はで");
-        Assert.True(ZenzaiConverter.IsPlausible("はたはたはた", "ハタハタハタ"), "読みにある繰り返し");
-        Assert.True(ZenzaiConverter.IsPlausible("すごーーーーい", "すごーーーーい"), "長音の連続");
-        Assert.True(ZenzaiConverter.IsPlausible("まいくろそふと", "Microsoft"), "英字の並び");
-        Assert.True(ZenzaiConverter.IsPlausible("ぐーぐるでけんさく", "Googleで検索"), "英字と漢字");
-        Assert.True(ZenzaiConverter.IsPlausible("きょうはいいてんき", "今日はいい天気"), "漢字");
-        Assert.True(ZenzaiConverter.IsPlausible("さんかげつ", "三ヶ月"), "ヶ は漢字と同じ");
-        Assert.True(ZenzaiConverter.IsPlausible("ほんとう?", "本当？"), "全角の記号");
-        Assert.True(ZenzaiConverter.IsPlausible("2026ねん", "2026年"), "数字");
+        Assert.True(ZenzaiConverter.IsPlausible("はーどうぇ", "ハードウェ", Detection.KnownEnglish.Contains), "打ちかけのまま");
+        Assert.True(ZenzaiConverter.IsPlausible("きょうはで", "今日はで", Detection.KnownEnglish.Contains), "今日はで");
+        Assert.True(ZenzaiConverter.IsPlausible("はたはたはた", "ハタハタハタ", Detection.KnownEnglish.Contains), "読みにある繰り返し");
+        Assert.True(ZenzaiConverter.IsPlausible("すごーーーーい", "すごーーーーい", Detection.KnownEnglish.Contains), "長音の連続");
+        Assert.True(ZenzaiConverter.IsPlausible("まいくろそふと", "Microsoft", Detection.KnownEnglish.Contains), "英字の並び");
+        Assert.True(ZenzaiConverter.IsPlausible("ぐーぐるでけんさく", "Googleで検索", Detection.KnownEnglish.Contains), "英字と漢字");
+        Assert.True(ZenzaiConverter.IsPlausible("きょうはいいてんき", "今日はいい天気", Detection.KnownEnglish.Contains), "漢字");
+        Assert.True(ZenzaiConverter.IsPlausible("さんかげつ", "三ヶ月", Detection.KnownEnglish.Contains), "ヶ は漢字と同じ");
+        Assert.True(ZenzaiConverter.IsPlausible("ほんとう?", "本当？", Detection.KnownEnglish.Contains), "全角の記号");
+        Assert.True(ZenzaiConverter.IsPlausible("2026ねん", "2026年", Detection.KnownEnglish.Contains), "数字");
         // #2563: 知らない綴りの英字に書き換えた答え (Zen の後ろの ざい → Zei、macOS の後ろの なー → ner、検索バーの かじゅある → cageal)
-        Assert.True(!ZenzaiConverter.IsPlausible("ざい", "Zei"), "知らない綴り");
-        Assert.True(!ZenzaiConverter.IsPlausible("なー", "ner"), "知らない綴り (長音)");
-        Assert.True(!ZenzaiConverter.IsPlausible("かじゅある", "cageal"), "知らない綴り (語)");
-        Assert.True(!ZenzaiConverter.IsPlausible("みれびゅー", "mileview"), "知らない綴り (2 語をつないだ形)");
-        Assert.True(ZenzaiConverter.IsPlausible("ゆーちゅーぶのみるかー", "YouTubeのミルカー"), "固有名詞");
-        Assert.True(ZenzaiConverter.IsPlausible("かじゅある", "casual"), "英単語");
-        Assert.True(ZenzaiConverter.IsPlausible("macOSなー", "macOSなー"), "読みの英字はそのまま");
+        Assert.True(!ZenzaiConverter.IsPlausible("ざい", "Zei", Detection.KnownEnglish.Contains), "知らない綴り");
+        Assert.True(!ZenzaiConverter.IsPlausible("なー", "ner", Detection.KnownEnglish.Contains), "知らない綴り (長音)");
+        Assert.True(!ZenzaiConverter.IsPlausible("かじゅある", "cageal", Detection.KnownEnglish.Contains), "知らない綴り (語)");
+        Assert.True(!ZenzaiConverter.IsPlausible("みれびゅー", "mileview", Detection.KnownEnglish.Contains), "知らない綴り (2 語をつないだ形)");
+        Assert.True(ZenzaiConverter.IsPlausible("ゆーちゅーぶのみるかー", "YouTubeのミルカー", Detection.KnownEnglish.Contains), "固有名詞");
+        Assert.True(ZenzaiConverter.IsPlausible("かじゅある", "casual", Detection.KnownEnglish.Contains), "英単語");
+        Assert.True(ZenzaiConverter.IsPlausible("macOSなー", "macOSなー", Detection.KnownEnglish.Contains), "読みの英字はそのまま");
     }
 
     [Fact]
@@ -168,7 +169,7 @@ public static class ZenzaiConverterTests
     {
         // #2563: one は英単語としては正しい。読みと合うかは Mozc の候補で確かめる。
         using var server = new FakeServer { Answer = p => ReadingIn(p) == "えいすう" ? "assuesu" : "one" };
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading switch
         {
             "わん" => "わん\x1fワン\x1fone",
             "えいすう" => "えいすう\x1f英数",
@@ -221,7 +222,7 @@ public static class ZenzaiConverterTests
             },
         };
         const string DouSuru = "どうする\u001fどうする\u001f動する\u001fどうする？";
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading switch
         {
             "どうする" => DouSuru,
             "きしゃはどうする" => "きしゃは\u001f記者は\u001f汽車は\u001e" + DouSuru,
@@ -258,7 +259,7 @@ public static class ZenzaiConverterTests
                 _ => "?",
             },
         };
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading switch
         {
             "すいいきろくじょう" => "すいいき\x1f水域\x1f首里行き" + '\x1e' + "ろく\x1f六\x1f録" + '\x1e' + "じょう\x1f条\x1f上",
             "きろくじょう" => "きろく\x1f記録" + '\x1e' + "じょう\x1f上\x1f錠",
@@ -278,7 +279,7 @@ public static class ZenzaiConverterTests
         var answering = false;
         using var server = new FakeServer { Answer = p => ReadingIn(p) == "きしゃがきた" ? "記者が来た</s>" : "ハードウェアウェア</s>" };
         var time = new FakeTimeProvider();
-        using var mozc = new MozcConverter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null), time);
+        using var mozc = FakeMozc.Converter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null), time);
         using var zenzai = Zenzai(server);
         var hybrid = Hybrid(mozc, () => zenzai);
         for (var i = 0; i < 5; i++)
@@ -303,7 +304,7 @@ public static class ZenzaiConverterTests
             "じょう" => "じょう\x1f上\x1f錠",
             _ => reading + '\x1f' + reading,
         });
-        using var mozc = new MozcConverter(engine);
+        using var mozc = FakeMozc.Converter(engine);
         using var server = new FakeServer { Answer = p => ReadingIn(p) == "すいいきろくじょう" ? "推移記録錠" : "?" };
         using var zenzai = Zenzai(server);
         Assert.Equal("すいい→推移|きろく→記録|じょう→錠", Joined(Answer(zenzai, mozc, "すいいきろくじょう", null)), "Zenzai の答えを Mozc の候補で作る");
@@ -953,7 +954,7 @@ public static class ZenzaiConverterTests
     {
         var (server, model, mozcServer) = RealEngines();
         using var records = new TempDirectory();
-        using var mozc = new MozcConverter(new MozcServer(mozcServer, records.File("mozc")));
+        using var mozc = FakeMozc.Converter(new MozcServer(mozcServer, records.File("mozc")));
         using var zenzai = new ZenzaiConverter(server, model, records.Path);
         zenzai.WarmUp();
         // 起動を待つ (モデルを読み込むので数秒かかる)
@@ -981,7 +982,7 @@ public static class ZenzaiConverterTests
     {
         var (server, model, mozcServer) = RealEngines();
         using var records = new TempDirectory();
-        using var mozc = new MozcConverter(new MozcServer(mozcServer, records.File("mozc")));
+        using var mozc = FakeMozc.Converter(new MozcServer(mozcServer, records.File("mozc")));
         using var zenzai = new ZenzaiConverter(server, model, records.Path);
         zenzai.WarmUp();
         for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(300);
