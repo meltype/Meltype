@@ -123,6 +123,26 @@ public static class NotationTypingTests
         }
     }
     [Fact]
+    public static void Slash_AsMiddleDot_InKatakanaForm()
+    {
+        // カタカナ (F7・F8) にした入力の、かなの後ろの / は ・。ひらがな (F6) と数字の後ろは / のまま。設定「記号の形」で決めた / の形はカタカナでもその形
+        foreach (var (typed, key, form, expected) in new[]
+        {
+            ("kuro/do/ra/rossyu", VirtualKeys.F7, (string?)null, "クロ・ド・ラ・ロッシュ"), ("kuro/do/vujo", VirtualKeys.F7, null, "クロ・ド・ヴジョ"),
+            ("kuro/do/ra/rossyu", VirtualKeys.F8, null, "ｸﾛ･ﾄﾞ･ﾗ･ﾛｯｼｭ"), ("kuro/do/ra/rossyu", VirtualKeys.F6, null, "くろ/ど/ら/ろっしゅ"),
+            ("kuro/do/ra/rossyu", VirtualKeys.F7, "／", "クロ／ド／ラ／ロッシュ"), ("kuro/do/ra/rossyu", VirtualKeys.F7, "/", "クロ/ド/ラ/ロッシュ"),
+            ("3/4kai", VirtualKeys.F7, null, "3/4カイ"),
+        })
+        {
+            var k = new Keyboard();
+            if (form is not null) k.Symbols["/"] = form;
+            k.Type(typed);
+            k.Press(key);
+            k.Type("\n");
+            Assert.Equal(expected, k.Host.Document, $"{typed} {key} ({form ?? "自動"})");
+        }
+    }
+    [Fact]
     public static void Comma_AtEnd_DoesNotBreakFollowingInput()
     {
         // 報告: 読点を最後に打つと英数に固定される。

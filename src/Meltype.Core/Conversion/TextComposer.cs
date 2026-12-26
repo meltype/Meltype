@@ -125,8 +125,16 @@ internal static class TextComposer
     private static ComposedText? Formed(TypedText text, bool final) =>
         text.Mode == DisplayMode.Auto ? null
         // 打った記号の形を決めてから、かなの形にする (「 → ｢)
-        : text.Mode.IsKana() ? ComposedText.Kana(Form(text.Mode, NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols, text.OpenQuotes).Text))
+        : text.Mode.IsKana() ? ComposedText.Kana(Form(text.Mode, NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", KanaFormSymbols(text), text.OpenQuotes).Text))
         : ComposedText.English(Form(text.Mode, ApplyCase(text.Raw, text.Case)));
+
+    /// <summary>
+    /// かなの形にした入力の記号の形。カタカナ (F7・F8) にした入力の、かなの後ろの / は ・ にする (kuro/do/ra/rossyu → クロ・ド・ラ・ロッシュ)。
+    /// カタカナ語を区切る / は中黒にする (Microsoft IME と同じ)。URL・パス・日付をカタカナにはしないので、/ のまま残す理由が無い。
+    /// ひらがな (F6) は、自動の表示と同じく / のまま。設定「記号の形」で / の形を決めていれば、その形にする。
+    /// </summary>
+    private static SymbolStyle KanaFormSymbols(TypedText text) =>
+        text.Mode is DisplayMode.Katakana or DisplayMode.HalfWidthKatakana ? text.Symbols.OrDefault('/', '・') : text.Symbols;
 
     /// <summary>表示の形 mode がかなの形 (F6〜F8) か。</summary>
     public static bool IsKana(this DisplayMode mode) => mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
