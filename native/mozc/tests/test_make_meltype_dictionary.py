@@ -85,10 +85,7 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
             "general.txt",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
             "競技プログラミング\tCLASS NOUN\tREADING きょうぷろ SHORTENED",
-            "価格\tCLASS NOUN\tREADING かがく MISSPELLED",
-            "・\tCLASS SYMBOL\tREADING なかてん",
             "誤解生む\tCLASS VERB_GODAN_M\tREADING ごかいうむ",
-            "#⃣\tCLASS SYMBOL\tREADING しゃーぷ",
             "ー＞\tCLASS NOUN\tREADING ー＞",
         )
         self.assertEqual(self.run_script(), [])
@@ -96,6 +93,10 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
     def test_writes_words_spelled_in_letters(self):
         self.write_words("it.txt", "Linux\tCLASS NOUN\tSPELLING linux\tREADING りなっくす")
         self.assertEqual(self.run_script(), ["りなっくす\t1851\t1851\t7000\tLinux"])
+
+    def test_writes_symbols_after_other_words(self):
+        self.write_words("general.txt", "β\tCLASS SYMBOL\tREADING べーた RARE", "価格\tCLASS NOUN\tREADING かがく MISSPELLED\tREADING かかく")
+        self.assertEqual(self.run_script(), ["べーた\t1851\t1851\t11000\tβ", "かがく\t1851\t1851\t7000\t価格", "かかく\t1851\t1851\t5000\t価格"])
 
     def test_writes_rare_readings_after_mozc_words(self):
         self.write_words("names.generated.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")
