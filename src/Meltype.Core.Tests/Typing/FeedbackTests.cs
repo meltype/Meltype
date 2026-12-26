@@ -118,10 +118,10 @@ public static class FeedbackTests
     {
         // 報告 (Discord のリスト #4): /// を … にできるようにする。URL (file:///) はそのまま。
         // 入力欄の先頭の /// は /command と同じくそのままアプリへ渡す (#193)。設定で OFF にすれば … にできる。
-        // ライブ変換が OFF なら、Space で変換するまで打ったまま (#3606)。
+        // … にするのは、設定「記号の合成」で和文を選んだとき。ライブ変換が OFF なら、Space で変換するまで打ったまま (#3606)。
         foreach (var live in new[] { true, false })
         {
-            var k = new TypingHarness.Keyboard(live: live) { SigilWords = false };
+            var k = new TypingHarness.Keyboard(live: live) { SigilWords = false, Ligatures = Meltype.Config.LigatureStyle.Japanese };
             k.Type("///");
             Assert.Equal(live ? "…" : "///", k.Showing);
             k.Type(" \n");

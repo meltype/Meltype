@@ -2,49 +2,44 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Text.RegularExpressions;
+using Meltype.Config;
 using Meltype.Notation;
 using static Meltype.Libraries.Chars.TextChars;
 
 namespace Meltype.Conversion;
 
 /// <summary>
-/// 3 つ以上続けて打った / . , を、変換するときに … ... ,,, にする。変換エンジンには頼まない。
-/// 打ったキーの読みは打った数の / 。 、 (数字の後ろでは . ,) のままなので、ライブ変換が OFF なら、変換するまで別の文字にならない (#3606)。
+/// 続けて打った記号 (設定「記号の合成」の表の行と、3 つ以上続けた . ,) を、変換するときに 1 つの文節にする。変換エンジンには頼まない。
+/// 打ったキーの読みは打った数の記号 (, . は 、 。。数字の後ろでは , .) のままなので、ライブ変換が OFF なら、変換するまで別の文字にならない (#3606)。
 /// </summary>
 internal static partial class RepeatedMarks
 {
     /// <summary>読み kana を、続けて打った記号とほかの部分に分ける。</summary>
-    internal static IEnumerable<string> Split(string kana) => Runs().Split(kana).Where(part => part.Length > 0);
+    internal static IEnumerable<string> Split(string kana, LigatureStyle style) =>
+        Runs().Split(kana).Where(part => part.Length > 0).SelectMany(part => Runs().IsMatch(part) ? [part] : Ligatures.Split(part, style));
 
-    internal static bool Is(string part) => Runs().IsMatch(part);
+    internal static bool Is(string part) => Runs().IsMatch(part) || Ligatures.Is(part);
 
-    /// <summary>続けて打った記号 run の文節。最初の候補は … (/ 3 個ごとに 1 つ増やす: #495)・打った . ,。</summary>
-    internal static Clause.Japanese Clause(string run, ConversionEnv env)
+    /// <summary>続けて打った記号 run の文節。最初の候補は設定 style の字で、設定が関わらない記号なら打ったまま。ほかの設定の字も候補に出す。</summary>
+    internal static Clause.Japanese Clause(string run, LigatureStyle style, ConversionEnv env)
     {
+        // 文節の読みは打った文字にする。読みが 。 、 だけの文節は、表示するときに句読点に戻される (EngineClauses.WithSymbolWidths)
+        var typed = run.Replace('。', '.').Replace('、', ',');
         var (comma, period) = Punctuation.Marks(env.Settings.Punctuation);
-        IEnumerable<string> UserWords(string reading) => env.Sources.UserDictionary?.Lookup(reading) ?? [];
-        // . , の文節の読みは打った文字にする。読みが 。 、 だけの文節は、表示するときに句読点に戻される (EngineClauses.WithSymbolWidths)
-        return run[0] switch
+        // 候補は確定するときに句読点の設定を当てないので、ここで設定の句読点にする
+        string? marks = typed[0] switch
         {
-            '/' => new(run, ClauseCandidates.Distinct([.. UserWords(run), new string('…', (run.Length + 2) / 3), new string('・', run.Length), run, ToFullWidth(run)]))
-            {
-                // Mozc は最後の / だけを変換した候補 (//➗️) を返す
-                EngineCandidates = [],
-            },
-            '。' or '.' => Marks('.', period),
-            '、' or ',' => Marks(',', comma),
-            _ => throw new ArgumentException($"続けて打った記号でない: {run}", nameof(run)),
+            '/' => new string('・', typed.Length),
+            '.' => new string(period, typed.Length),
+            ',' => new string(comma, typed.Length),
+            _ => null,
         };
-
-        Clause.Japanese Marks(char typed, char mark)
-        {
-            var reading = new string(typed, run.Length);
-            // 候補は確定するときに句読点の設定を当てないので、ここで設定の句読点にする
-            return new(reading, ClauseCandidates.Distinct([.. UserWords(reading), reading, .. env.Sources.Candidates?.Lookup(reading) ?? [], new string(mark, run.Length), ToFullWidth(reading)]));
-        }
+        var clause = new Clause.Japanese(typed, ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(typed) ?? [], .. new[] { Ligatures.Form(typed, style) }.OfType<string>(), typed,
+            .. Ligatures.Forms(typed), .. env.Sources.Candidates?.Lookup(typed) ?? [], .. new[] { marks }.OfType<string>(), ToFullWidth(typed)]));
+        // Mozc は最後の / だけを変換した候補 (//➗️) を返す
+        return typed[0] == '/' ? clause with { EngineCandidates = [] } : clause;
     }
 
-    // : の後ろの / は URL (file:///)
-    [GeneratedRegex("((?<!:)/{3,}|。{3,}|、{3,}|\\.{3,}|,{3,})")]
+    [GeneratedRegex("(。{3,}|、{3,}|\\.{3,}|,{3,})")]
     private static partial Regex Runs();
 }

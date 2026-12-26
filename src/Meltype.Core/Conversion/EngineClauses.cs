@@ -106,9 +106,9 @@ internal static class EngineClauses
     internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use)
     {
         var result = new List<Clause>();
-        foreach (var part in RepeatedMarks.Split(kana))
+        foreach (var part in RepeatedMarks.Split(kana, text.Options.Ligatures))
         {
-            if (RepeatedMarks.Is(part)) result.Add(RepeatedMarks.Clause(part, env));
+            if (RepeatedMarks.Is(part)) result.Add(RepeatedMarks.Clause(part, text.Options.Ligatures, env));
             else result.AddRange(ConvertPart(text, env, part, before + string.Concat(result.Select(c => c.First)), use));
         }
         return result;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Notation;
 
@@ -69,6 +70,7 @@ internal sealed class TypedText
     public bool EnglishMentions => State.Options.EnglishMentions;
     public bool SlashAtStart => State.Options.SlashAtStart;
     public SymbolStyle Symbols => State.Options.Symbols;
+    public LigatureStyle Ligatures => State.Options.Ligatures;
     public OpenQuotes OpenQuotes => State.Options.OpenQuotes;
 
     /// <summary>読みの英字。</summary>
@@ -85,8 +87,11 @@ internal sealed class TypedText
     /// <summary>数字だけ (と . , : - /) の入力か。数字は半角のまま、読点で終わらなければ Space で確定して空白を入れる (英語と同じ扱い)。</summary>
     public bool IsNumeric =>
         Pending.Length == 0 && Units.Count > 0 && Units.Any(u => u.Raw.Any(char.IsAsciiDigit)) &&
-        Units.All(u => u.Raw.All(c => char.IsAsciiDigit(c) || c is '.' or ',' or ':' or '-' or '/'));
+        Units.All(u => u.Raw.All(c => char.IsAsciiDigit(c) || c is '.' or ',' or ':' or '-' or '/')) && !HasLigature;
 
     /// <summary>水平線・front matter の区切り (3 個以上の -) だけの入力か。打った半角のまま表示・確定する。</summary>
-    public bool IsHorizontalRule => Raw.Length >= 3 && Raw.All(c => c == '-');
+    public bool IsHorizontalRule => Raw.Length >= 3 && Raw.All(c => c == '-') && !HasLigature;
+
+    /// <summary>設定「記号の合成」で字が変わる記号を打ったか (欧文の 3--5 → 3–5・--- → —)。打ったままにせず、変換を通す。</summary>
+    private bool HasLigature => Notation.Ligatures.Any(Raw, Ligatures);
 }

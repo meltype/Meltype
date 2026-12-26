@@ -3,8 +3,10 @@
 
 using System.Collections.Immutable;
 using System.Text;
+using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Conversion;
 
@@ -157,9 +159,20 @@ internal static class KeyReader
     /// </summary>
     public static void JoinHyphens(TextReading state, TextEnv env)
     {
+        static bool IsHyphen(CompositionUnit unit) => unit is { Raw: "-", Kana: "ー" or "-" };
         for (var i = 0; i < state.Units.Count; i++)
         {
-            if (state.Units[i] is not { Raw: "-", Kana: "ー" or "-" } hyphen) continue;
+            if (!IsHyphen(state.Units[i])) continue;
+            var hyphen = state.Units[i];
+            // 設定「記号の合成」の和文では、かなの後ろの -- は長音でなく ――。欧文の – は、かなの後ろでは長音のまま (英語の後ろの -- は TextSegments が拾う)
+            var end = i + 1;
+            while (end < state.Units.Count && IsHyphen(state.Units[end])) end++;
+            if (state.State.Options.Ligatures == LigatureStyle.Japanese && Ligatures.Any(new string('-', end - i), LigatureStyle.Japanese))
+            {
+                for (; i < end; i++) state.Units[i] = state.Units[i] with { Kana = "-" };
+                i--;
+                continue;
+            }
             // すぐ後ろに打ったのが英数字
             var next = i + 1 < state.Units.Count
                 ? state.Units[i + 1] is { Raw: [var c, ..] } ? c : (char?)null

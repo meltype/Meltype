@@ -96,4 +96,34 @@ internal static class CustomEditors
         }
         return new Editor(cells, Wide: true);
     }
+
+    /// <summary>設定「記号の合成」(<see cref="Settings.Ligatures"/>): プルダウンの下に、打った記号と設定ごとの字の表 (<see cref="SymbolLigature.All"/>) を出す。</summary>
+    public static Editor Ligatures(EditorContext context)
+    {
+        var choice = SettingEditors.Choices(typeof(LigatureStyle), context.Value!, context.Set);
+        choice.HorizontalAlignment = HorizontalAlignment.Left;
+        Avalonia.Automation.AutomationProperties.SetName(choice, context.Item.Title);
+        LigatureStyle[] styles = [LigatureStyle.Math, LigatureStyle.Japanese, LigatureStyle.Western];
+        var table = new Grid { ColumnSpacing = 24, RowSpacing = 6, HorizontalAlignment = HorizontalAlignment.Left, ColumnDefinitions = new("Auto,Auto,Auto,Auto") };
+        void Add(Control cell, int row, int column)
+        {
+            cell.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetRow(cell, row);
+            Grid.SetColumn(cell, column);
+            table.Children.Add(cell);
+        }
+        table.RowDefinitions.Add(new(GridLength.Auto));
+        Add(new TextBlock { Text = "入力" }, 0, 0);
+        for (var i = 0; i < styles.Length; i++) Add(new TextBlock { Text = SettingsCatalog.ChoiceName(typeof(LigatureStyle), styles[i]) }, 0, i + 1);
+        foreach (var ligature in SymbolLigature.All)
+        {
+            var row = table.RowDefinitions.Count;
+            table.RowDefinitions.Add(new(GridLength.Auto));
+            var key = Pages.Keycap(ligature.Typed);
+            key.SetValue(TextElement.FontFamilyProperty, new FontFamily("monospace"));
+            Add(key, row, 0);
+            for (var i = 0; i < styles.Length; i++) Add(new TextBlock { Text = ligature.For(styles[i]) ?? "" }, row, i + 1);
+        }
+        return new Editor(new StackPanel { Spacing = 12, Children = { choice, table } }, Wide: true);
+    }
 }

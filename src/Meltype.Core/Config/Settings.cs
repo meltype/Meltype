@@ -319,6 +319,10 @@ public sealed class Settings
      Description("英語の中と Markdown の記号は常に半角です。")]
     public Dictionary<string, string> Symbols { get; set; } = [];
 
+    [Category("記号・スペース"), DisplayName("記号の合成"),
+     Description("コードや Markdown を書くときは「しない」にします。ほかの列の字は、Space の候補から選べます。")]
+    public LigatureStyle Ligatures { get; set; }
+
     [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動")]
     public bool CursorIntoBrackets { get; set; }
 
@@ -701,6 +705,7 @@ public sealed class Settings
         if (!Enum.IsDefined(RomajiLayout)) RomajiLayout = RomajiLayout.Qwerty;
         if (!Enum.IsDefined(RomajiTable)) RomajiTable = RomajiTable.Standard;
         if (!Enum.IsDefined(KeyCount)) KeyCount = KeyCountMode.Off;
+        if (!Enum.IsDefined(Ligatures)) Ligatures = LigatureStyle.Off;
         AppRules ??= [];
         // 手で書いた config.json の、選べない記号の形は Meltype が決める形にする
         Symbols = (Symbols ?? []).Where(p => SymbolRow.IsValid(p.Key, p.Value)).ToDictionary();

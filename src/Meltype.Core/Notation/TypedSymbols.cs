@@ -40,13 +40,16 @@ internal static class TypedSymbols
         var closing = Closing(marks, openQuotes);
         if (typed.Length > 0) Decide(chars, marks, forms, half, style);
         var result = new List<ComposedText>();
+        // 続けて打った / は、並びの最初の / と同じ形にする (それ/// → それ・・・)
+        var slashAfterKana = false;
         for (var i = 0; i < chars.Count; i++)
         {
             var (c, kind) = chars[i];
+            if (!(slashAfterKana && chars[i - 1] is ('/', SpanKind.Symbol))) slashAfterKana = i > 0 && chars[i - 1] is { Kind: SpanKind.Japanese, C: >= '\u3000' };
             result.Add(kind switch
             {
                 SpanKind.Symbol when forms[i] is { } form => ComposedText.Of(form < 0x80 ? SpanKind.English : SpanKind.Japanese, form.ToString()),
-                SpanKind.Symbol when half[i] || c == '/' && !(i > 0 && chars[i - 1] is { Kind: SpanKind.Japanese, C: >= '\u3000' }) => ComposedText.English(c.ToString()),
+                SpanKind.Symbol when half[i] || c == '/' && !slashAfterKana => ComposedText.English(c.ToString()),
                 SpanKind.Symbol => ComposedText.Of(SpanKind.Japanese, SymbolForms.Japanese(c, style, closing[i]).ToString()),
                 // 半角にした記号の間の句読点 ("Go Through, ok") は、打った , . のまま。ほかの記号 (Go！) も打った半角にする
                 SpanKind.Punctuation when half[i] => ComposedText.English(c == '、' ? "," : "."),

@@ -28,9 +28,9 @@ internal static class LiveConversion
         return wait || !env.LateResults ? ConvertLive(text, env, kana, before) : Shown(text, env, kana, before);
     }
 
-    /// <summary>変換エンジンに頼まない読みの文節。続けて打った記号 (///・...) だけを変換し、ほかはかなのまま。</summary>
+    /// <summary>変換エンジンに頼まない読みの文節。続けて打った記号 (&lt;&lt;・...) だけを変換し、ほかはかなのまま。</summary>
     private static List<TypingClause.Japanese> Unconverted(CompositionTextState text, ConversionEnv env, string kana, string before) =>
-        [.. RepeatedMarks.Split(kana).SelectMany(IEnumerable<TypingClause.Japanese> (part) => RepeatedMarks.Is(part) ? ConvertLive(text, env, part, before) : [new TypingClause.Kana(part)])];
+        [.. RepeatedMarks.Split(kana, text.Options.Ligatures).SelectMany(IEnumerable<TypingClause.Japanese> (part) => RepeatedMarks.Is(part) ? ConvertLive(text, env, part, before) : [new TypingClause.Kana(part)])];
 
     private static List<TypingClause.Converted> ConvertLive(CompositionTextState text, ConversionEnv env, string kana, string before)
     {

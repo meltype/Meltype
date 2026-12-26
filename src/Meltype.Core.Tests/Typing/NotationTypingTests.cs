@@ -1208,7 +1208,7 @@ public static class NotationTypingTests
         // 中点を並べたいときは Space の候補で選ぶ (打った / の数だけ中点にする)
         foreach (var (typed, dots) in new[] { ("///", "・・・"), ("////", "・・・・") })
         {
-            var k = new Keyboard(live: true);
+            var k = new Keyboard(live: true) { Ligatures = LigatureStyle.Japanese };
             k.Host.Document = "それで";
             k.Type(typed);
             Assert.Equal(new string('…', (typed.Length + 2) / 3), k.Showing);
@@ -1226,8 +1226,8 @@ public static class NotationTypingTests
     [Fact]
     public static void RepeatedMarks_AfterEnglishAndNumbers()
     {
-        // 英語の後ろでも、かなの後ろと同じく変換するときに ... … にする。数字の後ろは、ライブ変換が OFF でも打ったまま
-        foreach (var (typed, shown, converted) in new[] { ("github///", "GitHub///", "GitHub…"), ("github...", "GitHub。。。", "GitHub..."), ("wow...", "wow。。。", "wow..."), ("github,,,", "GitHub、、、", "GitHub,,,"), ("3...", "3...", "3..."), ("3,,,", "3,,,", "3,,,"), ("file:///", "file:///", "file:///") })
+        // 英語の後ろでも、かなの後ろと同じく変換するときに ... にする。数字の後ろは、ライブ変換が OFF でも打ったまま
+        foreach (var (typed, shown, converted) in new[] { ("github...", "GitHub。。。", "GitHub..."), ("wow...", "wow。。。", "wow..."), ("github,,,", "GitHub、、、", "GitHub,,,"), ("3...", "3...", "3..."), ("3,,,", "3,,,", "3,,,"), ("file:///", "file:///", "file:///") })
         {
             var off = new Keyboard();
             off.Type(typed + "\n");
@@ -1236,9 +1236,6 @@ public static class NotationTypingTests
             live.Type(typed + "\n");
             Assert.Equal(converted, live.Host.Document, typed);
         }
-        var space = new Keyboard();
-        space.Type("github/// ");
-        Assert.Equal("GitHub…", space.Showing);
         // 英文の続きの , . は、続けて打っても半角のまま
         var sentence = new Keyboard();
         sentence.Host.Document = "I like ";
@@ -1253,7 +1250,7 @@ public static class NotationTypingTests
         var expected = new[] { (3, "…"), (4, "……"), (6, "……"), (7, "………") };
         foreach (var (count, ellipsis) in expected)
         {
-            var k = new Keyboard();
+            var k = new Keyboard { Ligatures = LigatureStyle.Japanese };
             k.Type("naruhodo" + new string('/', count) + " \n");
             Assert.Equal("なるほど" + ellipsis, k.Host.Document, $"/ を {count} 個");
         }

@@ -216,6 +216,7 @@ internal static class TypingHarness
         public bool AlphanumericKeyStartsAsTyped { get => Settings.AlphanumericKeyStartsAsTyped; set => Settings.AlphanumericKeyStartsAsTyped = value; }
         /// <summary>設定「記号の形」。<c>new Keyboard { Symbols = { ["()"] = "（）" } }</c> のように足す。</summary>
         public Dictionary<string, string> Symbols => Settings.Symbols;
+        public Meltype.Config.LigatureStyle Ligatures { get => Settings.Ligatures; set => Settings.Ligatures = value; }
         public bool EscStepsBack { get => Settings.EscStepsBack; set => Settings.EscStepsBack = value; }
         public bool EscRevertsSelectedClause { get => Settings.EscRevertsSelectedClause; set => Settings.EscRevertsSelectedClause = value; }
         public bool FunctionKeysAffectSelectedClause { get => Settings.FunctionKeysAffectSelectedClause; set => Settings.FunctionKeysAffectSelectedClause = value; }
