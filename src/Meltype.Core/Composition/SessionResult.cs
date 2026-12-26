@@ -84,7 +84,7 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
         for (var i = 0; i < items.Count; i++)
         {
             if (i > 0) builder.Append(',');
-            AppendNullable(builder, predictions ? null : view.Notes?[i].ToDisplayText());
+            AppendNullable(builder, predictions ? null : view.Notes?[i].Text);
         }
         builder.Append("],\"colors\":[");
         for (var i = 0; i < items.Count; i++)

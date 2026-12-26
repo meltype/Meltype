@@ -522,6 +522,20 @@ internal static class MeltypeTheme
                 new Setter(TextBlock.FontSizeProperty, 13.0),
             },
         };
+        // 説明の中の記号。細かい形 (≤ と ≦、… と ⋯) を見分けられる大きさにする
+        yield return new Style(x => x.Is<TextBlock>().Class("hint").Class("symbol"))
+        {
+            Setters = { new Setter(TextBlock.FontSizeProperty, 16.0) },
+        };
+        // 説明の中の、今の設定に当たる列
+        yield return new Style(x => x.Is<TextBlock>().Class("hint").Class("chosen"))
+        {
+            Setters =
+            {
+                new Setter(TextBlock.ForegroundProperty, Brush("MeltInk")),
+                new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold),
+            },
+        };
         yield return new Style(x => x.Is<TextBlock>().Class("error"))
         {
             Setters = { new Setter(TextBlock.ForegroundProperty, Brush("MeltErrorInk")) },

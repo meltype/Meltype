@@ -3,26 +3,12 @@
 
 namespace Meltype.Dictionary;
 
-/// <summary>候補に付ける注記の種類。</summary>
-public enum CandidateNote
+/// <summary>候補の横に出す注記。Text は出す文字 (注記が無ければ null)。</summary>
+public sealed record CandidateNote(string? Text)
 {
-    None,
-    HalfWidth,
-    FullWidth,
-    Translation,
-    Zenzai,
-}
-
-public static class CandidateNoteExtensions
-{
-    /// <summary>注記を表示用の文字列へ変換する。None は null を返す。</summary>
-    public static string? ToDisplayText(this CandidateNote note) => note switch
-    {
-        CandidateNote.None => null,
-        CandidateNote.HalfWidth => "半角",
-        CandidateNote.FullWidth => "全角",
-        CandidateNote.Translation => "英訳",
-        CandidateNote.Zenzai => "Zenzai",
-        _ => throw new ArgumentOutOfRangeException(nameof(note), note, "候補の注記が不正です。"),
-    };
+    public static readonly CandidateNote None = new((string?)null);
+    public static readonly CandidateNote HalfWidth = new("半角");
+    public static readonly CandidateNote FullWidth = new("全角");
+    public static readonly CandidateNote Translation = new("英訳");
+    public static readonly CandidateNote Zenzai = new("Zenzai");
 }

@@ -110,6 +110,11 @@ class Settings(private val context: Context) {
         get() = core.string(CoreConfig.SLASH) ?: CoreConfig.SLASH_SLASH
         set(value) { core.set(CoreConfig.SLASH, value) }
 
+    /** 続けて打った記号を 1 つの記号にする分野（Core の設定 Ligatures。config.json に書く）。 */
+    var ligatureStyle: String
+        get() = core.string(CoreConfig.LIGATURES) ?: CoreConfig.LIGATURES_OFF
+        set(value) { core.set(CoreConfig.LIGATURES, value) }
+
     /** z + 記号・hjkl で記号・矢印を入れるか（Core の設定 ZSymbols。config.json に書く）。 */
     var zSymbolsEnabled: Boolean
         get() = core.boolean(CoreConfig.Z_SYMBOLS) ?: Z_SYMBOLS_DEFAULT

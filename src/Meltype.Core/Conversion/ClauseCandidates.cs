@@ -186,7 +186,7 @@ internal static class ClauseCandidates
     /// 候補 candidate の幅の注記: candidate と幅だけが違う候補があるとき (# と ＃、、 と ､、「選択」 と ｢選択｣ は見分けにくい)。
     /// </summary>
     public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate) =>
-        candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None);
+        candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None, CandidateNote.None);
 
     /// <summary>
     /// candidate と other が同じ位置の字の幅だけで違うとき、candidate の幅 (全角・半角)。

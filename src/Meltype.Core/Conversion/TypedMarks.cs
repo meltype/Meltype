@@ -49,7 +49,7 @@ internal static class TypedMarks
         var (start, end) = (i, i + 1);
         while (start > 0 && IsMark(units[start - 1])) start--;
         while (end < units.Count && IsMark(units[end])) end++;
-        // 3 つ以上続けて打った , . は、並び全体を同じ役割にする。句読点にした並びは、変換するときに ... にする (RepeatedMarks)。
+        // 3 つ以上続けて打った , . は、並び全体を同じ役割にする。句読点にした並びは、変換するときに RepeatedMarks が形を決める。
         // 数字の後ろの , も打ったまま: 数字だけの入力 (3,,,) は変換を通らず、後から ,,, にできない
         if (end - start >= 3)
             return start > 0 && units[start - 1].Raw is [var digit] && char.IsAsciiDigit(digit) ? MarkRole.Number : MarkRole.Punctuation;

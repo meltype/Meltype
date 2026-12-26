@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Config;
 using Meltype.Conversion;
 using Meltype.Dictionary;
 using Meltype.Notation;
@@ -10,21 +11,23 @@ namespace Meltype.Composition;
 /// <summary>変換中の表示: 文節・候補の一覧・候補の注記と意味。</summary>
 internal static class ConvertingPresentation
 {
-    /// <summary>選んでいる候補の意味: 日本語の意味 (ウィクショナリー)、無ければ英訳 (JMdict)。</summary>
+    /// <summary>選んでいる候補の意味: 続けて打った記号の字 (設定「記号の合成」) の使う場面、日本語の意味 (ウィクショナリー)、無ければ英訳 (JMdict)。</summary>
     private static string? CandidateMeaning(CompositionEnv env, ChosenClause clause) =>
-        env.Services.Meanings?.Lookup(clause.Text, clause.IsEnglish ? null : clause.Reading) ?? env.Services.Translations?.Meaning(clause.Text);
+        (Ligatures.Is(clause.Reading) ? SymbolName.Of(clause.Text)?.Description : null) ?? env.Services.Meanings?.Lookup(clause.Text, clause.IsEnglish ? null : clause.Reading) ?? env.Services.Translations?.Meaning(clause.Text);
 
     /// <summary>
-    /// 候補の右に小さく出す注記: Zenzai の答え、英訳 (complex)、半角 / 全角 (同じ記号・英数字の半角と全角が両方候補にあるとき。# と ＃ は見分けにくい)。
+    /// 候補の右に小さく出す注記: Zenzai の答え、英訳 (complex)、半角 / 全角 (同じ記号・英数字の半角と全角が両方候補にあるとき。# と ＃ は見分けにくい)、続けて打った記号の字の名前か文字コード。
     /// 注記が 1 つも無ければ null。
     /// </summary>
     private static List<CandidateNote>? CandidateNotes(ChosenClause clause)
     {
+        var symbols = Ligatures.Is(clause.Reading);
         var notes = clause.Candidates.Select(c =>
         {
             if (c == clause.ZenzaiText) return CandidateNote.Zenzai;
             if (clause.Translations.Contains(c)) return CandidateNote.Translation;
-            return ClauseCandidates.WidthNote(clause.Candidates, c);
+            var width = ClauseCandidates.WidthNote(clause.Candidates, c);
+            return width == CandidateNote.None && symbols ? new CandidateNote(SymbolName.Identifier(c)) : width;
         }).ToList();
         return notes.Any(n => n != CandidateNote.None) ? notes : null;
     }

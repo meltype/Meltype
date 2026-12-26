@@ -3,6 +3,7 @@
 
 using System.Collections.Frozen;
 using System.Text;
+using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Notation;
@@ -48,7 +49,43 @@ internal static class TextSegments
             result = [.. result.Select(s => Fixes(s) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
             reasons.Add(_ => "設定「記号の形」で形を決めた記号を日本語に");
         }
+        if (text.Ligatures != LigatureStyle.Off && LigaturesInEnglish(result, text.Ligatures) is { } split)
+        {
+            result = split;
+            reasons.Add(_ => "設定「記号の合成」で字が変わる記号を日本語に");
+        }
         return result;
+    }
+
+    /// <summary>
+    /// 英単語に続けて打った記号 (wow--great の --。1 文字ずつの英語の区間) のうち、設定「記号の合成」で字が変わるものを、変換を通す日本語の区間にする。無ければ null。
+    /// </summary>
+    private static List<CompositionSegment>? LigaturesInEnglish(IReadOnlyList<CompositionSegment> segments, LigatureStyle style)
+    {
+        static bool IsSymbol(CompositionSegment s) => s is { IsEnglish: true, IsProtected: false, Raw: [var c] } && !char.IsAsciiLetterOrDigit(c);
+        var result = new List<CompositionSegment>();
+        var changed = false;
+        for (var i = 0; i < segments.Count;)
+        {
+            var end = i;
+            while (end < segments.Count && IsSymbol(segments[end])) end++;
+            if (end == i)
+            {
+                result.Add(segments[i++]);
+                continue;
+            }
+            foreach (var part in Ligatures.Split(string.Concat(segments.Skip(i).Take(end - i).Select(s => s.Raw)), style))
+            {
+                if (Ligatures.Form(part, style) is not null)
+                {
+                    result.Add(new CompositionSegment(false, part, part));
+                    changed = true;
+                }
+                else result.AddRange(segments.Skip(i).Take(part.Length));
+                i += part.Length;
+            }
+        }
+        return changed ? result : null;
     }
 
     /// <summary>
@@ -77,7 +114,7 @@ internal static class TextSegments
             .Append(context.PrecedingEnglish switch { true => 'E', false => 'J', null => '-' })
             .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
             .Append(context.PrecedingEnglishSentence ? 'S' : '-').Append(context.EndsWithEnglishAndSpace ? 'P' : '-')
-            .Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key)
+            .Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key).Append(text.Ligatures)
             .Append(text.EffectiveManual ? 'M' : '-').Append(':').Append(env.LearnedLanguages?.Version ?? -1);
         return key.ToString();
     }
