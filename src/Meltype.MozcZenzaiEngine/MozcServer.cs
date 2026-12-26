@@ -105,6 +105,25 @@ public sealed partial class MozcServer(string serverPath, string profileDirector
         });
     }
 
+    public bool HasSentences => true;
+
+    /// <summary>
+    /// パッチで足した命令 CONVERT_SENTENCES を送る。セッションを使わないので、やり取りは 1 回。
+    /// 命令が失敗した (読みを変換できない・パッチの前の mozc_server が命令を知らない) ときは空にする。答えないときだけ null (Mozc を起動し直す)。
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<(string Reading, string Text)>>? Sentences(string reading, int max)
+    {
+        if (!IsConvertible(reading)) return [];
+        if (_server is not { } server) return null;
+        if (Call(server.Key, new Input { Type = Input.Types.CommandType.ConvertSentences, SentencesKey = reading, MaxSentences = max }) is not { } output)
+        {
+            Diagnostics.Log.Warn($"Mozc が応答しませんでした ({Input.Types.CommandType.ConvertSentences})。");
+            return null;
+        }
+        if (output.ErrorCode != Output.Types.ErrorCode.SessionSuccess) return [];
+        return [.. output.SentenceCandidates.Select(sentence => (IReadOnlyList<(string, string)>)[.. sentence.Segment.Select(s => (s.Key, s.Value))])];
+    }
+
     /// <summary>
     /// 半角の数字は 1 字ずつ読む (2026年 → にぜろにろくねん) ので、全角にして渡し (２０２６年 → ２０２６ねん)、読みの数字は半角に戻す。
     /// </summary>

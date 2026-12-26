@@ -56,7 +56,7 @@ public static class ClauseResizeTests
     {
         var k = new Keyboard();
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Left);
         Assert.Equal("単位|をとる", string.Join("|", k.Host.View!.Clauses!), "Shift+← で文節を 1 文字縮め、残りは次の文節へ");
@@ -71,6 +71,7 @@ public static class ClauseResizeTests
     {
         var k = new Keyboard();
         k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Right);
         ShiftArrow(k, VirtualKeys.Left);
         ShiftArrow(k, VirtualKeys.Left);
         ShiftArrow(k, VirtualKeys.Left);
@@ -85,7 +86,7 @@ public static class ClauseResizeTests
         // 区切りを変えた文節も、新しい読みで変換エンジンの候補の一覧を取り直す。
         var k = new Keyboard(moreCandidates: r => [r + "★"]);
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         Assert.True(k.Host.View!.Candidates.Contains("たんいを★"), string.Join(",", k.Host.View.Candidates));
         k.Press(VirtualKeys.Right);
         Assert.True(k.Host.View.Candidates.Contains("とる★"), string.Join(",", k.Host.View.Candidates));
@@ -113,7 +114,7 @@ public static class ClauseResizeTests
         using var mozc = FakeMozc.Converter(fake);
         var k = new Keyboard(converter: mozc);
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         Assert.Equal("単位を|取る", string.Join("|", k.Host.View!.Clauses!));
         ShiftArrow(k, VirtualKeys.Left);
         Assert.True(k.Host.View.Candidates.Contains("担意"), "縮めた たんい: " + string.Join(",", k.Host.View.Candidates));
@@ -137,7 +138,7 @@ public static class ClauseResizeTests
         // 日本語の文節を読み直したときも、打ったままの英字の候補を足す (たんいを を縮めた たんい の文節に tanni・ｔａｎｎｉ)
         var japanese = new Keyboard();
         japanese.Type("tanniwotoru ");
-        japanese.Press(VirtualKeys.Left);
+        japanese.Press(VirtualKeys.Right);
         japanese.TypeKeys((VirtualKeys.Left, true));
         Assert.True(japanese.Host.View!.Candidates.Contains("tanni") && japanese.Host.View.Candidates.Contains("ｔａｎｎｉ"), string.Join(",", japanese.Host.View.Candidates));
     }
@@ -214,6 +215,7 @@ public static class ClauseResizeTests
         var k = new Keyboard();
         k.Type("pondaki ");
         Assert.Equal("pondあき", k.Host.View!.Candidates[0]);
+        k.Press(VirtualKeys.Right);
         k.TypeKeys((VirtualKeys.Left, true));
         Assert.Equal("ぽん|だき", string.Join("|", k.Host.View.Clauses!), "縮める");
         k.TypeKeys((VirtualKeys.Right, true));
@@ -223,6 +225,7 @@ public static class ClauseResizeTests
 
         k = new Keyboard();
         k.Type("pondaki ");
+        k.Press(VirtualKeys.Right);
         k.TypeKeys((VirtualKeys.Right, true));
         Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
     }
@@ -324,13 +327,14 @@ public static class ClauseResizeTests
     [Fact]
     public static void ShiftArrowResizesSelectedAlternative()
     {
-        // Shift + ← → も、選んでいる案の文節に分けてから区切りを動かす
+        // 文全体の文節を選んでいる間は、Shift + ← → で区切りを動かさない。← → で選んでいる案の文節に分けてから動かす
         var k = new Keyboard();
         k.Type("botto ");
         while (string.Concat(k.Host.View!.Clauses!) != "ぼっと") k.Type(" ");
-        k.Key(VirtualKeys.LShift);
+        ShiftArrow(k, VirtualKeys.Left);
+        Assert.Equal("ぼっと", string.Join("|", k.Host.View!.Clauses!), "文全体の文節のまま");
         k.Press(VirtualKeys.Left);
-        k.Key(VirtualKeys.LShift, up: true);
+        ShiftArrow(k, VirtualKeys.Left);
         Assert.Equal("ぼっ|と", string.Join("|", k.Host.View!.Clauses!));
     }
 }

@@ -100,7 +100,7 @@ public static class ConvertingKeysTests
     {
         var k = new Keyboard();
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         var first = k.Host.View!.Candidates;
         k.Press('2');
         var view = k.Host.View!;
@@ -160,33 +160,31 @@ public static class ConvertingKeysTests
         Assert.Equal("日本語をかく", k.Host.Output.Single());
     }
     [Fact]
-    public static void ConversionStartsAtTheFirstOrLastClause()
+    public static void ConversionStartsAtTheFirstClause()
     {
-        foreach (var last in new[] { false, true })
-            foreach (var key in new[] { "space", "shift-space", "tab", "convert", "down", "left", "right" })
+        foreach (var key in new[] { "space", "shift-space", "tab", "convert", "down", "left", "right" })
+        {
+            var converter = new SplitConverter(new Dictionary<string, ConversionClause[]>
             {
-                var converter = new SplitConverter(new Dictionary<string, ConversionClause[]>
-                {
-                    ["きょうはてんきがいいから"] = [new("きょうは", "今日は"), new("てんきが", "天気が"), new("いいから", "いいから")],
-                });
-                var k = new Keyboard(converter: converter, tabConversion: true) { ConversionStartsAtLastClause = last };
-                k.Type("kyouhatenkigaiikara");
-                if (key == "shift-space") k.Key(VirtualKeys.LShift);
-                k.Press(key switch
-                {
-                    "tab" => VirtualKeys.Tab,
-                    "convert" => VirtualKeys.Convert,
-                    "down" => VirtualKeys.Down,
-                    "left" => VirtualKeys.Left,
-                    "right" => VirtualKeys.Right,
-                    _ => VirtualKeys.Space,
-                });
-                if (key == "shift-space") k.Key(VirtualKeys.LShift, up: true);
-                var view = k.Host.View!;
-                Assert.Equal("今日は|天気が|いいから", string.Join("|", view.Clauses!), $"{key} {last}");
-                var expected = key switch { "left" => 2, "right" => 0, _ => last ? 2 : 0 };
-                Assert.Equal(expected, view.SelectedClause, $"{key} {last}");
-            }
+                ["きょうはてんきがいいから"] = [new("きょうは", "今日は"), new("てんきが", "天気が"), new("いいから", "いいから")],
+            });
+            var k = new Keyboard(converter: converter, tabConversion: true);
+            k.Type("kyouhatenkigaiikara");
+            if (key == "shift-space") k.Key(VirtualKeys.LShift);
+            k.Press(key switch
+            {
+                "tab" => VirtualKeys.Tab,
+                "convert" => VirtualKeys.Convert,
+                "down" => VirtualKeys.Down,
+                "left" => VirtualKeys.Left,
+                "right" => VirtualKeys.Right,
+                _ => VirtualKeys.Space,
+            });
+            if (key == "shift-space") k.Key(VirtualKeys.LShift, up: true);
+            var view = k.Host.View!;
+            Assert.Equal("今日は|天気が|いいから", string.Join("|", view.Clauses!), key);
+            Assert.Equal(key == "left" ? 2 : 0, view.SelectedClause, key);
+        }
     }
     [Fact]
     public static void Arrows_BeforeSpace_EnterClauseSelection()
@@ -301,7 +299,7 @@ public static class ConvertingKeysTests
     {
         var k = new Keyboard { EscRevertsSelectedClause = true };
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         Assert.Equal("単位を取る", string.Concat(k.Host.View!.Clauses!), "文節に分かれて変換");
         k.Press(VirtualKeys.Escape);
         Assert.True(k.Host.View!.Converting, "変換は続く");
@@ -316,7 +314,7 @@ public static class ConvertingKeysTests
     {
         var k = new Keyboard { PartialCommit = true };
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Right);
         Assert.Equal("単位を取る", string.Concat(k.Host.View!.Clauses!));
         k.Host.PhysicalShift = true;
         k.Key(VirtualKeys.LShift);

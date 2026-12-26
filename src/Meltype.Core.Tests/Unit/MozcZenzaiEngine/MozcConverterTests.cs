@@ -92,6 +92,35 @@ public static class MozcConverterTests
         Assert.Equal("かんじ", hybrid.Reading("漢字"));
     }
 
+    [Fact]
+    public static void Service_Sentences_AsksOnceAndKeepsTheAnswer()
+    {
+        var helper = new FakeMozc(FakeMozc.Answer, sentences: _ => "きょうは\x1f今日は\x1eいい\x1fいい\x1cきょうは\x1f京は\x1eいい\x1fいい");
+        using var mozc = new MozcConverter(helper);
+        using var service = new ConversionService(mozc);
+        Assert.Equal("今日は|いい,京は|いい", Join(service.Sentences("きょうはいい", wait: true)));
+        Assert.Equal("今日は|いい,京は|いい", Join(service.Sentences("きょうはいい", wait: true)));
+        Assert.Equal(1, helper.Requests.Count(r => r.StartsWith("S\t", StringComparison.Ordinal)));
+
+        // ユーザー辞書が変われば答えも変わるので、控えを使わない
+        service.SetUserDictionary([("めるたいぷ", "Meltype", "名詞")]);
+        service.Sentences("きょうはいい", wait: true);
+        Assert.Equal(2, helper.Requests.Count(r => r.StartsWith("S\t", StringComparison.Ordinal)));
+
+        static string Join(IReadOnlyList<IReadOnlyList<ConversionClause>>? sentences) =>
+            string.Join(",", sentences!.Select(s => string.Join("|", s.Select(c => c.Text))));
+    }
+
+    [Fact]
+    public static void Mozc_WithoutSentences_DoesNotAsk()
+    {
+        // Android の Mozc (コールバックで答える) は文全体の候補を返さない
+        var helper = new FakeMozc(FakeMozc.Answer);
+        using var mozc = new MozcConverter(helper);
+        Assert.True(!mozc.HasSentences);
+        Assert.True(mozc.Sentences("きょうはいい", 5) is null);
+        Assert.DoesNotContain(helper.Requests, r => r.StartsWith("S\t", StringComparison.Ordinal));
+    }
 
     [Fact]
     public static void Service_CachedOnly_DoesNotAskTheEngine()

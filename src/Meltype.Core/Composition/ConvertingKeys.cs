@@ -38,8 +38,8 @@ internal static class ConvertingKeys
             PreviousCandidate = _ => Move(CandidateChoice.NextCandidate(input, conversion, env, -1)),
             NextPage = _ => Move(CandidateChoice.NextCandidatePage(input, conversion, env, +1)),
             PreviousPage = _ => Move(CandidateChoice.NextCandidatePage(input, conversion, env, -1)),
-            NextClause = _ => Move(SelectClause(conversion, +1)),
-            PreviousClause = _ => Move(SelectClause(conversion, -1)),
+            NextClause = _ => Move(SelectClause(input, conversion, env, +1)),
+            PreviousClause = _ => Move(SelectClause(input, conversion, env, -1)),
             ExtendClause = _ => Move(ClauseResize.Resize(input, conversion, env, +1)),
             ShrinkClause = _ => Move(ClauseResize.Resize(input, conversion, env, -1)),
             Commit = _ =>
@@ -65,12 +65,20 @@ internal static class ConvertingKeys
         });
     }
 
-    /// <summary>文全体の文節は文節に分けてから、step だけ隣の文節を選ぶ (端では止まる)。</summary>
-    private static Conversion SelectClause(Conversion conversion, int step)
+    /// <summary>
+    /// step だけ隣の文節を選ぶ (端では止まる)。文全体の文節は、選んでいる文の文節に分けて、→ なら先頭、← なら最後の文節を選ぶ
+    /// (文全体を選んでいる間は、どの文節も選んでいない)。
+    /// </summary>
+    private static Conversion SelectClause(CompositionInput input, Conversion conversion, CompositionEnv env, int step)
     {
-        var split = ConversionStart.SplitWholeSentence(conversion);
-        return split.WithSelected(Math.Clamp(split.Selected + step, 0, split.Clauses.Count - 1));
+        if (conversion.Clauses is not [Clause.Whole]) return conversion.WithSelected(Math.Clamp(conversion.Selected + step, 0, conversion.Clauses.Count - 1));
+        var split = SplitIntoClauses(input, conversion, env);
+        return split.WithSelected(step > 0 ? 0 : split.Clauses.Count - 1);
     }
+
+    /// <summary>文全体の文節を、文節ごとに候補を選び直せる文節に分ける (<see cref="ConversionStart.SplitWholeSentence"/>・<see cref="ClauseResize.ExpandSentenceClauses"/>)。</summary>
+    private static Conversion SplitIntoClauses(CompositionInput input, Conversion conversion, CompositionEnv env) =>
+        ClauseResize.ExpandSentenceClauses(input, ConversionStart.SplitWholeSentence(conversion), env);
 
     /// <summary>設定「変換中の F6〜F10 は選んだ文節だけに効かせる」。書き換えた文節 (敬語) は、候補で元の文字に戻すか書き換えたまま確定するだけで、形を変えない。</summary>
     private static bool FunctionKey(CompositionState state, CompositionScene.Converting scene, DisplayMode mode)
@@ -137,12 +145,12 @@ internal static class ConvertingKeys
     internal static void EnterClauseSelection(CompositionState state, CompositionInput input, CompositionEnv env, int vk, bool shift)
     {
         if (ConversionStart.StartConversion(state, input, env) is not { } scene) return;
-        var conversion = ConversionStart.SplitWholeSentence(scene.Conversion);
+        var conversion = SplitIntoClauses(input, scene.Conversion, env);
         conversion = conversion.WithSelected(vk switch
         {
             VirtualKeys.Left => conversion.Clauses.Count - 1,
             VirtualKeys.Right => 0,
-            _ => Sentences.InitialClause(env, conversion.Clauses),
+            _ => Sentences.InitialClause(conversion.Clauses),
         });
         if (shift && vk is VirtualKeys.Left or VirtualKeys.Right) conversion = ClauseResize.Resize(input, conversion, env, vk == VirtualKeys.Left ? -1 : +1);
         else if (vk == VirtualKeys.Up) conversion = CandidateChoice.NextCandidate(scene.Input, conversion, env, -1);

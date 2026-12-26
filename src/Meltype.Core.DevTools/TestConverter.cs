@@ -19,6 +19,14 @@ internal abstract class TestConverter : IConversionEngine
 
     public virtual IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => null;
 
+    /// <summary>文全体の候補 (よい順)。返すなら <see cref="HasSentences"/> も true にする。</summary>
+    public virtual IReadOnlyList<IReadOnlyList<ConversionClause>>? SentencesOf(string hiragana) => null;
+
+    public virtual bool HasSentences => false;
+
+    Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> IConversionEngine.SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+        Task.FromResult<IReadOnlyList<IReadOnlyList<ConversionClause>>?>(SentencesOf(hiragana)?.Take(max).ToList());
+
     // 偽物は逆変換しない・ユーザー辞書を持たない (再変換の読みは TypingHarness の選んだ文字が持つ。SelectionReadings)
     public string? Reading(string text) => null;
 
@@ -96,6 +104,11 @@ internal sealed class SelectionReadings(IConversionEngine inner, Func<Compositio
     public string? Reading(string text) => selection() is { } selected && selected.Text == text ? selected.Reading : null;
 
     public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => inner.SetUserDictionary(words);
+
+    public bool HasSentences => inner.HasSentences;
+
+    public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+        inner.SentencesAsync(hiragana, max, cancel);
 }
 
 /// <summary>
@@ -121,6 +134,11 @@ internal sealed class MoreCandidatesConverter(IConversionEngine inner, Func<stri
     public string? Reading(string text) => inner.Reading(text);
 
     public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => inner.SetUserDictionary(words);
+
+    public bool HasSentences => inner.HasSentences;
+
+    public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+        inner.SentencesAsync(hiragana, max, cancel);
 
     private List<ConversionClause>? With(string hiragana, IReadOnlyList<ConversionClause>? answer) =>
         answer?.Select(c => more(c.Reading) is { Count: > 0 } found ? c with { Candidates = found } : c).ToList()

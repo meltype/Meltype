@@ -111,10 +111,16 @@ public static class ControlShortcutsTests
     [Fact]
     public static void AtokConversionKeys_ArrowsResizeAndDownCommitsUpToTheSelectedClause()
     {
-        // #2128: ATOK と同じく、Shift + ← で文節を移り、↓ で選んだ文節までを確定する。← は区切りを変える
+        // #2128: ATOK と同じく、Shift + ← → で文節を移り、↓ で選んだ文節までを確定する。← は区切りを変える。
+        // 文全体の文節は、Shift + → で文節に分けてから区切りを変える
         var k = new Keyboard();
         k.Settings.AtokConversionKeys = true;
         k.Type("tanniwotoru ");
+        k.Host.PhysicalShift = true;
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift, up: true);
+        k.Host.PhysicalShift = false;
         var before = string.Join("|", k.Host.View!.Clauses!);
         k.Press(VirtualKeys.Left);
         Assert.True(string.Join("|", k.Host.View!.Clauses!) != before, "← で区切りが変わる: " + before);

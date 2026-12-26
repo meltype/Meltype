@@ -9,18 +9,22 @@ namespace Meltype.MozcZenzaiEngine;
 /// C&lt;TAB&gt;前の文字列&lt;TAB&gt;読み
 ///     変換。文節ごとに「読み&lt;US&gt;候補1&lt;US&gt;候補2…」を &lt;RS&gt; でつないで返す (US = 0x1F, RS = 0x1E)。変換できなければ空行。
 ///     最初の候補がユーザー辞書の語を含むなら、その候補の頭に &lt;GS&gt; (0x1D) を付ける。
+/// S&lt;TAB&gt;読み
+///     文全体の候補 (<see cref="IMozcEngine.Sentences"/>)。文節ごとに「読み&lt;US&gt;文字」を &lt;RS&gt; でつないだ文を、&lt;FS&gt; (0x1C) でつないで返す。
+///     候補が無ければ空行。<see cref="HasSentences"/> が true のエンジンにだけ送る。
 /// R&lt;TAB&gt;文字列
 ///     逆変換。文字列の読み (ひらがな) を返す。逆変換できなければ空行。
 /// D&lt;TAB&gt;読み1&lt;US&gt;語1&lt;US&gt;品詞1&lt;RS&gt;読み2&lt;US&gt;語2&lt;US&gt;品詞2…
 ///     ユーザー辞書。語をすべて入れ替え、変換に使えるようにしてから "OK" (できなければ "NG") を返す。
 /// </code>
-/// 区切りに使う文字 (タブ・改行・US・RS) は、要求に入れる前に空白にする。
+/// 区切りに使う文字 (タブ・改行・FS・GS・RS・US) は、要求に入れる前に空白にする。
 /// </summary>
 public abstract class LineMozcEngine : IMozcEngine
 {
     private const char UnitSeparator = '\x1f';
     private const char RecordSeparator = '\x1e';
     private const char UserDictionaryMark = '\x1d';
+    private const char FileSeparator = '\x1c';
 
     /// <summary>1 行送って 1 行受け取る。答えなければ null。</summary>
     protected abstract string? Send(string line);
@@ -30,6 +34,8 @@ public abstract class LineMozcEngine : IMozcEngine
     public virtual int Launches => 1;
 
     public virtual long WorkingSet => 0;
+
+    public virtual bool HasSentences => false;
 
     public virtual bool Start() => true;
 
@@ -48,6 +54,15 @@ public abstract class LineMozcEngine : IMozcEngine
         : line.Split(RecordSeparator).Select(record => record.Split(UnitSeparator)).Select(fields =>
             (fields[0], (IReadOnlyList<string>)fields.Skip(1).Select(c => c.TrimStart(UserDictionaryMark)).ToList(), fields.Length > 1 && fields[1].StartsWith(UserDictionaryMark))).ToList();
 
+    public IReadOnlyList<IReadOnlyList<(string Reading, string Text)>>? Sentences(string reading, int max) =>
+        Send($"S\t{Field(reading)}") is not { } line ? null
+        : line.Length == 0 ? []
+        : [.. line.Split(FileSeparator).Take(max).Select(sentence => (IReadOnlyList<(string, string)>)[.. sentence.Split(RecordSeparator).Select(clause => clause.Split(UnitSeparator) switch
+        {
+            [var clauseReading, var text] => (clauseReading, text),
+            _ => throw new FormatException($"文全体の候補の文節の形が違います: {clause}"),
+        })])];
+
     public string? Reading(string text) => Send($"R\t{Field(text)}");
 
     public bool? SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) =>
@@ -56,5 +71,6 @@ public abstract class LineMozcEngine : IMozcEngine
             : null;
 
     private static string Field(string text) =>
-        text.Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ').Replace(UnitSeparator, ' ').Replace(RecordSeparator, ' ');
+        text.Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ').Replace(UnitSeparator, ' ').Replace(RecordSeparator, ' ')
+            .Replace(UserDictionaryMark, ' ').Replace(FileSeparator, ' ');
 }

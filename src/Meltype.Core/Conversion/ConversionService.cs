@@ -26,14 +26,16 @@ internal enum ConversionUse
 internal sealed class ConversionService : IDisposable
 {
     private readonly IConversionEngine _converter;
-    private readonly Answers _sentences;
-    private readonly Answers _lookups;
+    private readonly Answers<IReadOnlyList<ConversionClause>> _sentences;
+    private readonly Answers<IReadOnlyList<ConversionClause>> _lookups;
+    private readonly Answers<IReadOnlyList<IReadOnlyList<ConversionClause>>> _nBest;
 
     public ConversionService(IConversionEngine converter)
     {
         _converter = converter;
-        _sentences = new Answers(this, converter.ConvertAsync, cancelsStale: true);
-        _lookups = new Answers(this, converter.LookupAsync, cancelsStale: false);
+        _sentences = new(this, converter.ConvertAsync, cancelsStale: true);
+        _lookups = new(this, converter.LookupAsync, cancelsStale: false);
+        _nBest = new(this, (kana, _, cancel) => converter.SentencesAsync(kana, Meltype.Conversion.Sentences.MaxSentences, cancel), cancelsStale: false);
         converter.Changed += Notify;
     }
 
@@ -49,6 +51,15 @@ internal sealed class ConversionService : IDisposable
     /// </summary>
     public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, bool wait) =>
         For(use).Get(Request(kana, before), wait);
+
+    /// <summary>変換エンジンが文全体の候補を返せるか (<see cref="IConversionEngine.HasSentences"/>)。</summary>
+    public bool HasSentences => _converter.HasSentences;
+
+    /// <summary>
+    /// 読みの文全体の候補 (よい順に <see cref="Meltype.Conversion.Sentences.MaxSentences"/> まで。<see cref="IConversionEngine.SentencesAsync"/>)。
+    /// wait は <see cref="Convert"/> と同じ。前の文脈は使わない。
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<ConversionClause>>? Sentences(string kana, bool wait) => _nBest.Get(Request(kana, null), wait);
 
     /// <summary>
     /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たない。
@@ -75,11 +86,12 @@ internal sealed class ConversionService : IDisposable
         _converter.Changed -= Notify;
         _sentences.Dispose();
         _lookups.Dispose();
+        _nBest.Dispose();
     }
 
     private void Notify() => ResultReady?.Invoke();
 
-    private Answers For(ConversionUse use) => use switch
+    private Answers<IReadOnlyList<ConversionClause>> For(ConversionUse use) => use switch
     {
         ConversionUse.Sentence => _sentences,
         ConversionUse.Alternative or ConversionUse.Standalone => _lookups,
@@ -90,9 +102,10 @@ internal sealed class ConversionService : IDisposable
 
     private readonly record struct Key(string Reading, string? Before);
 
-    /// <summary>1 つの変換 (文の変換か辞書を引く変換) の控え。</summary>
+    /// <summary>1 つの変換 (文の変換・辞書を引く変換・文全体の候補) の控え。</summary>
     /// <param name="cancelsStale">前の問い合わせ (<see cref="NextRound"/>) までに頼み、まだ答えていない要求を、頼み直されなければ取り消す。</param>
-    private sealed class Answers(ConversionService owner, Func<string, string?, CancellationToken, Task<IReadOnlyList<ConversionClause>?>> convert, bool cancelsStale) : IDisposable
+    private sealed class Answers<T>(ConversionService owner, Func<string, string?, CancellationToken, Task<T?>> convert, bool cancelsStale) : IDisposable
+        where T : class
     {
         // 1 回の表示で要る要求より少ないと、答えが届くたびに作り直しても控えが足りず、再描画が終わらない
         private const int MaxCache = 512;
@@ -105,10 +118,10 @@ internal sealed class ConversionService : IDisposable
         private long _round;
 
         // Round は _gate の中で書き換える
-        private sealed class Entry(int generation, Task<IReadOnlyList<ConversionClause>?> answer, CancellationTokenSource cancel, long round)
+        private sealed class Entry(int generation, Task<T?> answer, CancellationTokenSource cancel, long round)
         {
             public int Generation { get; } = generation;
-            public Task<IReadOnlyList<ConversionClause>?> Answer { get; } = answer;
+            public Task<T?> Answer { get; } = answer;
             public CancellationTokenSource Cancel { get; } = cancel;
             public long Round { get; set; } = round;
         }
@@ -118,7 +131,7 @@ internal sealed class ConversionService : IDisposable
             lock (_gate) _round++;
         }
 
-        public IReadOnlyList<ConversionClause>? Get(Key request, bool wait)
+        public T? Get(Key request, bool wait)
         {
             if (request.Reading.Length == 0) return null;
             while (true)
@@ -133,7 +146,7 @@ internal sealed class ConversionService : IDisposable
             }
         }
 
-        public IReadOnlyList<ConversionClause>? Peek(Key request)
+        public T? Peek(Key request)
         {
             var generation = owner._converter.Generation;
             lock (_gate)
@@ -179,7 +192,7 @@ internal sealed class ConversionService : IDisposable
         }
 
         // 偽の変換エンジンが同期で投げても、ほかの失敗と同じく答えなしにする
-        private Task<IReadOnlyList<ConversionClause>?> Start(Key request, CancellationToken cancel)
+        private Task<T?> Start(Key request, CancellationToken cancel)
         {
             try
             {
@@ -187,11 +200,11 @@ internal sealed class ConversionService : IDisposable
             }
             catch (Exception ex)
             {
-                return Task.FromException<IReadOnlyList<ConversionClause>?>(ex);
+                return Task.FromException<T?>(ex);
             }
         }
 
-        private void Answered(Key request, Entry entry, Task<IReadOnlyList<ConversionClause>?> answered)
+        private void Answered(Key request, Entry entry, Task<T?> answered)
         {
             // 変換エンジンの失敗は中で null にするので、ここに来るのはコードの誤り。投げ直すと入力できなくなるので、中身 (場所) をログに書く
             if (answered.IsFaulted) Diagnostics.Log.Error($"背景の変換に失敗しました: {answered.Exception}");
@@ -206,7 +219,7 @@ internal sealed class ConversionService : IDisposable
             if (answer is not null) owner.Notify();
         }
 
-        private static IReadOnlyList<ConversionClause>? Result(Task<IReadOnlyList<ConversionClause>?> answer)
+        private static T? Result(Task<T?> answer)
         {
             try
             {

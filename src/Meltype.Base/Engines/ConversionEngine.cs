@@ -37,6 +37,19 @@ public interface IConversionEngine
     /// </summary>
     Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => ConvertAsync(hiragana, before, cancel);
 
+    /// <summary>
+    /// <see cref="SentencesAsync"/> で文全体の候補を返せるか。返せるなら、Space の変換を文全体の候補から選ぶ形にする (Meltype.Core の Sentences.Start)。
+    /// 答えが後から届いても選び方が変わらないよう、答えの有無ではなくこれで決める。
+    /// </summary>
+    bool HasSentences => false;
+
+    /// <summary>
+    /// 読み全体を変換した文の候補 (よい順に max まで。文ごとに文節の読みと文字)。前の文脈は使わない。答えない・候補が無ければ null。
+    /// cancel は <see cref="ConvertAsync"/> と同じ。
+    /// </summary>
+    Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+        Task.FromResult<IReadOnlyList<IReadOnlyList<ConversionClause>>?>(null);
+
     /// <summary>同じ要求への答えが変わりうるたびに変わる値 (ユーザー辞書を入れ替えた・Zenzai が答えられるようになった・休み始めた)。答えの控えは、この値が同じ間だけ使う。</summary>
     int Generation => 0;
 

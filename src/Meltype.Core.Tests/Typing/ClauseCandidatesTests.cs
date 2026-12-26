@@ -820,12 +820,16 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void ArrowSplitsSelectedAlternativeIntoClauses()
     {
-        // → / ← で、選んでいる案の文節に分けて、文節ごとに選び直せる
+        // → / ← で、選んでいる案の文節に分けて、文節ごとに選び直せる。→ なら先頭、← なら最後の文節を選ぶ
         var k = new Keyboard();
         k.Type("botto ");
         k.Press(VirtualKeys.Right);
         Assert.Equal("bot|と", string.Join("|", k.Host.View!.Clauses!));
-        Assert.Equal(1, k.Host.View.SelectedClause);
+        Assert.Equal(0, k.Host.View.SelectedClause);
+        var l = new Keyboard();
+        l.Type("botto ");
+        l.Press(VirtualKeys.Left);
+        Assert.Equal(1, l.Host.View!.SelectedClause);
 
         var j = new Keyboard();
         j.Type("botto ");
