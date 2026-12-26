@@ -274,7 +274,15 @@ internal static class TypingHarness
         /// <summary>補助辞書。ユーザーの candidates.txt の語は <see cref="CandidateDictionary.Add"/> で足す。</summary>
         public CandidateDictionary Candidates { get; } = CandidateDictionary.Load(null);
 
-        public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IConversionEngine? converter = null,
+        /// <summary>変換エンジンの答え・候補を選び直した変換の記録 (変換エンジンが覚える)。</summary>
+        public ConversionHistory History { get; }
+
+        /// <summary>Meltype が足した候補 (ユーティリティ変換・補助辞書の語・打ったまま残した記号) を選び直した変換の記録。</summary>
+        public ConversionHistory AddedHistory { get; }
+
+        /// <param name="history">変換エンジンの学習 (<see cref="History"/>)。</param>
+        /// <param name="added">Meltype の学習 (<see cref="AddedHistory"/>)。</param>
+        public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, ConversionHistory? added = null, IConversionEngine? converter = null,
             Func<string, IReadOnlyList<string>>? moreCandidates = null, UserDictionary? userDictionary = null, LanguageMemory? languages = null,
             TranslationDictionary? translations = null, ChoiceCounts? translationHistory = null, ChoiceCounts? utilityFormats = null, Predictor? predictor = null,
             Func<DateTime>? now = null, Meltype.Config.TypedKeysStyle typedKeys = Meltype.Config.TypedKeysStyle.Off, bool tabConversion = false, bool englishNamePredictions = false,
@@ -294,8 +302,7 @@ internal static class TypingHarness
             var services = new CompositionServices
             {
                 Candidates = Candidates,
-                ContextRules = ContextRules.Load(null),
-                History = history ?? new ConversionHistory(null),
+                History = AddedHistory = added ?? new ConversionHistory(null),
                 UserDictionary = userDictionary,
                 Misspellings = MisspellingDictionary.Load(null),
                 Languages = languages,
@@ -308,7 +315,9 @@ internal static class TypingHarness
                 Now = now ?? (() => DateTime.Now),
             };
             MeltypeRuntime.Connect(detector, services);
-            var engine = new SelectionReadings(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates), () => Host.Selection);
+            History = history ?? new ConversionHistory(null);
+            var engine = Correcting(new SelectionReadings(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates), () => Host.Selection),
+                History, () => Settings.LearningEnabled);
             _ime = new ImeHost(this, new SessionParts(detector, conversion ?? new ConversionService(engine), services)
             {
                 NowPlaying = () => Host.NowPlaying,
@@ -460,8 +469,20 @@ internal static class TypingHarness
         k.Host.PhysicalShift = false;
     }
     /// <summary>文脈の手がかり辞書を、変換エンジンがかなのまま返した文節に使う (残りの前の部分は先頭部分の読みのまま)。</summary>
-    internal static string? ChooseKana(ContextRules rules, string reading, string surrounding) =>
+    internal static string? ChooseKana(MozcZenzaiEngine.ContextRules rules, string reading, string surrounding) =>
         rules.Choose(reading, surrounding, reading);
+
+    /// <summary>同梱の文脈の手がかり辞書。</summary>
+    internal static MozcZenzaiEngine.ContextRules BuiltInContextRules => LoadedContextRules.Value;
+
+    private static readonly Lazy<MozcZenzaiEngine.ContextRules> LoadedContextRules = new(() => new(ContextDictionary.Lines(null)));
+
+    /// <summary>
+    /// 製品と同じく、変換エンジン converter の答えを文脈の手がかり辞書・変換エンジンの学習 history・既知の誤変換で直す変換エンジン (<see cref="MeltypeRuntime.Correcting"/>)。
+    /// learning は設定「学習する」。
+    /// </summary>
+    internal static IConversionEngine Correcting(IConversionEngine converter, ConversionHistory? history = null, Func<bool>? learning = null) =>
+        new MozcZenzaiEngine.CorrectingConverter(converter, history ?? new ConversionHistory(null), BuiltInContextRules, learning ?? (() => true));
     /// <summary>
     /// 読みの記号を別の文字にして返す変換エンジン (？ → ? や 「 → ［ を覚えた Mozc、？ を ? にする Zenzai の代わり)。
     /// split なら記号を 1 つずつの文節に区切り、そうでなければ読み全体を 1 つの文節で返す。

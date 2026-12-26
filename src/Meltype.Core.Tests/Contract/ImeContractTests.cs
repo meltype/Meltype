@@ -42,7 +42,10 @@ public static class ImeContractTests
         private ConversionService? _conversion;
 
         /// <summary>変換エンジンに頼む変換サービス。答えが後から届いたら <see cref="ConversionService.ResultReady"/> で知らせる。</summary>
-        public ConversionService Conversion => _conversion ??= new ConversionService(Converter);
+        public ConversionService Conversion => _conversion ??= new ConversionService(TypingHarness.Correcting(Converter, EngineHistory, () => Settings.LearningEnabled));
+
+        /// <summary>変換エンジンの学習。</summary>
+        public ConversionHistory? EngineHistory { get; init; }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
         public bool LateResults { get; set; }
@@ -1220,6 +1223,7 @@ public static class ImeContractTests
         var translationPath = Path.Combine(directory, "translations.json");
         var languages = new LanguageMemory(languagePath, saves);
         var history = new ConversionHistory(historyPath, saves);
+        var added = new ConversionHistory(Path.Combine(directory, LearningData.AddedConversionsFile), saves);
         var phrases = new PhraseHistory(phrasePath, saves);
         phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
         saves.FlushAll();
@@ -1229,10 +1233,11 @@ public static class ImeContractTests
         var front = new Front
         {
             Converter = new MoreCandidatesConverter(converter, reading => reading == "にほんご" ? ["日本語", "日本語文"] : []),
+            EngineHistory = history,
             Services = new CompositionServices
             {
                 // 学習 OFF でも出る候補 (ユーザー辞書の語) を確定しても覚えないことを見る
-                Languages = languages, History = history, Predictor = new Predictor(phrases, () => [("にほんごでにゅうりょく", "日本語で入力")], history),
+                Languages = languages, History = added, Predictor = new Predictor(phrases, () => [("にほんごでにゅうりょく", "日本語で入力")], history, added),
                 Translations = TranslationDictionary.Parse("川\tn\triver"), TranslationHistory = translationHistory,
             }
         };

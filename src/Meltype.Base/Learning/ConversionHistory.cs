@@ -2,98 +2,14 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Meltype.Config;
 
 namespace Meltype.Learning;
 
 /// <summary>
-/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/special/contexts.txt)。
-/// 形式は 1 行に「読み 候補 : 手がかり 手がかり …」。前後の文字列に手がかりが含まれていれば、その候補を最初にする
-/// (気温 が近くにあれば あつい → 暑い、財布 なら かわ → 革)。変換エンジンだけでは文脈を読み切れない語を補う。
-/// </summary>
-internal sealed class ContextRules
-{
-    private readonly Dictionary<string, List<(string Candidate, string[] Cues)>> _rules = new(StringComparer.Ordinal);
-
-    // 語の後ろに続く助詞・助動詞・活用語尾の頭の文字 (はし|を、あつい|ので、かく|けど、せんたく|してる)。
-    // る・い・き・り などで始まる残りは語の続き (はし|る → 走る、かわ|いい、いし|き) なので補正しない。
-    private const string EndingHeads = "をがはにでともへのやかなだけよねさしすせまたてぞぜわっじば";
-
-    public int Count => _rules.Sum(r => r.Value.Count);
-
-    public static ContextRules Load(string? userDirectory)
-    {
-        var rules = new ContextRules();
-        rules.AddText(Libraries.Lexicon.DictionarySource.ReadEmbedded("contexts.txt"));
-        Config.DataFile.LoadUserText(userDirectory, "contexts.txt", "ユーザーの文脈辞書", rules.AddText);
-        return rules;
-    }
-
-    public void AddText(string text)
-    {
-        foreach (var line in Libraries.Lexicon.DictionarySource.LinesWithoutComments(text))
-        {
-            var colon = line.IndexOf(':');
-            if (colon < 0) continue;
-            var head = line[..colon].Split([' ', '\t', '　'], StringSplitOptions.RemoveEmptyEntries);
-            var cues = line[(colon + 1)..].Split([' ', '\t', '\r', '　'], StringSplitOptions.RemoveEmptyEntries);
-            if (head.Length != 2 || cues.Length == 0) continue;
-            if (!_rules.TryGetValue(head[0], out var list)) _rules[head[0]] = list = [];
-            list.Add((head[1], cues));
-        }
-    }
-
-    /// <summary>
-    /// 文節の読み (はしを) と変換エンジンの結果 (engineText: 橋を) に対して、前後の文字列 (surrounding) の手がかりに合う候補 (箸を) を返す。無ければ null。
-    /// 辞書にある最長の先頭部分で探し、残り (を) はそのまま付ける。手がかりが多く当たった規則を優先する。
-    /// 残りがあるときは、語の境界と活用を Meltype では判定せず、変換エンジンの結果で確かめる (issue #348)。
-    /// 変換エンジンの結果が「先頭部分の語 + 残りのかな」になっていて、その語が先頭部分の読みそのものか同じ規則の候補であるときだけ置き換える。
-    /// 隠して は かく の規則の候補ではないので 書くして に、変わった は かわ の規則の候補ではないので 川った に、確認 は にん で終わらないので 書くにん にしない。
-    /// </summary>
-    public string? Choose(string reading, string surrounding, string engineText)
-    {
-        if (surrounding.Length == 0) return null;
-        for (var length = reading.Length; length >= 1; length--)
-        {
-            var head = reading[..length];
-            if (!_rules.TryGetValue(head, out var list)) continue;
-            var ending = reading[length..];
-            if (ending.Length > 0)
-            {
-                if (!EndingHeads.Contains(ending[0]) || !engineText.EndsWith(ending, StringComparison.Ordinal)) return null;
-                var stem = engineText[..^ending.Length];
-                if (stem != head && !list.Any(rule => rule.Candidate == stem)) return null;
-            }
-            var best = list
-                .Select(rule => (rule.Candidate, Hits: rule.Cues.Count(cue => HasCue(surrounding, cue))))
-                .Where(r => r.Hits > 0)
-                .OrderByDescending(r => r.Hits)
-                .FirstOrDefault();
-            return best.Hits > 0 ? best.Candidate + ending : null;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// 手がかりの端が英字なら、その端は英単語の境界でだけ当てる (ph を graph・php・iphone に当てない、AC を ACCESS に当てない)。
-    /// かなや漢字の手がかりは部分一致のまま (蒸し → 蒸し暑い)。
-    /// </summary>
-    private static bool HasCue(string surrounding, string cue)
-    {
-        for (var at = surrounding.IndexOf(cue, StringComparison.Ordinal); at >= 0; at = surrounding.IndexOf(cue, at + 1, StringComparison.Ordinal))
-        {
-            var end = at + cue.Length;
-            if (char.IsAsciiLetter(cue[0]) && at > 0 && char.IsAsciiLetter(surrounding[at - 1])) continue;
-            if (char.IsAsciiLetter(cue[^1]) && end < surrounding.Length && char.IsAsciiLetter(surrounding[end])) continue;
-            return true;
-        }
-        return false;
-    }
-}
-
-/// <summary>
 /// ユーザーが選び直した変換の記録 (Microsoft IME の学習と同じ)。次に同じ読みを変換したとき最初の候補にする。
-/// %LOCALAPPDATA%\Meltype\conversions.json に「文節の読み → 選んだ文字列」だけを保存する。
+/// 「文節の読み → 選んだ文字列」だけを JSON で保存する。変換エンジン (conversions.json) と Meltype.Core (Core が足した候補を選んだもの) が、それぞれ 1 つずつ持つ。
 /// </summary>
 internal sealed class ConversionHistory
 {
@@ -139,12 +55,12 @@ internal sealed class ConversionHistory
         Reload();
     }
 
-    private static Dictionary<string, Entry>? Load(string? path, Config.FileStamp stamp)
+    private static Dictionary<string, Entry>? Load(string? path, FileStamp stamp)
     {
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var read = Config.DataFile.Load(path, "変換の学習データ", content =>
         {
-            var loaded = JsonSerializer.Deserialize(content, LearningJsonContext.Default.Conversions);
+            var loaded = JsonSerializer.Deserialize(content, ConversionHistoryJsonContext.Default.Conversions);
             // 覚えない読み・日時や版から作る語 (StaleWords.IsStale) は、以前の版で覚えてしまったものも使わない。
             // 値・Text が null の読みは捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
@@ -214,6 +130,29 @@ internal sealed class ConversionHistory
             if (!_entries.Remove(reading)) return;
             Version++;
         }
+        _saver.WriteNow();
+    }
+
+    /// <summary>
+    /// 読みが moves に当たる記録を、使った日時のまま other に移す (学習データを変換エンジンと Meltype.Core に分けた版への移行)。
+    /// 先に other を保存するので、途中で終わっても記録は消えない。
+    /// </summary>
+    internal void MoveTo(ConversionHistory other, Func<string, bool> moves)
+    {
+        List<KeyValuePair<string, Entry>> moved;
+        lock (_gate)
+        {
+            moved = [.. _entries.Where(e => moves(e.Key))];
+            if (moved.Count == 0) return;
+            foreach (var entry in moved) _entries.Remove(entry.Key);
+            Version++;
+        }
+        lock (other._gate)
+        {
+            foreach (var (reading, entry) in moved) other._entries[reading] = entry;
+            other.Version++;
+        }
+        other._saver.WriteNow();
         _saver.WriteNow();
     }
 
@@ -304,7 +243,7 @@ internal sealed class ConversionHistory
                     return true;
                 }
                 string json;
-                lock (_gate) json = JsonSerializer.Serialize(_entries, LearningJsonContext.Default.Conversions);
+                lock (_gate) json = JsonSerializer.Serialize(_entries, ConversionHistoryJsonContext.Default.Conversions);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
                 _stamp.Synced();
             }
@@ -317,3 +256,6 @@ internal sealed class ConversionHistory
         }
     }
 }
+
+[JsonSerializable(typeof(Dictionary<string, ConversionHistory.Entry>), TypeInfoPropertyName = "Conversions")]
+internal sealed partial class ConversionHistoryJsonContext : JsonSerializerContext;

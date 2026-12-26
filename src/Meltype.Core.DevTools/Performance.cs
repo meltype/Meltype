@@ -53,7 +53,7 @@ internal static class Performance
         void Fresh()
         {
             conversion?.Dispose();
-            conversion = converter is null ? null : new ConversionService(converter);
+            conversion = converter is null ? null : new ConversionService(TypingHarness.Correcting(converter));
         }
 
         GC.Collect();
@@ -305,9 +305,9 @@ internal static class Performance
         }
 
         // 変換は並んで動く (文の変換と辞書を引く変換) ので、数えるのは Interlocked で
-        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Time(inner.ConvertAsync(hiragana, before, cancel));
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) => Time(inner.ConvertAsync(hiragana, before, after, cancel));
 
-        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => Time(inner.LookupAsync(hiragana, before, cancel));
+        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel) => Time(inner.LookupAsync(hiragana, before, after, cancel));
 
         public int Generation => inner.Generation;
 

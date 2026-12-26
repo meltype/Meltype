@@ -88,10 +88,11 @@ internal static class Repro
         var hasMozc = henkan.Engine is not null;
         // 学習データは、手順で覚えたものをどの入力欄でも読む
         var history = new Meltype.Learning.ConversionHistory(null);
+        var added = new Meltype.Learning.ConversionHistory(null);
         var languages = new Meltype.Detection.LanguageMemory(null);
         // Mozc があればライブ変換付きキーボード、--judge-only なら判定だけの偽物。手順のほかは覚えない (henkan.Keyboard と同じ)
-        TypingHarness.Keyboard Create(bool zenzai) => hasMozc ? henkan.Keyboard(zenzai, history, languages)
-            : new(history: history, languages: languages) { Private = true };
+        TypingHarness.Keyboard Create(bool zenzai) => hasMozc ? henkan.Keyboard(zenzai, history, added, languages)
+            : new(history: history, added: added, languages: languages) { Private = true };
         var learned = Learn(() => Create(zenzai: false), lessons);
         var mozc = Run(() => Create(zenzai: false), typed, last, hasMozc, context);
         // Zenzai が起動しない・途中で答えなくなったときは、Mozc に任せた結果を Zenzai の結果として出さず、理由を出す
@@ -354,15 +355,15 @@ internal sealed class Henkan
     public TypingHarness.Keyboard Keyboard() => Keyboard(zenzai: false);
 
     /// <summary>
-    /// <see cref="Keyboard()"/> の、zenzai なら Zenzai の答えも使うもの。history・languages は学習データ (無ければ新しく作る)。
+    /// <see cref="Keyboard()"/> の、zenzai なら Zenzai の答えも使うもの。history (変換エンジンの学習)・added (Meltype が足した候補の学習)・languages は学習データ (無ければ新しく作る)。
     /// 確定しても Meltype に覚えさせない (覚えないように求める入力欄で打つ。覚えたものは読む)。覚えさせると、前の打ち方・前の文で確定した
     /// 変換が次の打ち方の結果を変えてしまう (確かめたいのは、まだ何も覚えていない人か、--repro の --learn の手順だけを覚えた人の変換)。
     /// </summary>
-    public TypingHarness.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
+    public TypingHarness.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Learning.ConversionHistory? added = null, Detection.LanguageMemory? languages = null)
     {
         // アプリと同じく Mozc と Zenzai を合わせた変換エンジンを使う。答えが届くまで待つ (LateResults にしない)
         var converter = _mozc.Value is { } engine ? new MozcZenzaiEngine.HybridConverter(engine, Detection.KnownEnglish.Contains, zenzai ? () => _zenzai.Value : null, budget: Budget) : null;
-        return new(live: true, history: history, converter: converter,
+        return new(live: true, history: history, added: added, converter: converter,
             userDictionary: new Meltype.Dictionary.UserDictionary(null), languages: languages, translations: _translations.Value)
         { Private = true };
     }

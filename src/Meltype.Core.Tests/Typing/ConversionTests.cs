@@ -108,7 +108,7 @@ public static class ConversionTests
     [Fact]
     public static void CorpusContextRules_PreferChatFormsWhenCued()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BuiltInContextRules;
         Assert.Equal("ガチで", ChooseKana(rules, "がちで", "終わってる")!);
         Assert.Equal("垢", ChooseKana(rules, "あか", "Twitterのアカウント")!);
         Assert.Equal("鯖", ChooseKana(rules, "さば", "Discordコミュ")!);
@@ -201,7 +201,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesIke()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BuiltInContextRules;
         Assert.Equal("行け", ChooseKana(rules, "いけ", "ねむ学校"), "学校いけ → 行け (池にしない)");
         Assert.Equal("行けよ", ChooseKana(rules, "いけよ", "早く"), "助詞付きでも 行け");
         Assert.Equal("池", ChooseKana(rules, "いけ", "公園の"), "公園なら 池");
@@ -211,7 +211,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesDoNotReplacePartOfAnotherWord()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BuiltInContextRules;
         foreach (var surrounding in new[] { "メール", "コード", "メール。" })
         {
             foreach (var (reading, engine) in new[]
@@ -229,7 +229,7 @@ public static class ConversionTests
     {
         // 送り仮名が助詞の頭の文字 (し・さ・っ・す・せ) で始まる動詞も、語の途中で置き換えない (#1352 のレビュー)。
         // 変換エンジンの 隠 / 変わ / 交わ は、規則の候補 (かく → 書く、かわ → 川) に無い。
-        var rules = ContextRules.Load(null);
+        var rules = BuiltInContextRules;
         foreach (var (reading, surrounding, engine) in new[]
         {
             ("かくして", "メール", "隠して"), ("かくした", "メール", "隠した"), ("かくさない", "メール", "隠さない"),
@@ -241,7 +241,7 @@ public static class ConversionTests
     public static void Conversion_ContextRulesKeepOpenEndedParticles()
     {
         // 語尾は列挙しない。変換エンジンが 先頭部分の語 + 残りのかな と区切っていれば補正する (#1352 のレビュー)。
-        var rules = ContextRules.Load(null);
+        var rules = BuiltInContextRules;
         foreach (var (reading, surrounding, engine, expected) in new[]
         {
             ("はしには", "ご飯", "橋には", "箸には"), ("かわでは", "泳ぐ", "皮では", "川では"),
@@ -254,7 +254,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesKeepParticlesAndInflections()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BuiltInContextRules;
         foreach (var (reading, surrounding, engine, expected) in new[]
         {
             ("かく", "メール", "核", "書く"), ("かく", "イラスト", "書く", "描く"), ("かくよ", "メール", "描くよ", "書くよ"),
@@ -263,9 +263,9 @@ public static class ConversionTests
         })
             Assert.Equal(expected, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} ({engine}) の補正は残す");
         Assert.Equal(null, ChooseKana(rules, "いけないよ", "学校で"), "長い規則に手がかりがなくても、短い いけ に戻らない");
-        rules.AddText("かくにん 確認 : メール");
-        Assert.Equal("確認を", rules.Choose("かくにんを", "メール", "確認を"), "ユーザーの長い規則を優先する");
-        Assert.Equal(null, rules.Choose("かくにんを", "コード", "確認を"), "長い規則に手がかりがなければ変換エンジンに任せる");
+        var user = new MozcZenzaiEngine.ContextRules([.. Dictionary.ContextDictionary.Lines(null), "かくにん 確認 : メール"]);
+        Assert.Equal("確認を", user.Choose("かくにんを", "メール", "確認を"), "ユーザーの長い規則を優先する");
+        Assert.Equal(null, user.Choose("かくにんを", "コード", "確認を"), "長い規則に手がかりがなければ変換エンジンに任せる");
     }
     [Fact]
     public static void Conversion_ContextRulesPreserveKakuninAndKakutei()
@@ -310,7 +310,7 @@ public static class ConversionTests
     public static void Conversion_LearnsUserChoice()
     {
         var history = new ConversionHistory(null);
-        var k = new Keyboard(history: history);
+        var k = new Keyboard(added: history);
         k.Type("toutennwo ");
         var candidates = k.Host.View!.Candidates;
         var index = candidates.ToList().IndexOf("、を");
@@ -319,7 +319,7 @@ public static class ConversionTests
         k.Type("\n");
         Assert.Equal("、を", k.Host.Output.Single());
 
-        k = new Keyboard(history: history);
+        k = new Keyboard(added: history);
         k.Type("toutennwo ");
         Assert.Equal("、を", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
     }
@@ -643,7 +643,7 @@ public static class ConversionTests
                 Assert.Equal(expected, k.Host.View?.Text, $"{typed}(ライブ変換 {live})");
             }
         }
-        var rules = ContextRules.Load(null);
+        var rules = BuiltInContextRules;
         Assert.Equal(null, ChooseKana(rules, "しけんし", "graphと alphaの"), "確定済みの英単語の中の ph も手がかりにしない");
         Assert.Equal("試験紙", ChooseKana(rules, "しけんし", "pHの"), "英単語の境界にある pH は手がかり");
     }

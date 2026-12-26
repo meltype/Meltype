@@ -30,7 +30,7 @@ internal static class ZenzaiPerformance
 
         string Convert(string reading)
         {
-            if (converter.Convert(reading, null) is { } clauses && clauses.Any(c => c.Zenzai)) return string.Join("|", clauses.Select(c => c.Text));
+            if (converter.Convert(reading, null) is { } clauses && clauses.Any(c => c.Zenzai is not null)) return string.Join("|", clauses.Select(c => c.Text));
             // 答えたが Mozc の候補で作れなかった答えも、推論した時間は測る。答えなかった (時間切れ・失敗) なら、速く見えないよう止める
             return henkan.ZenzaiFailure is { } failure ? throw new InvalidOperationException($"Zenzai が答えませんでした ({failure}): {reading}") : "(Mozc の候補で作れない答え)";
         }

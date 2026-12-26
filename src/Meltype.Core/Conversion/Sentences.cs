@@ -55,14 +55,14 @@ internal static class Sentences
                     continue;
                 }
                 // 英語の語: 前の日本語をまとめて変換してから、空白で区切って足す
-                if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), ConversionUse.Sentence));
+                if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), null, ConversionUse.Sentence));
                 kana.Clear();
                 if (output.Length > 0 && output[^1] != ' ') output.Append(' ');
                 output.Append(shown[i].Text).Append(' ');
             }
             englishWords = segments.Count > 0 && segments[^1].IsEnglish ? (segments.Count == 1 ? englishWords + 1 : 1) : 0;
         }
-        if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), ConversionUse.Sentence));
+        if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), null, ConversionUse.Sentence));
         return output.ToString().TrimEnd();
     }
 
@@ -168,15 +168,18 @@ internal static class Sentences
             UtilityPlacement.AfterFirst => kana.Select(c => built.Count > 1 ? built.IndexOf(c, 1) : -1).Where(i => i >= 0).DefaultIfEmpty(built.Count).Min(),
             _ => kana.Select(c => built.IndexOf(c)).DefaultIfEmpty(-1).Max() + 1 is var after && after > 0 ? after : built.Count,
         };
+        var added = clause.Utility;
         foreach (var candidate in utility.Candidates)
         {
-            // 普通の変換の候補にもある語 (読み全体の変換が引いたユーザー辞書の語) は、Prepend・AfterFirst なら足す位置まで上げる
+            // 普通の変換の候補にもある語 (読み全体の変換が引いたユーザー辞書の語) は、Prepend・AfterFirst なら足す位置まで上げる。
+            // 普通の変換の候補でもあるので、選び直したら変換エンジンが覚える (Utility に入れない)
             var existing = built.IndexOf(candidate);
             if (existing >= 0)
             {
                 if (existing < at || utility.Placement is not (UtilityPlacement.Prepend or UtilityPlacement.AfterFirst)) continue;
                 built.RemoveAt(existing);
             }
+            else added = added.Add(candidate);
             built.Insert(at++, candidate);
             if (utility.RankingKeys.TryGetValue(candidate, out var key)) rankingKeys = rankingKeys.Add((candidate, key));
         }
@@ -190,7 +193,7 @@ internal static class Sentences
             leading = 2;
         }
         if (utility.Placement is UtilityPlacement.Prepend or UtilityPlacement.AfterFirst) leading = Math.Max(leading, at);
-        return clause with { Built = built, UtilityRankingKeys = rankingKeys, Leading = leading, NotLearned = clause.NotLearned.Union(utility.NotLearned) };
+        return clause with { Built = built, UtilityRankingKeys = rankingKeys, Leading = leading, NotLearned = clause.NotLearned.Union(utility.NotLearned), Utility = added };
     }
 
     /// <summary>打った半角全体の英語の文節。ローマ字として読めれば、その読みの漢字も出す (go → 後・語・碁)。</summary>
@@ -210,10 +213,8 @@ internal static class Sentences
     private static Clause WholeClause(CompositionTextState text, ConversionEnv env, List<Clause> clauses, string reading)
     {
         Clause clause = new Clause.Japanese(reading, ClauseCandidates.JapaneseCandidates(env, reading, string.Concat(clauses.Select(c => c.First)), null, ConversionUse.Sentence)) { Raw = TypedText.Of(text, env).Raw };
-        // 文の中の文節と同じく、文脈の手がかりか、前に選び直した語を最初の候補にする (ConvertWithEngine)
-        var surrounding = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(text, env) + (env.Context().FollowingText ?? "");
-        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First) ?? env.LearnedConversion(reading)) is { } preferred)
-            clause = ClauseCandidates.Prefer(clause, preferred);
+        // 文の中の文節と同じく、Meltype が足した候補を前に選び直した語を最初の候補にする (ConvertWithEngine)
+        if (env.LearnedConversion(reading) is { } preferred) clause = ClauseCandidates.Prefer(clause, preferred);
         return ClauseCandidates.WithTypedCandidates(text, env, EngineClauses.KeepTypedSymbols(text, clause, reading));
     }
 }

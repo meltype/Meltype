@@ -103,7 +103,7 @@ public static class ZenzaiConverterTests
 
     /// <summary>zenzai の答えを mozc の候補で作った文節 (<see cref="HybridConverter.ConvertAsync"/> が Zenzai の答えを使ったときだけ)。答えない・作れなければ null。</summary>
     private static IReadOnlyList<ConversionClause>? Answer(ZenzaiConverter zenzai, MozcConverter mozc, string hiragana, string? before, TimeProvider? time = null) =>
-        Hybrid(mozc, () => zenzai, time).Convert(hiragana, before) is { } clauses && clauses.All(c => c.Zenzai) ? clauses : null;
+        Hybrid(mozc, () => zenzai, time).Convert(hiragana, before) is { } clauses && clauses.All(c => c.Zenzai is not null) ? clauses : null;
 
     [Fact]
     public static void Prompt_UsesKatakanaAndContext()
@@ -283,7 +283,7 @@ public static class ZenzaiConverterTests
         using var zenzai = Zenzai(server);
         var hybrid = Hybrid(mozc, () => zenzai);
         for (var i = 0; i < 5; i++)
-            Assert.True(hybrid.Convert("きしゃがきた", null) is [{ Reading: "きしゃがきた", Text: "記者が来た", Zenzai: true, Candidates: null }], "Zenzai の答え");
+            Assert.True(hybrid.Convert("きしゃがきた", null) is [{ Reading: "きしゃがきた", Text: "記者が来た", Zenzai: "記者が来た", Candidates: null }], "Zenzai の答え");
         Assert.True(hybrid.Convert("はーどうぇ", null) is null, "かなが読みと合わない答えは出さない (かなのまま)");
         answering = true;
         // 失敗が続いた Mozc が試し直すまで待つ
@@ -469,7 +469,7 @@ public static class ZenzaiConverterTests
         var asked = server.Prompts.Count(p => p.Contains("キシャガキタ"));
         for (var i = 0; i < 5; i++) session.RefreshConversion();
         // 同じ読みを答えが要る形で聞く。頼み直す予定があれば、それが終わるまで待つ (控えに答えがあれば頼まない)
-        Assert.Equal("記者が来た", string.Concat(session.Conversion.Convert("きしゃがきた", null, ConversionUse.Sentence, wait: true)?.Select(c => c.Text) ?? []), "Mozc の答え");
+        Assert.Equal("記者が来た", string.Concat(session.Conversion.Convert("きしゃがきた", null, null, ConversionUse.Sentence, wait: true)?.Select(c => c.Text) ?? []), "Mozc の答え");
         Assert.Equal(asked, server.Prompts.Count(p => p.Contains("キシャガキタ")), "答えが無かった読みは頼み直さない");
         Assert.True(zenzai.IsAvailable, "諦めない");
     }
@@ -512,14 +512,14 @@ public static class ZenzaiConverterTests
         using var ready = new ManualResetEventSlim();
         service.ResultReady += ready.Set;
 
-        Assert.True(service.Convert("きょう", "朝", ConversionUse.Sentence, wait: false) is null, "答えが無ければ待たない");
+        Assert.True(service.Convert("きょう", "朝", null, ConversionUse.Sentence, wait: false) is null, "答えが無ければ待たない");
         release.Set();
         Assert.True(ready.Wait(5000), "答えが届いたら知らせる");
-        Assert.True(service.Convert("きょう", "朝", ConversionUse.Sentence, wait: false) is [{ Text: "今日" }], "届いた答えを返す");
+        Assert.True(service.Convert("きょう", "朝", null, ConversionUse.Sentence, wait: false) is [{ Text: "今日" }], "届いた答えを返す");
         Assert.Equal(1, server.Prompts.Count, "同じ要求を 2 回送らない");
 
         server.Answer = _ => "単位</s>";
-        Assert.True(service.Convert("たんい", "朝", ConversionUse.Sentence, wait: true) is [{ Text: "単位" }], "答えが要るときは待つ");
+        Assert.True(service.Convert("たんい", "朝", null, ConversionUse.Sentence, wait: true) is [{ Text: "単位" }], "答えが要るときは待つ");
     }
 
     [Fact]
@@ -690,14 +690,14 @@ public static class ZenzaiConverterTests
         using var zenzai = Zenzai(server);
         var useZenzai = true;
         var hybrid = Hybrid(mozc, () => useZenzai ? zenzai : null);
-        Assert.True(hybrid.Convert("にほんごをかく", null) is { } z && z.All(c => c.Zenzai), "Zenzai の答えの文節に印を付ける");
+        Assert.True(hybrid.Convert("にほんごをかく", null) is { } z && z.All(c => c.Zenzai == c.Text), "Zenzai の答えの文節に印を付ける");
         // 変換ボックスの説明の行に出す。Zenzai の答えを出しているときだけ
         var k = new TypingHarness.Keyboard(converter: hybrid);
         k.Type("nihongowokaku ");
         Assert.True(k.Host.View!.Hint.StartsWith("Zenzai", StringComparison.Ordinal), k.Host.View.Hint);
         Assert.Equal("Zenzai", k.Host.View.ContextHint, "固定ガイドを隠す表示にも、変換エンジンの案内だけを残す");
         useZenzai = false;
-        Assert.True(hybrid.Convert("にほんごをかく", null) is { } m && !m.Any(c => c.Zenzai), "Zenzai を使わなければ印を付けない");
+        Assert.True(hybrid.Convert("にほんごをかく", null) is { } m && !m.Any(c => c.Zenzai is not null), "Zenzai を使わなければ印を付けない");
         var plain = new TypingHarness.Keyboard(converter: hybrid);
         plain.Type("nihongowokaku ");
         Assert.True(!plain.Host.View!.Hint.Contains("Zenzai", StringComparison.Ordinal), "Zenzai の答えでなければ出さない: " + plain.Host.View.Hint);

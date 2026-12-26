@@ -1,61 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Frozen;
 using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion;
 
 /// <summary>
-/// 変換エンジンの答えの直し。変換エンジンの文節の並びと文脈を受け取り、文節ごとの候補 (先頭が最初に見せる文字) を返す。
-/// 辞書・学習・変換エンジンへの依頼は、<see cref="AnswerContext"/> の関数で受け取る。
+/// Meltype による変換エンジンの答えの直し (変換エンジンが直すもの (文脈の手がかり・変換エンジンの学習・誤変換) は直した後)。
+/// 変換エンジンの文節の並びと文脈を受け取り、文節ごとの候補 (先頭が最初に見せる文字) を返す。辞書・学習は <see cref="AnswerContext"/> の関数で受け取る。
 /// </summary>
 internal static class AnswerFixes
 {
     /// <summary>
-    /// 日本語のかな kana を変換エンジンが区切った文節 parts を直す。各文節の最初の候補は次の順で決める:
-    ///   1. 文脈の手がかり辞書 (前後に 気温 があれば あつい → 暑い)
-    ///   2. ユーザーが前に選び直した変換 (学習)
-    ///   3. 変換エンジンの結果 (入力欄のキャレットの前の文字を文脈として渡している)
+    /// 日本語のかな kana を変換エンジンが区切った文節 parts を直す。各文節の最初の候補は、Meltype が足した候補を前に選び直した変換 (学習) があればそれ、無ければ変換エンジンの答え。
+    /// 打ったものに英数字があれば、打った記号を戻す (<see cref="KeepTypedSymbols"/>)。
     /// </summary>
     public static IReadOnlyList<FixedAnswer> Fix(IReadOnlyList<ConversionClause> parts, string kana, AnswerContext context)
     {
         // 読み全体が補助辞書・絵文字の辞書の語 (かんがえるかお → 🤔) なら、文節に分けずに 1 つの文節にして候補を出す。
-        if (parts.Count > 1 && context.IsListedReading(kana))
+        var listed = parts.Count > 1 && context.IsListedReading(kana);
+        if (listed)
         {
             // 注記は候補全体の出典を示すので、すべての文節が Zenzai の答えのときに引き継ぐ。
-            parts = [new ConversionClause(kana, string.Concat(parts.Select(p => p.Text)), Zenzai: parts.All(p => p.Zenzai))];
+            parts = [new ConversionClause(kana, string.Concat(parts.Select(p => p.Text)), Zenzai: parts.All(p => p.Zenzai is not null) ? string.Concat(parts.Select(p => p.Zenzai)) : null)];
         }
-        parts = FixSmallKana(parts);
         var clauses = parts.Select(p =>
         {
             var text = TextChars.NormalizeHalfWidth(p.Text, p.Reading);
-            return new FixedAnswer(p.Reading, text, [text], p.Zenzai ? text : null) { EngineCandidates = p.Candidates, UserWord = p.UserWord };
+            var answer = new FixedAnswer(p.Reading, text, [text], p.Zenzai is { } zenzai ? TextChars.NormalizeHalfWidth(zenzai, p.Reading) : null) { EngineCandidates = p.Candidates, UserWord = p.UserWord, EngineClause = !listed };
+            return context.Learned(p.Reading) is { } learned ? Prefer(answer, learned) : answer;
         }).ToList();
-        for (var i = 0; i < clauses.Count; i++)
-        {
-            var clause = clauses[i];
-            var others = string.Concat(clauses.Where((_, k) => k != i).Select(c => c.Text));
-            var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text) ?? context.Learned(clause.Reading);
-            // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
-            // Mozc がユーザー辞書の語にした記号 (なかてん → ・) はそのまま
-            preferred ??= IsSymbolOnly(clause.Text) && clause.Reading.All(KanaChars.IsHiragana) && !clause.UserWord ? clause.Reading : null;
-            // ワークアラウンド (Mozc の誤変換): 助詞だけの文節を、Mozc は漢字にする (いぬ|か → 犬化、ひる|か → 昼化、github|に → 二)。かなに戻す。
-            // Zenzai を使わないとき (Android・Zenzai を OFF にしたとき・Zenzai が時間切れで Mozc の答えを使うとき) のためだけに残している。
-            // Zenzai の答えの文節には当てない。当てると、Zenzai が文全体から選んだ正しい答えを壊す (一般|化 → 一般か、2|個 → に個)。
-            // Mozc だけのときの 一般か・に個 は直らない。Zenzai を使わずに変換する場面が無くなったら消す
-            preferred ??= clause.Zenzai is null && MozcParticles.Contains(clause.Reading) && clause.Text != clause.Reading ? clause.Reading : null;
-            // カタカナの語の後ろの「っ」で始まる文節 (スパイダーマ + っ！) は、カタカナの「ッ」にする (スパイダーマッ！)。
-            preferred ??= i > 0 && clause.Text.StartsWith('っ') && clauses[i - 1].Text is [.., var last] && last is >= 'ァ' and <= 'ヺ' or 'ー'
-                ? "ッ" + clause.Text[1..] : null;
-            // 文頭・記号の後ろの「え、」「え？」(聞き返し) を、変換エンジンは 得 にしてしまう (得、知らん)。かなのまま
-            preferred ??= IsInterjection(context, clauses, i) ? clause.Reading : null;
-            // がち (ガチで) を、変換エンジンは 勝ち にしてしまう (勝ちでやばい)。勝ち の読みは かち なので、がち は ガチ にする
-            preferred ??= clause.Reading.StartsWith("がち", StringComparison.Ordinal) && clause.Text.StartsWith("勝ち", StringComparison.Ordinal)
-                ? "ガチ" + clause.Text["勝ち".Length..] : null;
-            if (preferred is not null) clauses[i] = Prefer(clause, preferred);
-        }
         return context.TypedLetterOrDigit ? KeepTypedSymbols(clauses, kana) : clauses;
     }
 
@@ -101,51 +76,6 @@ internal static class AnswerFixes
         // 絵文字 (サロゲートペア) は打った記号に当たらないので数えない (置き換えると壊れた文字になる)
         static bool IsSymbol(char c) => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c) && !char.IsSurrogate(c);
     }
-
-    /// <summary>
-    /// 小書きのかな (ぃ ぇ ゃ …) で始まる文節を前の文節につなぎ、かなでない文字の後ろに小書きのかなが残る文節は、読みをカタカナにする
-    /// (こうぃ → 光|ぃ → コウィ。wi で打っていれば こゐ も候補に出る)。
-    /// 小書きのかなから始まる語も、漢字・英字の後ろに小書きのかなが付く語も無いので、どちらも変換エンジンが知らない語を変換し損ねたもの。
-    /// 文節をつないだものだけでなく文節の並び全体を見るのは、Mozc が こう|ぃ に区切る読みを、Zenzai は 光ぃ と 1 文節で答えるため。
-    /// 変換エンジンには頼み直さない (同じ読みを同じ辞書で変換するので、区切りは変わらない)。
-    /// </summary>
-    private static IReadOnlyList<ConversionClause> FixSmallKana(IReadOnlyList<ConversionClause> parts)
-    {
-        var joined = new List<ConversionClause>();
-        foreach (var part in parts)
-        {
-            if (joined.Count > 0 && part.Reading.Length > 0 && KanaChars.IsSmallKana(part.Reading[0]))
-                joined[^1] = new ConversionClause(joined[^1].Reading + part.Reading, joined[^1].Text + part.Text);
-            else joined.Add(part);
-        }
-        // カタカナにした文節は変換エンジンの答えを捨てるので、候補も Zenzai の注記も引き継がない
-        return [.. joined.Select(c => HasStrandedSmallKana(c.Text) ? new ConversionClause(c.Reading, KanaChars.ToKatakana(c.Reading)) : c)];
-    }
-
-    /// <summary>文字の 2 文字目以降に、かなでない文字 (漢字・英字) の後ろの小書きのかな (光ぃ の ぃ) があるか。</summary>
-    private static bool HasStrandedSmallKana(string text) =>
-        Enumerable.Range(1, Math.Max(0, text.Length - 1)).Any(i => KanaChars.IsSmallKana(text[i]) && !KanaChars.IsKana(text[i - 1]));
-
-    // 助詞だけの文節の読み (ワークアラウンド (Mozc の誤変換) で、かなに戻す読み)
-    private static readonly FrozenSet<string> MozcParticles = ["は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "から", "まで", "より"];
-
-    private static readonly FrozenSet<char> SentencePunctuation = ['、', '。', '，', '．', ',', '.', '！', '？', '!', '?', '…', '‥', '「', '」', '(', ')', '（', '）', ' ', '　'];
-
-    /// <summary>
-    /// 文節が「え」だけ (後ろに記号が付いていてもよい) で、文の頭か記号の後ろにあり、後ろが記号か文の終わりか。
-    /// こういう「え」は聞き返し・驚き (え、しらん) で、絵 や 得 ではない。
-    /// </summary>
-    private static bool IsInterjection(AnswerContext context, List<FixedAnswer> clauses, int i)
-    {
-        var reading = clauses[i].Reading;
-        if (reading.Length == 0 || reading[0] != 'え' || !reading.Skip(1).All(SentencePunctuation.Contains) || clauses[i].Text == reading) return false;
-        var before = i > 0 ? clauses[i - 1].Text : context.PrecedingText;
-        if (before.Length > 0 && !SentencePunctuation.Contains(before[^1])) return false;
-        if (reading.Length > 1) return true;
-        return i + 1 == clauses.Count || clauses[i + 1].Text is [var next, ..] && SentencePunctuation.Contains(next);
-    }
-
-    private static bool IsSymbolOnly(string text) => text.Length > 0 && !text.Any(char.IsLetterOrDigit);
 }
 
 /// <summary>直した文節。Candidates の先頭が最初に見せる文字、Engine は変換エンジンの答え、Zenzai は Zenzai の答え (Zenzai の答えでなければ null)。</summary>
@@ -157,19 +87,13 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
     /// <summary>Mozc がユーザー辞書の語か変換エンジンの補正の語句を含む候補にした文節 (<see cref="ConversionClause.UserWord"/>)。</summary>
     public bool UserWord { get; init; }
 
+    /// <summary>変換エンジンの文節と同じ読みの文節か (<see cref="Clause.Japanese.EngineClause"/>)。</summary>
+    public bool EngineClause { get; init; }
+
     public string Text => Candidates[0];
 }
 
-/// <summary>
-/// <see cref="AnswerFixes.Fix"/> が読む文脈。Surrounding は文脈の手がかりに渡す前の文字 (キャレットの前と変換ボックスの英語)、Following はキャレットの後ろ、
-/// PrecedingText はキャレットの前の文字、TypedLetterOrDigit は打ったものに英数字があるか。
-/// 変換エンジンに頼む関数は渡さない。答えの直しが読み全体でない読みを Zenzai に頼むと、1 打鍵に 1 件しか処理されない Zenzai の依頼
-/// (<see cref="Engines.LatestRequestWorker{TRequest}"/>) を、読み全体の依頼から奪う。
-/// </summary>
-/// <param name="ContextRule">文脈の手がかり辞書 (読み, 前後の文字, 今の文字) → 選ぶ文字。無ければ null。</param>
-/// <param name="Learned">前に選び直した変換 (読み → 文字)。</param>
+/// <summary><see cref="AnswerFixes.Fix"/> が読む文脈。TypedLetterOrDigit は打ったものに英数字があるか。</summary>
+/// <param name="Learned">Meltype が足した候補を前に選び直した変換 (読み → 文字)。</param>
 /// <param name="IsListedReading">補助辞書・絵文字の辞書に読み全体がある語か。</param>
-internal sealed record AnswerContext(
-    string Surrounding, string Following, string PrecedingText, bool TypedLetterOrDigit,
-    Func<string, string, string, string?> ContextRule, Func<string, string?> Learned,
-    Func<string, bool> IsListedReading);
+internal sealed record AnswerContext(bool TypedLetterOrDigit, Func<string, string?> Learned, Func<string, bool> IsListedReading);

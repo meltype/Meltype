@@ -20,7 +20,7 @@ public static class ExternalEditTests
         using var directory = new TempDirectory();
         var ime = new LearningData(directory.Path);
         ime.LanguageMemory.Remember("kyoto", english: true, explicitChoice: true);
-        ime.History.Remember("はし", "箸");
+        ime.EngineConversions.Remember("はし", "箸");
         ime.Phrases.Remember("きょうは", "今日は");
         ime.Translations.Remember("すし", "sushi");
         Tick();
@@ -33,18 +33,18 @@ public static class ExternalEditTests
 
         // 入力している Meltype は、読み直す前に覚えたものを保存しようとしても、消した語を書き戻さない
         ime.LanguageMemory.Remember("osaka", english: true, explicitChoice: true);
-        ime.History.Remember("かき", "柿");
+        ime.EngineConversions.Remember("かき", "柿");
         Assert.Equal(null, new LearningData(directory.Path).LanguageMemory.Get("kyoto"), "設定アプリで消した語を書き戻さない");
-        Assert.Equal(null, new LearningData(directory.Path).History.Get("はし"), "設定アプリで消した変換を書き戻さない");
+        Assert.Equal(null, new LearningData(directory.Path).EngineConversions.Get("はし"), "設定アプリで消した変換を書き戻さない");
         Assert.Equal(null, ime.LanguageMemory.Get("kyoto"), "入力している Meltype も消した語を使わない");
-        Assert.Equal(null, ime.History.Get("はし"), "入力している Meltype も消した変換を使わない");
+        Assert.Equal(null, ime.EngineConversions.Get("はし"), "入力している Meltype も消した変換を使わない");
 
-        ime.History.Remember("かき", "柿");
+        ime.EngineConversions.Remember("かき", "柿");
         Tick();
         new LearningData(directory.Path).Reset();
         Tick();
         ime.Refresh();
-        Assert.Equal(null, ime.History.Get("かき"), "リセットを読み直す");
+        Assert.Equal(null, ime.EngineConversions.Get("かき"), "リセットを読み直す");
         Assert.True(!ime.Phrases.StartingWith("きょ").Any(), "リセットを読み直す");
         Assert.True(ime.Translations.Get("すし").Count == 0, "リセットを読み直す");
     }

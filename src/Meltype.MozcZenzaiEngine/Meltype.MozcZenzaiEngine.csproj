@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Mozc と Zenzai の変換エンジン (Meltype.Base の IConversionEngine の実装。HybridConverter)。
-    判定・学習などの Meltype の知識は持たず、要るものは Meltype.Core から渡す。
+    Mozc と Zenzai の変換エンジン (Meltype.Base の IConversionEngine の実装。HybridConverter の答えを CorrectingConverter が直す)。
+    判定などの Meltype の知識は持たず、要るものは Meltype.Core から渡す。
+    Meltype.Core は組み立てる所 (MeltypeRuntime) と学習データの一覧 (LearningData) で internal の型を使う。
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -13,6 +14,7 @@
     <RootNamespace>Meltype</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Meltype.Core" />
     <InternalsVisibleTo Include="Meltype.Core.Tests" />
     <InternalsVisibleTo Include="Meltype.Core.DevTools" />
     <ProjectReference Include="..\Meltype.Base\Meltype.Base.csproj" />

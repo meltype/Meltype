@@ -25,7 +25,7 @@ internal abstract class TestConverter : IConversionEngine
     public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => false;
 
     // 偽物は同期で答える (変換サービスはすぐ控えるので、打っている間にも答えが見える)
-    Task<IReadOnlyList<ConversionClause>?> IConversionEngine.ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
+    Task<IReadOnlyList<ConversionClause>?> IConversionEngine.ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) =>
         Task.FromResult<IReadOnlyList<ConversionClause>?>(Answer(hiragana, before));
 
     /// <summary>
@@ -66,9 +66,9 @@ internal abstract class SyncConverter : IConversionEngine
 
     public virtual int Generation => 0;
 
-    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult(Convert(hiragana, before));
+    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) => Task.FromResult(Convert(hiragana, before));
 
-    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult(Lookup(hiragana, before));
+    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel) => Task.FromResult(Lookup(hiragana, before));
 
     public string? Reading(string text) => null;
 
@@ -81,9 +81,9 @@ internal abstract class SyncConverter : IConversionEngine
 /// </summary>
 internal sealed class SelectionReadings(IConversionEngine inner, Func<Composition.ReconversionSelection?> selection) : IConversionEngine
 {
-    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => inner.ConvertAsync(hiragana, before, cancel);
+    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) => inner.ConvertAsync(hiragana, before, after, cancel);
 
-    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => inner.LookupAsync(hiragana, before, cancel);
+    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel) => inner.LookupAsync(hiragana, before, after, cancel);
 
     public int Generation => inner.Generation;
 
@@ -104,11 +104,11 @@ internal sealed class SelectionReadings(IConversionEngine inner, Func<Compositio
 /// </summary>
 internal sealed class MoreCandidatesConverter(IConversionEngine inner, Func<string, IReadOnlyList<string>> more) : IConversionEngine
 {
-    public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
-        With(hiragana, await inner.ConvertAsync(hiragana, before, cancel).ConfigureAwait(false));
+    public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) =>
+        With(hiragana, await inner.ConvertAsync(hiragana, before, after, cancel).ConfigureAwait(false));
 
-    public async Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
-        With(hiragana, await inner.LookupAsync(hiragana, before, cancel).ConfigureAwait(false));
+    public async Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel) =>
+        With(hiragana, await inner.LookupAsync(hiragana, before, after, cancel).ConfigureAwait(false));
 
     public int Generation => inner.Generation;
 
@@ -132,11 +132,11 @@ internal static class ConverterCalls
 {
     /// <summary>答えるまで待った文の変換。</summary>
     public static IReadOnlyList<ConversionClause>? Convert(this IConversionEngine converter, string hiragana, string? before) =>
-        converter.ConvertAsync(hiragana, before, CancellationToken.None).GetAwaiter().GetResult();
+        converter.ConvertAsync(hiragana, before, null, CancellationToken.None).GetAwaiter().GetResult();
 
     /// <summary>答えるまで待った辞書を引く変換。</summary>
     public static IReadOnlyList<ConversionClause>? Lookup(this IConversionEngine converter, string hiragana, string? before) =>
-        converter.LookupAsync(hiragana, before, CancellationToken.None).GetAwaiter().GetResult();
+        converter.LookupAsync(hiragana, before, null, CancellationToken.None).GetAwaiter().GetResult();
 
     /// <summary>文節をつなげた文字列。変換できなければ null。</summary>
     public static string? ConvertText(this IConversionEngine converter, string hiragana, string? before) =>

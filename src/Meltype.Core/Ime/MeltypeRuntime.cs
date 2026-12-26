@@ -8,6 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
+using Meltype.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
@@ -72,8 +73,7 @@ public sealed class MeltypeRuntime : IDisposable
         _shared = new CompositionServices
         {
             Candidates = CandidateDictionary.Load(_userDirectory),
-            ContextRules = ContextRules.Load(_userDirectory),
-            History = Learning.History,
+            History = Learning.AddedConversions,
             Misspellings = MisspellingDictionary.Load(_userDirectory),
             Languages = Learning.LanguageMemory,
             Translations = TranslationDictionary.Load(),
@@ -121,8 +121,6 @@ public sealed class MeltypeRuntime : IDisposable
     /// <summary>学習データ (選び直した変換・英字 / かなに直した語・予測変換の語句・選んだ英訳)。</summary>
     public LearningData Learning { get; }
 
-    internal ConversionHistory History => Learning.History;
-
     /// <summary>予測変換のために覚えた、確定した語句。</summary>
     internal PhraseHistory Phrases => Learning.Phrases;
 
@@ -138,7 +136,7 @@ public sealed class MeltypeRuntime : IDisposable
     {
         var converter = CreateConverter(appDirectory, mozc);
         // 入力欄どうしで、答えの控えを共有する
-        _conversion = new ConversionService(converter);
+        _conversion = new ConversionService(Correcting(converter, Learning.EngineConversions, _userDirectory, () => Settings.Current.LearningEnabled));
         // 変換エンジンより先に止める (答えていない要求を取り消してから変換エンジンを止める)
         _converters.Insert(0, _conversion);
         ConnectUserDictionary();
@@ -207,6 +205,13 @@ public sealed class MeltypeRuntime : IDisposable
             : zenzai.Get("", ""), _time);
     }
 
+    /// <summary>
+    /// Mozc と Zenzai の答えを、文脈の手がかり辞書 (同梱の contexts.txt と userDirectory の contexts.txt)・変換エンジンの学習 history・既知の誤変換で直す変換エンジン。
+    /// learning は設定「学習する」。
+    /// </summary>
+    internal static IConversionEngine Correcting(IConversionEngine converter, ConversionHistory history, string? userDirectory, Func<bool> learning) =>
+        new CorrectingConverter(converter, history, new ContextRules(ContextDictionary.Lines(userDirectory)), learning);
+
     /// <summary>同梱の mozc_server の実行ファイル。</summary>
     internal static string MozcServerPath(string appDirectory) =>
         Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "mozc_server.exe" : "mozc_server");
@@ -269,7 +274,7 @@ public sealed class MeltypeRuntime : IDisposable
         var services = _shared with
         {
             UserDictionary = UserDictionary,
-            Predictor = new Predictor(Phrases, () => UserDictionary.Words.Select(w => (w.Reading, w.Word)), History),
+            Predictor = new Predictor(Phrases, () => UserDictionary.Words.Select(w => (w.Reading, w.Word)), Learning.EngineConversions, Learning.AddedConversions),
         };
         return new SessionParts(Detector, conversion, services)
         {

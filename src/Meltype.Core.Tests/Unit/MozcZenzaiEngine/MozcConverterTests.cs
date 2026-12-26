@@ -100,12 +100,12 @@ public static class MozcConverterTests
         var helper = new FakeMozc((_, reading) => reading + "\x1f" + reading.ToUpperInvariant());
         using var mozc = FakeMozc.Converter(helper);
         using var service = new ConversionService(mozc);
-        Assert.True(service.Live("かな", cachedOnly: true).Convert("かな", null, ConversionUse.Sentence) is null, "控えに無ければ null");
+        Assert.True(service.Live("かな", cachedOnly: true).Convert("かな", null, null, ConversionUse.Sentence) is null, "控えに無ければ null");
         Assert.Equal(0, helper.Requests.Count(r => r.StartsWith("C\t", StringComparison.Ordinal)));
 
         Assert.True(Ask(service, "かな") is not null, "ふつうの問い合わせは答えを待つ");
         var requests = helper.Requests.Count;
-        Assert.True(service.Live("かな", cachedOnly: true).Convert("かな", null, ConversionUse.Sentence) is not null, "控えにあれば返す");
+        Assert.True(service.Live("かな", cachedOnly: true).Convert("かな", null, null, ConversionUse.Sentence) is not null, "控えにあれば返す");
         Assert.Equal(requests, helper.Requests.Count);
     }
 
@@ -143,7 +143,7 @@ public static class MozcConverterTests
         mozc.BuildNow(hiragana, answer, mozc.Segments(hiragana)!) is null ? HybridConverter.DropUntypedReading(mozc, hiragana, answer, Detection.KnownEnglish.Contains) ?? answer : answer;
 
     private static IReadOnlyList<ConversionClause>? Ask(ConversionService service, string reading) =>
-        service.Convert(reading, null, ConversionUse.Sentence, wait: true);
+        service.Convert(reading, null, null, ConversionUse.Sentence, wait: true);
 
     // 起動の途中は答えずに null を返すので、起動が終わって答えるまで聞き直す (時間の上限は、壊れて終わらないときに止めるため)
     private static bool WaitConverted(ConversionService service, string reading) =>

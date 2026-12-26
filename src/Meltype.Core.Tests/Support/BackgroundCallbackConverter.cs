@@ -14,9 +14,9 @@ namespace Meltype.Tests;
 internal sealed class BackgroundCallbackConverter(
     Func<string, string?, IReadOnlyList<ConversionClause>?> clauses, Func<string, string?, IReadOnlyList<ConversionClause>?>? lookup = null) : IConversionEngine
 {
-    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.Run(() => clauses(hiragana, before), CancellationToken.None);
+    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) => Task.Run(() => clauses(hiragana, before), CancellationToken.None);
 
-    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) =>
+    public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, string? after, CancellationToken cancel) =>
         Task.Run(() => (lookup ?? clauses)(hiragana, before), CancellationToken.None);
 
     public string? Reading(string text) => null;

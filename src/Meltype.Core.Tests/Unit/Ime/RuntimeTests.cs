@@ -21,7 +21,7 @@ public static class RuntimeTests
         using var runtime = new MeltypeRuntime(directory.Path);
         Assert.True(runtime.Settings.Current.UseZenzai);
         var converter = runtime.CreateConverter(directory.Path, new FakeMozc(FakeMozc.Answer));
-        Assert.True(converter.Convert("きょう", null) is [{ Text: "今日", Zenzai: false }]);
+        Assert.True(converter.Convert("きょう", null) is [{ Text: "今日", Zenzai: null }]);
         Assert.Equal("llama-server かモデルが見つかりません", runtime.ZenzaiStatus());
     }
 

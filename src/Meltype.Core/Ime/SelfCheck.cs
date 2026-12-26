@@ -50,7 +50,7 @@ public static class SelfCheck
         // Xiaomi は語の辞書 (brands.txt) にだけある
         ("補助辞書", () => CandidateDictionary.Load(null).LookupWords("しゃおみ") is var words && words.Contains("Xiaomi")
             ? string.Join(",", words) : throw new InvalidOperationException($"語の辞書を読めていません (しゃおみ → {string.Join(",", words)})")),
-        ("文脈の手がかり辞書", () => ContextRules.Load(null).Choose("あつい", "気温", "厚い") ?? "(なし)"),
+        ("文脈の手がかり辞書", () => new ContextRules(ContextDictionary.Lines(null)).Choose("あつい", "気温", "厚い") ?? "(なし)"),
         ("ユーザー辞書", () => new UserDictionary(null).Add("きごうとう", "記号等") ?? "登録できる"),
         // XML (System.Private.Xml) は、利用者が plist を置いたときと、壊れたファイルの例外を調べるとき (Config.DataFile.IsBrokenContent) にだけ読み込まれる。
         // ここで読み込まないと、配布用にランタイムを削るときに消え、壊れたファイルがあるだけで起動できなくなる
@@ -133,7 +133,7 @@ public static class SelfCheck
         var started = Stopwatch.GetTimestamp();
         while (true)
         {
-            if (converter.LookupAsync(reading, null, CancellationToken.None).GetAwaiter().GetResult() is { } clauses) return clauses;
+            if (converter.LookupAsync(reading, null, null, CancellationToken.None).GetAwaiter().GetResult() is { } clauses) return clauses;
             if (Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(30)) return null;
             Thread.Sleep(100);
         }
@@ -169,7 +169,7 @@ public static class SelfCheck
 
     private sealed class NoConverter : IConversionEngine
     {
-        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
 
         public string? Reading(string text) => null;
 

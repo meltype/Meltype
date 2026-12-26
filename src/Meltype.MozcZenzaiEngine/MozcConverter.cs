@@ -67,7 +67,7 @@ public sealed class MozcConverter : IConversionEngine, IDisposable
     public IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Segments(hiragana)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
 
     /// <summary>Mozc だけで変換する (DevTools・テスト)。Mozc の要求は取り消せないので cancel は見ない。答えるまでの上限は無い (アプリでは HybridConverter が待つ上限を決める)。</summary>
-    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
+    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, string? after, CancellationToken cancel) =>
         Task.Run(() => Convert(hiragana, before), CancellationToken.None);
 
     public int Generation => _dictionaryChanges * 2 + (IsAvailable ? 1 : 0);

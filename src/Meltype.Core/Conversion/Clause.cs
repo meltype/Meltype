@@ -47,6 +47,12 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         /// <summary>変換エンジンの答えが、Mozc がユーザー辞書の語か変換エンジンの補正の語句を含む候補にした文節か (<see cref="Engines.ConversionClause.UserWord"/>)。</summary>
         public bool UserWord { get; init; }
 
+        /// <summary>
+        /// 変換エンジンの答えの文節と同じ読みの文節か。Meltype が足した候補 (<see cref="Clause.Utility"/>・補助辞書の語) でない候補を選び直したら、変換エンジンが覚える。
+        /// ほかの文節 (区切りを変えた・Meltype が残した記号・読み全体を補助辞書の語にした) は、変換エンジンがその読みを頼まれないので Meltype が覚える。
+        /// </summary>
+        public bool EngineClause { get; init; }
+
         internal override T Match<T>(Cases<T> cases) => cases.Japanese(this);
     }
 
@@ -125,6 +131,9 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
 
     /// <summary>候補のうち、選んでも学習しないユーティリティ変換の候補 (<see cref="UtilityCandidates.NotLearned"/>)。</summary>
     public ImmutableHashSet<string> NotLearned { get; init; } = [];
+
+    /// <summary>候補のうち、ユーティリティ変換の候補 (1 → 一・7203 → トヨタ自動車)。選び直したら、変換エンジンでなく Meltype が覚える。</summary>
+    public ImmutableHashSet<string> Utility { get; init; } = [];
 
     /// <summary>この文節の読みを打ったときの英字 (あぴ → api)。分からなければ null。</summary>
     public string? Raw { get; init; }

@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Meltype.Core と変換エンジン (Meltype.MozcZenzaiEngine) の両方が使う、ほかに依存しない部品 (変換エンジンとの契約 Engines・文字の種類の判定・ログ)。 -->
+  <!-- Meltype.Core と変換エンジン (Meltype.MozcZenzaiEngine) の両方が使う、ほかに依存しない部品 (変換エンジンとの契約 Engines・文字の種類の判定・ログ・変換の学習の記録と覚えない語・データファイルの読み書き)。 -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -7,4 +7,12 @@
     <AssemblyName>Meltype.Base</AssemblyName>
     <RootNamespace>Meltype</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meltype.Core" />
+    <InternalsVisibleTo Include="Meltype.MozcZenzaiEngine" />
+    <InternalsVisibleTo Include="Meltype.Core.Tests" />
+    <InternalsVisibleTo Include="Meltype.Core.DevTools" />
+    <InternalsVisibleTo Include="Meltype.Windows.Tests" />
+    <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
+  </ItemGroup>
 </Project>

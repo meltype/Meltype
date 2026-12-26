@@ -8,23 +8,48 @@ using Meltype.Learning;
 namespace Meltype.Ime;
 
 /// <summary>
-/// データフォルダーの学習データ: 選び直した変換 (conversions.json)・英字 / かなに直した語 (languages.json)・
+/// データフォルダーの学習データ: 変換エンジンの答え・候補を選び直した変換 (変換エンジンが持つ conversions.json)・
+/// Meltype が足した候補を選び直した変換 (added-conversions.json)・英字 / かなに直した語 (languages.json)・
 /// 予測変換の語句 (phrases.txt)・選んだ英訳 (translations.json)・ユーティリティ変換で選んだ書式 (utility-formats.json)。
 /// 入力する Meltype は <see cref="MeltypeRuntime"/> の中に 1 つ持ち、設定アプリは <see cref="OpenStandalone"/> で開く。
 /// どちらも、ほかのプロセスが書き換えたファイルは保存せずに読み直す (<see cref="Config.FileStamp"/>)。一覧を返す前・消す前にも読み直す。
 /// </summary>
-/// <param name="saves">まとめて保存する時間と時計。null なら変わるたびにすぐ保存する。</param>
-public sealed class LearningData(string dataDirectory, Config.LearningSaves? saves = null)
+public sealed class LearningData
 {
-    internal ConversionHistory History { get; } = new(Path.Combine(dataDirectory, "conversions.json"), saves);
+    internal const string AddedConversionsFile = "added-conversions.json";
 
-    internal LanguageMemory LanguageMemory { get; } = new(Path.Combine(dataDirectory, "languages.json"), saves);
+    private readonly string _dataDirectory;
 
-    internal PhraseHistory Phrases { get; } = new(Path.Combine(dataDirectory, "phrases.txt"), saves);
+    /// <param name="saves">まとめて保存する時間と時計。null なら変わるたびにすぐ保存する。</param>
+    public LearningData(string dataDirectory, Config.LearningSaves? saves = null)
+    {
+        _dataDirectory = dataDirectory;
+        EngineConversions = MozcZenzaiEngine.CorrectingConverter.OpenHistory(dataDirectory, saves);
+        AddedConversions = new(Path.Combine(dataDirectory, AddedConversionsFile), saves);
+        // 前の版は 1 つのファイル (conversions.json) に覚えていた (前の版のバックアップを戻したときも)。Meltype が残す文字 (記号・ローマ字として読めない英字) を
+        // 含む読みは変換エンジンに頼まないので、変換エンジンの答えではなく、移す。ほかの読みは選んだ候補を誰が出したか分からないので、変換エンジンに残す
+        EngineConversions.MoveTo(AddedConversions, Conversion.EngineClauses.HasKeptChars);
+        LanguageMemory = new(Path.Combine(dataDirectory, "languages.json"), saves);
+        Phrases = new(Path.Combine(dataDirectory, "phrases.txt"), saves);
+        Translations = new(Path.Combine(dataDirectory, "translations.json"), "英訳の学習データ", saves);
+        UtilityFormats = new(Path.Combine(dataDirectory, "utility-formats.json"), "ユーティリティ変換の書式の学習データ", saves);
+    }
 
-    internal ChoiceCounts Translations { get; } = new(Path.Combine(dataDirectory, "translations.json"), "英訳の学習データ", saves);
+    /// <summary>変換エンジンの学習。入力する Meltype は、同じものを変換エンジンに渡す (<see cref="MeltypeRuntime.StartConverter"/>)。</summary>
+    internal ConversionHistory EngineConversions { get; }
 
-    internal ChoiceCounts UtilityFormats { get; } = new(Path.Combine(dataDirectory, "utility-formats.json"), "ユーティリティ変換の書式の学習データ", saves);
+    /// <summary>Meltype が足した候補 (ユーティリティ変換・補助辞書の語・打ったまま残した記号) を選び直した変換。Meltype が当てる。</summary>
+    internal ConversionHistory AddedConversions { get; }
+
+    internal LanguageMemory LanguageMemory { get; }
+
+    internal PhraseHistory Phrases { get; }
+
+    internal ChoiceCounts Translations { get; }
+
+    internal ChoiceCounts UtilityFormats { get; }
+
+    private ConversionHistory[] ConversionStores => [EngineConversions, AddedConversions];
 
     /// <summary>
     /// 入力する Meltype の外 (設定アプリ) で開く。判定器は作らないので、学習した語が今有効か (<see cref="LearnedLanguage.Active"/>) を決める
@@ -57,14 +82,14 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
     public IReadOnlyList<(string Reading, string Text, DateTime Used)> Conversions()
     {
         Refresh();
-        return History.Entries();
+        return [.. ConversionStores.SelectMany(store => store.Entries()).OrderByDescending(e => e.Used)];
     }
 
     /// <summary>読みに対して選び直した変換の学習を忘れる。</summary>
     public void ForgetConversion(string reading)
     {
         Refresh();
-        History.Forget(reading);
+        foreach (var store in ConversionStores) store.Forget(reading);
     }
 
     /// <summary>学習データの記録の総数 (<see cref="Reset"/> で消える件数。英訳・ユーティリティ変換の書式は読み×選んだ語の組で数える)。</summary>
@@ -73,7 +98,7 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         get
         {
             Refresh();
-            return History.Count + LanguageMemory.Count + Phrases.Count + Translations.Count + UtilityFormats.Count;
+            return ConversionStores.Sum(store => store.Count) + LanguageMemory.Count + Phrases.Count + Translations.Count + UtilityFormats.Count;
         }
     }
 
@@ -81,7 +106,7 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
     public int CountSince(DateTime sinceUtc)
     {
         Refresh();
-        return History.CountSince(sinceUtc) + LanguageMemory.CountSince(sinceUtc) + Phrases.CountSince(sinceUtc);
+        return ConversionStores.Sum(store => store.CountSince(sinceUtc)) + LanguageMemory.CountSince(sinceUtc) + Phrases.CountSince(sinceUtc);
     }
 
     /// <summary>
@@ -91,20 +116,20 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
     public int ForgetSince(DateTime sinceUtc)
     {
         Refresh();
-        return History.ForgetSince(sinceUtc) + LanguageMemory.ForgetSince(sinceUtc) + Phrases.ForgetSince(sinceUtc);
+        return ConversionStores.Sum(store => store.ForgetSince(sinceUtc)) + LanguageMemory.ForgetSince(sinceUtc) + Phrases.ForgetSince(sinceUtc);
     }
 
     /// <summary>学習データをすべて消す。消した数を返す。ユーザー辞書と設定は消さない。</summary>
     public int Reset()
     {
         var count = Count;
-        History.Clear();
+        foreach (var store in ConversionStores) store.Clear();
         LanguageMemory.Clear();
         Phrases.Clear();
         Translations.Clear();
         UtilityFormats.Clear();
         // 前の版が覚えた入力欄ごとの入力モード。今は読まないが、学習データなので消す
-        try { File.Delete(Path.Combine(dataDirectory, "fieldmodes.json")); }
+        try { File.Delete(Path.Combine(_dataDirectory, "fieldmodes.json")); }
         catch (Exception ex) when (Config.DataFile.IsFileError(ex)) { Diagnostics.Log.Info($"fieldmodes.json を消せませんでした ({ex.Message})"); }
         Diagnostics.Log.Info("学習データをリセットしました。");
         return count;
@@ -116,7 +141,7 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
     /// </summary>
     internal void Refresh()
     {
-        History.Refresh();
+        foreach (var store in ConversionStores) store.Refresh();
         LanguageMemory.Refresh();
         Phrases.Refresh();
         Translations.Refresh();

@@ -44,11 +44,12 @@ internal sealed class ConversionService : IDisposable
     public event Action? ResultReady;
 
     /// <summary>
-    /// 読みを文節に区切って変換する。wait なら答えるまで待つ (待つ上限は変換エンジンが決める)。待たないなら、控えに無ければ頼んで null。
+    /// 読みを文節に区切って変換する。before・after は読みの前後の文字列 (<see cref="IConversionEngine.ConvertAsync"/>)。
+    /// wait なら答えるまで待つ (待つ上限は変換エンジンが決める)。待たないなら、控えに無ければ頼んで null。
     /// 変換できなければ (変換エンジンが使えない・答えない) null。
     /// </summary>
-    public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, bool wait) =>
-        For(use).Get(Request(kana, before), wait);
+    public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, string? after, ConversionUse use, bool wait) =>
+        For(use).Get(Request(kana, before, after), wait);
 
     /// <summary>
     /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たない。
@@ -70,6 +71,12 @@ internal sealed class ConversionService : IDisposable
     /// </summary>
     public void SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => _converter.SetUserDictionary(words);
 
+    /// <summary>変換エンジンの答え・候補の文節で選び直した変換を、変換エンジンに覚えさせる (<see cref="IConversionEngine.Learn"/>)。</summary>
+    public void Learn(string reading, string text) => _converter.Learn(reading, text);
+
+    /// <summary>変換エンジンが読み reading で覚えたことを忘れさせる (<see cref="IConversionEngine.Forget"/>)。</summary>
+    public void Forget(string reading) => _converter.Forget(reading);
+
     public void Dispose()
     {
         _converter.Changed -= Notify;
@@ -86,13 +93,13 @@ internal sealed class ConversionService : IDisposable
         var other => throw new InvalidOperationException($"不明な ConversionUse: {other}"),
     };
 
-    private static Key Request(string kana, string? before) => new(kana, string.IsNullOrEmpty(before) ? null : before);
+    private static Key Request(string kana, string? before, string? after) => new(kana, string.IsNullOrEmpty(before) ? null : before, string.IsNullOrEmpty(after) ? null : after);
 
-    private readonly record struct Key(string Reading, string? Before);
+    private readonly record struct Key(string Reading, string? Before, string? After);
 
     /// <summary>1 つの変換 (文の変換か辞書を引く変換) の控え。</summary>
     /// <param name="cancelsStale">前の問い合わせ (<see cref="NextRound"/>) までに頼み、まだ答えていない要求を、頼み直されなければ取り消す。</param>
-    private sealed class Answers(ConversionService owner, Func<string, string?, CancellationToken, Task<IReadOnlyList<ConversionClause>?>> convert, bool cancelsStale) : IDisposable
+    private sealed class Answers(ConversionService owner, Func<string, string?, string?, CancellationToken, Task<IReadOnlyList<ConversionClause>?>> convert, bool cancelsStale) : IDisposable
     {
         // 1 回の表示で要る要求より少ないと、答えが届くたびに作り直しても控えが足りず、再描画が終わらない
         private const int MaxCache = 512;
@@ -183,7 +190,7 @@ internal sealed class ConversionService : IDisposable
         {
             try
             {
-                return convert(request.Reading, request.Before, cancel);
+                return convert(request.Reading, request.Before, request.After, cancel);
             }
             catch (Exception ex)
             {
@@ -226,10 +233,10 @@ internal sealed class ConversionService : IDisposable
         /// <summary>読み全体 (reading) の問い合わせの結果。答えを直す処理がほかの読みを頼んでも、その結果では決めない。</summary>
         public LiveOutcome Outcome { get; private set; } = LiveOutcome.NotAsked;
 
-        public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use)
+        public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, string? after, ConversionUse use)
         {
             var answers = service.For(use);
-            var request = Request(kana, before);
+            var request = Request(kana, before, after);
             var answer = cachedOnly ? answers.Peek(request) : answers.Get(request, wait: false);
             if (kana == reading && Outcome != LiveOutcome.Answered) Outcome = answer is null ? LiveOutcome.Missed : LiveOutcome.Answered;
             return answer;
