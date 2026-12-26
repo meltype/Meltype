@@ -63,19 +63,100 @@ pub fn normalize(vk: u8) -> u8 {
     }
 }
 
-/// 受け取ったキーの解放も受け取れるよう記録し、押したままの繰り返しかを返す。
-pub fn record_key_down(eaten: &mut [bool; 256], vk: u8) -> bool {
-    let was_down = std::mem::replace(&mut eaten[usize::from(vk)], true);
-    // JIS 配列の英数 (CapsLock の位置) は解放の通知が来ず、押し直しても
-    // lParam の bit 30 が立ったままになることがある。押下ごとに別の打鍵として送る (#2995)。
-    was_down && vk != VK_EISU
-}
-
 /// キーボードの物理キー
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ScanCode {
     pub code: u32,
     pub extended: bool,
+}
+
+/// キーの通知の段階
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// OnTestKeyDown・OnTestKeyUp: 受け取るかを答える。false と答えると、ふつうは続く OnKeyDown・OnKeyUp が来ない
+    Test,
+    /// OnKeyDown・OnKeyUp。OnTest* を経ずに呼ぶアプリもある
+    Handle,
+}
+
+/// 押下を本体に送ったキー
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sent {
+    /// 押したときの物理キー (解放にも同じものを付ける)
+    pub scan: ScanCode,
+    /// ImeKeyRelease.Interrupted
+    pub interrupted: bool,
+}
+
+/// 解放の通知の扱い
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Release {
+    /// アプリに渡さない
+    pub eat: bool,
+    /// 本体に KeyReleased で送る
+    pub send: Option<Sent>,
+}
+
+/// 押下の通知を受け、解放の通知をまだ受けていないキー。添字は正規化した仮想キー
+pub struct DownKeys {
+    /// 押下を受け取って送り直していない (解放もアプリに渡さない)
+    eaten: [bool; 256],
+    sent: [Option<Sent>; 256],
+}
+
+impl Default for DownKeys {
+    fn default() -> Self {
+        DownKeys { eaten: [false; 256], sent: [None; 256] }
+    }
+}
+
+impl DownKeys {
+    /// 押下の通知 (受け取らないキーも)。ほかのキーを押したまま離したかを ImeKeyRelease.Interrupted で送るため、押しているほかのキーに印を付ける
+    pub fn pressed(&mut self, vk: u8) {
+        for (slot, sent) in self.sent.iter_mut().enumerate() {
+            if let Some(sent) = sent
+                && slot != usize::from(vk)
+            {
+                sent.interrupted = true;
+            }
+        }
+    }
+
+    /// 受け取った押下。解放も受け取れるよう記録し、押したままの繰り返しかを返す
+    pub fn eat(&mut self, vk: u8) -> bool {
+        let was_down = std::mem::replace(&mut self.eaten[usize::from(vk)], true);
+        // JIS 配列の英数 (CapsLock の位置) は解放の通知が来ず、押し直しても
+        // lParam の bit 30 が立ったままになることがある。押下ごとに別の打鍵として送る (#2995)。
+        was_down && vk != VK_EISU
+    }
+
+    /// 受け取った押下をアプリに送り直した: 解放もアプリに渡す
+    pub fn pass_release(&mut self, vk: u8) {
+        self.eaten[usize::from(vk)] = false;
+    }
+
+    /// 押下を本体に送った。others_held: ほかの修飾キーを押していた。押したままの繰り返しは、最初の押下の記録のままにする
+    pub fn sent(&mut self, vk: u8, scan: ScanCode, others_held: bool) {
+        let others_held = others_held || self.sent.iter().enumerate().any(|(slot, s)| s.is_some() && slot != usize::from(vk));
+        self.sent[usize::from(vk)].get_or_insert(Sent { scan, interrupted: others_held });
+    }
+
+    /// 解放の通知。アプリに渡すかは押下を受け取ったかで決め、本体の答えを待たない (ImeEvent.KeyReleased)。
+    /// アプリに渡す解放は、Test で送る (false と答えると Handle が来ない)。渡さない解放は Test では答えるだけにし、続く Handle で送る
+    pub fn release(&mut self, vk: u8, phase: Phase) -> Release {
+        let slot = usize::from(vk);
+        let eat = match phase {
+            Phase::Test => self.eaten[slot],
+            Phase::Handle => std::mem::take(&mut self.eaten[slot]),
+        };
+        let send = if phase == Phase::Test && eat { None } else { self.sent[slot].take() };
+        Release { eat, send }
+    }
+
+    /// 解放の通知が届かなくなった (スレッドが前面でなくなった)
+    pub fn clear(&mut self) {
+        *self = DownKeys::default();
+    }
 }
 
 /// US 配列の Alt + ` は 0x19 で届くので、物理キー (スキャンコード 0x29 で、今の配列で修飾なしなら ` を出すキー) なら ` に戻す。
@@ -102,6 +183,7 @@ pub fn fallback_capture() -> Capture {
     let shortcut = |vk, modifiers| Shortcut { vk, modifiers };
     Capture {
         printable_ascii: true,
+        layout_keys: Vec::new(),
         shortcuts: vec![
             shortcut(VK_HANKAKU, Modifiers::NONE),
             shortcut(VK_GRAVE, Modifiers::ALT),
@@ -222,6 +304,7 @@ pub struct KeyFacts {
     pub modifiers: Modifiers,
     /// そのキーで入力される文字 (Ctrl を除いて ToUnicode)
     pub ch: Option<char>,
+    pub scan: ScanCode,
     pub focus: Focus,
 }
 
@@ -276,8 +359,10 @@ pub fn idle(capture: &Capture, server: Server, key: &KeyFacts, document: Documen
     if (0x60..=0x6F).contains(&key.vk) {
         return Idle::Pass(Pass::Numpad);
     }
+    // かなの配列のキーは、出す文字によらず位置で受け取る (JIS 配列の Shift+0 は ASCII の文字を出さない)
+    let layout = !key.scan.extended && capture.layout_keys.contains(&key.scan.code);
     let text = capture.printable_ascii && key.ch.is_some_and(|c| c.is_ascii_graphic());
-    if text { Idle::Text } else { Idle::Pass(Pass::NotCaptured) }
+    if layout || text { Idle::Text } else { Idle::Pass(Pass::NotCaptured) }
 }
 
 /// held: 実際に押している修飾キー (lParam の context code を含まない)
@@ -304,6 +389,7 @@ mod tests {
     fn capture() -> Capture {
         Capture {
             printable_ascii: true,
+            layout_keys: vec![0x0B],
             shortcuts: vec![Shortcut { vk: VK_SPACE, modifiers: Modifiers::NONE }, Shortcut { vk: VK_SPACE, modifiers: CTRL }],
             ctrl_keys_while_composing: vec![Shortcut { vk: 0x48, modifiers: CTRL }],
         }
@@ -313,26 +399,78 @@ mod tests {
         idle(&capture(), Server::Handles, key, Document::Editable)
     }
 
+    const SCAN_A: ScanCode = ScanCode { code: 0x1E, extended: false };
+
     #[test]
     fn eisu_presses_without_key_up_are_distinct() {
-        let mut eaten = [false; 256];
-        assert!(!record_key_down(&mut eaten, VK_EISU));
-        assert!(!record_key_down(&mut eaten, VK_EISU));
+        let mut down = DownKeys::default();
+        assert!(!down.eat(VK_EISU));
+        assert!(!down.eat(VK_EISU));
         // 遅れて解放が届いたら、アプリに渡さず受け取る。
-        assert!(eaten[usize::from(VK_EISU)]);
+        assert!(down.release(VK_EISU, Phase::Handle).eat);
     }
 
     #[test]
     fn holding_space_is_reported_as_a_repeat() {
-        let mut eaten = [false; 256];
-        assert!(!record_key_down(&mut eaten, VK_SPACE));
-        assert!(record_key_down(&mut eaten, VK_SPACE));
+        let mut down = DownKeys::default();
+        assert!(!down.eat(VK_SPACE));
+        assert!(down.eat(VK_SPACE));
+    }
+
+    #[test]
+    fn eaten_release_is_sent_on_handle_once() {
+        let mut down = DownKeys::default();
+        down.eat(0x41);
+        down.sent(0x41, SCAN_A, false);
+        let sent = Some(Sent { scan: SCAN_A, interrupted: false });
+        assert_eq!(down.release(0x41, Phase::Test), Release { eat: true, send: None });
+        assert_eq!(down.release(0x41, Phase::Handle), Release { eat: true, send: sent });
+        assert_eq!(down.release(0x41, Phase::Handle), Release { eat: false, send: None });
+    }
+
+    #[test]
+    fn reinjected_press_passes_release_and_sends_it_on_test() {
+        let mut down = DownKeys::default();
+        down.eat(0x41);
+        down.sent(0x41, SCAN_A, false);
+        down.pass_release(0x41);
+        let sent = Some(Sent { scan: SCAN_A, interrupted: false });
+        assert_eq!(down.release(0x41, Phase::Test), Release { eat: false, send: sent });
+        // OnTestKeyUp で false と答えても OnKeyUp を呼ぶアプリに、二重に送らない
+        assert_eq!(down.release(0x41, Phase::Handle), Release { eat: false, send: None });
+    }
+
+    #[test]
+    fn release_is_interrupted_by_other_keys_held_or_pressed() {
+        let mut down = DownKeys::default();
+        let interrupted = |down: &mut DownKeys, vk| down.release(vk, Phase::Handle).send.map(|s| s.interrupted);
+        down.pressed(0x41);
+        down.sent(0x41, SCAN_A, false);
+        assert_eq!(interrupted(&mut down, 0x41), Some(false));
+        down.pressed(0x41);
+        down.sent(0x41, SCAN_A, false);
+        down.pressed(0x42);
+        down.sent(0x42, ScanCode { code: 0x30, extended: false }, false);
+        assert_eq!(interrupted(&mut down, 0x42), Some(true));
+        assert_eq!(interrupted(&mut down, 0x41), Some(true));
+        down.sent(0x41, SCAN_A, true);
+        assert_eq!(interrupted(&mut down, 0x41), Some(true));
     }
 
     #[test]
     fn captures_printable_text() {
         assert_eq!(idle_in_field(&key(0x41, Some('a'))), Idle::Text);
         assert_eq!(idle_in_field(&key(0x0D, Some('\r'))), Idle::Pass(Pass::NotCaptured));
+    }
+
+    #[test]
+    fn captures_layout_keys_by_position() {
+        // JIS 配列の Shift+0 (かなの配列の を) は ASCII の文字を出さない
+        let shift_0 = KeyFacts { modifiers: Modifiers::SHIFT, scan: ScanCode { code: 0x0B, extended: false }, ..key(0x30, None) };
+        assert_eq!(idle_in_field(&shift_0), Idle::Text);
+        assert_eq!(idle_in_field(&KeyFacts { modifiers: CTRL, ..shift_0 }), Idle::Pass(Pass::Shortcut));
+        let extended = KeyFacts { scan: ScanCode { code: 0x0B, extended: true }, ..shift_0 };
+        assert_eq!(idle_in_field(&extended), Idle::Pass(Pass::NotCaptured));
     }
 
     #[test]

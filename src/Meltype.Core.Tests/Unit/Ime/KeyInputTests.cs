@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+
+using Meltype.Composition;
+using Meltype.Ime;
+using Meltype.Input;
+
+namespace Meltype.Tests;
+
+/// <summary>キー入力層が出した打鍵を後ろの段に渡した結果のまとめ方 (KeyInput.Run): アプリに通すか (consumed) と確定。</summary>
+public static class KeyInputTests
+{
+    private static TurnOutput Result(bool consumed, string commit = "") => new SessionResult(consumed, commit.Length > 0 ? [new TextEdit(commit)] : [], null);
+
+    /// <summary>確定した文字を、空白でつないだもの。</summary>
+    private static string Commits(TurnOutput output) => string.Join(" ", output.Result.Commits.Select(edit => edit.Text));
+
+    /// <summary>打鍵を順に渡し、渡した打鍵を sent に記録する。打鍵ごとの結果は results の順。</summary>
+    private static TurnOutput Run(bool fromPress, Stroke[] strokes, TurnOutput[] results, List<Stroke> sent) =>
+        KeyInput.Run(strokes, fromPress, stroke =>
+        {
+            sent.Add(stroke);
+            return results[sent.Count - 1];
+        }, () => Result(consumed: false));
+
+    [Fact]
+    public static void Run_ThroughDecidesWhetherTheKeyPasses()
+    {
+        // 出来事をそのまま渡した打鍵を後ろの段が通したら、キーもアプリに通す。保留していたかなの確定は前につなげる
+        var sent = new List<Stroke>();
+        var output = Run(fromPress: true, [new Stroke.Kana("け"), new Stroke.Through()], [Result(true, "け"), Result(false)], sent);
+        Assert.False(output.Result.Consumed);
+        Assert.Equal("け", Commits(output));
+    }
+
+    [Fact]
+    public static void Run_LayoutOwnsTheKeyWithoutThrough()
+    {
+        // そのまま渡す打鍵が無ければ配列が受け持ったので、キーはアプリに通さない (後ろの段の consumed によらない)。確定は順につなげる
+        var sent = new List<Stroke>();
+        var output = Run(fromPress: true, [new Stroke.Kana("か"), new Stroke.Kana("な")], [Result(false, "か"), Result(false, "な")], sent);
+        Assert.True(output.Result.Consumed);
+        Assert.Equal("か な", Commits(output));
+    }
+
+    [Fact]
+    public static void Run_PassedLetterKeyPassesThePressedKey()
+    {
+        // 押したキーから作った英字キー (SKY 配列の a i) の最初を後ろの段が通したら、押したキーをアプリに通し、残りの英字キーは渡さない
+        var sent = new List<Stroke>();
+        var output = Run(fromPress: true, [new Stroke.Key('A', 'a'), new Stroke.Key('I', 'i')], [Result(false, "x"), Result(true)], sent);
+        Assert.False(output.Result.Consumed);
+        Assert.Single(sent);
+        Assert.Equal("x", Commits(output));
+    }
+
+    [Fact]
+    public static void Run_KeyFromReleaseDoesNotPassTheRelease()
+    {
+        // 離したキーから作ったキー (単独で離した親指キー) を後ろの段が通しても、解放は配列が受け持つ
+        var sent = new List<Stroke>();
+        var output = Run(fromPress: false, [new Stroke.Key(VirtualKeys.NonConvert, null)], [Result(false)], sent);
+        Assert.True(output.Result.Consumed);
+    }
+
+    [Fact]
+    public static void Run_NoStrokesKeepsTheView()
+    {
+        // 打鍵が無ければ (配列のキーの解放・保留した文字キー)、表示を変えずに (unchanged の結果)、確定せずに配列が受け持つ
+        var output = Run(fromPress: true, [], [], []);
+        Assert.True(output.Result.Consumed);
+        Assert.Empty(output.Result.Commits);
+    }
+}

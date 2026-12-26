@@ -9,17 +9,17 @@ using Meltype.Libraries.CodeText;
 namespace Meltype.Ime.Features;
 
 /// <summary>先頭か空白の直後の /command・$skill・@ファイル名 は、変換せずにそのままアプリへ渡す (#193)。</summary>
-internal sealed class SigilWords : StatelessMiddleware<SessionCore>
+internal sealed class SigilWords : StatelessMiddleware<Turn>
 {
-    public override TurnOutput Handle(Turn<SessionCore> turn, Next<SessionCore> next)
+    public override TurnOutput Handle(Turn turn, Next<Turn> next)
     {
         if (!turn.Active || turn.Key is not { } key) return next(turn);
         var core = turn.Core;
         var (state, before) = (core.State, core.FieldBefore);
         var settings = core.Settings;
         var lineKind = CodeLines.KindForKey(state, before, settings);
-        var slashAtStart = SlashAtStart(state, key.Ch, key.Modifier, before, lineKind, settings);
-        if (!slashAtStart && PassesSigilWord(state, key.Ch, key.Modifier, before, lineKind, settings)) return core.PassThrough();
+        var slashAtStart = SlashAtStart(state, key.Char, key.Modifier, before, lineKind, settings);
+        if (!slashAtStart && PassesSigilWord(state, key.Char, key.Modifier, before, lineKind, settings)) return core.PassThrough();
         return slashAtStart ? core.ComposeKey(key, slashAtStart: true) : next(turn);
     }
 

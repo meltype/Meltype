@@ -112,15 +112,23 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     }
 
     /// <summary>最後のミドルウェア。出来事の種類ごとに変換ボックスを呼ぶ。view が null だと、フロントは変換中の表示を消すので、表示を変えない出来事は今の表示を返す。</summary>
-    public static TurnOutput Dispatch(Turn<SessionCore> turn)
+    public static TurnOutput Dispatch(Turn turn)
     {
         var core = turn.Core;
         var active = turn.Active;
-        var e = turn.Event;
-        return e.Match(new ImeEvent.Cases<TurnOutput>
+        return turn.Event.Match(new SessionEvent.Cases<TurnOutput>
         {
-            KeyPressed = _ => active && turn.Key is { } key ? core.ComposeKey(key) : core.Leave(),
-            KeyReleased = _ => core.Unchanged(),
+            Key = key => active ? core.ComposeKey(key.Pressed) : core.Leave(),
+            Kana = kana => active ? core.ComposeKana(kana.Text) : core.Leave(),
+            ReplaceLast = replace => active ? core.ReplaceLast(replace) : core.Leave(),
+            Released = _ => core.Unchanged(),
+            Other = other => Dispatch(core, active, other.Event),
+        });
+    }
+
+    private static TurnOutput Dispatch(SessionCore core, bool active, ImeEvent.NonKey e) =>
+        e.Match(new ImeEvent.NonKey.Cases<TurnOutput>
+        {
             ModeToggleRequested = _ => active ? core.Switch(!core.ShowsJapanese(), toggle: true) : core.Unchanged(),
             JapaneseModeSelected = _ => active ? core.Switch(true, toggle: false) : core.Unchanged(),
             AlphanumericModeSelected = _ => active ? core.Switch(false, toggle: false) : core.Unchanged(),
@@ -136,7 +144,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             StateRequested = _ => core.Unchanged(),
             InstanceDestroyed = _ => core.Unchanged(),
         });
-    }
 
     /// <summary>出来事を処理した後にフロントに返す状態。</summary>
     public ImeState StateAfter(ImeEvent e, bool active, TurnOutput output, long rev)
@@ -164,27 +171,36 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     // ==== 変換ボックスの操作 ====
 
     /// <summary>
-    /// キーを 1 つ処理する。入力モードを切り替えるキーの意味は ModeKeys が決めるので、ここでは見ない。
+    /// キー入力層が出したキーを 1 つ処理する。入力モードを切り替えるキーの意味は ModeKeys が決めるので、ここでは見ない。
     /// </summary>
-    /// <param name="position">押したキーの位置 (<see cref="KeyPress.Position"/>)。</param>
     /// <param name="slashAtStart">打ち始めの / を中黒 (・) にするか (SigilWords)。</param>
-    public SessionResult ComposeKey(int vk, int position, char? ch, bool shift, bool control, bool alt, bool command,
-        bool slashAtStart = false)
+    public SessionResult ComposeKey(PressedKey key, bool slashAtStart = false)
     {
         var settings = Settings;
         var now = Env.NowMs;
         if (Direct || !settings.Enabled) return Call(CompositionEnvFor(), CompositionController.Pass);
         RefreshUserDictionary(now);
-        var result = Call(CompositionEnvFor() with { SlashAtStart = slashAtStart }, c => CompositionController.Press(State.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now)));
+        var press = new KeyPress(key.Vk, key.Char, key.Shift, key.Ctrl, key.Alt, key.Command, now);
+        var result = Call(CompositionEnvFor() with { SlashAtStart = slashAtStart }, c => CompositionController.Press(State.Composition, c, press));
         // アプリに渡したキー (変換していないときの BackSpace・矢印・Enter など) はキャレットを動かすかもしれない。
         // 直前の確定を次の語の文脈に使わない
         if (!result.Consumed && !IsComposing) ForgetLastCommit();
         return result;
     }
 
-    /// <summary>押したキー (<see cref="SessionKey"/>) を 1 つ処理する。</summary>
-    public SessionResult ComposeKey(SessionKey key, bool slashAtStart = false) =>
-        ComposeKey(key.Vk, key.Position, key.Ch, key.Key.Shift, key.Key.Ctrl, key.Key.Alt, key.Key.Command, slashAtStart);
+    /// <summary>かなの配列で打ったかな (<see cref="SessionEvent.Kana"/>) を、読みとして変換ボックスに入れる。</summary>
+    public SessionResult ComposeKana(string kana)
+    {
+        RefreshUserDictionary(Env.NowMs);
+        return Call(CompositionEnvFor(), c => CompositionController.TypeKana(State.Composition, c, kana));
+    }
+
+    /// <summary>最後に入れた読みの置き換え (<see cref="SessionEvent.ReplaceLast"/>)。</summary>
+    public SessionResult ReplaceLast(SessionEvent.ReplaceLast replace)
+    {
+        RefreshUserDictionary(Env.NowMs);
+        return Call(CompositionEnvFor(), c => CompositionController.ReplaceLast(State.Composition, c, replace.Rewrite));
+    }
 
     /// <summary>
     /// 変換・無変換・ひらがな/カタカナ キー。設定「入力中のキーの役割を分ける」が ON (無変換は「無変換でカタカナを切り替える」が ON でもよい) で入力中なら、変換ボックスで処理する (issue #199)。
@@ -197,7 +213,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         var settings = Settings;
         if (State.Composition.Scene is not CompositionScene.WithInput input || Direct) return null;
         if (!(settings.SeparateKeyRoles || vk == VirtualKeys.NonConvert && CompositionLifecycle.NonConvertCyclesKana(input, settings))) return null;
-        return ComposeKey(vk, vk, null, false, false, false, false);
+        return ComposeKey(PressedKey.CommandKey(vk));
     }
 
     /// <summary>フォーカスが外れたときなど。未確定の内容をそのまま確定する。</summary>

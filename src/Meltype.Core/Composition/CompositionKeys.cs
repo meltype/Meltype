@@ -7,7 +7,7 @@ using Meltype.Notation;
 
 namespace Meltype.Composition;
 
-/// <summary>キーを場面ごとの処理に振り分ける。変換ボックスを開く最初の打鍵、SKY 配列。</summary>
+/// <summary>キーを場面ごとの処理に振り分ける。変換ボックスを開く最初の打鍵。</summary>
 internal static class CompositionKeys
 {
     /// <summary>キーを 1 つ処理する。アプリに通さないなら true。</summary>
@@ -69,10 +69,26 @@ internal static class CompositionKeys
             CompositionOutput.PassCurrent(env);
             return;
         }
-        if (HandleSkyLayout(state, env, key)) return;
-
         if (state.Scene is CompositionScene.WithInput scene) TypingKeys.Handle(state, scene, env, key);
         else StartWith(state, env, key);
+    }
+
+    /// <summary>かなを読みとして足す。変換中なら確定してから足す (英字を打ったときと同じ)。</summary>
+    internal static void TypeKana(CompositionState state, CompositionEnv env, string kana)
+    {
+        var input = state.Scene is CompositionScene.WithInput scene ? TypingKeys.CommitBeforeTyping(state, scene, env) : CompositionLifecycle.Begin(state, env);
+        CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.AppendReading(kana) });
+    }
+
+    /// <summary>
+    /// カーソルの前の最後の未確定の読みの 1 文字を rewrite に渡し、その 1 文字を戻り値の読みにする。
+    /// 未確定の読みが無ければ (空・打った文字・確定した・変換中) rewrite に null を渡し、戻り値をかなとして足す (変換中なら確定してから)。
+    /// </summary>
+    internal static void ReplaceLast(CompositionState state, CompositionEnv env, Func<char?, string> rewrite)
+    {
+        if (state.Scene is CompositionScene.Typing { Input: var input } && input.Text.LastReading() is { } last)
+            CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.ReplaceLastReading(rewrite(last)) });
+        else TypeKana(state, env, rewrite(null));
     }
 
     /// <summary>変換ボックスを開く記号・数字。</summary>
@@ -123,15 +139,5 @@ internal static class CompositionKeys
             return;
         }
         CompositionOutput.PassCurrent(env);
-    }
-
-    /// <summary>SKY 配列の打鍵 (issue #1415)。キーをローマ字の綴りにして足す。英語の判定はしない (ひらがなで見せる)。配列のキーとして扱ったら true。</summary>
-    private static bool HandleSkyLayout(CompositionState state, CompositionEnv env, KeyPress key)
-    {
-        if (CompositionLifecycle.IsDirect(state) || env.Settings.RomajiLayout != RomajiLayout.Sky || key.Shift || SkyLayout.Romaji(key.Position) is not { } romaji) return false;
-        var input = state.Scene is CompositionScene.WithInput scene ? TypingKeys.CommitBeforeTyping(state, scene, env) : CompositionLifecycle.Begin(state, env);
-        var text = input.Text.Mode == DisplayMode.Auto ? input.Text with { Mode = DisplayMode.Hiragana } : input.Text;
-        CompositionLifecycle.UpdateInput(state, input, input with { Text = romaji.Aggregate(text, (s, c) => s.Append(c)) });
-        return true;
     }
 }

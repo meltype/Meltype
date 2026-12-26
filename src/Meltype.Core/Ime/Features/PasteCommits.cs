@@ -9,9 +9,9 @@ namespace Meltype.Ime.Features;
 /// キーを送って文字を入れるフロント (Meltype キーボード) が貼り付けで入れる確定: アプリ別設定の「確定した文字の入れ方」(Qt のアプリは既定で貼り付け) と、
 /// 改行を含む文 (改行を Enter として送ると、チャットでは途中で送信される)。
 /// </summary>
-internal sealed class PasteCommits : StatelessMiddleware<SessionCore>
+internal sealed class PasteCommits : StatelessMiddleware<RawTurn>
 {
-    public override TurnOutput Handle(Turn<SessionCore> turn, Next<SessionCore> next)
+    public override TurnOutput Handle(RawTurn turn, Next<RawTurn> next)
     {
         var output = next(turn);
         var result = output.Result;

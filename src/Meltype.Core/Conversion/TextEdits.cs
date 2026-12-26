@@ -19,6 +19,25 @@ internal static class TextEdits
     /// <summary>キー以外から入った読み (選んだ候補の読みなど) を足す。</summary>
     public static CompositionTextState AppendReading(this CompositionTextState state, string kana) => kana.Aggregate(state, (s, c) => s.Add(new TypedKey.Reading(c)));
 
+    /// <summary>
+    /// カーソルの前の最後の打ったものが読み (<see cref="TypedKey.Reading"/>) なら、その 1 文字。
+    /// 打った文字 (<see cref="TypedKey.Letter"/> など)・空・確定や変換に進んだ範囲 (<see cref="CompositionTextState.Settled"/>) なら null。
+    /// </summary>
+    public static char? LastReading(this CompositionTextState state)
+    {
+        var keys = state.BeforeCaret().Keys;
+        return keys.Count > (state.Settled?.Count ?? 0) && keys[^1] is TypedKey.Reading last ? last.Value : null;
+    }
+
+    /// <summary>カーソルの前の最後の読み (<see cref="LastReading"/> が null でないこと) を、読み kana にする。</summary>
+    public static CompositionTextState ReplaceLastReading(this CompositionTextState state, string kana)
+    {
+        if (state.LastReading() is null) throw new InvalidOperationException("最後の打ったものが未確定の読みでない");
+        var before = state.BeforeCaret();
+        var replaced = (before with { Keys = before.Keys.RemoveAt(before.Keys.Count - 1) }).AppendReading(kana);
+        return state.Caret is null ? replaced : state.WithBeforeCaret(replaced);
+    }
+
     private static CompositionTextState Add(this CompositionTextState state, TypedKey key) =>
         state.Caret is null ? state with { Keys = state.Keys.Add(key) } : state.WithBeforeCaret(state.BeforeCaret().Add(key));
 

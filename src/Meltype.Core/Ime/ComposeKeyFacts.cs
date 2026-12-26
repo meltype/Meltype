@@ -11,13 +11,13 @@ namespace Meltype.Ime;
 /// アプリに通したキーで、コードの行の日本語を英数に戻す (修飾キーの押下だけではキャレットは動かない)。
 /// 末端の機能でなく、コア機能 (SessionCore の状態) をキーに合わせる段なので、Ime/Features でなく SessionCore と同じ Ime に置く。
 /// </summary>
-internal sealed class ComposeKeyFacts : StatelessMiddleware<SessionCore>
+internal sealed class ComposeKeyFacts : StatelessMiddleware<Turn>
 {
-    public override TurnOutput Handle(Turn<SessionCore> turn, Next<SessionCore> next)
+    public override TurnOutput Handle(Turn turn, Next<Turn> next)
     {
         if (!turn.Active || turn.Key is not { } key) return next(turn);
         var output = next(turn);
-        if (!output.Result.Consumed && !VirtualKeys.IsModifier(key.Vk)) CodeLines.CaretMoved(turn.Core.State, key.Vk, key.Key.Ctrl);
+        if (!output.Result.Consumed && !VirtualKeys.IsModifier(key.Vk)) CodeLines.CaretMoved(turn.Core.State, key.Vk, key.Ctrl);
         return output;
     }
 }

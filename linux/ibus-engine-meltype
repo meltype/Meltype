@@ -187,8 +187,10 @@ class MeltypeEngine(IBus.Engine):
         self._alt_keys = False
         self._alt_down = 0
         self._alt_interrupted = False
-        # 押しているキーの keycode。IBus は自動の繰り返しかを知らせない
-        self._held_keycodes = set()
+        # 押しているキーの keycode → 本体に送った押下の (仮想キーコード, アプリに通したか)。本体に送っていないキーは None。
+        # IBus は自動の繰り返しかを知らせないので、ここにあるキーの押下を繰り返しとする。
+        # 解放は押下と同じ仮想キーコードで送る (Shift を先に離すと、解放の keyval は押下と違う)
+        self._held = {}
         self._mode_property = IBus.Property(key="InputMode", prop_type=IBus.PropType.NORMAL, label=IBus.Text.new_from_string("あ"),
                                             symbol=IBus.Text.new_from_string("あ"), sensitive=False, visible=True)
         self._properties.append(self._mode_property)
@@ -247,23 +249,37 @@ class MeltypeEngine(IBus.Engine):
         if vk in ALT_KEYS:
             return self._alt_key(vk, keyval, keycode, state, released)
         if released:
-            self._held_keycodes.discard(keycode)
-            return False
-        repeat = keycode in self._held_keycodes
-        # keycode の無い (0) キーは、ソフトが送ったもの
-        if keycode:
-            self._held_keycodes.add(keycode)
+            held = self._held.pop(keycode, None)
+            if held is None:
+                return False
+            # 本体の返事を待たずに決める: 押下をアプリに通したキーの解放だけを通す
+            pressed_vk, passed = held
+            self.send("KeyReleased", key={"vk": pressed_vk, "interrupted": False, "physical": self._physical(keycode)})
+            return not passed
+        repeat = keycode in self._held
         if self._alt_down:
             self._alt_interrupted = True
         if vk is None:
+            if keycode:
+                self._held.setdefault(keycode, None)
             return False
         output = self.send("KeyPressed", key={**self._key(vk, character, keycode, state), "repeat": repeat})
-        return bool(output and output["result"]["consumed"])
+        consumed = bool(output and output["result"]["consumed"])
+        # keycode の無い (0) キーは、ソフトが送ったもの。押下と解放を対にできないので、解放は送らずにアプリに通す。
+        # 自動の繰り返しのどれかをアプリに通したら、アプリはキーを押している状態なので、解放も通す
+        if keycode:
+            previous = self._held.get(keycode)
+            self._held[keycode] = (previous[0], previous[1] or not consumed) if previous else (vk, not consumed)
+        return consumed
+
+    @staticmethod
+    def _physical(keycode):
+        # IBus の keycode は evdev のキーコード (XKB のキーコードから 8 を引いた値)
+        return {"type": "Evdev", "code": keycode}
 
     @staticmethod
     def _key(vk, character, keycode, state):
-        # IBus の keycode は evdev のキーコード (XKB のキーコードから 8 を引いた値)
-        physical = {"physical": {"type": "Evdev", "code": keycode}} if keycode else {}
+        physical = {"physical": MeltypeEngine._physical(keycode)} if keycode else {}
         return {"vk": vk, "ch": character, **physical,
                 "shift": bool(state & IBus.ModifierType.SHIFT_MASK), "ctrl": bool(state & IBus.ModifierType.CONTROL_MASK),
                 "alt": bool(state & IBus.ModifierType.MOD1_MASK),
@@ -300,8 +316,13 @@ class MeltypeEngine(IBus.Engine):
         表示中の preedit は IBus がそのまま確定する (COMMIT モード)。エンジンがここで送る文字はフォーカスが外れたあとで
         届かないうえ、届いても順序が壊れるので、本体には「表示のまま確定された」と伝える。
         """
-        # Alt + Tab などでフォーカスが移ると、キーを離したことはこのエンジンに届かない。本体には、Alt を割り込まれて離したと伝える
-        self._held_keycodes.clear()
+        # Alt + Tab などでフォーカスが移ると、キーを離したことはこのエンジンに届かない。本体には、押していたキーを割り込まれて離したと伝える。
+        # Reset (Enter のたびに来るクライアントがある) では、キーを離したことがこのあと届くので、押しているキーを忘れない
+        if focus_out:
+            held, self._held = self._held, {}
+            for keycode, pressed in held.items():
+                if pressed is not None:
+                    self.send("KeyReleased", key={"vk": pressed[0], "interrupted": True, "physical": self._physical(keycode)})
         if self._alt_down:
             vk, self._alt_down, self._alt_interrupted = self._alt_down, 0, False
             self.send("KeyReleased", key={"vk": vk, "interrupted": True})

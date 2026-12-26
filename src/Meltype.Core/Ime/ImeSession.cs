@@ -3,6 +3,7 @@
 
 using Meltype.Composition;
 using Meltype.Ime.Features;
+using Meltype.Input;
 
 namespace Meltype.Ime;
 
@@ -13,20 +14,29 @@ namespace Meltype.Ime;
 internal static class ImeSession
 {
     /// <summary>
-    /// 出来事を処理するミドルウェア。登録順に呼ぶ。並びの理由:
-    /// 貼り付けは、Alt・モードのキーより前 (それらが処理を終えた出来事の確定も、貼り付けで入れる)。キーの正規化は、キーを読むミドルウェアより前。
+    /// キー入力層 (<see cref="KeyInput"/>) より前の段のミドルウェア。生の打鍵を読む。登録順に呼ぶ。
+    /// 貼り付けは、キー入力層と後ろの段より前 (それらが処理を終えた出来事の確定も、貼り付けで入れる)。
     /// </summary>
-    internal static readonly SessionPipeline<SessionCore> Pipeline = new(
-    [
-        new GameChat(), new PasteCommits(), new KeyNormalization(), new AltKeys(), new ModeKeys(),
-        new CharacterPassThrough(), new ComposeKeyFacts(), new CodeLineKeys(), new SigilWords(),
-    ], SessionCore.Dispatch);
+    internal static readonly SessionPipeline<RawTurn> RawPipeline = new([new GameChat(), new PasteCommits(), new KeyNormalization()]);
+
+    /// <summary>キー入力層より後ろの段のミドルウェア。層の出力だけを読む。登録順に呼び、最後に <see cref="SessionCore.Dispatch"/> を呼ぶ。</summary>
+    internal static readonly SessionPipeline<Turn> Pipeline = new(
+        [new AltKeys(), new ModeKeys(), new CharacterPassThrough(), new ComposeKeyFacts(), new CodeLineKeys(), new SigilWords()]);
+
+    private static SessionStates NewStates() => new(RawPipeline.NewStates(), KeyLayerState.Empty, Pipeline.NewStates());
+
+    private static TurnOutput Run(SessionStates states, RawTurn turn) => RawPipeline.Run(states.Raw, turn, raw =>
+    {
+        var (layer, output) = KeyInput.Handle(states.Layer, raw, typed => Pipeline.Run(states.Typed, typed, SessionCore.Dispatch));
+        states.Layer = layer;
+        return output;
+    });
 
     /// <summary>入力欄 1 つ分の状態を作る。</summary>
     public static ImeSessionState Create(ImeEnv env)
     {
         env.UserDictionary?.Refresh();
-        return new ImeSessionState { UserDictionaryCheckedMs = env.NowMs, Features = Pipeline.NewStates() };
+        return new ImeSessionState { UserDictionaryCheckedMs = env.NowMs, Features = NewStates() };
     }
 
     public static void Close(ImeSessionState state, ImeEnv env, ImeField? field = null)
@@ -51,7 +61,7 @@ internal static class ImeSession
         var active = ImeFields.IsActive(env.Environment, env.Settings, state.Field);
         SessionCore.ApplyFacts(state, e, env.Settings);
         var core = new SessionCore(state, env, CodeLines.LineBefore(state, e.Field));
-        var output = Pipeline.Run(state.Features, new Turn<SessionCore>(e, core) { Active = active });
+        var output = Run(state.Features, new RawTurn(e, core) { Active = active });
         CodeLines.TrackLine(state, e, output.Result);
         return new(core.StateAfter(e, active, output, rev), output.Result);
     }
@@ -62,7 +72,7 @@ internal static class ImeSession
         if (!ImeFields.IsPassword(state.Field))
         {
             new SessionCore(state, env, before: null).CancelPending();
-            state.Features = Pipeline.NewStates();
+            state.Features = NewStates();
             state.ListedPredictions = false;
             state.UnreadableCode = false;
             state.Line.Clear();

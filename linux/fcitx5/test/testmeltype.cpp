@@ -80,6 +80,16 @@ void scheduleEvent(EventDispatcher *dispatcher, Instance *instance) {
         // Enter で、変換せずにかなのまま確定
         frontend->call<ITestFrontend::pushCommitExpectation>("かわ");
         typeKeys(frontend, uuid, "kawa\n");
+        // キーの解放は、押下をアプリに通したキーだけをアプリに通す (キーコードは XKB。evdev + 8)
+        FCITX_ASSERT(!frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_Left, {}, 113), false));
+        FCITX_ASSERT(!frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_Left, {}, 113), true));
+        FCITX_ASSERT(frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_k, {}, 45), false));
+        FCITX_ASSERT(frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_k, {}, 45), true));
+        // 押下を受け取ったあとで Shift を押して離しても、解放はアプリに通さない (解放の keysym は押下と違う)
+        FCITX_ASSERT(frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_a, {}, 38), false));
+        FCITX_ASSERT(frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_A, KeyState::Shift, 38), true));
+        frontend->call<ITestFrontend::pushCommitExpectation>("か");
+        typeKeys(frontend, uuid, "\n");
         // Space で変換すると、候補の一覧が出る (確定する候補は Mozc の有無で変わるので、一覧が出ることだけを見る)
         typeKeys(frontend, uuid, "kawa ");
         auto list = ic->inputPanel().candidateList();

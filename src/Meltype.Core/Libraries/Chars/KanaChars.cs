@@ -33,6 +33,14 @@ internal static class KanaChars
     /// <summary>漢字かカタカナ。かな (助詞・送り仮名) だけでない語かを見るのに使う。</summary>
     public static bool IsKanjiOrKatakana(char c) => IsKanji(c) || IsKatakana(c);
 
+    /// <summary>濁点・半濁点 (゛ ゜) を直前のかなに付けた文字 (か + ゛ → が)。付けられなければ null。</summary>
+    public static char? Combine(char previous, char mark)
+    {
+        // ゛ ゜ は単独の記号なので、結合文字 (U+3099・U+309A) にしてから NFC で 1 文字にする
+        var combining = mark switch { '゛' => '\u3099', '゜' => '\u309A', _ => (char?)null };
+        return combining is { } c && $"{previous}{c}".Normalize(NormalizationForm.FormC) is [var combined] ? combined : null;
+    }
+
     public static string ToHiragana(string text) => new(text.Select(c => IsKatakana(c) ? (char)(c - KatakanaOffset) : c).ToArray());
 
     public static string ToKatakana(string text) => new(text.Select(c => IsHiragana(c) ? (char)(c + KatakanaOffset) : c).ToArray());

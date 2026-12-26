@@ -590,15 +590,15 @@ internal sealed class TipServer : IDisposable
     private bool _altInterrupted;
     // 最後に Alt を本体に送らなかった理由 (ログ)
     private string? _altSkipped;
-    // CapsLock の押下を止めた (押したままの繰り返しと解放も止める)
-    private bool _capsLockEaten;
+    // CapsLock の押下を止めて知らせた DLL のウィンドウ (押したままの繰り返しと解放も止め、解放も知らせる)
+    private IntPtr? _capsLockWindow;
     // 最後に CapsLock を本体に送らなかった理由 (ログ)
     private string? _capsLockSkipped;
 
     /// <summary>DLL の TextService::kAltKey。wParam は仮想キーコード、lParam は AltFlags。</summary>
     private const uint AltKeyMessage = 0x8000 + 2;
 
-    /// <summary>DLL の Message::CapsLock。wParam は押していた修飾キー (ShortcutModifiers)。</summary>
+    /// <summary>DLL の Message::CapsLock。押下の wParam は押していた修飾キー (ShortcutModifiers)。lParam は解放なら 1。</summary>
     private const uint CapsLockMessage = 0x8000 + 5;
 
     [Flags]
@@ -654,23 +654,26 @@ internal sealed class TipServer : IDisposable
     /// CapsLock (true ならアプリに渡さない)。切り替えキーに登録した組み合わせなら、押下を止めて DLL に知らせる。
     /// DLL は本体が使わなければ送り直し、送り直した CapsLock でロックが切り替わる。
     /// 押したままの繰り返しでは OS はロックを切り替えず、本体も切り替えキーの繰り返しを使わないので、知らせずに押下と同じく止めるか通す。
+    /// 止めた押下の解放も止めて DLL に知らせる (DLL は押下を本体に送ったなら、解放も送る)。
     /// </summary>
     private bool OnCapsLock(KeyEvent e, Input.AppInfo foreground, bool repeat)
     {
         if (e.IsUp)
         {
-            var eaten = _capsLockEaten;
-            _capsLockEaten = false;
-            return eaten;
+            if (_capsLockWindow is not { } told) return false;
+            _capsLockWindow = null;
+            Native.PostMessageW(told, CapsLockMessage, 0, 1);
+            return true;
         }
-        if (repeat) return _capsLockEaten;
+        if (repeat) return _capsLockWindow is not null;
         if (_alt != 0) _altInterrupted = true;
+        _capsLockWindow = null;
         var modifiers = (IsDown(VirtualKeys.Shift) ? ShortcutModifiers.Shift : 0) | (IsDown(VirtualKeys.Control) ? ShortcutModifiers.Control : 0) |
             (IsDown(VirtualKeys.Menu) ? ShortcutModifiers.Alt : 0) | (IsDown(VirtualKeys.LWin) || IsDown(VirtualKeys.RWin) ? ShortcutModifiers.Win : 0);
         var thread = FocusThread(foreground.Window);
         _captures.TryGetValue(thread, out var capture);
         // 登録していない CapsLock・本体が受け持たない入力欄は、ログを書かずに通す (ふつうの CapsLock)
-        if (capture?.Shortcuts.Any(s => s.Vk == ToggleShortcut.CapsLock && s.Modifiers == (int)modifiers) != true) return _capsLockEaten = false;
+        if (capture?.Shortcuts.Any(s => s.Vk == ToggleShortcut.CapsLock && s.Modifiers == (int)modifiers) != true) return false;
         var window = MessageWindow(thread);
         // 管理者として動くアプリのウィンドウには、ふつうの権限から知らせを送れない (UIPI)
         var skipped = !ForegroundTracker.CanSendInputTo(foreground) ? "管理者として動くアプリには知らせを送れない"
@@ -679,7 +682,8 @@ internal sealed class TipServer : IDisposable
             : null;
         if (skipped != _capsLockSkipped && skipped is not null) Log.Info($"CapsLock を本体に送らずにアプリに通します ({foreground.ProcessName}): {skipped}");
         _capsLockSkipped = skipped;
-        return _capsLockEaten = skipped is null;
+        if (skipped is null) _capsLockWindow = window;
+        return skipped is null;
     }
 
     /// <summary>Meltype IME のときの低レベルフックのマウスのボタン。</summary>

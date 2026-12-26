@@ -215,17 +215,33 @@ class KeyboardService : InputMethodService(), KeyListener {
         val instance = coreHost() ?: return
         val consumed = coreSend(instance, ImeJson.characterKey(ch, shift, fieldFacts()))
         if (core != null && !consumed) insertPassed(String(Character.toChars(ch)))
+        releaseScreenKey(vk = 0)
     }
 
     /** A key without a character (Back 0x08, Enter 0x0D, ← 0x25, → 0x27). Returns whether the Core consumed it. */
     private fun coreVirtualKey(vk: Int, shift: Boolean = false): Boolean {
         val instance = coreHost() ?: return false
-        return coreSend(instance, ImeJson.virtualKey(vk, fieldFacts(), shift))
+        val consumed = coreSend(instance, ImeJson.virtualKey(vk, fieldFacts(), shift))
+        releaseScreenKey(vk)
+        return consumed
+    }
+
+    /** 画面のキーは指を離してから押下を送るので、解放は押下のすぐあとに送る。配列は解放で文字を決めることがある。 */
+    private fun releaseScreenKey(vk: Int) {
+        val instance = core ?: return
+        coreSend(instance, ImeJson.keyReleased(vk, interrupted = false, scanCode = 0, field = fieldFacts()))
     }
 
     /** 物理キーボードのキーを Core (ImeHost) へ送る。消費した場合は true。 */
-    private fun handleHardwareCoreKey(action: HardwareKeyAction.CoreKey): Boolean {
+    private fun handleHardwareCoreKey(action: HardwareKeyAction.CoreKey, keyEvent: KeyEvent): Boolean {
         val instance = coreHost() ?: return false
+        val key = keyEvent.deviceId to keyEvent.keyCode
+        // 繰り返しの押下は記録を替えない。最初の押下を見ていないキー (入力欄をまたいだもの) は、ここから記録する。
+        if (key !in coreKeyPresses) {
+            // 先に押していた修飾キー・ほかのキーも、離すまでのあいだに押したキーに数える (ImeKeyRelease.Interrupted)。
+            val interrupted = coreKeyPresses.isNotEmpty() || !KeyEvent.metaStateHasNoModifiers(keyEvent.metaState)
+            coreKeyPresses[key] = CoreKeyPress(action.vk, action.scanCode, interrupted)
+        }
         val event = ImeJson.hardwareKey(
             vk = action.vk,
             ch = action.ch,
@@ -413,6 +429,13 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
     private var altPress: AltPress? = null
 
+    /**
+     * KeyPressed で押下を送った物理キー (左右の Alt を除く。[altPress] が受け持つ)。解放で同じ vk・scanCode の KeyReleased を送る。
+     * 解放をアプリに通すかは [consumedHardwareKeys] が決め、KeyReleased の返事は待たない。
+     */
+    private data class CoreKeyPress(val vk: Int, val scanCode: Int, val interrupted: Boolean)
+    private val coreKeyPresses = mutableMapOf<Pair<Int, Int>, CoreKeyPress>()
+
     private data class CursorReport(val info: CursorAnchorInfo, val anchor: AnchorRect? = null)
     private data class CursorUpdates(val connection: InputConnection, val report: CursorReport? = null)
     private var cursorUpdates: CursorUpdates? = null
@@ -494,6 +517,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         hardwareCompositionPopup.dismiss()
         consumedHardwareKeys.clear()
         altPress = null
+        coreKeyPresses.clear()
         discardCore()
         worker.shutdown()
         super.onDestroy()
@@ -1207,6 +1231,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     /** The keyboard leaves the editor: the editor keeps the composing text as shown (focusLeft). */
     private fun leaveField() {
         altPress = null
+        coreKeyPresses.clear()
         if (fieldBinding == FieldBinding.NONE) return
         fieldBinding = FieldBinding.NONE
         if (coreInput.composing) currentInputConnection?.finishComposingText()
@@ -1233,8 +1258,11 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val consumed = !nativeCoreUnavailable && handleHardwareKeyDown(keyCode, event)
         val key = event.deviceId to keyCode
+        if (event.repeatCount == 0) {
+            for (entry in coreKeyPresses.entries) if (entry.key != key) entry.setValue(entry.value.copy(interrupted = true))
+        }
+        val consumed = !nativeCoreUnavailable && handleHardwareKeyDown(keyCode, event)
         // アプリに押下の一部でも届いたら、対応する解放も通す。未確定を消し終えた Backspace のリピートなど。
         if (!consumed) consumedHardwareKeys.remove(key)
         else if (event.repeatCount == 0) consumedHardwareKeys.add(key)
@@ -1305,7 +1333,7 @@ class KeyboardService : InputMethodService(), KeyListener {
                     coreMode(ImeJson::modeToggleRequested)
                     true
                 }
-                is HardwareKeyAction.CoreKey -> handleHardwareCoreKey(action)
+                is HardwareKeyAction.CoreKey -> handleHardwareCoreKey(action, event)
                 HardwareKeyAction.PassThrough, HardwareKeyAction.ConsumeOnly, is HardwareKeyAction.AltKey -> false
             }
         } finally {
@@ -1356,12 +1384,24 @@ class KeyboardService : InputMethodService(), KeyListener {
             altPress = null
             val instance = core
             if (instance != null && fieldBinding != FieldBinding.NONE) {
-                if (coreSend(instance, ImeJson.keyReleased(altVk, press is AltPress.Interrupted, fieldFacts()))) {
+                if (coreSend(instance, ImeJson.keyReleased(altVk, press is AltPress.Interrupted, event.scanCode, fieldFacts()))) {
                     currentInputConnection?.clearMetaKeyStates(KeyEvent.META_ALT_ON)
                 }
             }
         }
-        if (consumedHardwareKeys.remove(event.deviceId to keyCode)) return true
+        val key = event.deviceId to keyCode
+        val corePress = coreKeyPresses.remove(key)
+        val instance = core
+        if (corePress != null && instance != null && fieldBinding != FieldBinding.NONE) {
+            val connection = currentInputConnection
+            connection?.beginBatchEdit()
+            try {
+                coreSend(instance, ImeJson.keyReleased(corePress.vk, corePress.interrupted, corePress.scanCode, fieldFacts()))
+            } finally {
+                connection?.endBatchEdit()
+            }
+        }
+        if (consumedHardwareKeys.remove(key)) return true
         return super.onKeyUp(keyCode, event)
     }
 

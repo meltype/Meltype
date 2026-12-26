@@ -7,25 +7,23 @@ using Meltype.Composition;
 namespace Meltype.Ime;
 
 /// <summary>
-/// 出来事 1 つ分の入力。ミドルウェアは with で書き換えて次のミドルウェアに渡す。
-/// Core はこの入力欄のコア機能。カーネル (このファイル) は中身を知らない。
+/// キー入力層 (<see cref="KeyInput"/>) より前の段の、出来事 1 つ分の入力。フロントが送った出来事 (生の打鍵を含む) をそのまま持つ。
+/// ミドルウェアは with で書き換えて次のミドルウェアに渡す。層の後ろの段の入力は <see cref="Turn"/>。
 /// </summary>
-internal sealed record Turn<TCore>(ImeEvent Event, TCore Core)
+internal sealed record RawTurn(ImeEvent Event, SessionCore Core)
 {
     /// <summary>この入力欄を受け持つか。</summary>
     public bool Active { get; init; }
 
-    /// <summary>押したキーを正規化したもの。キーを押した出来事でなければ null。</summary>
+    /// <summary>押したキーを正規化したもの (<see cref="Features.KeyNormalization"/>)。キーを押した出来事でなければ null。</summary>
     public SessionKey? Key { get; init; }
 }
 
 /// <summary>
-/// 押したキーを正規化したもの。Key は CapsLock を反映したキー、Vk は正規化した仮想キーコード、Position は SKY 配列で使うキーの位置。
+/// 押したキーを正規化したもの。Key は CapsLock を反映したキー、Vk は正規化した仮想キーコード。
 /// </summary>
-internal sealed record SessionKey(ImeKey Key, int Vk, int Position)
+internal sealed record SessionKey(ImeKey Key, int Vk)
 {
-    public char? Ch => Key.Ch > 0 ? (char)Key.Ch : null;
-
     public bool Modifier => Key.Ctrl || Key.Alt || Key.Command;
 }
 
@@ -37,31 +35,31 @@ internal sealed record TurnOutput(SessionResult Result, bool? SwitchedFromJapane
     public static implicit operator TurnOutput(SessionResult result) => new(result);
 }
 
-internal delegate TurnOutput Next<TCore>(Turn<TCore> turn);
+internal delegate TurnOutput Next<TTurn>(TTurn turn);
 
-/// <summary>型を消したミドルウェア。パイプラインだけが使う。ミドルウェアは <see cref="SessionMiddleware{TState, TCore}"/> を継承する。</summary>
-internal interface ISessionMiddleware<TCore>
+/// <summary>型を消したミドルウェア。パイプラインだけが使う。ミドルウェアは <see cref="SessionMiddleware{TState, TTurn}"/> を継承する。</summary>
+internal interface ISessionMiddleware<TTurn>
 {
     object Initial { get; }
 
-    (object State, TurnOutput Output) Handle(object state, Turn<TCore> turn, Next<TCore> next);
+    (object State, TurnOutput Output) Handle(object state, TTurn turn, Next<TTurn> next);
 }
 
 /// <summary>
-/// ミドルウェア。next を呼ぶと次のミドルウェアに処理を渡し、呼ばなければそこで処理を終える。
+/// ミドルウェア。next を呼ぶと次のミドルウェアに処理を渡し、呼ばなければそこで処理を終える。TTurn は段の入力 (<see cref="RawTurn"/> か <see cref="Turn"/>)。
 /// 状態は自分の型 TState だけを受け取り、新しい状態を返す。クラスはフィールドを持たない (1 つのインスタンスをすべての入力欄で共有する)。
 /// 1 つの出来事の間だけ使う値は、next の呼び出しをまたぐローカル変数で持つ。
 /// </summary>
-internal abstract class SessionMiddleware<TState, TCore> : ISessionMiddleware<TCore> where TState : class
+internal abstract class SessionMiddleware<TState, TTurn> : ISessionMiddleware<TTurn> where TState : class
 {
     public abstract TState Initial { get; }
 
-    public abstract (TState State, TurnOutput Output) Handle(TState state, Turn<TCore> turn, Next<TCore> next);
+    public abstract (TState State, TurnOutput Output) Handle(TState state, TTurn turn, Next<TTurn> next);
 
-    object ISessionMiddleware<TCore>.Initial => Initial;
+    object ISessionMiddleware<TTurn>.Initial => Initial;
 
     // パイプラインは i 番目のミドルウェアに i 番目の状態だけを渡すので、キャストは外れない
-    (object State, TurnOutput Output) ISessionMiddleware<TCore>.Handle(object state, Turn<TCore> turn, Next<TCore> next) => Handle((TState)state, turn, next);
+    (object State, TurnOutput Output) ISessionMiddleware<TTurn>.Handle(object state, TTurn turn, Next<TTurn> next) => Handle((TState)state, turn, next);
 }
 
 /// <summary>状態を持たないミドルウェアの状態。</summary>
@@ -71,37 +69,32 @@ internal sealed record NoState
 }
 
 /// <summary>状態を持たないミドルウェア。</summary>
-internal abstract class StatelessMiddleware<TCore> : SessionMiddleware<NoState, TCore>
+internal abstract class StatelessMiddleware<TTurn> : SessionMiddleware<NoState, TTurn>
 {
     public sealed override NoState Initial => NoState.Instance;
 
-    public sealed override (NoState State, TurnOutput Output) Handle(NoState state, Turn<TCore> turn, Next<TCore> next) => (state, Handle(turn, next));
+    public sealed override (NoState State, TurnOutput Output) Handle(NoState state, TTurn turn, Next<TTurn> next) => (state, Handle(turn, next));
 
-    public abstract TurnOutput Handle(Turn<TCore> turn, Next<TCore> next);
+    public abstract TurnOutput Handle(TTurn turn, Next<TTurn> next);
 }
 
-/// <summary>ミドルウェアを登録順に呼び出す。最後のミドルウェアが next を呼んだら、Last を呼ぶ。</summary>
-internal sealed class SessionPipeline<TCore>
+/// <summary>1 つの段のミドルウェアを登録順に呼び出す。最後のミドルウェアが next を呼んだら、last (段の後ろ) を呼ぶ。</summary>
+internal sealed class SessionPipeline<TTurn>
 {
     // プライマリコンストラクターの引数は readonly でないフィールドになるので、static でプロセス中で共有するパイプラインは readonly のフィールドに持つ (SharedStateTests)
-    private readonly ImmutableArray<ISessionMiddleware<TCore>> middlewares;
-    private readonly Func<Turn<TCore>, TurnOutput> last;
+    private readonly ImmutableArray<ISessionMiddleware<TTurn>> middlewares;
 
-    public SessionPipeline(ImmutableArray<ISessionMiddleware<TCore>> middlewares, Func<Turn<TCore>, TurnOutput> last)
-    {
-        this.middlewares = middlewares;
-        this.last = last;
-    }
+    public SessionPipeline(ImmutableArray<ISessionMiddleware<TTurn>> middlewares) => this.middlewares = middlewares;
 
     /// <summary>入力欄 1 つ分の、ミドルウェアの状態の配列 (ミドルウェアと同じ並び)。</summary>
     public object[] NewStates() => [.. middlewares.Select(m => m.Initial)];
 
-    public TurnOutput Run(object[] states, Turn<TCore> turn) => Run(states, 0, turn);
+    public TurnOutput Run(object[] states, TTurn turn, Func<TTurn, TurnOutput> last) => Run(states, 0, turn, last);
 
-    private TurnOutput Run(object[] states, int i, Turn<TCore> turn)
+    private TurnOutput Run(object[] states, int i, TTurn turn, Func<TTurn, TurnOutput> last)
     {
         if (i == middlewares.Length) return last(turn);
-        var (state, output) = middlewares[i].Handle(states[i], turn, t => Run(states, i + 1, t));
+        var (state, output) = middlewares[i].Handle(states[i], turn, t => Run(states, i + 1, t, last));
         states[i] = state;
         return output;
     }
