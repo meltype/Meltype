@@ -292,14 +292,36 @@ public static class ZenzaiConverterTests
     {
         using var server = new FakeServer
         {
-            ProbeResponse = _ => """{"completion_probabilities":[{"top_logprobs":[{"token":"遺","logprob":-0.15},{"token":"意","logprob":-2.5}]}]}""",
+            ProbeResponse = p => p.EndsWith('遺')
+                ? """{"completion_probabilities":[{"top_logprobs":[{"token":"志","logprob":-0.05}]}]}"""
+                : p.EndsWith('意')
+                    ? """{"completion_probabilities":[{"top_logprobs":[{"token":"志","logprob":-0.5}]}]}"""
+                    : """{"completion_probabilities":[{"top_logprobs":[{"token":"遺","logprob":-0.15},{"token":"意","logprob":-2.5}]}]}""",
         };
         using var zenzai = Zenzai(server);
         var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = true };
         var clauses = converter.ConvertAsync("かれのいしをつぐ", "", CancellationToken.None).GetAwaiter().GetResult();
         Assert.Equal("彼の遺志を継ぐ", Text(clauses));
         Assert.Equal("hybrid-rerank", converter.LastTier);
-        Assert.Single(server.Prompts);
+        Assert.NotEmpty(server.Prompts);
+    }
+
+    [Fact]
+    public static void HybridScoring_SecondTokenVerificationPreventsPrefixFalsePositive()
+    {
+        using var server = new FakeServer
+        {
+            ProbeResponse = p => p.EndsWith('ご')
+                ? """{"completion_probabilities":[{"top_logprobs":[{"token":"飯","logprob":-0.5},{"token":"判","logprob":-2.6}]}]}"""
+                : p.EndsWith('誤')
+                    ? """{"completion_probabilities":[{"top_logprobs":[{"token":"判","logprob":-0.05}]}]}"""
+                    : """{"completion_probabilities":[{"top_logprobs":[{"token":"ご","logprob":-0.52},{"token":"誤","logprob":-1.96}]}]}""",
+        };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = true };
+        var clauses = converter.ConvertAsync("ごはんてい", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("誤判定", Text(clauses));
+        Assert.Equal("hybrid-keep", converter.LastTier);
     }
 
     [Fact]

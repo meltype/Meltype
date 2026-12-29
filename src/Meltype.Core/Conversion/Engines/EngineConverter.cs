@@ -118,114 +118,156 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         var converter = engine.Converter;
         var words = engine.UserWords.For(hiragana);
         var follows = converter.After(prev);
-        var plan = converter.Plan(hiragana, words, follows, topCount: 6);
+        var plan = converter.Plan(hiragana, words, follows, AmbiguityMargin, maxChoices: 4);
         // Tier 3: 未知語・細切れ分割を含むときは従来どおり Zenzai 生成に委ねる
-        if (plan.HasUnknown || plan.TopPaths.Count == 0)
+        if (plan.HasUnknown || plan.Clauses.Count == 0)
             return await ConvertGenerateAsync(z, hiragana, prev, reading, context, head, late, cancel).ConfigureAwait(false);
 
-        var best = plan.TopPaths[0];
-        var contenders = new List<KanaKanjiConverter.FoundPath> { best };
-        for (int k = 1; k < plan.TopPaths.Count; k++)
-        {
-            var cand = plan.TopPaths[k];
-            if (cand.Cost - best.Cost > AmbiguityMargin) break;
-            if (!KanaKanjiConverter.DiffersInProtectedWord(best.Words, cand.Words))
-                contenders.Add(cand);
-        }
+        var zenzaiContext = converter.InJapanese(context);
+        var chosenPath = new List<KanaKanjiConverter.Node>(plan.BestPath.Count);
+        var prefix = new System.Text.StringBuilder(hiragana.Length);
+        int probesUsed = 0;
+        const int MaxProbes = 4;
+        bool anyProbed = false;
+        bool anyReranked = false;
 
-        // Tier 1: V2 の 1 位が十分大差で勝っていれば Zenzai を呼ばない (0ms・誤生成ゼロ)
-        if (contenders.Count == 1)
+        foreach (var clause in plan.Clauses)
         {
-            LastTier = "v2-confident";
-            return BuildClauses(converter.BuildSegments(hiragana, words, Candidates, follows, plan.Lattice, best.Words), answer: null);
-        }
-
-        // Tier 2: 同音異義語・競合がある分岐点だけ n_predict: 0 で Zenzai 採点 (~8ms)
-        int div = CommonPrefixLength(contenders);
-        var prefix = best.Surface[..div];
-        var probs = late.IsCancellationRequested
-            ? null
-            : await z.ProbeNextAsync(reading, converter.InJapanese(context), head + prefix, 32, late, cancel).ConfigureAwait(false);
-        if (probs is null)
-            return await ConvertGenerateAsync(z, hiragana, prev, reading, context, head, late, cancel).ConfigureAwait(false);
-
-        // Zenzai が極めて高い確信 (>80%) で推すトークンが V2 上位候補のどれにも無く、かつかな表記ゆれでない場合は生成へフォールバック (例: 5000円)
-        var topTok = probs[0];
-        if (topTok.LogProb > -0.22 && topTok.Token.Length > 0
-            && !KanaChars.IsHiragana(topTok.Token[0])
-            && !contenders.Any(c => c.Surface.AsSpan(div).StartsWith(topTok.Token, StringComparison.Ordinal)))
-        {
-            return await ConvertGenerateAsync(z, hiragana, prev, reading, context, head, late, cancel).ConfigureAwait(false);
-        }
-
-        double floor = probs[^1].LogProb - 1.5;
-        var winner = best;
-        int winnerScore = int.MaxValue;
-        foreach (var cand in contenders)
-        {
-            var suffix = cand.Surface.AsSpan(div);
-            double lp = MatchTokenLogProb(probs, suffix, floor);
-            int score = cand.Cost - (int)Math.Round(ZenzaiLogProbScale * lp);
-            if (score < winnerScore)
+            var bestChoice = clause.Choices[0];
+            // Tier 1: この文節は V2 の 1 位が圧勝 (またはユーザー辞書・Meltype 辞書保護語) → 0ms スキップ
+            if (clause.Protected || clause.Choices.Count < 2 || probesUsed >= MaxProbes || late.IsCancellationRequested)
             {
-                winnerScore = score;
-                winner = cand;
+                chosenPath.AddRange(bestChoice.Words);
+                prefix.Append(bestChoice.Surface);
+                continue;
             }
+
+            // Tier 2: この文節の競合候補だけ分岐点で Zenzai 採点 (~8ms)
+            anyProbed = true;
+            var (winner, fallback, used) = await SelectClauseChoiceAsync(
+                z, reading, zenzaiContext, head + prefix, clause, MaxProbes - probesUsed, late, cancel).ConfigureAwait(false);
+            probesUsed += used;
+            if (fallback || winner is null)
+                return await ConvertGenerateAsync(z, hiragana, prev, reading, context, head, late, cancel).ConfigureAwait(false);
+
+            if (winner.Value.Surface != bestChoice.Surface)
+            {
+                anyReranked = true;
+                chosenPath.AddRange(winner.Value.Words.ConvertAll(w => w.From(WordSource.Zenzai)));
+            }
+            else
+            {
+                chosenPath.AddRange(bestChoice.Words);
+            }
+            prefix.Append(winner.Value.Surface);
         }
-        LastTier = ReferenceEquals(winner.Words, best.Words) ? "hybrid-keep" : "hybrid-rerank";
-        var chosenNodes = ReferenceEquals(winner.Words, best.Words)
-            ? best.Words
-            : MarkZenzaiNodes(best.Words, winner.Words);
-        var built = BuildClauses(converter.BuildSegments(hiragana, words, Candidates, follows, plan.Lattice, chosenNodes), answer: null);
-        if (!cancel.IsCancellationRequested) StorePrefix(z, hiragana, prev, built);
+
+        LastTier = !anyProbed ? "v2-confident" : anyReranked ? "hybrid-rerank" : "hybrid-keep";
+        var built = BuildClauses(converter.BuildSegments(hiragana, words, Candidates, follows, plan.Lattice, chosenPath), answer: null);
+        if (!cancel.IsCancellationRequested && anyProbed) StorePrefix(z, hiragana, prev, built);
         return built;
     }
 
-    private static int CommonPrefixLength(List<KanaKanjiConverter.FoundPath> contenders)
+    private readonly record struct ScoredChoice(KanaKanjiConverter.ClauseChoice Choice, string Tok1, double Lp, int Score);
+
+    private async Task<(KanaKanjiConverter.ClauseChoice? Winner, bool Fallback, int ProbesUsed)> SelectClauseChoiceAsync(
+        ZenzaiConverter z, string reading, string zenzaiContext, string prefixSoFar,
+        KanaKanjiConverter.ClauseSlot clause, int probeBudget, CancellationToken late, CancellationToken cancel)
     {
-        var first = contenders[0].Surface.AsSpan();
+        int div = CommonPrefixLength(clause.Choices);
+        var probePrefix = prefixSoFar + clause.Choices[0].Surface[..div];
+        var probs = await z.ProbeNextAsync(reading, zenzaiContext, probePrefix, 32, late, cancel).ConfigureAwait(false);
+        if (probs is null) return (null, true, 1);
+
+        // Zenzai が極めて高い確信 (>80%) で推す非ひらがなトークンが V2 候補のどれにも無ければ Tier 3 生成へ
+        if (NeedsGenerationFallback(probs[0], -0.22, clause.Choices, div))
+            return (null, true, 1);
+
+        double floor = probs[^1].LogProb - 1.5;
+        var scored = new ScoredChoice[clause.Choices.Count];
+        for (int i = 0; i < clause.Choices.Count; i++)
+        {
+            var c = clause.Choices[i];
+            var (tok1, lp1) = MatchToken(probs, c.Surface.AsSpan(div), floor);
+            scored[i] = new ScoredChoice(c, tok1, lp1, c.Cost - (int)Math.Round(ZenzaiLogProbScale * lp1));
+        }
+        Array.Sort(scored, (a, b) => a.Score.CompareTo(b.Score));
+
+        // 2 トークン検証: 上位 2 候補が接戦かつ 1 トークン目の後ろに続きがあるとき、先頭トークンの誤流用 (ご飯→ご判定 等) を防ぐ
+        int used = 1;
+        if (scored.Length >= 2 && scored[1].Score - scored[0].Score <= 1200 && probeBudget >= 3 && !late.IsCancellationRequested)
+        {
+            var (fallback2, extra) = await VerifySecondTokenAsync(z, reading, zenzaiContext, probePrefix, clause.Choices, div, scored, late, cancel).ConfigureAwait(false);
+            used += extra;
+            if (fallback2) return (null, true, used);
+            Array.Sort(scored, (a, b) => a.Score.CompareTo(b.Score));
+        }
+        return (scored[0].Choice, false, used);
+    }
+
+    private async Task<(bool Fallback, int ProbesUsed)> VerifySecondTokenAsync(
+        ZenzaiConverter z, string reading, string zenzaiContext, string probePrefix,
+        List<KanaKanjiConverter.ClauseChoice> choices, int div, ScoredChoice[] scored, CancellationToken late, CancellationToken cancel)
+    {
+        bool anyContinuation = scored[0].Tok1.Length > 0 && div + scored[0].Tok1.Length < scored[0].Choice.Surface.Length
+            || scored[1].Tok1.Length > 0 && div + scored[1].Tok1.Length < scored[1].Choice.Surface.Length;
+        if (!anyContinuation) return (false, 0);
+
+        int used = 0;
+        for (int k = 0; k < 2; k++)
+        {
+            var item = scored[k];
+            if (item.Tok1.Length == 0 || div + item.Tok1.Length >= item.Choice.Surface.Length) continue;
+            used++;
+            var probs2 = await z.ProbeNextAsync(reading, zenzaiContext, probePrefix + item.Tok1, 16, late, cancel).ConfigureAwait(false);
+            if (probs2 is null) break;
+            var rest = item.Choice.Surface.AsSpan(div + item.Tok1.Length);
+            if (NeedsSecondTokenFallback(probs2[0], rest, choices, div, item.Tok1))
+                return (true, used);
+            double floor2 = probs2[^1].LogProb - 1.5;
+            var (_, lp2) = MatchToken(probs2, rest, floor2);
+            double totalLp = item.Lp + lp2;
+            scored[k] = item with { Lp = totalLp, Score = item.Choice.Cost - (int)Math.Round(ZenzaiLogProbScale * totalLp) };
+        }
+        return (false, used);
+    }
+
+    private static bool NeedsGenerationFallback(ZenzaiConverter.TokenProb top, double threshold, List<KanaKanjiConverter.ClauseChoice> choices, int div) =>
+        top.LogProb > threshold && top.Token.Length > 0 && !KanaChars.IsHiragana(top.Token[0])
+        && !choices.Any(c => c.Surface.AsSpan(div).StartsWith(top.Token, StringComparison.Ordinal));
+
+    private static bool NeedsSecondTokenFallback(ZenzaiConverter.TokenProb top2, ReadOnlySpan<char> rest, List<KanaKanjiConverter.ClauseChoice> choices, int div, string tok1) =>
+        top2.LogProb > -0.15 && top2.Token.Length > 0 && !KanaChars.IsHiragana(top2.Token[0])
+        && !rest.StartsWith(top2.Token, StringComparison.Ordinal)
+        && !choices.Any(x => x.Surface.Length > div + tok1.Length
+            && x.Surface.AsSpan(div, tok1.Length).SequenceEqual(tok1)
+            && x.Surface.AsSpan(div + tok1.Length).StartsWith(top2.Token, StringComparison.Ordinal));
+
+    private static int CommonPrefixLength(List<KanaKanjiConverter.ClauseChoice> choices)
+    {
+        var first = choices[0].Surface.AsSpan();
         int len = first.Length;
-        for (int k = 1; k < contenders.Count; k++)
-            len = Math.Min(len, first[..len].CommonPrefixLength(contenders[k].Surface));
+        for (int k = 1; k < choices.Count; k++)
+            len = Math.Min(len, first[..len].CommonPrefixLength(choices[k].Surface));
         return len;
     }
 
-    private static double MatchTokenLogProb(IReadOnlyList<ZenzaiConverter.TokenProb> probs, ReadOnlySpan<char> suffix, double floor)
+    private static (string Token, double LogProb) MatchToken(IReadOnlyList<ZenzaiConverter.TokenProb> probs, ReadOnlySpan<char> suffix, double floor)
     {
-        if (suffix.IsEmpty) return floor;
-        int bestLen = 0;
+        if (suffix.IsEmpty) return ("", floor);
+        string bestTok = "";
         double bestLp = floor;
         for (int i = 0; i < probs.Count; i++)
         {
             var tok = probs[i].Token;
             if (tok.Length == 0 || !suffix.StartsWith(tok, StringComparison.Ordinal)) continue;
-            if (tok.Length > bestLen || (tok.Length == bestLen && probs[i].LogProb > bestLp))
+            if (tok.Length > bestTok.Length || (tok.Length == bestTok.Length && probs[i].LogProb > bestLp))
             {
-                bestLen = tok.Length;
+                bestTok = tok;
                 bestLp = probs[i].LogProb;
             }
         }
-        return bestLp;
-    }
-
-    private static List<KanaKanjiConverter.Node> MarkZenzaiNodes(List<KanaKanjiConverter.Node> best, List<KanaKanjiConverter.Node> chosen)
-    {
-        var result = new List<KanaKanjiConverter.Node>(chosen.Count);
-        int i = 0, j = 0;
-        while (KanaKanjiConverter.NextPlace(best, i, chosen, j) is var (a, b))
-        {
-            var mine = best[i..a];
-            var theirs = chosen[j..b];
-            bool same = mine.Count == theirs.Count;
-            if (same)
-            {
-                for (int k = 0; k < mine.Count; k++)
-                    if (mine[k].Surface != theirs[k].Surface) { same = false; break; }
-            }
-            result.AddRange(same ? theirs : theirs.ConvertAll(w => w.From(WordSource.Zenzai)));
-            (i, j) = (a, b);
-        }
-        return result;
+        return (bestTok, bestLp);
     }
 
     private static ConversionClause[] BuildClauses(List<Segment> segments, string? answer)

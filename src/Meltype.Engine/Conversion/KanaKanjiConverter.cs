@@ -426,15 +426,72 @@ public sealed partial class KanaKanjiConverter
         return null;
     }
 
-    internal readonly record struct ConversionPlan(Lattice Lattice, List<FoundPath> TopPaths, bool HasUnknown);
+    internal readonly record struct ClauseChoice(string Surface, List<Node> Words, int Cost);
 
-    /// <summary>Builds the lattice and finds the top paths along with whether the best path relies on unknown/fragmented words.</summary>
-    internal ConversionPlan Plan(string reading, IUserWords? user, TextBefore before, int topCount = 6)
+    internal readonly record struct ClauseSlot(int Start, int End, string Reading, TextBefore Follows, int RightLid, List<Node> After, bool Protected, List<ClauseChoice> Choices);
+
+    internal readonly record struct ConversionPlan(Lattice Lattice, List<Node> BestPath, List<ClauseSlot> Clauses, bool HasUnknown);
+
+    /// <summary>Builds the lattice, finds the best path, and collects per-clause competing candidates for hybrid Zenzai scoring.</summary>
+    internal ConversionPlan Plan(string reading, IUserWords? user, TextBefore before, int ambiguityMargin, int maxChoices = 4)
     {
         var lat = Build(reading, user, before);
-        var ways = Search(lat, before, topCount);
-        bool hasUnknown = ways.Count == 0 || HasUnknownOrFragmented(ways[0].Words);
-        return new ConversionPlan(lat, ways, hasUnknown);
+        var ways = Search(lat, before, 1);
+        if (ways.Count == 0) return new ConversionPlan(lat, [], [], HasUnknown: true);
+        var path = ways[0].Words;
+        path.ForEach(Identify);
+        bool hasUnknown = HasUnknownOrFragmented(path);
+        if (hasUnknown) return new ConversionPlan(lat, path, [], HasUnknown: true);
+
+        bool isWord = lat.BeginAt[0].Exists(w => w.End == reading.Length) && !path.Exists(w => _dict.Pos.Kind(w.Lid) is PosKind.Particle or PosKind.AuxVerb);
+        var spans = new List<(int Start, int End, int Lid, int Rid)>();
+        for (int i = 0; i < path.Count; i++)
+        {
+            var nd = path[i];
+            if (i == 0 || !isWord && _dict.IsBoundary(path[i - 1].Rid, nd.Lid)) spans.Add((nd.Begin, nd.End, nd.Lid, nd.Rid));
+            else spans[^1] = (spans[^1].Start, nd.End, spans[^1].Lid, nd.Rid);
+        }
+
+        var clauses = new List<ClauseSlot>(spans.Count);
+        for (int s = 0; s < spans.Count; s++)
+        {
+            var (start, endPos, _, _) = spans[s];
+            int rightLid = s == spans.Count - 1 ? 0 : spans[s + 1].Lid;
+            var words = path.Where(p => p.Begin >= start && p.End <= endPos).ToList();
+            var follows = s == 0 ? before : Following([.. path.TakeWhile(p => p.End <= start)], before.Content);
+            var after = path.Where(p => p.Begin >= endPos).Take(WordsAfter).ToList();
+            bool isProtected = words.Exists(w => w.Source == WordSource.UserDictionary || (w.Flags & WordFlags.Meltype) != 0);
+            var bestSurface = TextOf(words, lat.InDigits, follows.Last, after.FirstOrDefault());
+            var choices = new List<ClauseChoice>();
+            if (!isProtected)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var nbest = NBest(lat, start, endPos, follows.Last.Rid, rightLid, maxChoices * 4)
+                    .Select(p => (p.Words, Surface: TextOf(p.Words, lat.InDigits, follows.Last, after.FirstOrDefault()), Cost: p.Cost + Weigh(p.Words.Concat(after), follows)))
+                    .OrderBy(p => p.Cost)
+                    .ToList();
+                int bestCost = nbest.FirstOrDefault(p => p.Surface == bestSurface).Cost;
+                if (!nbest.Exists(p => p.Surface == bestSurface))
+                    bestCost = nbest.Count > 0 ? nbest[0].Cost : 0;
+                // Keep bestSurface first, then close competitors within ambiguityMargin
+                var bestMatch = nbest.FirstOrDefault(p => p.Surface == bestSurface);
+                choices.Add(new ClauseChoice(bestSurface, bestMatch.Words ?? words, bestCost));
+                seen.Add(bestSurface);
+                foreach (var p in nbest)
+                {
+                    if (choices.Count >= maxChoices) break;
+                    if (p.Cost - bestCost > ambiguityMargin) continue;
+                    if (seen.Add(p.Surface))
+                        choices.Add(new ClauseChoice(p.Surface, p.Words, p.Cost));
+                }
+            }
+            else
+            {
+                choices.Add(new ClauseChoice(bestSurface, words, 0));
+            }
+            clauses.Add(new ClauseSlot(start, endPos, reading[start..endPos], follows, rightLid, after, isProtected, choices));
+        }
+        return new ConversionPlan(lat, path, clauses, HasUnknown: false);
     }
 
     private bool HasUnknownOrFragmented(List<Node> words)
