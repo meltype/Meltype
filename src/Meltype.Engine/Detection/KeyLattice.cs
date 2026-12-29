@@ -469,16 +469,17 @@ internal sealed class KeyLattice
         if (_raw[i] == '.')
             foreach (int stop in VerbatimWords.EndsOfName(_raw, i, limit))
                 if (i == 0 && _isStart || !IsKanaTo(i + 1, stop, limit)) Add(i, stop, SpanKind.English, KeyPos.English, (_words.Lexicon.Word(_lower[(i + 1)..stop]).Cost ?? UnknownFileName + Spelling(i + 1, stop)) + EndingAlone);
-        if (_raw[i] != '-') return;
+        if (_raw[i] is not ('-' or '_')) return;
         Add(i, i + 1, SpanKind.English, KeyPos.EnglishHyphen, 0);
         if (PrevChar(i) is var prev && (prev != '\0' ? prev == ' ' : _isStart))
         {
             var node = Rent();
-            node.Begin = i; node.End = end; node.Kind = SpanKind.Literal;
+            node.Begin = i; node.End = end; node.Kind = _raw[i] == '_' ? SpanKind.English : SpanKind.Literal;
             node.Lid = _words.Symbol; node.Rid = _words.Connections.IdOf(KeyPos.EnglishHyphen);
             node.Cost = OptionHyphen; node.Word = NoWord;
             Add(node);
         }
+        if (_raw[i] != '-') return;
         // next to a digit it is no long vowel (10-20, -5)
         if (!typed && !(PrevChar(i) is var p && char.IsAsciiDigit(p) || i + 1 < limit && char.IsAsciiDigit(_raw[i + 1]))) JapaneseWords(i, limit);
     }
@@ -527,7 +528,7 @@ internal sealed class KeyLattice
         char prev = PrevChar(i);
         bool typed = i < _typed, afterNumber = char.IsAsciiDigit(prev);
         // English text does not begin in the middle of letters
-        bool text = prev == '\0' || !char.IsAsciiLetter(prev), afterHyphen = prev == '-';
+        bool text = prev == '\0' || !char.IsAsciiLetter(prev), afterHyphen = prev is '-' or '_', afterUnderscore = prev == '_';
         // up to where the letters are whole kana, how unusual they are, what they cost as the letters of a word, and how many are capitals
         int kana = i, unusual = 0, state = LetterCosts.Start, spelling = 0, capitals = 0;
         for (int j = i + 1; j <= Math.Min(limit, i + LongestWord); j++)
@@ -571,7 +572,7 @@ internal sealed class KeyLattice
             bool beginsKana = !typed && capitals == 0 && j < _raw.Length && _lower[j] is 'a' or 'i' or 'u' or 'e' or 'o';
             if (j == i + 1 && (beginsKana || !typed && capitals == 0 && UnitAt(i, limit) is { IsKana: true } whole && whole.RawEnd > j)) continue;
             if (capitals == 0 && !beginsKana && word.IndexOfAnyExcept('w') < 0) Add(i, j, SpanKind.English, _words.Laugh, Laugh);
-            var known = lexicon.Word(word, index, beforeHyphen: j < limit && _raw[j] == '-');
+            var known = lexicon.Word(word, index, beforeHyphen: j < limit && _raw[j] is '-' or '_');
             // the last word may go on (meetin)
             bool unfinished = j == _raw.Length;
             if (unfinished && i == 0 && _isStart && index >= 0) known = known with { Cost = known.Cost - Alone };
@@ -614,7 +615,18 @@ internal sealed class KeyLattice
                 node.Cost = prefixCost; node.Word = id; node.Content = content; node.IsEnglish = true;
                 Add(node);
             }
-            if (cost == int.MaxValue && known.InText is null) continue;
+            if (cost == int.MaxValue && known.InText is null)
+            {
+                if (afterUnderscore && j - i >= 2 && (j == limit || !char.IsAsciiLetter(_raw[j])))
+                {
+                    var node = Rent();
+                    node.Begin = i; node.End = j; node.Kind = SpanKind.English;
+                    node.Lid = _words.Connections.IdOf(KeyPos.Hyphened); node.Rid = _words.Connections.IdOf(KeyPos.English);
+                    node.Cost = UnknownInEnglishText + unknown; node.Word = id; node.Content = content; node.IsEnglish = true;
+                    Add(node);
+                }
+                continue;
+            }
             // it begins with A, not a: a alone is あ
             if (!text || i == 0 && j == 1 && capitals == 0) continue;
             cost = Math.Min(cost, known.InText ?? UnknownInEnglishText + unknown) - (i == 0 && _isStart && (j < _raw.Length ? !char.IsAsciiLetterOrDigit(_raw[j]) : _options.BeforeEnglish) ? TextAtStart : 0);

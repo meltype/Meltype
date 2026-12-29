@@ -32,7 +32,6 @@ internal static class VerbatimWords
         if (options.AtSignVerbatim && c == '@' && (char.IsAsciiLetterOrDigit(w[1]) || w[1] is '.' or '/' or '_')) return true;
         if (c == ':' && IsEmojiCode(w)) return true;
         if (w.IndexOf("://") > 0 || w.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) return true;
-        if (w.Contains('_')) return true;
         // C:\path, \\server, a\b\c, \frac: backslashes of paths and commands (not an escape inside text, not ¥ before a number)
         if (w.Contains('\\') && (w.Contains(':') || w.Count('\\') >= 2 || c == '\\' && char.IsAsciiLetter(w[1]))) return true;
         // a file name with more than letters (img-001a.png, test.spec.ts)

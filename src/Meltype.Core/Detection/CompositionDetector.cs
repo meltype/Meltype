@@ -187,7 +187,7 @@ internal sealed class CompositionDetector
     // englishMentions が OFF なら、語の頭の @ だけの語 (@tanakasan・(@tanakasan) は日本語と比べる。名前の文字の後ろに @ のある語 (taro@example.com) は英字のまま
     private static bool IsOpaqueToken(string token, bool englishMentions) =>
         token.All(c => c is >= '!' and <= '~') &&
-        (token.Contains('@') && token.Any(char.IsAsciiLetter) && (englishMentions || !OnlyMentionAts(token)) || token.Contains('_') || token.Contains("://", StringComparison.Ordinal) || IsStylizedName(token) || IsHexColor(token));
+        (token.Contains('@') && token.Any(char.IsAsciiLetter) && (englishMentions || !OnlyMentionAts(token)) || token.Contains("://", StringComparison.Ordinal) || IsStylizedName(token) || IsHexColor(token));
 
     /// <summary>token の @ がすべて語の頭の @ (<see cref="MentionChars.StartsAfter"/>) か。</summary>
     private static bool OnlyMentionAts(string token)
