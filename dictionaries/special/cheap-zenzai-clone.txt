@@ -47,3 +47,5 @@
 超二度見	CLASS NOUN	READING ちょうにどみ
 # weights.txt.br の unigram が 才気 (-560) を 再起 (+250) より強く引くため、saikiga・saikidaruikara が 才気 になる
 再起	CLASS SURU_NOUN	READING さいき
+# mousudeikushikanai が 申すでいくしかない・sudeiku が 酢で行く になる (素手で は すでで なので競合しない)
+素で	CLASS INTERJECTION	READING すで

@@ -265,16 +265,17 @@ public static class ContextualLearningTests
         var converter = new EngineConverter(detector.Engine);
         var history = new ConversionHistory(null);
 
-        // 一般名詞「料理に」は辞書コストが低いため 1 回の選び直しでは文脈単体で 1 位に発火しない (0.35 < 0.85)
+        // 一般名詞「台所に」は辞書コストが低いため 1 回の選び直しでは文脈単体で 1 位に発火しない (0.35 < 0.85)
+        // (「料理に」は contexts.txt の手がかりで最初から「箸」が 1 位になり選び直しが起きないため、手がかりに無い一般名詞を使う)
         var kCommon = new Keyboard(history: history, converter: converter);
-        kCommon.Host.PrecedingText = "料理に";
+        kCommon.Host.PrecedingText = "台所に";
         kCommon.Type("hasi ");
         for (var i = 0; i < 20 && kCommon.Showing != "箸"; i++) kCommon.Press(VirtualKeys.Space);
         Assert.Equal("箸", kCommon.Showing);
         kCommon.Press(VirtualKeys.Return);
 
-        Assert.Null(history.GetContextual("はし", "料理に", surfaceCost: dict.MinSurfaceCost));
-        var ranked = history.RankContextual("はし", "料理に", surfaceCost: dict.MinSurfaceCost);
+        Assert.Null(history.GetContextual("はし", "台所に", surfaceCost: dict.MinSurfaceCost));
+        var ranked = history.RankContextual("はし", "台所に", surfaceCost: dict.MinSurfaceCost);
         Assert.Single(ranked);
         Assert.Equal("箸", ranked[0].Text);
         Assert.True(ranked[0].Score < 0.85);
