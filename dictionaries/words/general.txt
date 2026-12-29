@@ -13,7 +13,7 @@
 # 英字とかなが混ざる読みの語。英字の部分は、当てる大文字・小文字で書く (IgG は igg・IgG で打つと当たり、IGG では当たらない)
 IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 辞書追加リクエストのメモの語
-珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん
+珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん RARE
 強襲艦	CLASS NOUN	READING きょうしゅうかん
 # Issue #2606
 落とす	CLASS VERB_GODAN_S	READING おとす
@@ -22,10 +22,10 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # Issue #2998 (畳語・当て字)
 御手々	CLASS NOUN	READING おてて
 惨状	CLASS NOUN	READING さんじょう
-霖	CLASS NOUN	READING ながめ
-秋葵	CLASS NOUN	READING おくら
-陸蓮根	CLASS NOUN	READING おくら
-蕃茄	CLASS NOUN	READING とまと
+霖	CLASS NOUN	READING ながめ RARE
+秋葵	CLASS NOUN	READING おくら RARE
+陸蓮根	CLASS NOUN	READING おくら RARE
+蕃茄	CLASS NOUN	READING とまと RARE
 芽花椰菜	CLASS NOUN	READING ぶろっこりー
 白馬の王子様	CLASS NOUN	READING はくばのおうじさま
 灰かぶり	CLASS NOUN	READING はいかぶり
@@ -92,6 +92,11 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 〜づけ の duke が英単語になる。複合語 (名前づけ・採用づけ) は数えきれないので、2 文字でローマ字が英単語でも づけ を語にする。
 # 小文字の duke だけを打つと 付け になる (Duke と英文の中の duke は英字のまま)
 付け	CLASS NOUN	READING づけ
+# 連濁した読み。コミュニケーション不足 が コミュニケーションbus置く になっていた (JMdict には ふそく だけがある)
+不足	CLASS NOUN	READING ぶそく
+# 綴りの切れ目が window|サプリ・いお|サプリ とも読める
+Windowsアプリ	CLASS NOUN	READING windowsあぷり
+iOSアプリ	CLASS NOUN	READING iosあぷり
 # ぴんどめ (pindome) が ピンdome、すぺしゃりて (supesyarite) が スペシャrite になっていた (辞書追加リクエストのメモ)
 ピン留め	CLASS NOUN	READING ぴんどめ
 スペシャリテ	CLASS NOUN	READING すぺしゃりて
@@ -101,11 +106,16 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 自由度	CLASS NOUN	READING じゆうど
 # moguru が も + guru になっていた (#3394)。JMdict は もぐる によく使う語の印を付けていない
 潜る	CLASS VERB_GODAN_R	READING もぐる
+# 英文の略語 (e.g. が e.g。 になっていた)。i.e. は、はい。え… (hai.e...) を壊すので入れない
+e.g.	CLASS PROPER_NOUN	SPELLING e.g.
+a.k.a.	CLASS PROPER_NOUN	SPELLING a.k.a.
+cf.	CLASS PROPER_NOUN	SPELLING cf.
 # parotto が par夫、tapurukouzoutai が tapうる構造体 になっていた
 パロット	CLASS NOUN	READING ぱろっと
 タプル	CLASS NOUN	READING たぷる
 # jirasi が Jiraし、jirasu が Jiraす になっていた。JMdict は じらす によく使う語の印を付けていない
 焦らす	CLASS VERB_GODAN_S	READING じらす
+焦らし	CLASS NOUN	READING じらし
 # sikaiseki が 死解析 (Zenzai は 視界席) になっていた
 司会席	CLASS NOUN	READING しかいせき
 # クリスマスのネットスラング。RARE でないと、先生の六時間 が 線性の6時間 になる

@@ -159,7 +159,6 @@ internal static class Jht
         while (Console.In.ReadLine() is { Length: > 0 } line)
         {
             var slash = line.IndexOf(" / ", StringComparison.Ordinal);
-            henkan.Reset();
             try { Run(henkan, slash >= 0 ? line[..slash] : line, slash >= 0 ? line[(slash + 3)..] : null, patterns); }
             catch (Exception ex) { Console.WriteLine(JsonSerializer.Serialize(new { error = $"試せませんでした ({ex.GetType().Name})" })); }
             Console.Out.Flush();

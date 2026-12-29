@@ -36,7 +36,7 @@ internal static class ImeSession
     public static ImeSessionState Create(ImeEnv env)
     {
         env.UserDictionary?.Refresh();
-        return new ImeSessionState { UserDictionaryCheckedMs = env.NowMs, Features = NewStates() };
+        return new ImeSessionState { Features = NewStates() };
     }
 
     public static void Close(ImeSessionState state, ImeEnv env, ImeField? field = null)
@@ -73,7 +73,6 @@ internal static class ImeSession
         {
             new SessionCore(state, env, before: null).CancelPending();
             state.Features = NewStates();
-            state.ListedPredictions = false;
             state.UnreadableCode = false;
             state.Line.Clear();
             // 秘密欄の周辺文字列や選択範囲をセッションに残さない。

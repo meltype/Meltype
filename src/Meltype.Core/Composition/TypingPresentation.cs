@@ -38,7 +38,7 @@ internal static class TypingPresentation
         var selected = predictionIndex >= 0 ? CompositionPredictions.PredictionText(predictions[predictionIndex]) : null;
         var display = selected ?? LiveConversion.CurrentComposed(input.Text, env, final: false);
         var committed = selected ?? LiveConversion.CurrentComposed(input.Text, env, final: true);
-        // 入力中の文節の候補は、予測の候補の後ろに同じ一覧として並べる。タップした番号は CommitPredictionAt で読み分ける
+        // 入力中の文節の候補は、予測の候補の後ろに同じ一覧として並べる。タップした番号は CompositionController.Candidate で読み分ける
         List<ComposedText> listed = [.. predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)),
             .. input.ShownTypingCandidates is { SelectedClause: var clause } ? clause.Candidates.Select(c => ClauseText.Candidate(clause.Clause, c)) : []];
         return new ComposedView(display, [], -1, false, hint,

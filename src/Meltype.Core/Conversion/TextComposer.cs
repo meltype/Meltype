@@ -6,7 +6,6 @@ using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
@@ -176,25 +175,8 @@ internal static class TextComposer
     public static string AsDisplayedHalfWidth(this TypedText text, string candidate, string? clauseRaw) =>
         text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.Raw, text.Symbols, text.OpenQuotes).Text;
 
-    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は書き換えてある。</summary>
     public static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
-        [.. Rewritten(segments, env).Select(r => new TextSpan(r.Kind switch
-        {
-            RewriteClauseKind.Japanese => SpanKind.Japanese,
-            RewriteClauseKind.English => SpanKind.English,
-            RewriteClauseKind.Protected => SpanKind.Protected,
-            var kind => throw new InvalidOperationException($"不明な RewriteClauseKind: {kind}"),
-        }, r.Text))];
-
-    /// <summary>区間ごとの打った文字を書き換えた文節 (区間と同じ数・順)。区間を 1 つの文節として書き換えの規則に渡す (<see cref="RewriteClause"/>)。</summary>
-    public static IReadOnlyList<Rewritten> Rewritten(IReadOnlyList<CompositionSegment> segments, TextEnv env)
-    {
-        var rewritten = RewriteRules.Typed([.. segments.Select(s => new RewriteClause(s.IsProtected ? RewriteClauseKind.Protected : s.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, s.Raw))],
-            env.Rewriting);
-        // 区間と同じ数・順で返すので、文節をまとめる書き換えは当てられない
-        if (rewritten.Count != segments.Count) throw new InvalidOperationException("書き換えが区間の数を変えた");
-        return rewritten;
-    }
+        TypedEnglish.Apply([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.English : SpanKind.Japanese, s.Raw))], env.TypedEnglish);
 
     /// <summary>
     /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。

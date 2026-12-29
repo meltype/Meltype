@@ -137,7 +137,7 @@ stdenv.mkDerivation {
       gpl3Plus
       bsd3 # Mozc
       mit # llama.cpp
-      asl20 # zenz
+      cc-by-sa-40 # zenz
     ];
     # NixOS の i18n.inputMethod.ibus.engines は、これが無いパッケージを型の検査で弾く
     isIbusEngine = true;

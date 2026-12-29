@@ -12,9 +12,8 @@ namespace Meltype.Detection;
 internal sealed class WordJudge
 {
     private readonly EnglishDetector _english;
-    private readonly JapaneseKanaWords _japaneseKana;
 
-    public WordJudge(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, JapaneseKanaWords japaneseKana, IEnumerable<string> userJapaneseWords)
+    public WordJudge(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, IEnumerable<string> userJapaneseWords)
     {
         var userJapanese = new HashSet<string>(StringComparer.Ordinal);
         var userJapanesePrefixes = new HashSet<string>(StringComparer.Ordinal);
@@ -27,7 +26,6 @@ internal sealed class WordJudge
         Romaji = romaji;
         _english = english;
         ProperNouns = proper;
-        _japaneseKana = japaneseKana;
         UserJapanese = userJapanese;
         UserJapanesePrefixes = userJapanesePrefixes;
     }
@@ -36,7 +34,7 @@ internal sealed class WordJudge
 
     public ProperNouns ProperNouns { get; }
 
-    /// <summary>ユーザーの辞書フォルダーの japanese.txt の語の読み。ラティスの日本語のノードにする (同梱の treat-as-japanese.txt の語はノードにしない)。</summary>
+    /// <summary>ユーザーの辞書フォルダーの japanese.txt の語の読み。ラティスの日本語のノードにする。</summary>
     internal IReadOnlySet<string> UserJapanese { get; }
 
     /// <summary><see cref="UserJapanese"/> の読みの頭 (さくらざか の さ・さく…)。ラティスが日本語の語を探し続けるかの判定に使う。</summary>
@@ -131,7 +129,7 @@ internal sealed class WordJudge
     private static readonly FrozenSet<string> HyphenPrefixes = ["e", "x", "re", "co", "ex", "non", "anti", "semi", "multi", "pre", "sub", "post", "mid", "self", "well"];
 
     // 接頭辞の規則では拾えない、- の入ったよく使う英単語 (後ろが 2 文字以下など)
-    private static readonly FrozenSet<string> HyphenatedWords = ["bio-break", "co-op", "re-do", "x-ray", "t-shirt", "wi-fi", "hi-fi", "lo-fi", "sci-fi", "e-book", "e-sports", "k-pop", "j-pop", "j-rock", "j-core", "p-hub", "talk-admin", "r-18", "sub-6", "gpt-6.7", "a-z", "u-turn", "check-in", "log-in", "sign-in", "add-on", "plug-in", "built-in", "follow-up", "set-up", "pop-up", "drop-down", "blu-ray", "binge-watch", "ad-blocker"];
+    private static readonly FrozenSet<string> HyphenatedWords = ["bio-break", "co-op", "re-do", "x-ray", "t-shirt", "wi-fi", "hi-fi", "lo-fi", "sci-fi", "e-book", "e-sports", "k-pop", "j-pop", "j-rock", "j-core", "p-hub", "talk-admin", "r-18", "sub-6", "gpt-6.7", "a-z", "u-turn", "check-in", "log-in", "sign-in", "add-on", "plug-in", "built-in", "opt-in", "add-in", "drop-in", "mix-in", "all-in", "hands-on", "one-to-one", "follow-up", "set-up", "pop-up", "drop-down", "blu-ray", "binge-watch", "ad-blocker"];
     // 日本語のローマ字の途中を英語の接頭辞と誤認しないよう、日本語に続けて拾うのは明示した英数字表記だけ。
     internal static readonly FrozenSet<string> NumericHyphenatedWords = ["r-18", "sub-6", "gpt-6.7"];
 
@@ -176,7 +174,7 @@ internal sealed class WordJudge
     }
 
     /// <summary>
-    /// 小文字で打った、treat-as-japanese.txt の語と同じ綴りの固有名詞か (wakatte は わかって、Wakatte.TV は固有名詞)。
+    /// 小文字で打った、ユーザーの japanese.txt の語と同じ綴りの固有名詞か。
     /// 英単語の辞書には固有名詞の小文字も入っているので、固有名詞で見分ける。
     /// </summary>
     internal bool IsLowercaseJapaneseProperNoun(LanguageMemory? learning, ReadOnlySpan<char> span)
@@ -184,7 +182,7 @@ internal sealed class WordJudge
         for (var i = 0; i < span.Length; i++)
             if (!char.IsAsciiLetterLower(span[i])) return false;
         return learning?.Get(span) is null && ProperNouns.Contains(span) &&
-            _japaneseKana.Contains(Romaji.ConvertLenient(span.ToString(), final: true));
+            UserJapanese.Contains(Romaji.ConvertLenient(span.ToString(), final: true));
     }
 
     /// <summary>

@@ -14,7 +14,7 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 | [Protocol Buffers の C# ライブラリ](https://github.com/protocolbuffers/protobuf) (Google.Protobuf) と、Mozc の命令の定義・品詞の表 (`native/mozc/src`) から生成したコード (Mozc とやり取りするため) | BSD-3-Clause (Copyright Google Inc.) | `app\` (`Google.Protobuf.dll`。生成したコードは `Meltype.Core.dll` に組み込まれる) |
 | [System.IO.Hashing](https://github.com/dotnet/runtime/tree/main/src/libraries/System.IO.Hashing) (xxHash を含む) | MIT License (Copyright (c) .NET Foundation and Contributors)。xxHash: BSD-2-Clause (Copyright (C) 2012-2021 Yann Collet) | `app\System.IO.Hashing.dll` |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server.exe` と DLL (CPU 版。Zenzai に使う。版とハッシュは `native/zenzai/Get-Zenzai.ps1` で固定。横に置く Visual C++ のランタイムの一覧は `app\zenzai\VC-RUNTIME.txt`) | MIT License (Copyright The ggml authors)。組み込みの LLVM OpenMP (`libomp.dll`): Apache-2.0 WITH LLVM-exception | `app\zenzai\` (ライセンス: `app\zenzai\LICENSE-llama.cpp.txt`・`LICENSE-LLVM-OpenMP`、`app\zenzai\ZENZAI-NOTICE.txt`) |
-| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のかな漢字変換モデル。`zenz-v3.2-small-Q5_K_M.gguf`) | Apache License 2.0 (Miwa-Keita) | `app\zenzai\` (ライセンス: `app\zenzai\LICENSE-zenz.txt`) |
+| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のかな漢字変換モデル。`zenz-v3.2-small-Q5_K_M.gguf`) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (Miwa-Keita) | `app\zenzai\` (ライセンス: `app\zenzai\LICENSE-zenz.txt`) |
 | 設定アプリの UI ライブラリ: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (DataGrid・ColorPicker を含む)・[FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia)・[SkiaSharp・HarfBuzzSharp](https://github.com/mono/SkiaSharp) | MIT License (Avalonia: Copyright The AvaloniaUI Project。FluentAvaloniaUI: Copyright amwx。SkiaSharp・HarfBuzzSharp: Copyright Microsoft Corporation) | `app\` (`MeltypeSettings.exe` に組み込まれる。SkiaSharp・HarfBuzzSharp のネイティブライブラリは横の DLL) |
 | [Zen Maru Gothic](https://github.com/googlefonts/zen-marugothic) (インストーラーの画面の文字。Medium と Bold) | SIL Open Font License 1.1 (Copyright 2021 The Zen Maru Gothic Project Authors) | `app\` (`MeltypeSettings.exe` に組み込まれる。ライセンス: `app\ZenMaruGothic-OFL.txt`) |
 | Meltype IME の impl に組み込む Rust のライブラリ: Rust の標準ライブラリ・[windows-rs](https://github.com/microsoft/windows-rs) (windows・windows-core など)・[serde](https://github.com/serde-rs/serde)・[serde_json](https://github.com/serde-rs/json)・itoa・memchr・zmij (版は `native/tip/impl/Cargo.lock` で固定) | MIT License か Apache License 2.0 (memchr は MIT License か Unlicense、zmij は MIT License) | `app\tip\` (`MeltypeTipImpl.dll` に組み込まれる) |
@@ -30,7 +30,7 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 | [Protocol Buffers の C# ライブラリ](https://github.com/protocolbuffers/protobuf) (Google.Protobuf) と、Mozc の命令の定義・品詞の表 (`native/mozc/src`) から生成したコード (Mozc とやり取りするため) | BSD-3-Clause (Copyright Google Inc.) | libMeltypeNative.dylib に組み込まれる |
 | [System.IO.Hashing](https://github.com/dotnet/runtime/tree/main/src/libraries/System.IO.Hashing) (xxHash を含む) | MIT License (Copyright (c) .NET Foundation and Contributors)。xxHash: BSD-2-Clause (Copyright (C) 2012-2021 Yann Collet) | libMeltypeNative.dylib に組み込まれる |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server` と dylib (Zenzai に使う。版とハッシュは `native/zenzai/zenzai.env` で固定) | MIT License (Copyright The ggml authors) | `Meltype.app/Contents/Resources/zenzai/` (ライセンス: `LICENSE-llama.cpp.txt`) |
-| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | Apache License 2.0 (Miwa-Keita) | `Meltype.app/Contents/Resources/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
+| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (Miwa-Keita) | `Meltype.app/Contents/Resources/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
 | 設定アプリの UI ライブラリ: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (DataGrid・ColorPicker を含む)・[FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia)・[SkiaSharp・HarfBuzzSharp](https://github.com/mono/SkiaSharp) | MIT License (Avalonia: Copyright The AvaloniaUI Project。FluentAvaloniaUI: Copyright amwx。SkiaSharp・HarfBuzzSharp: Copyright Microsoft Corporation) | `Meltype Settings.app/Contents/MacOS/` (`MeltypeSettings` に組み込まれる。SkiaSharp・HarfBuzzSharp のネイティブライブラリは横の dylib) |
 
 ## Linux 版 (linux/) に同梱するもの
@@ -42,7 +42,7 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 | [Protocol Buffers の C# ライブラリ](https://github.com/protocolbuffers/protobuf) (Google.Protobuf) と、Mozc の命令の定義・品詞の表 (`native/mozc/src`) から生成したコード (Mozc とやり取りするため) | BSD-3-Clause (Copyright Google Inc.) | libMeltypeNative.so に組み込まれる |
 | [System.IO.Hashing](https://github.com/dotnet/runtime/tree/main/src/libraries/System.IO.Hashing) (xxHash を含む) | MIT License (Copyright (c) .NET Foundation and Contributors)。xxHash: BSD-2-Clause (Copyright (C) 2012-2021 Yann Collet) | libMeltypeNative.so に組み込まれる |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server` と共有ライブラリ (CPU 版。Zenzai に使う。`native/zenzai/zenzai.env` で固定した版のソースからビルド) | MIT License (Copyright The ggml authors) | `/opt/meltype/zenzai/` (ライセンス: `LICENSE-llama.cpp.txt`) |
-| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | Apache License 2.0 (Miwa-Keita) | `/opt/meltype/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
+| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (Miwa-Keita) | `/opt/meltype/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
 | 設定アプリの UI ライブラリ: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (DataGrid・ColorPicker を含む)・[FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia)・[SkiaSharp・HarfBuzzSharp](https://github.com/mono/SkiaSharp) | MIT License (Avalonia: Copyright The AvaloniaUI Project。FluentAvaloniaUI: Copyright amwx。SkiaSharp・HarfBuzzSharp: Copyright Microsoft Corporation) | `/opt/meltype/` (`meltype-settings` に組み込まれる。SkiaSharp・HarfBuzzSharp のネイティブライブラリは `libSkiaSharp.so`・`libHarfBuzzSharp.so`) |
 
 ## 端末版 (tui/) に同梱するもの
@@ -55,7 +55,7 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 | [Mozc](https://github.com/google/mozc) の変換エンジンと辞書 (`mozc_server`。Windows 版と同じソース) | Windows 版と同じ | `Meltype-tty/mozc/` (ライセンス: `MOZC-LICENSE.txt`、辞書とライブラリの全文: `MOZC-CREDITS.html`、Mozc-UT の辞書: `MOZC-UT-NOTICE.txt`) |
 | [Protocol Buffers の C# ライブラリ](https://github.com/protocolbuffers/protobuf) (Google.Protobuf) と、Mozc の命令の定義・品詞の表 (`native/mozc/src`) から生成したコード (Mozc とやり取りするため) | BSD-3-Clause (Copyright Google Inc.) | libMeltypeNative.so に組み込まれる |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server` と共有ライブラリ (Linux 版と同じもの) | MIT License (Copyright The ggml authors) | `Meltype-tty/zenzai/` (ライセンス: `LICENSE-llama.cpp.txt`) |
-| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | Apache License 2.0 (Miwa-Keita) | `Meltype-tty/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
+| [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) (Miwa-Keita) | `Meltype-tty/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
 
 ## 実行時に使う Windows の機能 (同梱しない)
 
@@ -564,6 +564,7 @@ above as far as the program is concerned.
 | `person-names.generated.txt` | SKK 辞書 SKK-JISYO.jinmei・SKK-JISYO.fullname | Wnn Consortium、SKK Development Team、Akie Kaidoh | GPL-2.0-or-later (同上) |
 | `names.generated.txt` | SKK 辞書 SKK-JISYO.jinmei の読み | Wnn Consortium、SKK Development Team | GPL-2.0-or-later (同上) |
 | `laws.generated.txt` | [e-Gov 法令検索](https://laws.e-gov.go.jp/) の法令 API の、今ある法律の題名と読み | デジタル庁 | [公共データ利用規約 (第1.0版)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) (CC BY 4.0 と互換)。出典: e-Gov 法令検索。題名と読みを取り出して加工した |
+| `academic.generated.txt` | [科学技術用語形態素解析辞書](https://dbarchive.biosciencedbc.jp/jp/mecab/desc.html) (JSTシソーラス 2015年版の見出し語) | バイオサイエンスデータベースセンター (NBDC) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。科学技術用語形態素解析辞書 © バイオサイエンスデータベースセンター licensed under CC表示-継承4.0 国際。この派生データも CC BY-SA 4.0 |
 
 どの辞書も、Mozc が読みから出せる語を除いています (Mozc に読みを変換させて比べた)。
 

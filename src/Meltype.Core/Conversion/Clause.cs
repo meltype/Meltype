@@ -76,10 +76,10 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
     }
 
     /// <summary>
-    /// 書き換えの規則 (Meltype.Rewriting の敬語など) で書き換えた文節。Built は書き換えた形の候補と元の文字 (最後)。Original は書き換える前の文節で、
-    /// 元の文字を選んで確定したら、この文節に分けて確定・学習する (Composition の CompositionCommit.SplitRewritten)。InEnglish は書き換えた形が英語か。
+    /// 書き換えの規則 (Meltype.Rewriting の敬語) で書き換えた文節。Built は書き換えた形の候補と元の文字 (最後)。Original は書き換える前の文節で、
+    /// 元の文字を選んで確定したら、この文節に分けて確定・学習する (Composition の CompositionCommit.SplitRewritten)。
     /// </summary>
-    public sealed record Rewritten(string Reading, IReadOnlyList<string> Built, IReadOnlyList<Clause> Original, bool InEnglish) : Clause(Reading, Built)
+    public sealed record Rewritten(string Reading, IReadOnlyList<string> Built, IReadOnlyList<Clause> Original) : Clause(Reading, Built)
     {
         /// <summary>元の文字 (書き換える前の文節の最初の候補をつなげたもの)。</summary>
         public string OriginalText => string.Concat(Original.Select(c => c.First));
@@ -87,8 +87,8 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         internal override T Match<T>(Cases<T> cases) => cases.Rewritten(this);
     }
 
-    /// <summary>英字のまま見せる文節か (英語の文節と、読みが打った英字のユーティリティ変換の文節・英語に書き換えた文節)。</summary>
-    public bool IsEnglish => Match(new Cases<bool> { Japanese = _ => false, English = _ => true, Fixed = f => f.Typed, Whole = _ => false, Rewritten = r => r.InEnglish });
+    /// <summary>英字のまま見せる文節か (英語の文節と、読みが打った英字のユーティリティ変換の文節)。</summary>
+    public bool IsEnglish => Match(new Cases<bool> { Japanese = _ => false, English = _ => true, Fixed = f => f.Typed, Whole = _ => false, Rewritten = _ => false });
 
     /// <summary>
     /// 1 つのまとまりとして選んで確定する文節か (ユーティリティ変換の Replace の文節・書き換えた文節)。区切りを動かさず、候補を足さず、変換エンジンの一覧も頼まない (候補は Built だけ)。

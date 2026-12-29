@@ -130,7 +130,7 @@ test("contexts: 読み・候補・手がかりが揃わない行はエラー", (
   ]);
 });
 
-test("english / english-even-if-romaji / japanese: 全角空白は区切りでない (Core は全角空白で繋がった語を捨てる)", () => {
+test("english / english-even-if-romaji: 全角空白は区切りでない (Core は全角空白で繋がった語を捨てる)", () => {
   assert.deepEqual(
     messages(checkDictionary("treat-as-english.txt", "hello　world\n").errors),
     ["1: 「hello　world」が英字の語でない"],
@@ -140,10 +140,6 @@ test("english / english-even-if-romaji / japanese: 全角空白は区切りで�
       checkDictionary("english-even-if-romaji.txt", "open　close\n").errors,
     ),
     ["1: 「open　close」が 3 文字以上の英字の語でない"],
-  );
-  assert.deepEqual(
-    messages(checkDictionary("treat-as-japanese.txt", "kyou　ashita\n").errors),
-    ["1: 「kyou　ashita」が小文字のローマ字でない"],
   );
 });
 

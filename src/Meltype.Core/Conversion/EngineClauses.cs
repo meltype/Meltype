@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Notation;
 using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;
@@ -26,9 +26,9 @@ internal static class EngineClauses
     internal static List<Clause> BuildClauses(CompositionTextState text, ConversionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ConversionUse use)
     {
         var clauses = new List<Clause>();
-        var rewritten = TextComposer.Rewritten(segments, env);
+        var shown = TextComposer.TypedSpans(segments, env);
         // 英語の文節は打った英字 (github) を変換エンジンに渡す (TextComposer.SegmentClauses と同じ)。
-        // 最初の候補が大文字小文字だけ違う (書き換えた GitHub) なら打った英字、それ以外 (ユーザー辞書の ;ty → ありがとうございます) は最初の候補
+        // 最初の候補が大文字小文字だけ違う (固有名詞を直した GitHub) なら打った英字、それ以外 (ユーザー辞書の ;ty → ありがとうございます) は最初の候補
         string Before() => SegmentBefore(env, string.Concat(clauses.Select(c => c is Clause.English && string.Equals(c.First, c.Reading, StringComparison.OrdinalIgnoreCase) ? c.Reading : c.First)));
         for (var s = 0; s < segments.Count; s++)
         {
@@ -40,7 +40,7 @@ internal static class EngineClauses
                     clauses.Add(new Clause.English(segment.Raw, [segment.Raw]));
                     continue;
                 }
-                var english = ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, rewritten[s])]);
+                var english = ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, segment.Raw, shown[s].Text)]);
                 // 記号だけの英語区間にも、同梱の記号候補 (... → …) を出す。
                 if (segment.Raw.All(c => !char.IsLetterOrDigit(c)))
                     english = ClauseCandidates.Distinct([.. english, .. env.Sources.Candidates?.Lookup(segment.Raw) ?? []]);
@@ -73,17 +73,15 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 変換エンジンが返した文節の並びに、書き換えの規則 (<see cref="RewriteRules.Converted"/>: 敬語) を当てる。
+    /// 変換エンジンが返した文節の並びに、書き換えの規則 (<see cref="ConversionEnv.Rewriter"/>) を当てる。
     /// 書き換えた文節は、書き換えた形と元の文字だけを候補にする 1 つのまとまり (<see cref="Clause.Rewritten"/>)。
     /// </summary>
     internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, ConversionEnv env, string? before) =>
-        RewriteConverted(clauses, new ConvertedContext(before ?? "", env.Settings.KeigoMode));
+        env.Rewriter is { } rewriter ? Rewrite(clauses, rewriter, before) : [.. clauses];
 
-    /// <summary><see cref="PostProcessJapaneseClauses"/> の、文脈 context で書き換えた文節の並び。</summary>
-    internal static List<Clause> RewriteConverted(IReadOnlyList<Clause> clauses, ConvertedContext context)
+    internal static List<Clause> Rewrite(IReadOnlyList<Clause> clauses, IRewriter rewriter, string? before)
     {
-        if (clauses.Count == 0) return [];
-        var rewritten = RewriteRules.Converted([.. clauses.Select(c => new RewriteClause(c.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, c.First, c.Reading))], context);
+        var rewritten = rewriter.Rewrite([.. clauses.Select(c => new RewriteClause(c.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, c.First, c.Reading))], before);
         var result = new List<Clause>(rewritten.Count);
         var index = 0;
         foreach (var r in rewritten)
@@ -92,7 +90,7 @@ internal static class EngineClauses
             index += r.Original.Count;
             if (original is [var source] && r.Text == source.First) result.Add(source);
             else
-                result.Add(new Clause.Rewritten(string.Concat(original.Select(o => o.Reading)), r.Candidates, original, r.Kind == RewriteClauseKind.English)
+                result.Add(new Clause.Rewritten(string.Concat(original.Select(o => o.Reading)), r.Candidates, original)
                 {
                     Leading = 1,
                     NotLearned = [.. r.Texts],
@@ -116,7 +114,20 @@ internal static class EngineClauses
                 // 打った対になる記号は、1 つずつの文節にする (変換で記号の幅を選び直すとき、対の相手を同じ幅にする: Choose)
                 if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
                 var run = kana[start..i];
-                if (keep[start]) result.Add(KeptClause(text, env, run));
+                if (keep[start])
+                {
+                    // 記号の並びの頭の - は、かなの後ろでは ー と読む。記号の並びとして 1 つの文節にし、-> (ー>) の → を候補に出す (#3064)。
+                    // 語の長音 (さーばー>) は、変換エンジンが ー だけの文節にしないので当たらない
+                    if (NotationRules.IsTypedSymbol(run[0]) && !NotationRules.IsPairedSymbol(run[0]))
+                    {
+                        while (result is [.., { Reading: var mark }] && mark.All(c => c == 'ー'))
+                        {
+                            result.RemoveAt(result.Count - 1);
+                            run = mark + run;
+                        }
+                    }
+                    result.Add(KeptClause(text, env, run));
+                }
                 else result.AddRange(ConvertWithEngine(text, env, run, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null));
                 start = i;
             }
@@ -126,19 +137,16 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、
-    /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
-    /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
+    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @)。
+    /// 記号が隣にあると、変換エンジンは語の順位を変える (Mozc の #きょう → #強、Zenzai の *きょう* → *京*)。
+    /// 数字は、記号・英字とつながっていればそのまま (変換エンジンに渡すと 10:30に が 10|:|30に に分かれる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
     /// 語の辞書の ASCII とかなが混ざる読み (みとうjr・iggそがいやく・み=ご) は Mozc のデータにあるので、ASCII も変換エンジンに渡す。
-    /// 語の辞書の記号の語の ASCII とかなが混ざる読み (→ の ー>) は Mozc のデータに無いので、かなもそのままにして 1 つの文節にし、候補を語の辞書で引く (KeptClause)。
-    /// かなだけを変換エンジンに渡すと、ー と > の 2 つの文節に分かれ、読み全体の語 (→) が出ない (#3064)。
     /// </summary>
     private static bool[] KeptChars(string kana)
     {
         var keep = new bool[kana.Length];
         var words = CommonReadings.InAsciiKana(kana);
         for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]) && !words[i];
-        foreach (var reading in SymbolKana.Value) Fill(reading);
         for (var i = 0; i < kana.Length; i++)
         {
             if (!char.IsAsciiDigit(kana[i])) continue;
@@ -149,15 +157,7 @@ internal static class EngineClauses
             i = end - 1;
         }
         return keep;
-
-        void Fill(string reading)
-        {
-            for (var at = kana.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = kana.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
-                Array.Fill(keep, true, at, reading.Length);
-        }
     }
-
-    private static readonly Lazy<System.Collections.Immutable.ImmutableArray<string>> SymbolKana = new(Libraries.Lexicon.WordDictionary.SymbolKanaReadings);
 
     /// <summary>そのままにする英字・記号の文節。ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く。</summary>
     private static Clause KeptClause(CompositionTextState text, ConversionEnv env, string run)
@@ -223,7 +223,7 @@ internal static class EngineClauses
 
     /// <summary>
     /// 句読点か打った記号だけの文節で、最初の候補の文字がどれも、打った文字のままか打っている間の表示と同じ形 (句読点は , . にした形も) のもの。
-    /// 記号とかなが混ざる読みの文節 (ー>: <see cref="KeptChars"/>) も、かなが読みのままなら含める。
+    /// 記号とかなが混ざる読みの文節 (ー>: <see cref="ConvertJapaneseSegment"/>) も、かなが読みのままなら含める。
     /// 変換エンジン・学習で選んだ別の記号は変えない。
     /// </summary>
     private static bool IsTypedSymbols(Clause clause, SymbolStyle symbols) =>
@@ -234,7 +234,7 @@ internal static class EngineClauses
 
     /// <summary>
     /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.LiveQuery) なら、その問い合わせを通す。
-    /// そうでなければ env.Deadline まで待つ。
+    /// そうでなければ env.WaitsForAnswers に従う。
     /// </summary>
     private static List<ConversionClause>? Engine(ConversionEnv env, string kana, string? before, ConversionUse use, char? following = null)
     {
@@ -251,7 +251,7 @@ internal static class EngineClauses
             }];
         }
         var (reading, context) = EngineRequest(kana, before);
-        var result = env.LiveQuery is { } live ? live.Convert(reading, context, use) : env.Conversion.Convert(reading, context, use, env.Deadline);
+        var result = env.LiveQuery is { } live ? live.Convert(reading, context, use) : env.Conversion.Convert(reading, context, use, env.WaitsForAnswers);
         if (result is null) return null;
         return (reading.Length == kana.Length ? result : WithoutHead(result, reading[..^kana.Length]) as IReadOnlyList<ConversionClause>)?.SelectMany(SplitAtMarks).ToList();
     }

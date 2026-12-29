@@ -46,8 +46,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     private const int MinNameLength = 4;
     // 語にならないかな 1 音、日本語の中に残る読めない英字 1 文字
     internal const double UnknownKanaCost = 3;
-    // 語にならない っ・ー、x で打った小書きの母音が語の 1 音目 (だめ|ぇ)
+    // 語にならない っ・ー
     internal const double LightKanaCost = 0.5;
+    // x で打った小書きの母音 (だめ|ぇ)。0.5 では xi で終わる英単語が負ける (ここ|でた|ぃ|を が ここ|で|taxi|を より軽い)
+    private const double SmallVowelCost = 1;
     // 入力の最後の、打っている途中の語。日本語の語の頭 (おこのみや・ともだ|ch) と英単語の頭 (insta・meetin) を同じ重みで比べる: 英単語の頭だけを軽くすると、
     // 日本語を打っている途中が英単語の頭に割れる (とも|dach)。同じ重みなら日本語 (EnglishTieBreak)。
     // 英単語 + 日本語 1 音 (ins + た) より軽く、よく使う日本語の語より重い
@@ -75,7 +77,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     private const double KnownEnglishCost = 1;
     // english-even-if-romaji.txt の語 (open・feature): ローマ字としても読めるが、英語で打つことの多い語
     private const double ReadableEnglishCost = 0.7;
-    // 綴りが RARE の固有名詞 (DeNA・Oman・分野の辞書の ITOH)。RARE の読みの日本語の語 (RareWordCost) と同じ重さで、普通の日本語の語に譲る
+    // 小文字で打った、綴りが RARE の固有名詞 (DeNA・Oman・分野の辞書の ITOH)。RARE の読みの日本語の語 (RareWordCost) と同じ重さで、普通の日本語の語に譲る
     private const double RareEnglishCost = 2.5;
     // ユーザーが英字に直して覚えた語。同じ読みの日本語の語 (sushi = すし、重み 1) より軽くする
     private const double LearnedEnglishCost = 0.7;
@@ -289,10 +291,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             return count;
         }
 
-        // 日本語の語 previous が nn で打った ん で終わり、next (日本語でも英語でも) がすぐ後ろの母音から始まるか
-        private bool SplitsAfterDoubledN(LatticeEdge previous, LatticeEdge next) =>
+        // 日本語の語 previous が nn・xn で打った ん で終わり、next (日本語でも英語でも) がすぐ後ろの母音から始まるか
+        private bool SplitsAfterSpelledN(LatticeEdge previous, LatticeEdge next) =>
             previous is { English: false, Neutral: false, Kana: [.., 'ん'] } && previous.End == next.Start && next.Start < length &&
-            lowerText.AsSpan(0, next.Start).EndsWith("nn") && "aiueo".Contains(lowerText[next.Start]);
+            next.Start >= 2 && lowerText[next.Start - 1] == 'n' && lowerText[next.Start - 2] is 'n' or 'x' && "aiueo".Contains(lowerText[next.Start]);
 
         // position の英字が、次の文字と同じ子音を重ねたもの (tt の t = っ)
         private bool DoubledAt(int position) => position + 1 < length && char.IsAsciiLetter(text[position]) && lowerText[position + 1] == lowerText[position];
@@ -303,7 +305,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             var japanese = !edge.English && !edge.Neutral;
             if (japanese) CountJapaneseLinks(from, state, edge, counts);
             else if (state.Sokuon) counts[(int)LinkFeature.DanglingSokuon]++;
-            if (SplitsAfterDoubledN(from.Edge, edge)) counts[(int)LinkFeature.DoubledNBeforeVowel]++;
+            if (SplitsAfterSpelledN(from.Edge, edge)) counts[(int)LinkFeature.SpelledNBeforeVowel]++;
 
             if (edge.English) CountEnglishLinks(from, state, edge, counts);
             else if (japanese) CountSwitchesToJapanese(from, state, edge, counts);
@@ -902,8 +904,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (First && !wordOnly)
             {
                 // 1 音目は、語にならなくても読める (打っている途中の子音だけなら重み 0)
-                // x で打った小書きの母音 (だめ|xe = ぇ) は伸ばす音なので ー と同じ
-                var unknownCost = reading.Length == 0 ? 0 : reading is "ぁ" or "ぃ" or "ぅ" or "ぇ" or "ぉ" && text[start] == 'x' ? LightKanaCost : UnknownKana(reading);
+                var unknownCost = reading.Length == 0 ? 0 : reading is "ぁ" or "ぃ" or "ぅ" or "ぇ" or "ぉ" && text[start] == 'x' ? SmallVowelCost : UnknownKana(reading);
                 cost = double.IsNaN(cost) ? unknownCost : Math.Min(cost, unknownCost);
                 First = false;
             }
@@ -1037,7 +1038,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // かなに直して覚えた語 (google を ごおgぇ に) は、日本語の語として読む
             edges.Add((new LatticeEdge(start, end, false, Words.Romaji.ConvertLenient(lower.ToString(), final: true), true, false), JapaneseWordCost));
         else if (span.Length > 1 && Words.IsWordCasing(span, lower) && Words.ProperNouns.IsRare(lower))
-            edges.Add((new LatticeEdge(start, end, true, "", false, false), RareEnglishCost));
+            // 大文字で打った名前 (Wakatte.TV) は、同じ綴りの日本語 (わかって) のローマ字ではない
+            edges.Add((new LatticeEdge(start, end, true, "", false, false), IsAllAsciiLower(span) ? RareEnglishCost : KnownEnglishCost));
         else if (end == text.Length && span.Length >= 4 && IsAllAsciiLower(span) && Words.IsEnglishPrefix(span) &&
                  !JapaneseLexicon.IsRareWord(Words.Romaji.ConvertLenient(span.ToString(), final: true)))
             // 3 文字以下は、ほとんどの綴りが何かの英単語の頭になる。打ち終わった珍しい読み (appare = あっぱれ) は、英単語の頭 (appare|l) より重い (ShortRareWordCost) ので除く
@@ -1217,7 +1219,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 Words.Romaji.Analyze(prepared.RawRange(start, k).ToLowerInvariant()) is not { IsValid: true, Partial: "", Kana: [.., var last] }) continue;
             if (char.IsAsciiLetterUpper(tail[0]) || "のはをがにでともへ".Contains(last)) return -1;
         }
-        // 小文字の、日本語の語と同じ綴りの固有名詞 (wakatte) は、区間分けでかなになるので、ここでドメインとしてまとめる (wakatte.tv)
+        // 小文字の、ユーザーの japanese.txt の語と同じ綴りの固有名詞は、区間分けでかなになるので、ここでドメインとしてまとめる (abema を登録したときの abema.tv)
         if (Words.IsKnownEnglishWord(learning, stem) && !Words.IsLowercaseJapaneseProperNoun(learning, stem)) return -1;
         var suffix = DotSuffixEnd(prepared, learning, units, dot + 1, pending);
         // 1.5 のような小数は拡張子ではない (soudesu.1.5 → そうです。1.5)。cpp のような英字の拡張子だけをまとめる。

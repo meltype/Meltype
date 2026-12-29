@@ -29,16 +29,16 @@ internal sealed class ModeKeys : StatelessMiddleware<Turn>
         if (plain && vk is VirtualKeys.ImeOn or VirtualKeys.ImeOff)
         {
             var japanese = vk == VirtualKeys.ImeOn;
-            return key.Repeat || japanese && core.ShowsJapanese() ? SessionCore.Consumed : core.Switch(japanese, toggle: false);
+            return key.Repeat || japanese && core.ShowsJapanese() ? core.ConsumeKey() : core.Switch(japanese, toggle: false);
         }
         var toggle = settings.EffectiveToggleShortcuts.Any(shortcut => shortcut.Matches(vk, modifiers));
         // 押しっぱなしで、入力モードを何度も切り替えない
-        if (key.Repeat && (toggle || plain && vk is ToggleShortcut.Hankaku or VirtualKeys.OemAttn or VirtualKeys.Kana)) return SessionCore.Consumed;
+        if (key.Repeat && (toggle || plain && vk is ToggleShortcut.Hankaku or VirtualKeys.OemAttn or VirtualKeys.Kana)) return core.ConsumeKey();
         // 変換中の切り替えキーは、変換ボックスのキーとして下で処理する
         if (toggle && ToggleKey(core) is { } toggled) return toggled;
         // ロックのキーは文字を入れないので、打ちかけに触らずにアプリに通す (切り替えキーに登録したものは、上で切り替えに使った)
         if (InputModes.IsLockKey(vk)) return core.PassThrough();
-        if (vk == ToggleShortcut.Hankaku && !key.Ctrl && !key.Alt && !core.IsComposing) return SessionCore.Consumed;
+        if (vk == ToggleShortcut.Hankaku && !key.Ctrl && !key.Alt && !core.IsComposing) return core.ConsumeKey();
         if (vk == VirtualKeys.OemAttn && plain) return core.Switch(false, toggle: false);
         return vk is VirtualKeys.Kana or VirtualKeys.Convert or VirtualKeys.NonConvert && plain ? RoleKey(core, key, vk, field) : null;
     }
@@ -59,6 +59,6 @@ internal sealed class ModeKeys : StatelessMiddleware<Turn>
         var switches = core.IsComposing ? vk == VirtualKeys.NonConvert
             : !(vk == VirtualKeys.Convert && core.ShowsJapanese() && field?.Selection is { Length: > 0 });
         if (!switches) return null;
-        return key.Repeat ? SessionCore.Consumed : core.Switch(vk != VirtualKeys.NonConvert, toggle: false);
+        return key.Repeat ? core.ConsumeKey() : core.Switch(vk != VirtualKeys.NonConvert, toggle: false);
     }
 }

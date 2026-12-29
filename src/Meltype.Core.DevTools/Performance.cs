@@ -8,7 +8,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.DevTools;
 
@@ -17,7 +18,7 @@ namespace Meltype.DevTools;
 /// 段階ごとの時間・候補の数・控えの使い回し・メモリを JSON に書く。機能を足す前と後で 2 回動かし、--perf-compare で比べる。
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf 出力ファイル [例文のファイル] [回数]
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare 前.json 後.json
-/// アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する (--judge-only なら判定だけ)。
+/// アプリと同じく Mozc (<see cref="EngineFiles"/>) で変換する (--judge-only なら判定だけ)。
 /// アプリ本体には計測を組み込まない (ふだんの入力では何も測らず、何も残さない)。例文はファイルのものだけを使い、結果にもそれだけが入る。
 /// </summary>
 internal static class Performance
@@ -45,8 +46,15 @@ internal static class Performance
 
         var mozc = henkan.Engine;
         var converter = mozc is null ? null : new TimedConverter(mozc);
+        // 答えの控えは変換サービスが持つ。cold は新しい変換サービスで打ち、warm は同じ変換サービスでもう一度打つ
+        ConversionService? conversion = null;
         TypingHarness.Keyboard Keyboard() => new(live: true, converter: converter,
-            userDictionary: new UserDictionary(null), translations: henkan.TranslationDictionary);
+            userDictionary: new UserDictionary(null), translations: henkan.TranslationDictionary, conversion: conversion);
+        void Fresh()
+        {
+            conversion?.Dispose();
+            conversion = converter is null ? null : new ConversionService(converter);
+        }
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -81,7 +89,7 @@ internal static class Performance
         // 1 回目は JIT と mozc_server の起動を済ませるためだけに打つ (数えない)
         foreach (var c in cases)
         {
-            mozc?.ClearCache();
+            Fresh();
             Type(c);
         }
 
@@ -93,7 +101,7 @@ internal static class Performance
         {
             foreach (var c in cases)
             {
-                mozc?.ClearCache();
+                Fresh();
                 cold.Add((c, Type(c)));
                 warm.Add((c, Type(c)));
             }
@@ -201,7 +209,6 @@ internal static class Performance
         ("1 文 cold: 判定・組み立て (ms)", "stages.cold.OtherMs"),
         ("1 文 cold: 変換エンジン (ms)", "stages.cold.ConverterMs"),
         ("1 文 cold: 変換エンジンの呼び出し", "stages.cold.ConverterCalls"),
-        ("変換の控えの使い回し率", "cache.ConversionHitRate"),
         ("Mozc 1 回の時間 (ms)", "cache.HelperMsPerCall"),
         ("候補の数 (平均)", "candidates.Mean"),
         ("常駐のヒープ (MB)", "memory.managedHeapEndBytes"),
@@ -246,16 +253,14 @@ internal static class Performance
         return new(total, converter, total - converter, list.Average(r => r.ConverterCalls));
     }
 
-    public sealed record CacheRates(long ConversionRequests, long ConversionHits, double ConversionHitRate, long HelperCalls, double HelperMs, double HelperMsPerCall);
+    public sealed record CacheRates(long ConversionRequests, long HelperCalls, double HelperMs, double HelperMsPerCall);
 
     private static CacheRates? Cache(MozcStatistics? before, MozcStatistics? after)
     {
         if (before is not { } a || after is not { } b) return null;
-        var requests = b.Requests - a.Requests;
-        var hits = b.CacheHits - a.CacheHits;
         var calls = b.HelperCalls - a.HelperCalls;
         var helper = (b.HelperTime - a.HelperTime).TotalMilliseconds;
-        return new(requests, hits, requests == 0 ? 0 : (double)hits / requests, calls, helper, calls == 0 ? 0 : helper / calls);
+        return new(b.Requests - a.Requests, calls, helper, calls == 0 ? 0 : helper / calls);
     }
 
     // 前の版の perf-cases.tsv (打ったもの<Tab>期待) を渡すと、期待までキーとして打って別の条件で測るのでエラーにする
@@ -286,33 +291,47 @@ internal static class Performance
     }
 
     /// <summary>変換エンジンを呼んだ回数と時間を数える (覚えさせない: Learn は何もしない)。</summary>
-    private sealed class TimedConverter(IKanjiConverter inner) : IKanjiConverter
+    private sealed class TimedConverter(IConversionEngine inner) : IConversionEngine
     {
         private long _ticks;
-        public int Calls { get; private set; }
+        private int _calls;
+        public int Calls => _calls;
         public double Milliseconds => Stopwatch.GetElapsedTime(0, _ticks).TotalMilliseconds;
 
         public void Reset()
         {
             _ticks = 0;
-            Calls = 0;
+            _calls = 0;
         }
 
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => Time(() => inner.Convert(request));
+        // 変換は並んで動く (文の変換と辞書を引く変換) ので、数えるのは Interlocked で
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Time(inner.ConvertAsync(hiragana, before, cancel));
 
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Time(() => inner.Cached(request));
+        public Task<IReadOnlyList<ConversionClause>?> LookupAsync(string hiragana, string? before, CancellationToken cancel) => Time(inner.LookupAsync(hiragana, before, cancel));
 
-        private T Time<T>(Func<T> call)
+        public int Generation => inner.Generation;
+
+        public event Action? Changed
+        {
+            add => inner.Changed += value;
+            remove => inner.Changed -= value;
+        }
+
+        public string? Reading(string text) => inner.Reading(text);
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => inner.SetUserDictionary(words);
+
+        private async Task<T> Time<T>(Task<T> call)
         {
             var started = Stopwatch.GetTimestamp();
             try
             {
-                return call();
+                return await call.ConfigureAwait(false);
             }
             finally
             {
-                _ticks += Stopwatch.GetTimestamp() - started;
-                Calls++;
+                Interlocked.Add(ref _ticks, Stopwatch.GetTimestamp() - started);
+                Interlocked.Increment(ref _calls);
             }
         }
     }

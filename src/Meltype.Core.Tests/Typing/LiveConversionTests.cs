@@ -8,7 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -70,38 +70,10 @@ public static class LiveConversionTests
     /// <summary>Mozc と同じく、ユーザー辞書の語にした答えに印 (UserWord) を付ける。</summary>
     private sealed class WaveDashConverter(UserDictionary dictionary) : TestConverter
     {
+        public override int Generation => dictionary.Version;
+
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
             hiragana == "にょろ" ? [new ConversionClause(hiragana, "～") { UserWord = dictionary.Lookup(hiragana).Contains("～") }] : null;
-    }
-    [Fact]
-    public static void LiveConversion_KeepsKanaTypedPartsOutOfLetters()
-    {
-        var k = new Keyboard(live: true, converter: new LoanwordConverter());
-        k.Type("heiro-");
-        Assert.Equal("ヘイロー", k.Showing);
-        k.Type("\n");
-        Assert.Equal("ヘイロー", k.Host.Document);
-
-        k = new Keyboard(live: true, converter: new LoanwordConverter());
-        k.Type("thi-shatu");
-        Assert.Equal("ティーシャツ", k.Showing);
-
-        k = new Keyboard(live: true, converter: new LoanwordConverter());
-        k.Type("heiro-womita");
-        Assert.Equal("ヘイローを見た", k.Showing);
-    }
-    private sealed class LoanwordConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => hiragana switch
-        {
-            "へいろー" => "Halo",
-            "てぃーしゃつ" => "Tシャツ",
-            _ => null,
-        };
-
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana == "へいろーをみた"
-            ? [new("へいろーを", "Haloを"), new("みた", "見た")]
-            : base.ConvertClauses(hiragana, before);
     }
     [Fact]
     public static void LiveConversion_SpaceShowsAlternatives()

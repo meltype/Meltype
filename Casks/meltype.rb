@@ -1,8 +1,8 @@
 cask "meltype" do
-  version "1.8.0"
-  sha256 "6e2c167c7f34bd6dd08ce5bfba79fa52aa9755426d2510a0ae6dff65472b305a"
+  version "1.9.0"
+  sha256 "5d11c15c5dc31d2b86a42009049b9497167b22a912914a06d707ebfac3fbc8a8"
 
-  url "https://github.com/meltype/Meltype/releases/download/v1.8.0/Meltype-#{version}-mac.zip"
+  url "https://github.com/meltype/Meltype/releases/download/v1.9.0/Meltype-#{version}-mac.zip"
   name "Meltype"
   desc "半角/全角を押さずに、日本語と英語をそのまま打てる日本語入力 (英単語は英字のまま、ローマ字は日本語に)"
   homepage "https://github.com/meltype/Meltype"

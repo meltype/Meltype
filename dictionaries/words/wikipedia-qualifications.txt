@@ -10,7 +10,7 @@ ITパスポート試験	CLASS NOUN	READING あいてぃーぱすぽーとしけ�
 iパス	CLASS NOUN	READING あいぱす
 あん摩マッサージ指圧師	CLASS NOUN	READING あんままっさーじしあつし
 あん摩マッサージ指圧師試験	CLASS NOUN	READING あんままっさーじしあつししけん
-医師	CLASS NOUN	READING いし
+医師	CLASS NOUN	READING いし RARE
 医師国家試験	CLASS NOUN	READING いしこっかしけん
 移動式クレーン運転士	CLASS NOUN	READING いどうしきくれーんうんてんし
 移動式クレーン運転士免許試験	CLASS NOUN	READING いどうしきくれーんうんてんしめんきょしけん

@@ -5,7 +5,7 @@ using System.Diagnostics;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Input;
 using Meltype.WindowsIme;
 
@@ -160,19 +160,19 @@ public static class WindowsTests
     public static void Mozc_DoesNotRestartAfterDispose()
     {
         // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。mozc_server を起動し直さない
-        var server = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
-            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
+        // Build-Mozc.ps1 がビルドした mozc_server.exe
+        var server = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
         if (!File.Exists(server)) return; // mozc_server が無い環境
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-dispose-{Environment.ProcessId}");
         static int Servers() => System.Diagnostics.Process.GetProcessesByName("mozc_server").Length;
-        var mozc = new MozcConverter(new MozcServer(server, profile));
+        var mozc = new MozcConverter(new MozcServer(server, profile), Dictionary.EngineFixes.Contains);
         try
         {
-            if (mozc.Convert(new ConversionRequest("てすと", null)) is null) return; // 起動できない環境
+            if (mozc.Convert("てすと", null) is null) return; // 起動できない環境
             mozc.Dispose();
             var before = Servers();
             Assert.Equal(before, Servers(), "Dispose のあとで覚えさせても、mozc_server を起動しない");
-            Assert.True(mozc.Convert(new ConversionRequest("てすと", null)) is null, "Dispose のあとは変換しない");
+            Assert.True(mozc.Convert("てすと", null) is null, "Dispose のあとは変換しない");
             Assert.Equal(before, Servers(), "Dispose のあとで変換しても、mozc_server を起動しない");
         }
         finally

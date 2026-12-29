@@ -109,7 +109,7 @@ internal static class ConversionStart
     internal static ReconversionSelection? ReconversionSelectionNow(CompositionEnv env)
     {
         if (env.Selection is not { Length: > 0 } text) return null;
-        var reading = Sentences.IsRomajiText(text) ? text : env.ReadingOf(text) is { } read ? NotationRules.Read(read, env.Settings.Punctuation) : null;
+        var reading = Sentences.IsRomajiText(text) ? text : env.Conversion.Reading(text) is { } read ? NotationRules.Read(read, env.Settings.Punctuation) : null;
         return reading is { Length: > 0 } ? new ReconversionSelection(text, reading) : null;
     }
 }

@@ -89,6 +89,20 @@ public sealed class UserDictionary
         return true;
     }
 
+    /// <summary>
+    /// 前に確かめてから 1 秒以上たっていれば <see cref="Refresh"/> する。打つたびに呼ぶ側のためのもの
+    /// (読み直さなくても、確かめるたびに userdict.txt の更新時刻と .plist の一覧を読む)。nowMs はキーを処理した時刻。
+    /// </summary>
+    public void RefreshThrottled(long nowMs)
+    {
+        if (_refreshedMs is { } last && nowMs - last < RefreshIntervalMs) return;
+        _refreshedMs = nowMs;
+        Refresh();
+    }
+
+    private const long RefreshIntervalMs = 1000;
+    private long? _refreshedMs;
+
     // 登録・削除の前に Refresh が false なら: 保存すると読めなかった語が消えるので変えない
     private const string Unreadable = "ユーザー辞書 (userdict.txt) を読めないので、変えられません。ファイルを開いているほかのソフトを閉じてから、やり直してください。";
 

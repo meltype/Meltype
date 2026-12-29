@@ -15,6 +15,8 @@ Fedora	CLASS PROPER_NOUN	SPELLING fedora	READING ふぇどら
 AsahiLinux	CLASS PROPER_NOUN	SPELLING asahilinux
 Zorin	CLASS PROPER_NOUN	SPELLING zorin
 Kali	CLASS PROPER_NOUN	SPELLING kali
+# AlmaLinux。alma が あおま になっていた (#1487)
+Alma	CLASS PROPER_NOUN	SPELLING alma
 # https://github.com/meltype/Meltype/issues/2830
 brainux	CLASS PROPER_NOUN	SPELLING brainux	READING ぶれいなっくす
 # デスクトップ
@@ -32,6 +34,8 @@ GNOME	CLASS PROPER_NOUN	SPELLING gnome
 systemd	CLASS PROPER_NOUN	SPELLING systemd	READING しすてむでぃー
 PipeWire	CLASS PROPER_NOUN	SPELLING pipewire	READING ぱいぷわいやー
 Btrfs	CLASS PROPER_NOUN	SPELLING btrfs	READING びーてぃーあーるえふえす
+inotify	CLASS PROPER_NOUN	SPELLING inotify
+efibootmgr	CLASS PROPER_NOUN	SPELLING efibootmgr
 # パッケージ
 Flatpak	CLASS PROPER_NOUN	SPELLING flatpak
 AppImage	CLASS PROPER_NOUN	SPELLING appimage

@@ -8,7 +8,8 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -109,7 +110,7 @@ public static class ClauseResizeTests
             "をとる" => "を\x1fを" + '\x1e' + "とる\x1f取る\x1f撮る",
             _ => reading + '\x1f' + reading,
         });
-        using var mozc = new MozcConverter(fake);
+        using var mozc = FakeMozc.Converter(fake);
         var k = new Keyboard(converter: mozc);
         k.Type("tanniwotoru ");
         k.Press(VirtualKeys.Left);
@@ -239,7 +240,7 @@ public static class ClauseResizeTests
             "でした" => "でした\x1fでした",
             _ => reading + '\x1f' + reading,
         });
-        using var mozc = new MozcConverter(fake);
+        using var mozc = FakeMozc.Converter(fake);
         var k = new Keyboard(converter: mozc);
         k.Type("kyounokendesita ");
         Assert.Equal("今日のkenでした", k.Host.View!.Candidates[1]);
@@ -276,17 +277,20 @@ public static class ClauseResizeTests
         Assert.Equal("この|hotel|Xyz", string.Join("|", k.Host.View.Clauses!), "次の文節がかなに読めないので伸ばせない");
         k.Key(VirtualKeys.LShift, up: true);
     }
-    private sealed class MutableZenzaiConverter : IKanjiConverter
+    private sealed class MutableZenzaiConverter : SyncConverter
     {
         public bool Zenzai { get; set; }
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => request.Hiragana switch
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before) => Answer(hiragana, Zenzai);
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before) => Answer(hiragana, zenzai: false);
+        // Zenzai を切り替えたら、控えた答えを使わない
+        public override int Generation => Zenzai ? 1 : 0;
+        private static List<ConversionClause>? Answer(string hiragana, bool zenzai) => hiragana switch
         {
-            "きのうは" => [new("きのうは", "昨日は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
-            "きのう" => [new("きのう", "昨日", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
-            "は" => [new("は", "は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
+            "きのうは" => [new("きのうは", "昨日は", zenzai)],
+            "きのう" => [new("きのう", "昨日", zenzai)],
+            "は" => [new("は", "は", zenzai)],
             _ => null,
         };
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
     }
     [Fact]
     public static void Clauses_ResizedClausesReflectCurrentZenzaiAttribution()

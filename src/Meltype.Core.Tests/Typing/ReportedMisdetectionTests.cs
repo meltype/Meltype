@@ -77,7 +77,7 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
-        // treat-as-english.txt (assignee・sideload・linpeas・ver)・英語の固有名詞 (Mergify・Antigravity・Obsidian・KonomiTV)
+        // treat-as-english.txt (assignee・sideload・ver)・英語の固有名詞 (linpeas・Mergify・Antigravity・Obsidian・KonomiTV)
         Check(("assignee", "assignee"), ("mergify", "Mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
             ("obsidian", "obsidian"), ("konomitv", "KonomiTV"), ("verageru", "verあげる"));
     }

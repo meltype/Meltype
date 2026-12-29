@@ -4,30 +4,29 @@ Meltype はデスクトップ・TTY で、[Mozc](https://github.com/google/mozc)
 (Google 日本語入力のオープンソース版、BSD-3-Clause) の変換サーバー `mozc_server` を別のプロセスで動かし、Mozc の IPC で Mozc の命令 (`src/protocol/commands.proto`) を送って変換します。
 `mozc_server` は Mozc に小さなパッチ (`mozc.patch`) を当ててビルドしたもので、利用者が別に入れた Mozc とはプロファイルと IPC の名前を共有しません。パッチは、Mozc の命令では取れない変換の結果を返す命令も足します。
 
-Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の要求形式 (`src/Meltype.Core/Conversion/Engines/LineMozcEngine.cs`) をコールバックで受け渡します ([Android の構成](../../android/README.md#リポジトリ構成))。
+Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の要求形式 (`src/Meltype.MozcZenzaiEngine/LineMozcEngine.cs`) をコールバックで受け渡します ([Android の構成](../../android/README.md#リポジトリ構成))。
 
 | ファイル | 中身 |
 | --- | --- |
 | `mozc.patch` | Mozc に当てるパッチ (下の「パッチ」) |
 | `src/` | Mozc の `src/` のうち、Core が使う命令の定義 (`.proto`) と品詞の表の写し (`MOZC_COMMIT` の版にパッチを当てたもの) |
 | `MOZC_COMMIT` | ビルドする Mozc の commit (動作を確かめた版に固定)。版を上げるときは、`mozc.patch` を当てられることと `src/` が同じことを確かめ (ビルドスクリプトが止める)、`src/data/dictionary_oss/BUILD.bazel` に `"dictionary09.txt",` の行が 1 か所だけあることを確かめる (`dictionary_ut.txt` を足す処理が目印にしている。直す場所は `build-mozc.sh` のコメントに書いてある)。Nix のパッケージのハッシュ (`MOZC_COMMIT.hash.nix`) も、そのファイルのコメントに従って更新する |
-| `MOZC_RELEASE` | 開発の道具 (`src/Meltype.Core.DevTools`) が使う `mozc_server` のリリースのタグ。`node tools/fetch-mozc.ts` がそのリリースの zip から `bin/release/<タグ>/` に取り出す。`mozc.patch` や `MOZC_COMMIT` を変えたら、その変更を含むリリースのタグに上げる。リリースの `mozc.data` はそのリリースのときの語の辞書で作ったもので、`dictionaries/words/` の変更は入っていない (語の辞書を変えたら `build-mozc.sh` でビルドして `MELTYPE_MOZC` に指定する) |
 | `BAZEL_SHA256` | Bazelisk が取得する Bazel の SHA-256。`MOZC_COMMIT` を上げて Mozc の Bazel の版が変わったら、ファイルの先頭のコメントに従って置き換える (無いとビルドが止まる) |
 | `Build-Mozc.ps1` | Mozc を取得してパッチを当て、`mozc_server.exe` と `mozc.data` (下の「Mozc のデータ」) をビルドし、`bin\` にライセンスと一緒に置く |
-| `build-mozc.sh` | 同じことを Linux・macOS で行う (`bin/linux/`・`bin/mac/` に置く) |
+| `build-mozc.sh` | 同じことを Linux・macOS で行う (`bin/linux/`・`bin/mac/` に置く)。テストと DevTools の変換エンジンを用意する `native/engines.py` も、Mozc の版・パッチか辞書を変えた後にこれでビルドする |
 | `make-meltype-dictionary.py` | Meltype の語の辞書 (`dictionaries/words/`) から、Mozc の辞書に無い語を Mozc の辞書の形にする (下の「Mozc のデータ」) |
 | `merge-ut-dictionary.py` | `UT_DICTIONARIES` の Mozc-UT の辞書を取ってきて、Mozc の辞書の形にする (下の「Mozc のデータ」) |
 | `UT_DICTIONARIES` | `mozc.data` に入れる Mozc-UT の辞書の版 (commit と SHA-256) |
 | `MOZC-UT-NOTICE.txt` | Mozc-UT の辞書のライセンスと帰属の表示。`bin\` に置き、配布物で `mozc_server` の隣に同梱する |
 | `bazel-downloader.cfg` | Linux・macOS の Bazel が、GitHub Releases の依存ファイルを公式ミラーからも取得するための設定 |
 | `tests/` | `merge-ut-dictionary.py`・`make-meltype-dictionary.py` のテスト。本物の Mozc も Mozc-UT の辞書も要らない |
-| `bin\` | ビルドした `mozc_server` と `mozc.data` (Git には入れない)。`build-mozc.sh` は、ビルドした `mozc.patch`・`MOZC_COMMIT` の写しも置き、`linux/build-cli.sh`・`mac/build.sh` が今のものと比べる。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する。`bin/release/` は `tools/fetch-mozc.ts` が取り出したもの |
+| `bin\` | ビルドした `mozc_server` と `mozc.data` (Git には入れない)。`build-mozc.sh` は、ビルドした `mozc.patch`・`MOZC_COMMIT` の写しも置き、`linux/build-cli.sh`・`mac/build.sh` が今のものと比べる。ビルドを始めたときの Mozc の鍵 (`engines-key`) も置き、`native/engines.py` が今の鍵と比べる。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する |
 
 ## Mozc のデータ
 
 `mozc_server` の隣に置く Mozc のデータ `mozc.data` は、Mozc の辞書に次の語を足したものです。
 
-- Meltype の語の辞書の語のうち、Mozc の辞書に無い活用しない日本語の語 (選び方は `make-meltype-dictionary.py` の先頭)
+- Meltype の語の辞書の語のうち、Mozc の辞書に無い活用しない日本語の語 (選び方は `make-meltype-dictionary.py` の先頭)。Mozc が `RARE` でない読みの語にした文節は、Zenzai の答えで置き換えません (`EngineFixes.cs`)
 - Mozc・Zenzai の誤変換を直す語句 (`dictionaries/special/cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`) のうち、活用しない語句。Mozc の辞書にある語句も入れる。Mozc がこの語句にした文節は、Zenzai の答えで置き換えません (`EngineFixes.cs`)
 - Mozc-UT の辞書 (`UT_DICTIONARIES`) の語。人名・地名・SudachiDict・NEologd・EDICT2・SKK-JISYO の 6 つで、コストを 1000 上げて入れる (値の理由は `merge-ut-dictionary.py` の `COST_OFFSET`)。新しい版が出たら `ut-dictionaries-update.yml` が Issue を立てるので、`UT_DICTIONARIES` の commit と SHA-256 を替え、`MOZC-UT-NOTICE.txt` を確かめる
 
@@ -39,7 +38,7 @@ Mozc のユーザー辞書の語のコストには、語の数に応じた値 (5
 
 ## パッチ
 
-`mozc.patch` は、利用者が別に入れた Mozc (OSS 版) とプロファイル・IPC を共有せず、Mozc の標準の場所の外でも `mozc_server` を動かし続けるためと、Mozc の命令では取れない変換の結果を返す命令を足すためのものです。変換の手順は Core (`src/Meltype.Core/Conversion/Engines/MozcServer.cs`) が Mozc の命令で組み立て、パッチには入れません。
+`mozc.patch` は、利用者が別に入れた Mozc (OSS 版) とプロファイル・IPC を共有せず、Mozc の標準の場所の外でも `mozc_server` を動かし続けるためと、Mozc の命令では取れない変換の結果を返す命令を足すためのものです。変換の手順は `src/Meltype.MozcZenzaiEngine/MozcServer.cs` が Mozc の命令で組み立て、パッチには入れません。
 
 | 箇所 | 消すとどうなるか | パッチを使わない方法 |
 | --- | --- | --- |

@@ -99,7 +99,6 @@ if ($head) {
     # 前に当てたパッチを戻す (パッチの変更を反映し、checkout が止まらないように)
     Invoke-Native git (@('-C', $MozcSource, 'checkout', '-q', 'HEAD', '--') + $patched) 'パッチを当てたファイルを戻せませんでした。'
     # 辞書の BUILD.bazel は利用者が書き換えていることがあるので、checkout せずに、足した dictionary_ut.txt・dictionary_meltype.txt の行だけを消す
-    # (build-mozc.sh は Mozc の版を変えないので、この処理が無い。版を合わせる処理を足すときは同じ手当てが要る)
     $dictionaryBuild = Join-Path $MozcSource 'src\data\dictionary_oss\BUILD.bazel'
     $buildText = [IO.File]::ReadAllText($dictionaryBuild)
     if ($buildText -match '"dictionary_(ut|meltype)\.txt"') {

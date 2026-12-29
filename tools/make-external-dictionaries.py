@@ -4,15 +4,17 @@
 # 分野ごとの辞書 dictionaries/words/*.generated.txt を、外部の辞書から作る (#1650)。
 # 出力は「読み<Tab>表記<Tab>CLASS[<Tab>SHORTENED]」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
 #
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/medical.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/it.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/words/stations.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/propernouns.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/person-names.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/laws.generated.txt
-#   MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/railways.generated.txt
+#   python3 tools/make-external-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/medical.generated.txt
+#   python3 tools/make-external-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/it.generated.txt
+#   python3 tools/make-external-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/words/stations.generated.txt
+#   python3 tools/make-external-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/propernouns.generated.txt
+#   python3 tools/make-external-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/person-names.generated.txt
+#   python3 tools/make-external-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/laws.generated.txt
+#   python3 tools/make-external-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/railways.generated.txt
+#   python3 tools/make-external-dictionaries.py academic mecab_thesaurus.zip | node tools/to-word-dictionary.ts > dictionaries/words/academic.generated.txt
 #
-# どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
+# どの辞書も、Mozc に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。Mozc は native/engines.py が用意するもので、
+# この worktree の語の辞書の語を入れた mozc.data を読む。作り直す辞書の語も Mozc が出せる語として除かれるので、先にその辞書のファイルを空にしてから実行する。
 #
 # 入手先:
 #   JMED-DICT-mini: https://sociocom.naist.jp/jmed-dict/ (zip を展開したフォルダーを渡す)
@@ -23,7 +25,10 @@
 #     curl -G https://query.wikidata.org/sparql -H 'Accept: text/tab-separated-values' --data-urlencode query@railways.rq > railways.tsv
 #     railways.rq: SELECT DISTINCT ?item ?label ?kana WHERE { VALUES ?class { wd:Q728937 wd:Q249556 wd:Q15141321 }
 #                  ?item wdt:P31/wdt:P279* ?class; wdt:P17 wd:Q17; wdt:P1814 ?kana; rdfs:label ?label. FILTER(LANG(?label) = "ja") }
+#   科学技術用語形態素解析辞書 (JSTシソーラス 2015年版): https://dbarchive.biosciencedbc.jp/jp/mecab/desc.html (mecab_thesaurus.zip または展開した mecab_thesaurus.csv)
 # 標準ライブラリだけで動く (.xlsx は zip の中の XML を直接読む)。
+import csv
+import io
 import json
 import os
 import re
@@ -97,8 +102,36 @@ def add(entries, reading, word):
         words.append(word)
 
 
-def known_to_mozc(entries, preserve=()):
-    """Mozc が読みから出せる語を除く (1 つの文節の候補か、文節をつないだ最初の変換結果)。"""
+# 学術用語の表記と、普段の表記 (どちらの向きの違いでも同じ語とみなす)。JST シソーラスは、送り仮名のほかに、常用漢字表に無い漢字・ギリシャ文字・漢数字・片仮名の動物名を使う
+NOTATIONS = [
+    ('蛋白', 'タンパク'), ('剪断', 'せん断'), ('濾', 'ろ'), ('澱粉', 'デンプン'), ('煉瓦', 'レンガ'), ('屎尿', 'し尿'), ('撹', 'かく'), ('靱', '靭'), ('楯', '盾'),
+    ('イヌ', '犬'), ('ネコ', '猫'), ('ウシ', '牛'), ('ウマ', '馬'), ('ブタ', '豚'), ('ヒツジ', '羊'), ('さく岩', '削岩'), ('一', '1'), ('二', '2'), ('三', '3'), ('四', '4'),
+    ('α', 'アルファ'), ('β', 'ベータ'), ('Β', 'ベータ'), ('γ', 'ガンマ'), ('Γ', 'ガンマ'), ('δ', 'デルタ'), ('ε', 'イプシロン'), ('ζ', 'ゼータ'), ('η', 'イータ'), ('θ', 'シータ'),
+    ('テータ', 'シータ'), ('Λ', 'ラムダ'), ('λ', 'ラムダ'), ('μ', 'ミュー'), ('Ξ', 'グザイ'), ('π', 'パイ'), ('Σ', 'シグマ'), ('σ', 'シグマ'), ('τ', 'タウ'), ('Υ', 'ウプシロン'),
+    ('Ψ', 'プサイ'), ('Ω', 'オメガ'),
+]
+
+
+def is_same_word(word, converted):
+    """読みの同じ 2 つの表記が、送り仮名・仮名の種類・NOTATIONS だけの違いか (打上ロケット と 打ち上げロケット、めっき設備 と メッキ設備)。"""
+    def normalize(text):
+        for a, b in NOTATIONS:
+            text = text.replace(a, b)
+        # 放出形・放出型。線形は 線型 と書かないので、そのままにする
+        return re.sub('(?<!線)形', '型', text)
+    word, converted = normalize(word), normalize(converted)
+    if re.sub('[ぁ-ゖァ-ヶー・-]', '', word) != re.sub('[ぁ-ゖァ-ヶー・-]', '', converted):
+        return False
+    # 片仮名が平仮名になった変換 (フレキシな赤痢菌・有機りん殺菌剤) は、Mozc が語を知らずに区切り誤ったものなので、同じ語とみなさない
+    katakana = iter(re.findall('[ァ-ヶー]', converted))
+    return all(c in katakana for c in re.findall('[ァ-ヶー]', word))
+
+
+def known_to_mozc(entries, preserve=(), drop_variants=False):
+    """
+    Mozc が読みから出せる語を除く (1 つの文節の候補か、文節をつないだ最初の変換結果)。
+    drop_variants なら、最初の変換結果と表記だけが違う語 (is_same_word) も除く。残すと 1 語の「打上ロケット」が、2 語をつないだ「打ち上げロケット」より前に出る。
+    """
     readings = sorted(entries)
     devtools = Path(__file__).resolve().parent.parent / 'src' / 'Meltype.Core.DevTools'
     mozc = subprocess.Popen(['dotnet', 'run', '-c', 'Release', '--project', str(devtools), '--', '--mozc-convert'],
@@ -112,10 +145,11 @@ def known_to_mozc(entries, preserve=()):
     threading.Thread(target=feed, daemon=True).start()
     for reading, line in zip(readings, mozc.stdout):
         clauses = json.loads(line)
-        known = {''.join(c[1] for c in clauses if len(c) > 1)}
+        first = ''.join(c[1] for c in clauses if len(c) > 1)
+        known = {first}
         if len(clauses) == 1:
             known.update(clauses[0][1:])
-        words = [w for w in entries[reading] if w not in known or w in preserve]
+        words = [w for w in entries[reading] if w in preserve or not (w in known or drop_variants and is_same_word(w, first))]
         if words:
             entries[reading] = words
         else:
@@ -238,7 +272,7 @@ def medical(folder):
         '# ライセンス: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)。',
         '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
-    return header, entries, []
+    return header, entries, [], set()
 
 
 def it(path):
@@ -253,7 +287,7 @@ def it(path):
         '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
         '# 加工: 読みがひらがなだけの行を、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
-    return header, entries, []
+    return header, entries, [], set()
 
 
 def skk(*paths):
@@ -286,7 +320,7 @@ def skk(*paths):
         '# ライセンス: GPL-2.0-or-later (各ファイルの先頭の「version 2, or (at your option) any later version」)。Meltype では GPL-3.0-or-later で使う。',
         '# 加工: 送り仮名の無い語の候補から注釈と式を除き、読みがひらがなだけの語を取り出した。かなだけで書く語と、よく使う語の読み (readings.generated.txt) は除いた。',
     ]
-    return header, entries, []
+    return header, entries, [], set()
 
 
 def kana_in_order(title, reading):
@@ -374,23 +408,34 @@ def laws(folder):
         else:
             readings[abbrev] = reading
     report_skipped_law_abbreviations(errors)
-    # 例外表は API が返した略称の読みだけを補い、略称自体は追加しない。正式名称と同じ表記の正規化・除外を通すが、COMMON の読みも使う。
+    # 例外表は API が返した略称の読みだけを補う。正式名称と同じ表記の正規化・除外を通すが、COMMON の読みも使う。
+    # 略称そのもの (民泊法) も語にする。語でないと、Mozc が 民泊 + 法 とつないだ変換が、略称の読みの正式名称 (住宅宿泊事業法) より重くなり、
+    # 正式名称が最初の候補になる (native/mozc/make-meltype-dictionary.py の SHORTENED_COST)
     shortened = []
+    preserve = set()
     for abbrev, laws in unique_abbrevs.items():
         if abbrev not in readings:
             continue
         reading = to_hiragana(readings[abbrev].strip())
+        abbrev_word = normalize_word(abbrev)
+        if is_valid_entry(reading, abbrev_word):
+            words = entries.setdefault(reading, [])
+            if abbrev_word not in words:
+                words.append(abbrev_word)
+            preserve.add(abbrev_word)
         for title, _ in laws:
             word = normalize_word(title)
             if is_valid_entry(reading, word):
                 shortened.append((reading, word))
+                # 略称を追加する法令名は、正式名称の読みも残す
+                preserve.add(word)
     header = [
         '# Meltype 分野の辞書: 法令名 (今ある法律の名前)',
         '# 元データ: e-Gov 法令検索 法令 API (https://laws.e-gov.go.jp/)。デジタル庁',
         '# ライセンス: 公共データ利用規約 (第1.0版) (https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)。CC BY 4.0 と互換。',
-        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。法令番号に続く括弧内が正式題名の場合は括弧内を表記にした。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、Mozc の読みが正式読みに順番どおり含まれることを確認した。例外表の読みはそのまま使った。',
+        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。法令番号に続く括弧内が正式題名の場合は括弧内を表記にした。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、Mozc の読みが正式読みに順番どおり含まれることを確認した。例外表の読みはそのまま使った。略称そのものも語にした。',
     ]
-    return header, entries, shortened
+    return header, entries, shortened, preserve
 
 
 # Wikidata の仮名表記が表記と食い違う項目 (2026-12 に確かめた)。おおぞら = すーぱーおおぞら、西鉄北九州線 = きたきゅうしゅうせん (略称)、
@@ -423,23 +468,60 @@ def wikidata(path):
         '# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.generated.txt) は除いた。',
         '# 駅名は stations.generated.txt (SKK 辞書)。手で書いた鉄道の用語は railways-terms.txt',
     ]
-    return header, entries, []
+    return header, entries, [], set()
+
+
+# 元データの読みが誤っている語 (いやくぶんぎよう・ふくやくじゅんしゆ・かがくへんかおともなうながれ)
+ACADEMIC_WRONG_READINGS = {'医薬分業', '服薬遵守', '化学変化を伴う流れ'}
+
+# 同じ読みに普段の語句 (教育機械 は 教育機会、産業廃水 は 産業排水) がある語。1 語なので RARE でも、Mozc が 2 語をつないだ普段の語句より前に出る
+ACADEMIC_COMMON_HOMOPHONES = {
+    '海外県', '化学教育', '化学情報', '化学装置', '回転機関', '環境試料', '間欠性', '規格資料', '擬状態', '教育機械', '共融組織', '銀ろう', '計算化学', '鉱業廃水', '交替制度',
+    '高速研削', '語の問題', '最終氷期', '再生剤', '産業廃水', '試料導入', '飼料分析', '飼料効率', '自己集束', '社内規格', '情報帰還', '食餌効果', '星状細胞', '制振構造', '接地装置',
+    '走査装置', '装入物', '組織化学', '団体規格', '鉄皮', '電気器官', '豆粉', '排気装置', '廃水処理', '廃水処理施設', 'プラスチック版', '飽和土', '誘導炉', '冷凍負荷', 'レール更換', '運動器官', '還元井',
+    # 語 + 助詞の は (表面張力は)
+    '屈折波', '赤道波', '電離波', '鋸波', '歪波', '表面張力波', '不規則波',
+}
+
+
+def academic(path):
+    entries = {}
+    p = Path(path)
+    if p.suffix.lower() == '.zip':
+        with zipfile.ZipFile(p) as z:
+            csv_name = next(name for name in z.namelist() if name.endswith('.csv'))
+            text = z.read(csv_name).decode('cp932')
+    else:
+        text = p.read_bytes().decode('cp932')
+    for row in csv.DictReader(io.StringIO(text)):
+        # 見出し語フラグが V (同義語) の行は、表層形ではなく見出し語の読みが入っている場合があるため C (見出し語) だけを使う
+        if row['Headword Flag'] != 'C':
+            continue
+        word = row['Surface form']
+        if word not in ACADEMIC_WRONG_READINGS | ACADEMIC_COMMON_HOMOPHONES:
+            add(entries, row["Reading('Furigana')"], word)
+    header = [
+        '# Meltype 分野の辞書: 学術・科学技術用語 (JSTシソーラス見出し語)',
+        '# 元データ: 科学技術用語形態素解析辞書 (JSTシソーラス 2015年版) https://dbarchive.biosciencedbc.jp/jp/mecab/desc.html',
+        '# クレジット: 科学技術用語形態素解析辞書 © バイオサイエンスデータベースセンター licensed under CC表示-継承4.0 国際',
+        '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
+        '# 加工: mecab_thesaurus.csv から見出し語フラグが C の行の表層形と読みを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.generated.txt)、Mozc が普段の表記で出せる語の表記違い (打上ロケット)、普段の語句と読みが同じ語 (教育機械)、元データの読みが誤っている語は除いた。',
+    ]
+    return header, entries, [], set()
 
 
 def main():
     kind, *args = sys.argv[1:]
-    generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'wikidata': wikidata}[kind](*args)
-    header, entries, shortened = generated
+    generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'wikidata': wikidata, 'academic': academic}[kind](*args)
+    header, entries, shortened, preserve = generated
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
     # どの辞書も、Mozc が読みから出せる語は入れない。変換エンジンの候補と同じ語を足しても、読み込みの時間とメモリが増えるだけ
-    # 略称を追加する法令名は、正式名称の読みも分野辞書に残す。
-    preserve = {word for _, word in shortened}
-    entries = known_to_mozc(entries, preserve)
+    entries = known_to_mozc(entries, preserve, drop_variants=kind == 'academic')
     for line in header:
         print(line)
-    print('# 正式名称の読みは Mozc が出せる語を除き、略称の読みは Mozc の逆変換または例外表で生成した。')
-    print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-external-dictionaries.py {kind} … | node tools/to-word-dictionary.ts')
+    print('# 正式名称の読みは Mozc が出せる語を除き (略称のある法律は残す)、略称の読みは Mozc の逆変換または例外表で生成した。')
+    print(f'# 作り直し: python3 tools/make-external-dictionaries.py {kind} … | node tools/to-word-dictionary.ts')
     print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。SHORTENED は略称の読み。')
     word_class = CLASSES[kind]
     # 分野の語は、よく使う語でない語 (RARE) にする
@@ -451,7 +533,7 @@ def main():
 
 
 # 分野ごとの語の品詞。元データの品詞は使わず、分野で決める (SKK 辞書の station・propernoun・jinmei は固有名詞)
-CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN', 'wikidata': 'PROPER_NOUN'}
+CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN', 'wikidata': 'PROPER_NOUN', 'academic': 'NOUN'}
 
 
 main()

@@ -5,7 +5,6 @@ using System.Text;
 using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
-using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
@@ -164,6 +163,7 @@ internal static class Sentences
         var at = utility.Placement switch
         {
             UtilityPlacement.Prepend => 0,
+            UtilityPlacement.AfterFirst when reading is null => Math.Min(1, built.Count),
             // 最初の候補がかな (いう) でも、その後ろに足す
             UtilityPlacement.AfterFirst => kana.Select(c => built.Count > 1 ? built.IndexOf(c, 1) : -1).Where(i => i >= 0).DefaultIfEmpty(built.Count).Min(),
             _ => kana.Select(c => built.IndexOf(c)).DefaultIfEmpty(-1).Max() + 1 is var after && after > 0 ? after : built.Count,
@@ -199,7 +199,7 @@ internal static class Sentences
         var raw = TypedText.Of(text, env).Raw;
         var reading = ClauseCandidates.RomajiReading(env, raw);
         List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, ""), ConversionUse.Sentence);
-        var english = ClauseCandidates.EnglishCandidates(env, RewriteRules.Word(raw, env.Rewriting));
+        var english = ClauseCandidates.EnglishCandidates(env, raw, TypedEnglish.Word(raw, env.TypedEnglish));
         return new Clause.English(raw, preferJapanese ? ClauseCandidates.Distinct([.. romaji, .. english]) : ClauseCandidates.Distinct([.. english, .. romaji]))
         {
             Raw = raw,

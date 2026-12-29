@@ -55,7 +55,7 @@ cp "$mozc/mozc_server" "$mozc/mozc.data" "$mozc/MOZC-LICENSE.txt" "$mozc/MOZC-CR
 chmod +x "$out/mozc/mozc_server"
 
 echo "== Zenzai"
-# llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) を zenzai/ に同梱する (Windows の zenzai\・Mac と同じ)。
+# llama.cpp の llama-server (MIT) と zenz-v3.2-small (CC BY-SA 4.0) を zenzai/ に同梱する (Windows の zenzai\・Mac と同じ)。
 # モデルの版とハッシュは native/zenzai/zenzai.env (Windows・Mac と共通)。取ってきたモデルは native/zenzai/cache に置き、ハッシュが合えば取り直さない。
 # モデルを取れないとき: リリースのビルド (タグ v*) なら止める (Zenzai は既定 ON なので、無いまま配らない)。
 # 自分で使うビルドなら、モデルを同梱せずに続ける (Zenzai なしで、Mozc だけで変換する)
@@ -70,7 +70,7 @@ fetch_verified() {
     [[ "$(sha256sum "$2" | cut -d' ' -f1)" == "$3" ]] || { rm -f "$2"; return 1; }
 }
 if fetch_verified "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/$ZENZ_COMMIT/ggml-model-Q5_K_M.gguf" "$cache/$ZENZ_NAME" "$ZENZ_SHA256" &&
-    curl -fsSL -o "$out/zenzai/LICENSE-zenz.txt" https://www.apache.org/licenses/LICENSE-2.0.txt; then
+    curl -fsSL -o "$out/zenzai/LICENSE-zenz.txt" https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt; then
     cp "$cache/$ZENZ_NAME" "$out/zenzai/"
     echo "Zenzai のモデルを同梱しました: $ZENZ_NAME"
 elif [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then

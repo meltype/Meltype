@@ -8,7 +8,8 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
+using Meltype.MozcZenzaiEngine;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -224,6 +225,17 @@ public static class ConversionTests
             Assert.Equal(null, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} も語の途中で補正しない");
     }
     [Fact]
+    public static void Conversion_ContextRulesDoNotReplaceAmounts()
+    {
+        // 試合のチケットは5000円 が 五戦円、楽譜に5000円払う が 五線円、委員に5000円渡す が 互選円 になっていた (#3603)
+        var rules = ContextRules.Load(null);
+        foreach (var before in new[] { "試合のチケットは", "全勝して", "楽譜に", "委員に" })
+        {
+            Assert.Null(rules.Choose("ごせん", before, "5000"));
+            Assert.Null(rules.Choose("ごせん", before, "御千"));
+        }
+    }
+    [Fact]
     public static void Conversion_ContextRulesDoNotReplaceVerbStems()
     {
         // 送り仮名が助詞の頭の文字 (し・さ・っ・す・せ) で始まる動詞も、語の途中で置き換えない (#1352 のレビュー)。
@@ -310,17 +322,17 @@ public static class ConversionTests
     {
         var history = new ConversionHistory(null);
         var k = new Keyboard(history: history);
-        k.Type("toutennwo ");
+        k.Type("toutenn ");
         var candidates = k.Host.View!.Candidates;
-        var index = candidates.ToList().IndexOf("、を");
+        var index = candidates.ToList().IndexOf("、");
         Assert.True(index > 0, string.Join(",", candidates));
         for (var i = 0; i < index; i++) k.Type(" ");
         k.Type("\n");
-        Assert.Equal("、を", k.Host.Output.Single());
+        Assert.Equal("、", k.Host.Output.Single());
 
         k = new Keyboard(history: history);
-        k.Type("toutennwo ");
-        Assert.Equal("、を", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
+        k.Type("toutenn ");
+        Assert.Equal("、", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
     }
     [Fact]
     public static void LearningOff_RemembersNothing()
@@ -329,11 +341,11 @@ public static class ConversionTests
         var history = new ConversionHistory(null);
         var languages = new LanguageMemory(null);
         var k = new Keyboard(history: history, languages: languages) { Learning = false };
-        k.Type("toutennwo ");
-        var index = k.Host.View!.Candidates.ToList().IndexOf("、を");
+        k.Type("toutenn ");
+        var index = k.Host.View!.Candidates.ToList().IndexOf("、");
         for (var i = 0; i < index; i++) k.Type(" ");
         k.Type("\n");
-        Assert.Equal("、を", k.Host.Output.Single());
+        Assert.Equal("、", k.Host.Output.Single());
         k.Type("api");
         k.Press(VirtualKeys.F10);
         k.Type("\n");
@@ -415,7 +427,7 @@ public static class ConversionTests
         // かなのすぐ後ろの ? は ？ を付けて変換エンジンに頼む (ちがくない だけでは 土地学内)。Mozc は付けた ？ を ? でも ？ でも返す
         foreach (var answer in new[] { "?", "？" })
         {
-            using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "ちがくない？"
+            using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading == "ちがくない？"
                 ? "ちがくない\x1f違くない\x1e？\x1f" + answer
                 : reading + '\x1f' + (reading == "ちがくない" ? "土地学内" : reading)));
             var k = new Keyboard(converter: mozc);
@@ -432,7 +444,7 @@ public static class ConversionTests
         {
             foreach (var (typed, expected) in new[] { ("mi=go", "ミ＝ゴ"), ("kotae=3", half ? "答え=3" : "答え＝3") })
             {
-                using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+                using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading switch
                 {
                     "み=ご" => "み=ご\x1fミ＝ゴ",
                     "こたえ" => "こたえ\x1f答え",
@@ -465,7 +477,7 @@ public static class ConversionTests
         }
 
         // ライブ変換の確定 (Enter) も、Space と同じ読み (入力途中の子音 r を含む みとうjr) で変換する
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading + '\x1f' + (reading == "みとうjr" ? "未踏ジュニア" : reading)));
+        using var mozc = FakeMozc.Converter(new FakeMozc((_, reading) => reading + '\x1f' + (reading == "みとうjr" ? "未踏ジュニア" : reading)));
         var live = new Keyboard(live: true, converter: mozc);
         live.Type("mitoujr");
         live.Press(VirtualKeys.Return);

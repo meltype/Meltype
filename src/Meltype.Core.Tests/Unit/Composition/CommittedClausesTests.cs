@@ -172,14 +172,22 @@ public static class CommittedClausesTests
 
     private sealed class LateItteConverter : TestConverter
     {
-        public bool Answered { get; set; }
+        public bool Answered
+        {
+            get;
+            set
+            {
+                field = value;
+                Generation++;
+            }
+        }
 
         public override string? Convert(string hiragana, string? before) => Answered && hiragana == "いって" ? "言って" : null;
     }
 
     private sealed class ItteConverter : TestConverter
     {
-        public override IReadOnlyList<Conversion.Engines.ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
+        public override IReadOnlyList<Engines.ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
         {
             "いって" => [new("いって", "言って")],
             "です" => [new("です", "です")],
@@ -190,7 +198,7 @@ public static class CommittedClausesTests
         };
     }
 
-    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Conversion.Engines.IKanjiConverter? converter = null, CompositionServices? services = null,
+    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engines.IConversionEngine? converter = null, CompositionServices? services = null,
         bool lateResults = false)
     {
         var state = new CompositionState();

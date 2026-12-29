@@ -20,3 +20,6 @@
 VIVANT	CLASS PROPER_NOUN	SPELLING vivant	READING ゔぃゔぁん
 # 映画「超かぐや姫!」の月見ヤチヨのハンドル名 (Issue #1013。数字の前で区切らない)
 yachi8000	CLASS PROPER_NOUN	SPELLING yachi8000
+# Issue #3582 (gotiusa が got|いう|さ に割れていた)
+ごちうさ	CLASS PROPER_NOUN	READING ごちうさ
+ご注文はうさぎですか？	CLASS PROPER_NOUN	READING ごちうさ SHORTENED

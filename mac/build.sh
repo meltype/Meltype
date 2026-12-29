@@ -86,7 +86,7 @@ cp -R Resources/ja.lproj Resources/en.lproj "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/mozc"
 cp "$MOZC/mozc_server" "$MOZC/mozc.data" "$MOZC/MOZC-LICENSE.txt" "$MOZC/MOZC-CREDITS.html" "$MOZC/MOZC-UT-NOTICE.txt" \
     "$MOZC/mozc.patch" "$MOZC/MOZC_COMMIT" "$APP/Contents/Resources/mozc/"
-# Zenzai: llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
+# Zenzai: llama.cpp の llama-server (MIT) と zenz-v3.2-small (CC BY-SA 4.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
 # 版とハッシュは native/zenzai/zenzai.env (Windows と共通)。
 # 取れないとき: リリースのビルド (タグ v*) なら止める (Zenzai は既定 ON なので、無いまま配らない)。
 # 自分の Mac で使うビルドなら、同梱せずに続ける (Zenzai なしで、Mozc だけで変換する)
@@ -112,7 +112,7 @@ mkdir -p "$ZENZAI"
 ZENZ_CACHE="$BUILD/cache/$ZENZ_NAME"
 if fetch_verified "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/$ZENZ_COMMIT/ggml-model-Q5_K_M.gguf" "$ZENZ_CACHE" "$ZENZ_SHA256"; then
     cp "$ZENZ_CACHE" "$ZENZAI/$ZENZ_NAME"
-    curl -fsSL -o "$ZENZAI/LICENSE-zenz.txt" https://www.apache.org/licenses/LICENSE-2.0.txt
+    curl -fsSL -o "$ZENZAI/LICENSE-zenz.txt" https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt
     echo "Zenzai のモデルを同梱しました: $ZENZ_NAME"
 else
     zenzai_missing "モデル"

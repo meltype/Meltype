@@ -15,28 +15,29 @@ public static class KeyLayerTests
 
     private static KeyFact.Release Up(int position) => new(position);
 
-    /// <summary>
-    /// 出来事を順に入れた出力。かなはそのまま、英字キーは [a]、親指キーの単独押しは [vk]、押した・離したキーをそのまま使うなら ↓、
-    /// 最後の読みの書き換えは、最後の読みが無いときに入れるものを ↺ の後に付ける (↺゛)。
-    /// </summary>
+    /// <summary>出来事を順に入れた出力 (<see cref="Render"/>)。</summary>
     private static string Run(InputLayout layout, params KeyFact[] facts)
     {
-        var (state, output) = (KeyLayerState.Empty, new List<string>());
+        var (state, output) = (KeyLayerState.Empty, new List<Stroke>());
         foreach (var fact in facts)
         {
             (state, var strokes) = KeyLayer.Step(KeyLayout.Of(layout), state, fact);
-            output.AddRange(strokes.Select(stroke => stroke switch
-            {
-                Stroke.Through => "↓",
-                Stroke.Key { Ch: { } c } => $"[{c}]",
-                Stroke.Key key => $"[{key.Vk:X}]",
-                Stroke.Kana kana => kana.Text,
-                Stroke.ReplaceLast replace => $"↺{replace.Rewrite(null)}",
-                _ => throw new InvalidOperationException(),
-            }));
+            output.AddRange(strokes);
         }
-        return string.Join(" ", output);
+        return Render(output);
     }
+
+    /// <summary>
+    /// 打鍵の並び。かなは最後の読みが無いときに入れるもの、英字キーは [a]、親指キーの単独押しは [vk]、押した・離したキーをそのまま使うなら ↓。
+    /// </summary>
+    private static string Render(IEnumerable<Stroke> strokes) => string.Join(" ", strokes.Select(stroke => stroke switch
+    {
+        Stroke.Through => "↓",
+        Stroke.Key { Ch: { } c } => $"[{c}]",
+        Stroke.Key key => $"[{key.Vk:X}]",
+        Stroke.Kana kana => kana.Rewrite(null),
+        _ => throw new InvalidOperationException(),
+    }));
 
     [Fact]
     public static void Qwerty_KeepsEveryKey()
@@ -65,22 +66,24 @@ public static class KeyLayerTests
     [Fact]
     public static void Jis_KanaByPositionAndShift()
     {
-        // T = か、@ = ゛ (最後の読みの書き換え)、Shift+E = ぃ。Ctrl などと押したキーと、配列に無いキーはそのまま
-        Assert.Equal("か ↺゛ ぃ", Run(InputLayout.Jis, Down('T'), Down(0xC0), Down('E', shift: true)));
+        // T = か、@ = ゛、Shift+E = ぃ。Ctrl などと押したキーと、配列に無いキーはそのまま
+        Assert.Equal("か ゛ ぃ", Run(InputLayout.Jis, Down('T'), Down(0xC0), Down('E', shift: true)));
         Assert.Equal("↓ ↓", Run(InputLayout.Jis, Down('T', plain: false), Down(VirtualKeys.Return)));
     }
 
     [Theory]
+    [InlineData('T', 'な', "なか")]
+    [InlineData('T', null, "か")]
     [InlineData(0xC0, 'か', "が")]
     [InlineData(0xDB, 'は', "ぱ")]
     [InlineData(0xC0, 'あ', "あ゛")]
     [InlineData(0xC0, null, "゛")]
     [InlineData(0xDB, 'ぱ', "ぱ゜")]
-    public static void Jis_SoundMarkRewritesTheLastReading(int key, char? last, string rewritten)
+    public static void Jis_KanaRewritesTheLastReading(int key, char? last, string rewritten)
     {
-        // ゛ (@)・゜ ([) は最後の読みの書き換え。付く音なら 1 文字に付け、付かない音・最後の読みが無い (null) なら後ろに足す
+        // かなは最後の読みの書き換え。T = か は後ろに足す。゛ (@)・゜ ([) は付く音なら 1 文字に付け、付かない音・最後の読みが無い (null) なら後ろに足す
         var (_, strokes) = KeyLayer.Step(KeyLayout.Of(InputLayout.Jis), KeyLayerState.Empty, Down(key));
-        Assert.Equal(rewritten, Assert.IsType<Stroke.ReplaceLast>(Assert.Single(strokes)).Rewrite(last));
+        Assert.Equal(rewritten, Assert.IsType<Stroke.Kana>(Assert.Single(strokes)).Rewrite(last));
     }
 
     [Fact]
@@ -150,7 +153,7 @@ public static class KeyLayerTests
         // 保留中に配列を使わなくなった (英数にした) ら、保留していた文字を出してから出来事を流す
         var (state, _) = KeyLayer.Step(KeyLayout.Of(InputLayout.Nicola), KeyLayerState.Empty, Down('F', 0));
         var (after, strokes) = KeyLayer.Step(KeyLayout.NoLayout, state, Down(VirtualKeys.OemAttn, 30));
-        Assert.Equal(new Stroke[] { new Stroke.Kana("け"), new Stroke.Through() }, strokes.ToArray());
+        Assert.Equal("け ↓", Render(strokes));
         Assert.Equal(KeyLayerState.Empty, after);
     }
 

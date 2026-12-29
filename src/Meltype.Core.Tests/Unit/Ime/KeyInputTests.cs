@@ -12,6 +12,8 @@ public static class KeyInputTests
 {
     private static TurnOutput Result(bool consumed, string commit = "") => new SessionResult(consumed, commit.Length > 0 ? [new TextEdit(commit)] : [], null);
 
+    private static Stroke.Kana Kana(string kana) => new(c => $"{c}{kana}");
+
     /// <summary>確定した文字を、空白でつないだもの。</summary>
     private static string Commits(TurnOutput output) => string.Join(" ", output.Result.Commits.Select(edit => edit.Text));
 
@@ -28,7 +30,7 @@ public static class KeyInputTests
     {
         // 出来事をそのまま渡した打鍵を後ろの段が通したら、キーもアプリに通す。保留していたかなの確定は前につなげる
         var sent = new List<Stroke>();
-        var output = Run(fromPress: true, [new Stroke.Kana("け"), new Stroke.Through()], [Result(true, "け"), Result(false)], sent);
+        var output = Run(fromPress: true, [Kana("け"), new Stroke.Through()], [Result(true, "け"), Result(false)], sent);
         Assert.False(output.Result.Consumed);
         Assert.Equal("け", Commits(output));
     }
@@ -38,7 +40,7 @@ public static class KeyInputTests
     {
         // そのまま渡す打鍵が無ければ配列が受け持ったので、キーはアプリに通さない (後ろの段の consumed によらない)。確定は順につなげる
         var sent = new List<Stroke>();
-        var output = Run(fromPress: true, [new Stroke.Kana("か"), new Stroke.Kana("な")], [Result(false, "か"), Result(false, "な")], sent);
+        var output = Run(fromPress: true, [Kana("か"), Kana("な")], [Result(false, "か"), Result(false, "な")], sent);
         Assert.True(output.Result.Consumed);
         Assert.Equal("か な", Commits(output));
     }

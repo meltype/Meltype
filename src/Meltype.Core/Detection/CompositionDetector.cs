@@ -14,9 +14,9 @@ namespace Meltype.Detection;
 /// </summary>
 internal sealed class CompositionDetector
 {
-    private CompositionDetector(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, JapaneseKanaWords japaneseKana, IEnumerable<string> userJapaneseWords, LinkWeights weights, Action<string>? latticeTrace)
+    private CompositionDetector(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, IEnumerable<string> userJapaneseWords, LinkWeights weights, Action<string>? latticeTrace)
     {
-        Words = new WordJudge(romaji, english, proper, japaneseKana, userJapaneseWords);
+        Words = new WordJudge(romaji, english, proper, userJapaneseWords);
         Lattice = new ReadingLattice(Words, weights) { LatticeTrace = latticeTrace };
     }
 
@@ -33,7 +33,7 @@ internal sealed class CompositionDetector
     internal static CompositionDetector CreateDefault(string? userDictionaryDirectory, LinkWeights weights, Config.RomajiTable romajiTable = Config.RomajiTable.Standard, Action<string>? latticeTrace = null)
     {
         var parts = DetectorParts.Load(userDictionaryDirectory, romajiTable);
-        return new CompositionDetector(parts.Romaji, parts.English, parts.Proper, parts.JapaneseKana, DictionarySource.LoadUser("japanese.txt", userDictionaryDirectory), weights, latticeTrace);
+        return new CompositionDetector(parts.Romaji, parts.English, parts.Proper, DictionarySource.LoadUser("japanese.txt", userDictionaryDirectory), weights, latticeTrace);
     }
 
     public RomajiDetector Romaji => Words.Romaji;

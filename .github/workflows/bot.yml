@@ -162,6 +162,8 @@ jobs:
           $helper = (Resolve-Path 'native/mozc/bin/linux/mozc_server').Path
           chmod +x $helper
           "MELTYPE_MOZC=$helper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # native/engines.py のある版の DevTools は環境変数を読まず、コマンドの前の --engines の JSON で変換エンジンを受け取る
+          @{ mozc = $helper; zenzai = $null } | ConvertTo-Json | Out-File "$env:RUNNER_TEMP/engines.json" -Encoding utf8NoBOM
       # 最新のリリース (pre-release を除く) の zip。リリースの版は、その zip の mozc/ の Mozc で打つ (main の mozc_server とは版によってやり取りできない)。
       # /repro は Zenzai (zip の zenzai/ の llama-server とモデル) も使った結果を返す
       - name: Latest release
@@ -199,7 +201,7 @@ jobs:
           New-Item -ItemType Directory -Force results | Out-Null
           if ($env:ACTION -eq 'jht') {
             # KEYS は「出てほしい文」または「文 / 読み」(空白付きでも 1 引数)
-            dotnet run --project src/Meltype.Core.DevTools -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --engines "$env:RUNNER_TEMP/engines.json" --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
             exit 0
           }
           # repro と ca (Mozc があれば漢字も。ca も repro と同じく打つ。last は space)。REPROS の i 番目の結果は results/<i>/repro-<版の名前>.json
@@ -225,6 +227,12 @@ jobs:
             }
             # src/Meltype.Core.DevTools に分ける前の commit (/repro <SHA> の、古い main から分かれた PR の merge base) は、--repro が src/Meltype.Core.Tests にある
             $devTools = if (Test-Path "$root/src/Meltype.Core.DevTools") { "$root/src/Meltype.Core.DevTools" } else { "$root/src/Meltype.Core.Tests" }
+            # native/engines.py のある版の DevTools は環境変数を読まないので、同じ変換エンジンを --engines の JSON で渡す
+            $engines = if (Test-Path "$root/native/engines.py") {
+              $zenzai = if ($env:MELTYPE_ZENZAI_SERVER) { @{ server = $env:MELTYPE_ZENZAI_SERVER; model = $env:MELTYPE_ZENZAI_MODEL } }
+              @{ mozc = $env:MELTYPE_MOZC; zenzai = $zenzai } | ConvertTo-Json | Out-File "$env:RUNNER_TEMP/engines-$($v.name).json" -Encoding utf8NoBOM
+              '--engines'; "$env:RUNNER_TEMP/engines-$($v.name).json"
+            }
             $i = 0
             foreach ($r in ($env:REPROS | ConvertFrom-Json)) {
               $build = if ($i -gt 0) { '--no-build' }
@@ -233,7 +241,7 @@ jobs:
               $learn = @($r.learn | Where-Object { $_ } | ForEach-Object { '--learn'; $_ })
               # /context の前の文 (前の文に対応する前の版は --context を読まない。結果に context が無いことで report が見分ける)
               $context = if ($r.context) { '--context'; $r.context }
-              dotnet run --project $devTools -c Release $build -- --repro "$($r.keys)" "$($r.last)" @learn @context | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
+              dotnet run --project $devTools -c Release $build -- @engines --repro "$($r.keys)" "$($r.last)" @learn @context | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
               $i++
             }
           }
@@ -291,7 +299,9 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
-          dotnet run --project src/Meltype.Core.DevTools -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
+          # native/engines.py の前の版の PR の DevTools は、環境変数 MELTYPE_MOZC の mozc_server で打つ
+          $engines = if (Test-Path native/engines.py) { '--engines'; "$env:RUNNER_TEMP/engines.json" }
+          dotnet run --project src/Meltype.Core.DevTools -c Release -- @engines --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
       # テストの失敗も結果として返すので、step が失敗しても上げる
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

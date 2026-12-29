@@ -273,6 +273,10 @@ public sealed class Settings
      Description("例: りょうかい → 承知いたしました")]
     public bool KeigoMode { get; set; }
 
+    [Category("便利変換"), DisplayName("英語の短縮語を自動でひらく"),
+     Description("例: idk → I don't know")]
+    public bool ExpandEnglishAbbreviations { get; set; }
+
     [Category("便利変換"), DisplayName("計算式"),
      Description("例: 1+2*3 → 7")]
     public bool CalculatorCandidates { get; set; }
