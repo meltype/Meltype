@@ -178,6 +178,89 @@ public sealed partial class ZenzaiConverter : IDisposable
         }
     }
 
+    public readonly record struct TokenProb(string Token, double LogProb);
+
+    /// <summary>
+    /// 読みの変換出力のうち <paramref name="prefix"/> の直後に続く 1 トークンの上位 <paramref name="topK"/> 対数確率を
+    /// <c>n_predict: 0</c>（prefill のみ）で返す。対応しないサーバーやタイムアウト時は null。
+    /// </summary>
+    public async Task<IReadOnlyList<TokenProb>?> ProbeNextAsync(string hiragana, string? before, string prefix, int topK, CancellationToken late, CancellationToken cancel)
+    {
+        if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || IsResting) return null;
+        lock (_gate)
+        {
+            EnsureStarting();
+            if (!_ready || _endpoint is null) return null;
+        }
+        try
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(late, cancel);
+            var prompt = Prompt(hiragana, EngineContext.Passage(before) ?? NeutralContext) + prefix;
+            var probs = await ProbeAsync(prompt, topK, stop.Token).ConfigureAwait(false);
+            if (cancel.IsCancellationRequested) return null;
+            var slow = late.IsCancellationRequested;
+            lock (_gate)
+            {
+                if (slow) Interlocked.Exchange(ref _pausedAt, _time.GetTimestamp());
+                if (probs is null && slow)
+                {
+                    if (_timingOutSince == 0) _timingOutSince = _time.GetTimestamp();
+                    else if (_time.GetElapsedTime(_timingOutSince) >= GiveUpAfter) _failures = 3;
+                }
+                else if (probs is not null) { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
+            }
+            return probs;
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
+    }
+
+    private async Task<IReadOnlyList<TokenProb>?> ProbeAsync(string prompt, int topK, CancellationToken stop)
+    {
+        try
+        {
+            var body = new JsonObject
+            {
+                ["prompt"] = prompt,
+                ["n_predict"] = 0,
+                ["n_probs"] = topK,
+                ["cache_prompt"] = true,
+                ["parse_special"] = true,
+                ["stream"] = false,
+            }.ToJsonString();
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                Headers = { Authorization = _authorization, ConnectionClose = true },
+            };
+            using var response = await _http.SendAsync(request, stop).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return null;
+            var text = await response.Content.ReadAsStringAsync(stop).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(text) || text[0] != '{') return null;
+            using var doc = JsonDocument.Parse(text);
+            if (!doc.RootElement.TryGetProperty("completion_probabilities", out var arr)
+                || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0) return null;
+            if (!arr[0].TryGetProperty("top_logprobs", out var top) || top.ValueKind != JsonValueKind.Array) return null;
+            var result = new List<TokenProb>(top.GetArrayLength());
+            foreach (var item in top.EnumerateArray())
+            {
+                if (item.TryGetProperty("token", out var tok) && tok.GetString() is { } s
+                    && item.TryGetProperty("logprob", out var lp) && lp.TryGetDouble(out var d))
+                {
+                    result.Add(new TokenProb(s, d));
+                }
+            }
+            return result.Count > 0 ? result : null;
+        }
+        catch (OperationCanceledException) { return null; }
+        catch (HttpRequestException) { return null; }
+        catch (IOException) { return null; }
+        catch (JsonException) { return null; }
+    }
+
     /// <summary>zenz v3 系に渡す文は、文脈を先に置く。v2 の順序では前の文章が変換結果に混ざることがある。</summary>
     internal static string Prompt(string hiragana, string? context)
     {

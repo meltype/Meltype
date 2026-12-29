@@ -22,6 +22,7 @@ public static class ZenzaiConverterTests
         public List<string?> Authorizations { get; } = [];
         public int Status { get; set; } = 200;
         public Func<string, string> Answer { get; set; } = _ => "";
+        public Func<string, string?>? ProbeResponse { get; set; }
         public string? RawBody { get; set; }
         public Uri Endpoint { get; }
 
@@ -63,13 +64,27 @@ public static class ZenzaiConverterTests
         {
             var body = new StreamReader(context.Request.InputStream, Encoding.UTF8).ReadToEnd();
             var prompt = "";
-            if (body.Length > 0) prompt = JsonElement.Parse(body).GetProperty("prompt").GetString() ?? "";
+            var isProbe = false;
+            if (body.Length > 0)
+            {
+                var doc = JsonElement.Parse(body);
+                prompt = doc.GetProperty("prompt").GetString() ?? "";
+                isProbe = doc.TryGetProperty("n_predict", out var np) && np.GetInt32() == 0;
+            }
             lock (Prompts)
             {
                 Prompts.Add(prompt);
                 Authorizations.Add(context.Request.Headers["Authorization"]);
             }
             context.Response.StatusCode = Status;
+            if (isProbe && ProbeResponse?.Invoke(prompt) is { } probeJson)
+            {
+                context.Response.ContentType = "application/json";
+                var probeBytes = Encoding.UTF8.GetBytes(probeJson);
+                context.Response.OutputStream.Write(probeBytes);
+                context.Response.Close();
+                return;
+            }
             context.Response.ContentType = "text/event-stream";
             // ストリームの形 (ZenzaiConverter は "stream": true で頼む)。答えを 1 行で送り、最後の行で終わりを知らせる
             var bytes = Encoding.UTF8.GetBytes(RawBody ?? $"data: {JsonSerializer.Serialize(new { content = Answer(prompt), stop = false })}\n\ndata: {JsonSerializer.Serialize(new { content = "", stop = true })}\n\n");
@@ -156,7 +171,7 @@ public static class ZenzaiConverterTests
     {
         using var server = new FakeServer { Answer = _ => "答え</s>" };
         using var zenzai = Zenzai(server);
-        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = false };
         // Zenzai に渡した文脈 (文の U+EE02 から、読みの U+EE00 の前まで)
         string ContextOf(string reading, string? before)
         {
@@ -177,7 +192,7 @@ public static class ZenzaiConverterTests
         // github と続けて打った についてはなす は、github も読みに入れて Zenzai に頼む (日本語の区間だけを頼むと、「に」を語の頭と読む)。英字は表記 (GitHub) でなく打ったまま
         using var server = new FakeServer { Answer = p => ReadingIn(p) == "githubについてはなす" ? "githubについて話す</s>" : ReadingIn(p) };
         using var zenzai = Zenzai(server);
-        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = false };
         var session = new TestSession(() => new Settings { LiveConversion = true }, converter);
         SessionFacadeTests.Type(session, "githubnitsuitehanasu", before: "昨日は");
         SpinWait.SpinUntil(() => { lock (server.Prompts) return server.Prompts.Any(p => ReadingIn(p) == "githubについてはなす"); }, 5000);
@@ -195,7 +210,7 @@ public static class ZenzaiConverterTests
     {
         using var server = new FakeServer { Answer = _ => answer };
         using var zenzai = Zenzai(server);
-        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = false };
         var clauses = converter.ConvertAsync("についてはなす", "昨日はgithub", CancellationToken.None).GetAwaiter().GetResult();
         Assert.Equal(expected, Text(clauses));
         Assert.Equal(fromZenzai, clauses!.All(c => c.Zenzai));
@@ -215,7 +230,7 @@ public static class ZenzaiConverterTests
             },
         };
         using var zenzai = Zenzai(server);
-        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = false };
         // 読点までを先に変換してキャッシュに入った状態で後ろを打ち続けると、前半を再推論せず後半だけ Zenzai に渡す
         var prefix = converter.ConvertAsync("きょうはあめなので、", "", CancellationToken.None).GetAwaiter().GetResult();
         Assert.Equal("今日は雨なので、", Text(prefix));
@@ -235,7 +250,7 @@ public static class ZenzaiConverterTests
     {
         using var server = new FakeServer { Answer = p => p.Contains("キョウ") ? "今日</s>" : "" };
         using var zenzai = Zenzai(server);
-        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = false };
         using var service = new ConversionService(converter);
         using var ready = new ManualResetEventSlim();
         service.ResultReady += ready.Set;
@@ -256,8 +271,50 @@ public static class ZenzaiConverterTests
     {
         using var server = new FakeServer { Answer = _ => answer };
         using var zenzai = Zenzai(server);
-        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = false };
         Assert.Equal(expected, Text(converter.ConvertAsync("こんばんは", "", CancellationToken.None).GetAwaiter().GetResult()));
+    }
+
+    [Fact]
+    public static void HybridScoring_SkipsZenzaiWhenV2IsConfident()
+    {
+        using var server = new FakeServer { Answer = _ => "開館覚える</s>" };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = true };
+        var clauses = converter.ConvertAsync("かいかんおぼえる", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("快感覚える", Text(clauses));
+        Assert.Equal("v2-confident", converter.LastTier);
+        Assert.Empty(server.Prompts);
+    }
+
+    [Fact]
+    public static void HybridScoring_ReranksAmbiguousCandidatesWithProbe()
+    {
+        using var server = new FakeServer
+        {
+            ProbeResponse = _ => """{"completion_probabilities":[{"top_logprobs":[{"token":"遺","logprob":-0.15},{"token":"意","logprob":-2.5}]}]}""",
+        };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = true };
+        var clauses = converter.ConvertAsync("かれのいしをつぐ", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("彼の遺志を継ぐ", Text(clauses));
+        Assert.Equal("hybrid-rerank", converter.LastTier);
+        Assert.Single(server.Prompts);
+    }
+
+    [Fact]
+    public static void HybridScoring_FallsBackToGenerationWhenTopTokenNotInV2()
+    {
+        using var server = new FakeServer
+        {
+            ProbeResponse = _ => """{"completion_probabilities":[{"top_logprobs":[{"token":"キチゲ","logprob":-0.05},{"token":"基地","logprob":-4.0}]}]}""",
+            Answer = _ => "キチゲ解放</s>",
+        };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = true };
+        var clauses = converter.ConvertAsync("きちげかいほう", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("キチゲ解放", Text(clauses));
+        Assert.Equal("generate", converter.LastTier);
     }
 
     [Fact]

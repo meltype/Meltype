@@ -426,6 +426,61 @@ public sealed partial class KanaKanjiConverter
         return null;
     }
 
+    internal readonly record struct ConversionPlan(Lattice Lattice, List<FoundPath> TopPaths, bool HasUnknown);
+
+    /// <summary>Builds the lattice and finds the top paths along with whether the best path relies on unknown/fragmented words.</summary>
+    internal ConversionPlan Plan(string reading, IUserWords? user, TextBefore before, int topCount = 6)
+    {
+        var lat = Build(reading, user, before);
+        var ways = Search(lat, before, topCount);
+        bool hasUnknown = ways.Count == 0 || HasUnknownOrFragmented(ways[0].Words);
+        return new ConversionPlan(lat, ways, hasUnknown);
+    }
+
+    private bool HasUnknownOrFragmented(List<Node> words)
+    {
+        int shortRun = 0;
+        for (int i = 0; i < words.Count; i++)
+        {
+            var w = words[i];
+            if (w.Cost >= UnknownCost) return true;
+            var kind = _dict.Pos.Kind(w.Lid);
+            bool isSingleKanaContent = w.End - w.Begin == 1 && kind is not (PosKind.Particle or PosKind.AuxVerb or PosKind.Symbol or PosKind.Number or PosKind.BosEos);
+            // 1 文字の平仮名・カタカナ単独語が高コストで挟まっている場合 (基地+げ+解放 など) は辞書未登録語の可能性が高い
+            if (isSingleKanaContent && w.Cost >= 5500 && w.Surface.Length == 1 && Kana.IsHiragana(w.Surface[0])) return true;
+            if (isSingleKanaContent)
+            {
+                if (++shortRun >= 3) return true;
+            }
+            else
+            {
+                shortRun = 0;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>True when <paramref name="other"/> differs from <paramref name="best"/> inside a user-dictionary or Meltype-dictionary word.</summary>
+    internal static bool DiffersInProtectedWord(List<Node> best, List<Node> other)
+    {
+        int i = 0, j = 0;
+        while (NextPlace(best, i, other, j) is var (a, b))
+        {
+            var mine = best[i..a];
+            var theirs = other[j..b];
+            bool same = mine.Count == theirs.Count;
+            if (same)
+            {
+                for (int k = 0; k < mine.Count; k++)
+                    if (mine[k].Surface != theirs[k].Surface) { same = false; break; }
+            }
+            if (!same && mine.Exists(w => w.Source == WordSource.UserDictionary || (w.Flags & WordFlags.Meltype) != 0))
+                return true;
+            (i, j) = (a, b);
+        }
+        return false;
+    }
+
     /// <summary>Converts the whole reading. <paramref name="written"/> is what a model wrote for the reading or its beginning.</summary>
     internal List<Segment> Convert(string reading, IUserWords? user, int candidateLimit, TextBefore before, WrittenSentence? written = null)
     {
@@ -433,6 +488,11 @@ public sealed partial class KanaKanjiConverter
         var lat = Build(reading, user, before);
         var path = Search(lat, before, 1)[0].Words;
         if (written is not null) path = TakeOver(written, path, lat);
+        return BuildSegments(reading, user, candidateLimit, before, lat, path);
+    }
+
+    internal List<Segment> BuildSegments(string reading, IUserWords? user, int candidateLimit, TextBefore before, Lattice lat, List<Node> path)
+    {
         var segments = new List<Segment>();
         path.ForEach(Identify);
         // words that together are one of the dictionary (地位 and 側 for ちいかわ) stay in one bunsetsu, which then has that word among
