@@ -17,7 +17,8 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     /// <summary>1 つの文節に出す候補の数。</summary>
     private const int Candidates = 30;
     private const int CacheCapacity = 256;
-    private const int PrefixCacheCapacity = 128;
+    private const int PrefixCacheCapacity = 256;
+    private const int ClauseCacheCapacity = 256;
     /// <summary>Zenzai に 1 回で渡す読みの上限 (MaxReading=80 に届く前に分割し、1〜72 文字のコールド変換は 1 回の推論で済ませる)。</summary>
     private const int ZenzaiChunkLimit = 72;
     /// <summary>句読点のない超長文を文節の境目で前後に分けるときの、前半の目安の長さ。</summary>
@@ -36,10 +37,12 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly TimeSpan _budget = budget ?? DefaultBudget;
     private readonly record struct CacheKey(string Reading, string Before, string? Answer, int UserWordsVersion);
-    private readonly record struct PrefixKey(string Reading, string Before, int UserWordsVersion);
+    private readonly record struct PrefixKey(string Reading, string Before, int UserWordsVersion, bool Hybrid);
+    private readonly record struct ClauseCacheKey(string Context, string Prefix, string Reading, string NextReading, string Choices, int UserWordsVersion);
     private readonly object _cacheGate = new();
     private readonly Dictionary<CacheKey, ConversionClause[]> _cache = [];
     private readonly Dictionary<PrefixKey, ConversionClause[]> _prefixCache = [];
+    private readonly Dictionary<ClauseCacheKey, string> _clauseCache = [];
     private ZenzaiConverter? _prefixCacheOwner;
     private readonly object _stateGate = new();
     private (int UserWords, ZenzaiConverter? Zenzai, bool CanAnswer) _state;
@@ -80,6 +83,12 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
 
     private async Task<ConversionClause[]> ConvertWithZenzaiAsync(ZenzaiConverter z, string hiragana, string prev, CancellationToken late, CancellationToken cancel)
     {
+        // 完全一致の変換結果キャッシュ: 確定前の変換押下・Backspace・同じ文の再入力で Zenzai を呼ばずに 0ms で返す
+        if (TryGetPrefix(z, hiragana, prev) is { } exact)
+        {
+            LastTier = "cache";
+            return exact;
+        }
         // 1) 句読点までの前半がすでにキャッシュにあれば即座に使い回し、後半だけ Zenzai に渡す (インタラクティブ打鍵の高速化)。
         // 2) 長文 (> ZenzaiChunkLimit) は句読点または文節境界で区切って前半をキャッシュし、1 回の推論を 44 文字以内に収める。
         if (FindChunkSplit(z, hiragana, prev) is var split and > 0)
@@ -130,42 +139,87 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         const int MaxProbes = 4;
         bool anyProbed = false;
         bool anyReranked = false;
+        bool anyClauseCached = false;
 
-        foreach (var clause in plan.Clauses)
+        for (int ci = 0; ci < plan.Clauses.Count; ci++)
         {
+            var clause = plan.Clauses[ci];
             var bestChoice = clause.Choices[0];
             // Tier 1: この文節は V2 の 1 位が圧勝 (またはユーザー辞書・Meltype 辞書保護語) → 0ms スキップ
             if (clause.Protected || clause.Choices.Count < 2 || probesUsed >= MaxProbes || late.IsCancellationRequested)
             {
-                chosenPath.AddRange(bestChoice.Words);
-                prefix.Append(bestChoice.Surface);
+                AppendChoice(chosenPath, prefix, bestChoice, bestChoice, ref anyReranked);
+                continue;
+            }
+
+            var prefixSoFar = head + prefix;
+            var nextReading = NextHeadReading(hiragana, plan.Clauses, ci);
+            var choicesKey = nextReading.Length > 0 ? string.Join('\0', clause.Choices.Select(c => c.Surface)) : "";
+            if (TryPickCachedClause(z, zenzaiContext, prefixSoFar, clause, nextReading, choicesKey) is { } cachedChoice)
+            {
+                anyClauseCached = true;
+                AppendChoice(chosenPath, prefix, cachedChoice, bestChoice, ref anyReranked);
                 continue;
             }
 
             // Tier 2: この文節の競合候補だけ分岐点で Zenzai 採点 (~8ms)
             anyProbed = true;
             var (winner, fallback, used) = await SelectClauseChoiceAsync(
-                z, reading, zenzaiContext, head + prefix, clause, MaxProbes - probesUsed, late, cancel).ConfigureAwait(false);
+                z, reading, zenzaiContext, prefixSoFar, clause, MaxProbes - probesUsed, late, cancel).ConfigureAwait(false);
             probesUsed += used;
             if (fallback || winner is null)
                 return await ConvertGenerateAsync(z, hiragana, prev, reading, context, head, late, cancel).ConfigureAwait(false);
 
-            if (winner.Value.Surface != bestChoice.Surface)
-            {
-                anyReranked = true;
-                chosenPath.AddRange(winner.Value.Words.ConvertAll(w => w.From(WordSource.Zenzai)));
-            }
-            else
-            {
-                chosenPath.AddRange(bestChoice.Words);
-            }
-            prefix.Append(winner.Value.Surface);
+            if (nextReading.Length > 0 && !cancel.IsCancellationRequested)
+                StoreClauseChoice(z, zenzaiContext, prefixSoFar, clause.Reading, nextReading, choicesKey, winner.Value.Surface);
+            AppendChoice(chosenPath, prefix, winner.Value, bestChoice, ref anyReranked);
         }
 
-        LastTier = !anyProbed ? "v2-confident" : anyReranked ? "hybrid-rerank" : "hybrid-keep";
+        LastTier = anyProbed ? (anyReranked ? "hybrid-rerank" : "hybrid-keep")
+            : anyClauseCached ? "clause-cache"
+            : "v2-confident";
         var built = BuildClauses(converter.BuildSegments(hiragana, words, Candidates, follows, plan.Lattice, chosenPath), answer: null);
-        if (!cancel.IsCancellationRequested && anyProbed) StorePrefix(z, hiragana, prev, built);
+        if (!cancel.IsCancellationRequested) StorePrefix(z, hiragana, prev, built);
         return built;
+    }
+
+    private static void AppendChoice(
+        List<KanaKanjiConverter.Node> chosenPath, System.Text.StringBuilder prefix,
+        KanaKanjiConverter.ClauseChoice picked, KanaKanjiConverter.ClauseChoice bestChoice, ref bool anyReranked)
+    {
+        if (picked.Surface != bestChoice.Surface)
+        {
+            anyReranked = true;
+            chosenPath.AddRange(picked.Words.ConvertAll(w => w.From(WordSource.Zenzai)));
+        }
+        else
+        {
+            chosenPath.AddRange(bestChoice.Words);
+        }
+        prefix.Append(picked.Surface);
+    }
+
+    private KanaKanjiConverter.ClauseChoice? TryPickCachedClause(
+        ZenzaiConverter z, string context, string prefixSoFar, KanaKanjiConverter.ClauseSlot clause, string nextReading, string choicesKey)
+    {
+        if (nextReading.Length == 0) return null;
+        var surface = TryGetClauseChoice(z, context, prefixSoFar, clause.Reading, nextReading, choicesKey);
+        if (surface is null) return null;
+        int idx = clause.Choices.FindIndex(c => c.Surface == surface);
+        return idx >= 0 ? clause.Choices[idx] : null;
+    }
+
+    private static string NextHeadReading(string hiragana, List<KanaKanjiConverter.ClauseSlot> clauses, int ci)
+    {
+        if (ci + 1 >= clauses.Count) return "";
+        var next = clauses[ci + 1];
+        if (next.Choices.Count > 0 && next.Choices[0].Words.Count > 0)
+        {
+            var head = next.Choices[0].Words[0];
+            if (head.Begin >= 0 && head.End <= hiragana.Length && head.End > head.Begin)
+                return hiragana[head.Begin..head.End];
+        }
+        return next.Reading;
     }
 
     private readonly record struct ScoredChoice(KanaKanjiConverter.ClauseChoice Choice, string Tok1, double Lp, int Score);
@@ -298,22 +352,53 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
 
     private ConversionClause[]? TryGetPrefix(ZenzaiConverter z, string prefix, string prev)
     {
-        var key = new PrefixKey(prefix, prev, engine.UserWords.Version);
+        var key = new PrefixKey(prefix, prev, engine.UserWords.Version, HybridScoring);
         lock (_cacheGate)
             return ReferenceEquals(_prefixCacheOwner, z) && _prefixCache.TryGetValue(key, out var cached) ? cached : null;
     }
 
     private void StorePrefix(ZenzaiConverter z, string prefix, string prev, ConversionClause[] built)
     {
-        var key = new PrefixKey(prefix, prev, engine.UserWords.Version);
+        var key = new PrefixKey(prefix, prev, engine.UserWords.Version, HybridScoring);
         lock (_cacheGate)
         {
-            if (!ReferenceEquals(_prefixCacheOwner, z) || _prefixCache.Count >= PrefixCacheCapacity)
+            if (!ReferenceEquals(_prefixCacheOwner, z))
             {
                 _prefixCache.Clear();
+                _clauseCache.Clear();
                 _prefixCacheOwner = z;
             }
+            else if (_prefixCache.Count >= PrefixCacheCapacity)
+            {
+                _prefixCache.Clear();
+            }
             _prefixCache[key] = built;
+        }
+    }
+
+    private string? TryGetClauseChoice(ZenzaiConverter z, string context, string prefix, string reading, string nextReading, string choices)
+    {
+        var key = new ClauseCacheKey(context, prefix, reading, nextReading, choices, engine.UserWords.Version);
+        lock (_cacheGate)
+            return ReferenceEquals(_prefixCacheOwner, z) && _clauseCache.TryGetValue(key, out var cached) ? cached : null;
+    }
+
+    private void StoreClauseChoice(ZenzaiConverter z, string context, string prefix, string reading, string nextReading, string choices, string surface)
+    {
+        var key = new ClauseCacheKey(context, prefix, reading, nextReading, choices, engine.UserWords.Version);
+        lock (_cacheGate)
+        {
+            if (!ReferenceEquals(_prefixCacheOwner, z))
+            {
+                _prefixCache.Clear();
+                _clauseCache.Clear();
+                _prefixCacheOwner = z;
+            }
+            else if (_clauseCache.Count >= ClauseCacheCapacity)
+            {
+                _clauseCache.Clear();
+            }
+            _clauseCache[key] = surface;
         }
     }
 

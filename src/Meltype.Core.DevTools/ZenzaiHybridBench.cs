@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Meltype.Config;
 using Meltype.Conversion.Engines;
@@ -13,7 +14,7 @@ internal static class ZenzaiHybridBench
 {
     private readonly record struct Case(string Category, string Reading, string Expected, string Before = "");
 
-    private static readonly Case[] Cases =
+    private static readonly ImmutableArray<Case> Cases =
     [
         // 実機フィードバック (ユーザー報告)
         new("実機報告", "ごはんてい", "誤判定"),
@@ -25,6 +26,8 @@ internal static class ZenzaiHybridBench
         new("実機報告", "みちのごだけ", "未知の語だけ"),
         new("実機報告", "さいきだるいから", "再起だるいから"),
         new("実機報告", "いれるばしょだよ", "入れる場所だよ", Before: "これがOpenAI_Key"),
+        new("実機報告", "はるをつげるのめろさんこうにしてそうないんしょう", "春を告げるのメロ参考にしてそうな印象"),
+        new("実機報告", "あ、どぱがきかんきなかんじだ", "あ、ドパガキ歓喜な感じだ"),
 
         // 同音異義語・文脈依存
         new("同音異義語", "きょうはあつい", "今日は暑い"),
@@ -125,7 +128,9 @@ internal static class ZenzaiHybridBench
         foreach (var c in list)
         {
             var (rV2, tV2) = Measure(v2Only, c.Reading, c.Before);
+            zenzai.ClearCache();
             var (rGen, tGen) = Measure(genConv, c.Reading, c.Before);
+            zenzai.ClearCache();
             var (rHyb, tHyb) = Measure(hybConv, c.Reading, c.Before);
             var tier = hybConv.LastTier;
             tiers[tier] = tiers.GetValueOrDefault(tier) + 1;
@@ -156,6 +161,59 @@ internal static class ZenzaiHybridBench
         Console.WriteLine($"レイテンシ (ms): GEN mean={genMs.Average():F1} p50={Pct(genMs, 50):F1} p95={Pct(genMs, 95):F1}");
         Console.WriteLine($"レイテンシ (ms): HYB mean={hybMs.Average():F1} p50={Pct(hybMs, 50):F1} p95={Pct(hybMs, 95):F1}");
         Console.WriteLine("HYB Tier 分布: " + string.Join(", ", tiers.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}")));
+
+        RunLiveTypingBench(engine, zenzai);
+    }
+
+    private static void RunLiveTypingBench(LanguageEngine engine, ZenzaiConverter zenzai)
+    {
+        string[] sentences =
+        [
+            "かれのいしをつぐためにまいにちべんきょうしている",
+            "おおきなきかいをどうにゅうしてこうりつをあげる",
+            "きょうはあついのでれいぼうをつけてからさぎょうする",
+            "はるをつげるのめろさんこうにしてそうないんしょう",
+            "にちえいこんざいのぶんてきとうにうってもちゃんとへんかんしたい",
+        ];
+
+        // 1) 現行 Zenzai (GEN, キャッシュあり/なし) vs Hybrid (キャッシュあり) で 1 文字ずつ打鍵 + 変換 (同文再変換) を模擬
+        zenzai.ClearCache();
+        var genLive = new EngineConverter(engine, () => zenzai, budget: TimeSpan.FromSeconds(2)) { HybridScoring = false };
+        var (genSteps, genHttp, genTotalMs) = SimulateTyping(genLive, zenzai, sentences);
+
+        zenzai.ClearCache();
+        var hybLive = new EngineConverter(engine, () => zenzai, budget: TimeSpan.FromSeconds(2)) { HybridScoring = true };
+        var (hybSteps, hybHttp, hybTotalMs) = SimulateTyping(hybLive, zenzai, sentences);
+
+        Console.WriteLine("\n=== インタラクティブ打鍵シミュレーション (5 文を 1 文字ずつ入力 + Space 確定) ===");
+        Console.WriteLine($"打鍵ステップ数: {hybSteps}");
+        Console.WriteLine($"GEN: HTTP={genHttp} 回, 合計={genTotalMs:F0}ms (平均 {genTotalMs / genSteps:F1}ms/step)");
+        Console.WriteLine($"HYB (キャッシュ込み): HTTP={hybHttp} 回 ({100.0 * hybHttp / Math.Max(1, genHttp):F1}%), 合計={hybTotalMs:F0}ms (平均 {hybTotalMs / hybSteps:F1}ms/step)");
+    }
+
+    private static (int Steps, int HttpRequests, double TotalMs) SimulateTyping(EngineConverter conv, ZenzaiConverter zenzai, string[] sentences)
+    {
+        int steps = 0;
+        double totalMs = 0;
+        foreach (var s in sentences)
+        {
+            // 2 文字目から 1 文字ずつ増やしてライブ変換 + 最後に確定前 Space 再変換 + Backspace 1 文字戻しを模擬
+            for (int len = 2; len <= s.Length; len++)
+            {
+                var (_, ms) = Measure(conv, s[..len], "");
+                totalMs += ms;
+                steps++;
+            }
+            // Space 押下 (同じ読み)
+            totalMs += Measure(conv, s, "").Ms;
+            steps++;
+            // Backspace で 1 文字戻して打ち直し
+            totalMs += Measure(conv, s[..^1], "").Ms;
+            steps++;
+            totalMs += Measure(conv, s, "").Ms;
+            steps++;
+        }
+        return (steps, zenzai.HttpRequests, totalMs);
     }
 
     private static (string Text, double Ms) Measure(EngineConverter conv, string reading, string before)

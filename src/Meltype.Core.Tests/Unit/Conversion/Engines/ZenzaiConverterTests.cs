@@ -340,6 +340,60 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void HybridScoring_CachesExactAndSettledClausesAcrossKeystrokes()
+    {
+        using var server = new FakeServer
+        {
+            ProbeResponse = p => p.EndsWith('遺')
+                ? """{"completion_probabilities":[{"top_logprobs":[{"token":"志","logprob":-0.05}]}]}"""
+                : p.EndsWith('意')
+                    ? """{"completion_probabilities":[{"top_logprobs":[{"token":"志","logprob":-0.5}]}]}"""
+                    : """{"completion_probabilities":[{"top_logprobs":[{"token":"遺","logprob":-0.15},{"token":"意","logprob":-2.5}]}]}""",
+        };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider()) { HybridScoring = true };
+
+        // 1 回目: 彼の遺志を継ぐ → Zenzai 採点してキャッシュに保存
+        var first = converter.ConvertAsync("かれのいしをつぐ", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("彼の遺志を継ぐ", Text(first));
+        int afterFirst;
+        lock (server.Prompts) afterFirst = server.Prompts.Count;
+        Assert.True(afterFirst > 0);
+
+        // 2 回目 (同じ読み: Space 押下や Backspace 復帰) → 完全一致キャッシュで 0 HTTP
+        var repeat = converter.ConvertAsync("かれのいしをつぐ", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("彼の遺志を継ぐ", Text(repeat));
+        Assert.Equal("cache", converter.LastTier);
+        lock (server.Prompts) Assert.Equal(afterFirst, server.Prompts.Count);
+
+        // 3 回目 (後ろに文節を打ち足す: 彼の遺志を継ぐので) → 確定済み文節キャッシュで「いしを」は再採点しない
+        var extended = converter.ConvertAsync("かれのいしをつぐので", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("彼の遺志を継ぐので", Text(extended));
+        Assert.Equal("clause-cache", converter.LastTier);
+        lock (server.Prompts) Assert.Equal(afterFirst, server.Prompts.Count);
+    }
+
+    [Fact]
+    public static void ZenzaiConverter_CachesRepeatedAnswersAndProbes()
+    {
+        using var server = new FakeServer
+        {
+            Answer = _ => "今日</s>",
+            ProbeResponse = _ => """{"completion_probabilities":[{"top_logprobs":[{"token":"遺","logprob":-0.1}]}]}""",
+        };
+        using var zenzai = Zenzai(server);
+        Assert.Equal("今日", Answer(zenzai, "きょう", null));
+        Assert.Equal("今日", Answer(zenzai, "きょう", null));
+        var p1 = zenzai.ProbeNextAsync("かれのいしをつぐ", "", "彼の", 32, CancellationToken.None, CancellationToken.None).GetAwaiter().GetResult();
+        var p2 = zenzai.ProbeNextAsync("かれのいしをつぐ", "", "彼の", 16, CancellationToken.None, CancellationToken.None).GetAwaiter().GetResult();
+        Assert.NotNull(p1);
+        Assert.NotNull(p2);
+        Assert.Equal(2, zenzai.HttpRequests);
+        Assert.Equal(2, zenzai.CacheHits);
+        lock (server.Prompts) Assert.Equal(2, server.Prompts.Count);
+    }
+
+    [Fact]
     public static void ServerErrors_FallBackAndGiveUp()
     {
         using var server = new FakeServer { Status = 500 };

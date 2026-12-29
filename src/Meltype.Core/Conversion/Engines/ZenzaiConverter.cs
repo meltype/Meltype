@@ -42,6 +42,15 @@ public sealed partial class ZenzaiConverter : IDisposable
     private readonly string _modelPath;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
+    private readonly object _cacheGate = new();
+    private const int AnswerCacheCapacity = 256;
+    private const int ProbeCacheCapacity = 512;
+    private readonly Dictionary<string, string> _answerCache = new(StringComparer.Ordinal);
+    private readonly Queue<string> _answerOrder = new();
+    private readonly Dictionary<string, (int TopK, IReadOnlyList<TokenProb> Probs)> _probeCache = new(StringComparer.Ordinal);
+    private readonly Queue<string> _probeOrder = new();
+    private int _httpRequests;
+    private int _cacheHits;
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private AuthenticationHeaderValue? _authorization;
     private Process? _process;
@@ -125,6 +134,26 @@ public sealed partial class ZenzaiConverter : IDisposable
     /// <summary>今頼めば推論するか (使えて、起動していて、休んでいない)。</summary>
     public bool CanAnswer => IsAvailable && IsReady && !IsResting;
 
+    /// <summary>実際に llama-server へ HTTP 送信した回数 (計測・診断用)。</summary>
+    internal int HttpRequests => Volatile.Read(ref _httpRequests);
+
+    /// <summary>プロンプトキャッシュに当たって HTTP 送信を省いた回数 (計測・診断用)。</summary>
+    internal int CacheHits => Volatile.Read(ref _cacheHits);
+
+    /// <summary>キャッシュと計測カウンタを空にする (ベンチマーク用)。</summary>
+    internal void ClearCache()
+    {
+        lock (_cacheGate)
+        {
+            _answerCache.Clear();
+            _answerOrder.Clear();
+            _probeCache.Clear();
+            _probeOrder.Clear();
+        }
+        Interlocked.Exchange(ref _httpRequests, 0);
+        Interlocked.Exchange(ref _cacheHits, 0);
+    }
+
     /// <summary>llama-server が起動した (<see cref="CanAnswer"/> が変わった)。起動したスレッドで呼ぶ。</summary>
     public event Action? Started;
 
@@ -150,8 +179,18 @@ public sealed partial class ZenzaiConverter : IDisposable
         }
         try
         {
+            var prompt = Prompt(hiragana, EngineContext.Passage(before) ?? NeutralContext);
+            lock (_cacheGate)
+            {
+                if (_answerCache.TryGetValue(prompt, out var cached))
+                {
+                    Interlocked.Increment(ref _cacheHits);
+                    return cached;
+                }
+            }
+            Interlocked.Increment(ref _httpRequests);
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(late, cancel);
-            var answer = await CompleteAsync(Prompt(hiragana, EngineContext.Passage(before) ?? NeutralContext), stop.Token).ConfigureAwait(false);
+            var answer = await CompleteAsync(prompt, stop.Token).ConfigureAwait(false);
             if (cancel.IsCancellationRequested) return null;
             // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも上限より短く測れて、失敗に数えてしまう
             var slow = late.IsCancellationRequested;
@@ -167,6 +206,7 @@ public sealed partial class ZenzaiConverter : IDisposable
                 else if (answer is null) _failures++;
                 else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
             }
+            if (answer is not null) StoreAnswer(prompt, answer);
             return answer;
         }
         catch
@@ -194,8 +234,17 @@ public sealed partial class ZenzaiConverter : IDisposable
         }
         try
         {
-            using var stop = CancellationTokenSource.CreateLinkedTokenSource(late, cancel);
             var prompt = Prompt(hiragana, EngineContext.Passage(before) ?? NeutralContext) + prefix;
+            lock (_cacheGate)
+            {
+                if (_probeCache.TryGetValue(prompt, out var cached) && cached.TopK >= topK)
+                {
+                    Interlocked.Increment(ref _cacheHits);
+                    return cached.Probs;
+                }
+            }
+            Interlocked.Increment(ref _httpRequests);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(late, cancel);
             var probs = await ProbeAsync(prompt, topK, stop.Token).ConfigureAwait(false);
             if (cancel.IsCancellationRequested) return null;
             var slow = late.IsCancellationRequested;
@@ -209,6 +258,7 @@ public sealed partial class ZenzaiConverter : IDisposable
                 }
                 else if (probs is not null) { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
             }
+            if (probs is not null) StoreProbe(prompt, topK, probs);
             return probs;
         }
         catch
@@ -259,6 +309,34 @@ public sealed partial class ZenzaiConverter : IDisposable
         catch (HttpRequestException) { return null; }
         catch (IOException) { return null; }
         catch (JsonException) { return null; }
+    }
+
+    private void StoreAnswer(string prompt, string answer)
+    {
+        lock (_cacheGate)
+        {
+            if (!_answerCache.ContainsKey(prompt))
+            {
+                if (_answerCache.Count >= AnswerCacheCapacity && _answerOrder.TryDequeue(out var oldest))
+                    _answerCache.Remove(oldest);
+                _answerOrder.Enqueue(prompt);
+            }
+            _answerCache[prompt] = answer;
+        }
+    }
+
+    private void StoreProbe(string prompt, int topK, IReadOnlyList<TokenProb> probs)
+    {
+        lock (_cacheGate)
+        {
+            if (!_probeCache.ContainsKey(prompt))
+            {
+                if (_probeCache.Count >= ProbeCacheCapacity && _probeOrder.TryDequeue(out var oldest))
+                    _probeCache.Remove(oldest);
+                _probeOrder.Enqueue(prompt);
+            }
+            _probeCache[prompt] = (topK, probs);
+        }
     }
 
     /// <summary>zenz v3 系に渡す文は、文脈を先に置く。v2 の順序では前の文章が変換結果に混ざることがある。</summary>
