@@ -45,3 +45,5 @@
 仏教信仰	CLASS NOUN	READING ぶっきょうしんこう
 # 音楽理論の 長二度 (music-theory.txt) が 超二度 に勝ち、長二度身 になる
 超二度見	CLASS NOUN	READING ちょうにどみ
+# weights.txt.br の unigram が 才気 (-560) を 再起 (+250) より強く引くため、saikiga・saikidaruikara が 才気 になる
+再起	CLASS SURU_NOUN	READING さいき
