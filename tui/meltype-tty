@@ -29,6 +29,10 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 # 本体のプロトコルの版 (ImeHost.Version)
 IME_VERSION = 1
 
+# 子の出力が途切れてから、変換中の表示を描き直すまでの秒数。大きな出力は何回かに分かれて届き、エスケープシーケンスの途中でも切れるので、
+# 届くたびに描くと間に割り込んで子の画面が崩れる。続きを待てて、表示が消えたように見えない長さにする
+REDRAW_DELAY = 0.02
+
 # ---- キー: 端末が送るバイト列 → 本体のキー (Windows の仮想キーコード) ----
 
 # エスケープシーケンス → (仮想キーコード, Shift)
@@ -220,11 +224,15 @@ def main(argv):
     resize()
     signal.signal(signal.SIGWINCH, resize)
 
+    # 本体が最後に返した表示。子の出力で端末から消しても、本体は変換中のままなので残す
+    current = None
     shown = 0  # カーソルの位置に重ねて描いている桁数
-    composing = False
+
+    def composing():
+        return bool(current and current["text"])
 
     def draw(view):
-        nonlocal shown, composing
+        nonlocal shown
         text, columns = overlay(view)
         if not shown and not text:
             return
@@ -232,12 +240,12 @@ def main(argv):
         out = "\x1b7\x1b[?7l" + (" " * shown + "\x1b8\x1b7" if shown else "") + text + "\x1b[?7h\x1b8"
         os.write(stdout, out.encode())
         shown = columns
-        composing = bool(view and view["text"])
 
     def send(event_type, **fields):
+        nonlocal current
         # 子がエコーを切り替える通知は受け取らないので、送るたびに読む。
         event = {"version": IME_VERSION, "type": event_type, "instance": "tty",
-                 "field": {"composing": composing, "traits": field_traits(master)}, **fields}
+                 "field": {"composing": composing(), "traits": field_traits(master)}, **fields}
         reply = take(_lib.meltype_ime_handle(host, json.dumps(event).encode()))
         if reply is None:
             return False
@@ -247,12 +255,13 @@ def main(argv):
             draw(None)
         for edit in result["commits"]:
             os.write(master, (edit["text"] + "\x1b[D" * edit["moveCaretBack"]).encode())
-        draw(result["view"])
+        current = result["view"]
+        draw(current)
         return result["consumed"]
 
     def key_event(raw, key):
         if key is None or not send("KeyPressed", key={"vk": 0, "ch": 0, "shift": False, "ctrl": False, "alt": False, **key}):
-            if key is None and composing:
+            if key is None and composing():
                 send("CommitRequested", caret={"moved": True, "passedKey": 0})
             os.write(master, raw.encode())
 
@@ -263,10 +272,14 @@ def main(argv):
     try:
         send("CaretMoved", caret={"moved": True, "passedKey": 0, "focusEntered": True})
         while True:
+            # 子の出力で消した表示が残っていれば、出力が途切れるのを待って描き直す
+            erased = overlay(current)[1] != shown
             try:
-                readable, _, _ = select.select([stdin, master, ready_read], [], [])
+                readable, _, _ = select.select([stdin, master, ready_read], [], [], REDRAW_DELAY if erased else None)
             except InterruptedError:
                 continue
+            if not readable:
+                draw(current)
             if ready_read in readable:
                 os.read(ready_read, 1024)
                 send("ConversionFinished")

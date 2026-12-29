@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
-"""meltype-tty の、端末のバイト列をキーに分ける処理・パスワード欄の判定・重ねる表示を、共有ライブラリなしで確かめる。"""
+"""meltype-tty の、端末のバイト列をキーに分ける処理・パスワード欄の判定・重ねる表示・子の出力との重なりを、共有ライブラリなしで確かめる。"""
 
+import ctypes
 import importlib.machinery
 import importlib.util
+import json
 import os
+import pty
+import select
+import signal
 import termios
+import time
+import traceback
 import unittest
 from pathlib import Path
+from unittest import mock
 
 source = Path(__file__).resolve().parent / "meltype-tty"
 loader = importlib.machinery.SourceFileLoader("meltype_tty", str(source))
@@ -105,6 +113,84 @@ class OverlayTests(unittest.TestCase):
         self.assertNotIn("\x1b[2J", shown)
         self.assertIn("曲名", shown)
         self.assertIn("👩‍💻", shown)
+
+
+class FakeCore:
+    """共有ライブラリの代わり。a で「あ」を打ち始め、b でそれを「確定」と確定して「い」を打ち始める。確定を頼まれたら、変換中の文字を「頼まれた確定」と確定する。"""
+
+    def __init__(self):
+        self.text = ""
+        self.reply = None
+
+    def handle(self, _host, event):
+        event = json.loads(event)
+        character = event.get("key", {}).get("ch")
+        commits = []
+        if character == ord("a"):
+            self.text = "あ"
+        elif character == ord("b"):
+            commits, self.text = ["確定"], "い"
+        elif event["type"] == "CommitRequested" and self.text:
+            commits, self.text = ["頼まれた確定"], ""
+        view = {"text": self.text, "clauses": [], "selectedClause": 0, "converting": False, "candidates": None,
+                "typedKeys": None, "spellingSuggestion": None, "hint": None}
+        result = {"consumed": character in (ord("a"), ord("b")), "view": view if self.text else None,
+                  "commits": [{"text": text, "moveCaretBack": 0} for text in commits]}
+        # 呼び出し元が読み終わるまで、返した文字列を残す
+        self.reply = ctypes.create_string_buffer(json.dumps({"result": result}).encode())
+        return ctypes.addressof(self.reply)
+
+
+class ChildOutputTests(unittest.TestCase):
+    """本物の pty で main を動かす。子は cat で、確定した文字のエコーが子の出力として返ってくる。"""
+
+    def setUp(self):
+        pid, self.terminal = pty.fork()
+        if pid == 0:
+            try:
+                library = mock.Mock()
+                library.meltype_ime_handle.side_effect = FakeCore().handle
+                with mock.patch.object(tty_front.ctypes, "CDLL", return_value=library):
+                    tty_front.main(["--", "cat"])
+            except BaseException:
+                traceback.print_exc()
+            finally:
+                os._exit(0)
+        self.addCleanup(os.waitpid, pid, 0)
+        self.addCleanup(os.kill, pid, signal.SIGKILL)
+        self.addCleanup(os.close, self.terminal)
+        # main は端末を raw にするときに、それまでの入力を捨てるので、raw になってから打つ
+        deadline = time.monotonic() + 10
+        while termios.tcgetattr(self.terminal)[3] & termios.ICANON:
+            self.assertLess(time.monotonic(), deadline, "main が端末を raw にしない")
+            time.sleep(0.01)
+
+    def type_until(self, keys, *expected):
+        """keys を打ち、打った後の端末の出力に expected がこの順に出るまで待つ。"""
+        os.write(self.terminal, keys.encode())
+        output = b""
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            if select.select([self.terminal], [], [], 0.1)[0]:
+                output += os.read(self.terminal, 65536)
+            rest = output.decode(errors="ignore")
+            for text in expected:
+                _, found, rest = rest.partition(text)
+                if not found:
+                    break
+            else:
+                return
+        self.fail(f"{expected} がこの順に出ない: {output.decode(errors='replace')!r}")
+
+    def test_composition_is_shown_again_after_child_output(self):
+        self.type_until("a", "あ")
+        # 「い」を描いた後に「確定」のエコーが届いて消えるので、エコーの後にもう一度描く
+        self.type_until("b", "確定", "い")
+
+    def test_paste_after_child_output_follows_the_composition(self):
+        self.type_until("a", "あ")
+        self.type_until("b", "確定")
+        self.type_until("\x1b[200~貼り付け\x1b[201~", "頼まれた確定", "貼り付け")
 
 
 if __name__ == "__main__":
