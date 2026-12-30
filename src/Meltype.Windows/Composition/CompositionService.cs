@@ -53,11 +53,15 @@ internal sealed class CompositionService : IDisposable
     private readonly Func<Config.Settings> _settings;
     private readonly KeyInjector _injector = new();
 
+    /// <summary>変換ボックスの候補・予測候補がクリックされたときのインデックス。</summary>
+    public event Action<int>? CandidateClicked;
+
     /// <param name="runtime">設定・辞書・学習データ (どの OS も同じもの)。</param>
     /// <param name="settings">Meltype の設定 (入力欄ごとの設定は <see cref="Ime.ImeHost"/> が決める)。変換ボックスの見た目を決める。</param>
     public CompositionService(Control invoker, MeltypeRuntime runtime, Func<Config.Settings> settings)
     {
         _invoker = invoker;
+        _window.CandidateClicked += index => CandidateClicked?.Invoke(index);
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Runtime = runtime;
         _settings = settings;

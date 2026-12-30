@@ -94,6 +94,10 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         _state = new ImeState { Capture = new ImeCapture() };
         composition.Focus.TreatsWindowAsTextInput = () => WindowInputApps.Contains(_foreground.Current.ProcessName);
         composition.Focus.ForegroundProcessName = () => _foreground.Current.ProcessName;
+        composition.CandidateClicked += index => Post(() =>
+        {
+            if (_composing) Send(new ImeEvent.CandidateClicked(index), readField: false);
+        });
         // 入力欄でない所・パスワード欄に移った: 本体が受け持たなくなったら、変換中の文字は入れる先が無いので捨てる
         composition.Focus.CaptureLost += _ => Post(() =>
         {

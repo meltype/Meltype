@@ -188,6 +188,33 @@ internal sealed class CompositionWindow : PopupForm
     /// <summary>候補の一覧に一度に出す数 (Microsoft IME と同じく 9 個)。</summary>
     private const int PageSize = 9;
 
+    /// <summary>候補・予測候補が左クリックされたときのインデックス。</summary>
+    public event Action<int>? CandidateClicked;
+
+    /// <summary>クライアント座標 <paramref name="clientPoint"/> の位置にある候補・予測候補のインデックスを返す。</summary>
+    internal int? CandidateIndexAt(Point clientPoint)
+    {
+        if (_view is not { } view) return null;
+        var (items, selectedItem, _) = List(view);
+        if (items.Count == 0) return null;
+        var first = Math.Max(0, selectedItem) / PageSize * PageSize;
+        var visibleCount = Math.Min(items.Count, first + PageSize) - first;
+        var rowHeight = _candidateFont.Height + 4;
+        var top = ListTop(view) - 2;
+        if (clientPoint.Y < top) return null;
+        var row = (clientPoint.Y - top) / rowHeight;
+        return row >= 0 && row < visibleCount ? first + row : null;
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button == MouseButtons.Left && CandidateIndexAt(e.Location) is { } index)
+        {
+            CandidateClicked?.Invoke(index);
+        }
+    }
+
     private MeaningPopup? _meaningPopup;
 
     /// <summary>選んでいる候補に意味があれば、その横に出す。</summary>
