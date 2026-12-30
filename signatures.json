@@ -1207,6 +1207,18 @@
         "url": "https://github.com/meltype/Meltype/blob/4ff814a265e50b936d86a0a3cbb8d58a6415127d/CLA.md",
         "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
       }
+    },
+    {
+      "login": "namulab",
+      "id": 318309511,
+      "version": 2,
+      "pullRequest": 132,
+      "comment": "https://github.com/meltype/Meltype/pull/132#issuecomment-8208093410",
+      "createdAt": "2026-12-30T03:02:13Z",
+      "text": {
+        "url": "https://github.com/meltype/Meltype/blob/419986efdedd940c27ff4e7b9e41e34cf05afa08/CLA.md",
+        "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
+      }
     }
   ]
 }
