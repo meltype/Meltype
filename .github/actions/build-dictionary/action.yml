@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# Mozc のデータ (MOZC_COMMIT)・Mozc-UT 辞書 (UT_DICTIONARIES)・Meltype の辞書 (dictionaries/) から
+# V2 変換エンジン用の単一辞書 meltype.dic を生成し、MELTYPE_DIC 環境変数に設定する。
+# Windows / macOS / Linux / Android の全ワークフローから共通で利用する。
+name: build-dictionary
+description: Build meltype.dic for Meltype.Engine
+
+inputs:
+  dictionaries:
+    default: dictionaries
+  out:
+    default: native/dictionary/meltype.dic
+  set-env:
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: dic-cache
+      with:
+        path: ${{ inputs.out }}
+        key: meltype-dic-v1-${{ hashFiles('native/mozc/MOZC_COMMIT', 'native/mozc/UT_DICTIONARIES', 'dictionaries/**', 'src/Meltype.Engine/**') }}-${{ inputs.dictionaries }}
+
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: steps.dic-cache.outputs.cache-hit != 'true'
+      with:
+        path: |
+          ~/meltype-dic-sources/mozc-data
+          ~/meltype-dic-sources/ut
+        key: meltype-dic-src-v1-${{ hashFiles('native/mozc/MOZC_COMMIT', 'native/mozc/UT_DICTIONARIES') }}
+
+    - name: Fetch Mozc data and Mozc-UT dictionaries
+      if: steps.dic-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        src_root="$HOME/meltype-dic-sources"
+        mozc_commit="$(tr -d ' \r\n' < native/mozc/MOZC_COMMIT)"
+        mozc_dir="$src_root/mozc-data/$mozc_commit"
+        if [[ ! -d "$mozc_dir/src/data/dictionary_oss" ]]; then
+          rm -rf "$mozc_dir"
+          mkdir -p "$mozc_dir"
+          git -C "$mozc_dir" init -q
+          git -C "$mozc_dir" remote add origin https://github.com/google/mozc.git
+          git -C "$mozc_dir" config core.sparseCheckout true
+          printf 'src/data/\n' > "$mozc_dir/.git/info/sparse-checkout"
+          git -C "$mozc_dir" fetch --depth 1 origin "$mozc_commit"
+          git -C "$mozc_dir" checkout -q FETCH_HEAD
+        fi
+
+        ut_dir="$src_root/ut"
+        mkdir -p "$ut_dir"
+        python3 - "$ut_dir" <<'PY'
+        import bz2, hashlib, os, pathlib, sys, urllib.request
+
+        ut_dir = pathlib.Path(sys.argv[1])
+        for raw in pathlib.Path("native/mozc/UT_DICTIONARIES").read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            name, commit, expected = line.split("\t")
+            txt = ut_dir / f"mozcdic-ut-{name}.txt"
+            bz = ut_dir / f"mozcdic-ut-{name}.txt.bz2"
+            url = f"https://raw.githubusercontent.com/utuhiro78/mozcdic-ut-{name}/{commit}/mozcdic-ut-{name}.txt.bz2"
+            if not bz.is_file() or hashlib.sha256(bz.read_bytes()).hexdigest() != expected:
+                urllib.request.urlretrieve(url, bz)
+                actual = hashlib.sha256(bz.read_bytes()).hexdigest()
+                if actual != expected:
+                    bz.unlink(missing_ok=True)
+                    raise SystemExit(f"SHA-256 mismatch for {name}: {actual} != {expected}")
+                txt.unlink(missing_ok=True)
+            if not txt.is_file():
+                with bz2.open(bz, "rb") as src, open(txt, "wb") as dst:
+                    dst.write(src.read())
+        PY
+
+    - name: Build meltype.dic
+      if: steps.dic-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mozc_commit="$(tr -d ' \r\n' < native/mozc/MOZC_COMMIT)"
+        mozc_data="$HOME/meltype-dic-sources/mozc-data/$mozc_commit/src/data"
+        ut_dir="$HOME/meltype-dic-sources/ut"
+        out="${{ inputs.out }}"
+        mkdir -p "$(dirname "$out")"
+        dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary "$mozc_data" "${{ inputs.dictionaries }}" "$out" "$ut_dir"
+
+    - name: Export MELTYPE_DIC
+      if: inputs.set-env == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        out="${{ inputs.out }}"
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          abs="$(cygpath -w "$PWD/$out")"
+        else
+          abs="$PWD/$out"
+        fi
+        test -f "$out"
+        echo "MELTYPE_DIC=$abs" >> "$GITHUB_ENV"

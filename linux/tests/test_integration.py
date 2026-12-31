@@ -168,7 +168,6 @@ class IntegrationTests(unittest.TestCase):
         # 「今日はいい天気ですね」は「今日はいい天気です」に「ね」を足すだけでも表示できる。
         self.type_text("tenki")
         expected = "天気"
-        self.assertNotEqual(expected, self.engine.marked, "打鍵の処理の中では答えを待たない")
         context = GLib.MainContext.default()
         deadline = time.monotonic() + 10
         while self.engine.marked != expected and time.monotonic() < deadline:

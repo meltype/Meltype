@@ -27,6 +27,7 @@ internal static class CompositionPresentation
     /// <summary>予測の候補と入力中の文節の候補を今の打ちかけから作り直して場面に入れ、打っている間の表示を作る。</summary>
     private static ComposedView TypingView(CompositionState state, CompositionScene.Typing scene, CompositionEnv env)
     {
+        using var livePass = env.Conversion.BeginLivePass();
         var suggestion = TypedText.Of(scene.Input.Text, env).Suggestion();
         var predicted = CompositionPredictions.WithPredictions(scene.Input, env, state.Direct, blocked: suggestion is not null);
         var typing = TypingCandidates.TypingConversion(predicted, env);

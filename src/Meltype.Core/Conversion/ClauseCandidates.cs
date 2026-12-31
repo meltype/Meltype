@@ -2,40 +2,32 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Dictionary;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;
 
 namespace Meltype.Conversion;
 
-/// <summary>文節の候補の元の一覧: 候補を足す (打ったまま・全角・英訳・古いかな・絵文字)、並べる、変換エンジンの一覧を入れる。</summary>
 internal static class ClauseCandidates
 {
-    /// <summary>
-    /// 日本語の文節の候補の後ろに、打った英字と読みから決まる候補 (ゐ・ゑ の古いかな・英訳・打ったままの英字と全角の英字・英語を含む区切り) を足し、絵文字を最後に回す。
-    /// 文節を作るとき (<see cref="EngineClauses.BuildClauses"/>・<see cref="Sentences"/> の WholeClause) と、区切りを動かして読み直した文節 (Composition の ClauseResize.RestoreRaw) の両方がこれを通す。
-    /// </summary>
     internal static Clause WithTypedCandidates(CompositionTextState text, ConversionEnv env, Clause clause) =>
         MoveEmojiLast(env, AddRawCandidates(text, env, AddTranslations(env, AddOldKana(clause))));
 
-    /// <summary>
-    /// 英訳の候補 (複雑な → complex, complicated …) を、日本語の候補の後ろに足す。
-    /// 選んだことのある英訳は前に出す: 1 回なら英訳の中の先頭、2 回以上なら 2 番目 (変換エンジンの 1 番目の候補は動かさない)。
-    /// </summary>
     private static Clause AddTranslations(ConversionEnv env, Clause clause)
     {
         if (clause.IsEnglish || env.Sources.Translations is not { } dictionary) return clause;
         var words = dictionary.Lookup(clause.First, clause.Reading).Where(w => !clause.Built.Contains(w)).ToList();
         if (words.Count == 0) return clause;
         var learned = env.Sources.TranslationHistory?.Get(clause.Reading) ?? [];
-        // 選んだ回数の多い順に前へ
+        // learned は選んだ回数の多い順
         words = learned.Select(l => l.Word).Where(words.Contains).Concat(words.Where(w => !learned.Any(l => l.Word == w))).ToList();
         var translations = clause.Translations.Union(words);
         var built = clause.Built.ToList();
         var often = learned.FirstOrDefault(l => l.Count >= 2 && words.Contains(l.Word)).Word;
         if (often is not null)
         {
+            // 英訳は何回選んでも最初の候補にしない
             built.Insert(Math.Min(1, built.Count), often);
             words.Remove(often);
         }
@@ -43,7 +35,6 @@ internal static class ClauseCandidates
         return clause with { Built = built, Translations = translations };
     }
 
-    /// <summary>打った英字を英語寄りに区切り直して、英語と日本語が混ざる形 (midiか) になれば返す。</summary>
     private static string? EnglishSplit(ConversionEnv env, string raw)
     {
         var typed = TypedText.Fragment(raw, env);
@@ -56,14 +47,13 @@ internal static class ClauseCandidates
     private static Clause AddRawCandidates(CompositionTextState text, ConversionEnv env, Clause clause)
     {
         var built = clause.Built.ToList();
-        // 入力中の表示が半角の記号 (* が 2 個以上・---) のときは、最初の候補も同じ半角にする。
+        // 入力中の表示が半角の記号 (**・---) なら、変換しても幅を変えない
         if (text.Mode == DisplayMode.Auto && built.Count > 0 &&
             TypedText.Of(text, env).AsDisplayedHalfWidth(built[0], clause.Raw) is var shown && shown != built[0])
         {
             built.Remove(shown);
             built.Insert(0, shown);
         }
-        // 全角にした記号 (＃ （ ％) は、半角に戻した候補も出す (Space を続けて押すと半角の # ( %)。
         if (built.Count > 0 && TextChars.SymbolsToHalfWidth(built[0]) is var half && half != built[0] && !built.Contains(half))
         {
             built.Add(half);
@@ -82,10 +72,6 @@ internal static class ClauseCandidates
         return clause with { Built = built };
     }
 
-    /// <summary>
-    /// wi / we で打った うぃ / うぇ は、ゐ / ゑ (ヰ / ヱ) にした候補も出す (うぃすきー → ゐすきー、ヰスキー)。
-    /// 候補の中の うぃ ウィ うぇ ウェ を置き換えた形を、打ったままの英字の候補より前に足す。
-    /// </summary>
     private static Clause AddOldKana(Clause clause)
     {
         if (clause.IsEnglish || clause.Raw is not { } raw) return clause;
@@ -104,10 +90,6 @@ internal static class ClauseCandidates
 
     internal static Clause Prefer(Clause clause, string text) => clause with { Built = [text, .. clause.Built.Where(c => c != text)] };
 
-    /// <summary>
-    /// 日本語の文節に候補を足す (Space で変換を始めたとき。ライブ変換の表示は最初の候補だけを使うので足さない)。
-    /// 候補は <see cref="JapaneseCandidates"/> の順で、文節を作るときに選び直した候補 (文脈の手がかり・学習など) は先頭のまま。
-    /// </summary>
     internal static Clause AddCandidates(ConversionEnv env, Clause clause)
     {
         if (clause.Engine is not { } engine) return clause;
@@ -115,85 +97,59 @@ internal static class ClauseCandidates
         return clause with { Built = [.. chosen, .. JapaneseCandidates(env, clause.Reading, engine, null, ConversionUse.Standalone).Where(c => !chosen.Contains(c))] };
     }
 
-    /// <summary>
-    /// 文節の候補: 文の中での変換結果 → その文節だけでの変換結果 → 補助辞書の語 (<see cref="Dictionary.CandidateDictionary"/>)
-    /// → ひらがな → 全角カタカナ → 半角カタカナ → 絵文字・顔文字 (逆順)。
-    /// 絵文字・顔文字は最後に逆順で並べるので、変換してすぐ ↑ を押すと、いちばんよく使う絵文字 (えがお → 😊) になる (issue #133)。
-    /// </summary>
-    /// <param name="before">文の中での変換結果 (inContext) が無いときに、その読みだけの変換に渡す文脈 (<see cref="EngineClauses.SegmentBefore"/>)。inContext があれば null。</param>
     internal static List<string> JapaneseCandidates(ConversionEnv env, string reading, string? inContext, string? before, ConversionUse use)
     {
-        // 文の中での変換結果が無いとき (文節の区切りを変えた・英語の文節をローマ字として読んだ) は、その読みだけの変換が最初の候補になるので、文と同じ用途 (use) で頼む
+        // inContext が無いときは、この変換が最初の候補になるので、文と同じ用途 (use) で頼む
         var standalone = inContext is null ? EngineClauses.Convert(env, reading, before, use) : EngineClauses.Standalone(env, reading);
         return CandidateList(env, reading, inContext, standalone);
     }
 
-    /// <summary>
-    /// 日本語の文節の候補の並び。inContext は文の中での変換結果、standalone はその読みだけの変換 (どちらも無ければ null)。
-    /// ここでは変換エンジンに頼まない (入力中の候補も、この並びに変換エンジンの候補を足して作る: Composition の TypingCandidates.BuildTypingConversion)。
-    /// </summary>
+    /// <summary>入力中 (Composition の TypingCandidates) にも呼ぶので、変換エンジンに頼まない。</summary>
     internal static List<string> CandidateList(ConversionEnv env, string reading, string? inContext, string? standalone)
     {
         var katakana = KanaChars.ToKatakana(reading);
-        // ユーザー辞書に登録した単語は、文の中での変換結果の次に出す (文節の区切りを変えて読みが一致したときなど)。
         return DistinctShown(env, reading, english: false, [inContext, .. env.Sources.UserDictionary?.Lookup(reading) ?? [], standalone, .. env.Sources.Candidates?.LookupWords(reading) ?? [],
             reading, katakana, KanaChars.ToHalfWidthKatakana(katakana), .. EmojiBlock(env, reading)]);
     }
 
-    /// <summary>
-    /// 入力欄に出る文字 (<see cref="NotationRules.Write"/>) が同じ候補は、最初の 1 つだけ残す。「，．」の設定では、打った 、 の候補と、変換エンジンが返す ， の候補が同じ ， になる。
-    /// 変換エンジンの候補が入る所 (この関数を呼ぶ所) だけで重複を消す。
-    /// </summary>
+    /// <summary>「，．」の設定では、打った 、 の候補と、変換エンジンが返す ， の候補が、入力欄で同じ ， になる。</summary>
     private static List<string> DistinctShown(ConversionEnv env, string reading, bool english, IEnumerable<string?> candidates)
     {
         var shown = new HashSet<string>(StringComparer.Ordinal);
         return [.. candidates.OfType<string>().Where(c => c.Length > 0 && shown.Add(NotationRules.Write(english ? ComposedText.English(c) : ComposedText.Converted(reading, c), env.Settings.Punctuation)))];
     }
 
-    /// <summary>絵文字・顔文字の候補を、最後に並べる順 (逆順: いちばんよく使うものが最後) で。</summary>
+    /// <summary>いちばんよく使う絵文字を一覧の最後に置き、変換してすぐ ↑ を押すと選べるようにする (えがお → 😊: issue #133)。</summary>
     private static IEnumerable<string> EmojiBlock(ConversionEnv env, string reading) =>
         (env.Sources.Candidates?.LookupEmoji(reading) ?? []).Reverse();
 
-    /// <summary>
-    /// 絵文字・顔文字の候補を候補の一覧の最後に移す (英訳・打ったままの英字を足した後に呼ぶ)。
-    /// 変換エンジンが最初の候補に絵文字を返したときなど、今選んでいる候補は動かさない。
-    /// </summary>
     private static Clause MoveEmojiLast(ConversionEnv env, Clause clause)
     {
+        // 変換エンジンが最初の候補に絵文字を返すことがある。今選んでいる候補なので動かさない
         var block = EmojiBlock(env, clause.Reading).Where(e => clause.Built.Skip(1).Contains(e)).ToList();
         if (block.Count == 0) return clause;
         return clause with { Built = [.. clause.Built.Where(c => !block.Contains(c)), .. block] };
     }
 
-    /// <summary>英語の文節の候補: 書き換えた形 (iPhone など自動で大文字小文字を直す固有名詞) → 打ったまま → 固有名詞の正しい形 → 先頭だけ大文字 → すべて大文字 → 全角。</summary>
-    internal static List<string> EnglishCandidates(ConversionEnv env, Rewritten word)
+    /// <param name="shown">入力中に見せる形 (<see cref="TypedEnglish"/>)</param>
+    internal static List<string> EnglishCandidates(ConversionEnv env, string raw, string shown)
     {
-        var raw = word.Original[0].Text;
         var canonical = env.Detector.ProperNouns.Canonical(raw.ToLowerInvariant());
         var capitalized = raw.Length > 0 ? char.ToUpperInvariant(raw[0]) + raw[1..] : raw;
-        return Distinct([.. word.Candidates, canonical, capitalized, raw.ToUpperInvariant(), TextChars.ToFullWidth(raw)]);
+        // 短縮語をひらいて見せたときは、ほかのひらいた形も打ったままの短縮語より前に出す
+        var expanded = EnglishAbbreviations.Expand(raw) is var forms && forms.Contains(shown) ? forms : [];
+        return Distinct([shown, .. expanded, raw, canonical, capitalized, raw.ToUpperInvariant(), TextChars.ToFullWidth(raw)]);
     }
 
-    /// <summary>
-    /// 文節を表示の形 mode (F6〜F10) にした文字。英語の文節は、打った英字 (Reading) を英数に、ローマ字として読んだかな (Kana) をかなにする。
-    /// 打った英字や読みが分からない文節 (1 音の途中で区切れた文節) は null。
-    /// </summary>
     public static string? Form(Clause clause, DisplayMode mode)
     {
         var source = mode.IsKana() ? clause.IsEnglish ? clause.Kana : clause.Reading : clause.IsEnglish ? clause.Reading : clause.Raw;
         return source is null ? null : TextComposer.Form(mode, source);
     }
 
-    /// <summary>
-    /// 候補 candidate の幅の注記: candidate と幅だけが違う候補があるとき (# と ＃、、 と ､、「選択」 と ｢選択｣ は見分けにくい)。
-    /// </summary>
     public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate) =>
         candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None);
 
-    /// <summary>
-    /// candidate と other が同じ位置の字の幅だけで違うとき、candidate の幅 (全角・半角)。
-    /// 全角の字と半角の字の両方で違う・幅でない違いがある・同じ字なら None。
-    /// </summary>
     private static CandidateNote WidthAgainst(string candidate, string other)
     {
         if (candidate.Length != other.Length) return CandidateNote.None;
@@ -208,33 +164,24 @@ internal static class ClauseCandidates
         return full == half ? CandidateNote.None : full ? CandidateNote.FullWidth : CandidateNote.HalfWidth;
     }
 
-    /// <summary>
-    /// 幅だけを半角にした字 (＃ → #)。句読点・中黒・カギ括弧 (。、・「」) は半角カタカナの形 (｡､･｢｣) にする。
-    /// かなの候補には半角カタカナの候補が必ずあるので、かな (ア → ｱ) は半角にしない (注記がすべての候補に付く)。
-    /// </summary>
+    /// <summary>かなの候補には半角カタカナの候補が必ずあるので、かな (ア → ｱ) を半角にすると、注記がすべての候補に付く。</summary>
     private static char HalfWidth(char c) =>
         "。、・「」".IndexOf(c) is >= 0 and var i ? "｡､･｢｣"[i] : TextChars.ToHalfWidth(c.ToString())[0];
 
-    /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
     internal static string? RomajiReading(ConversionEnv env, string raw)
     {
-        // 大文字だけで打った語 (TEN) は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の語 (pen) は、語だけでは最後の n を ん と読まない
-        // (英文の中の pen を日本語にしない)。英語の文節の候補には、文の中で読んだかなを使う EnglishReading を使う
+        // 大文字だけで打った語は、最後の n を ん と読む (TEN → てん: issue #833)。英文の中の pen を日本語にしないように、小文字の語の最後の n は ん と読まない
         return env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant(), final: raw.All(char.IsAsciiLetterUpper)) is { IsValid: true, Partial: "", Kana: { Length: > 0 } kana } ? kana : null;
     }
 
     /// <summary>
-    /// 英語の文節 (打った英字 raw) を日本語の候補にするときの読み。文の中でローマ字として読んだかな kana
-    /// (<see cref="Clause.English.RomajiKana"/>) を使う。区切りを動かしたときも kana で読み直すので、どちらでも同じ読みになる (issue #2679)。
-    /// 語だけでは最後の n が ん か決まらない (ken) が、文の中では続けて打った字で決まる (kendesita の ken → けん)。
-    /// 打ち終えた最後の n は、日本語の区間の読みと同じく ん と読む (<see cref="TextComposer.KanaForSegment"/>)。
-    /// kana がかなで読み切れないとき (大文字だけで打った TEN は、文の中では英字のまま) と、kana の無い文節だけ、
-    /// 語だけの読み (<see cref="RomajiReading"/>。TEN → てん: issue #833) にする。
+    /// 区切りを動かすときも kana (<see cref="Clause.English.RomajiKana"/>) で読み直すので、同じ読みに揃える (issue #2679)。
+    /// 最後の n が ん かは、語だけでは決まらず、文の中で続けて打った字で決まる (kendesita の ken → けん)。
+    /// 大文字だけで打った語 (TEN) の kana は英字のままなので、語だけで読む。
     /// </summary>
     internal static string? EnglishReading(ConversionEnv env, string raw, string? kana) =>
         kana is { Length: > 0 } && kana.All(KanaChars.IsKana) ? kana : RomajiReading(env, raw);
 
-    /// <summary>日本語の候補 (かな・漢字) か。英語の文節で選ばれたら、その語を日本語として覚える。</summary>
     internal static List<string> Distinct(params string?[] candidates)
     {
         var list = new List<string>();
@@ -245,43 +192,30 @@ internal static class ClauseCandidates
         return list;
     }
 
-    /// <summary>
-    /// 候補の一覧で、ユーザー辞書・補助辞書 (<see cref="Dictionary.CandidateDictionary"/>) の語のうち、読み (かな) の候補より前にある最後のものの位置。
-    /// 無ければ 0 (最初の候補)。読みより後ろに回した辞書の語 (記号の 、 など) は数えない。
-    /// </summary>
     private static int DictionaryWordsEnd(ConversionEnv env, IReadOnlyList<string> candidates, string reading)
     {
         var kana = IndexOf(candidates, reading);
+        // 読みより後ろに回した辞書の語 (記号の 、 など) は数えない
         var limit = kana < 0 ? candidates.Count : kana;
         var words = (env.Sources.UserDictionary?.Lookup(reading) ?? []).Concat(env.Sources.Candidates?.LookupWords(reading) ?? []);
         return Math.Max(0, words.Select(word => IndexOf(candidates, word)).Where(index => index < limit).DefaultIfEmpty(-1).Max());
     }
 
-    /// <summary>
-    /// 文節 clause の候補の一覧 candidates に、変換エンジンの候補の一覧 (はし → 橋 端 箸 …) を入れた並び。
-    /// 変換エンジンの一覧は、文節が変換エンジンの答えと一緒に持っている一覧 (<see cref="Clause.Japanese.EngineCandidates"/>)。
-    /// 持っていなければ (区切りを変えた文節・英語の文節) 読みだけで変換した答えから作る (<see cref="AnswerCandidates"/>)。
-    /// 日本語の文節は、最初の候補とユーザー辞書・同梱の辞書の語の後ろに足す (DictionaryWordsEnd)。
-    /// 英語の文節は、ローマ字として読んだかなで一覧を引き、かなの候補 (go → ご) の後ろに足す。
-    /// 足す一覧が無ければ candidates のまま。
-    /// </summary>
     internal static IReadOnlyList<string> WithEngineCandidates(ConversionEnv env, Clause clause, IReadOnlyList<string> candidates)
     {
         var reading = clause.IsEnglish ? EnglishReading(env, clause.Reading, clause.Kana) : clause.Reading;
         if (reading is null) return candidates;
-        // 変換エンジンの候補は、日本語の文節では、最初の候補とユーザー辞書・同梱の辞書の語の後ろに入れる。
-        // 最初の候補のすぐ後ろに入れると、変換エンジンが知っている読みでは、辞書の語が候補の一覧の後ろに押しやられる (saiki → PSYQUI が 58 件中 51 番目: issue #1681)
-        var anchor = clause.IsEnglish ? IndexOf(candidates, reading) : Math.Max(DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1);
+        // 変換エンジンの一覧は Mozc の順。先に入れると、次の語が一覧の後ろか、一覧の中の順位まで下がる:
+        // 辞書の語 (saiki → PSYQUI が 58 件中 51 番目: issue #1681)、学習した語が最初の候補になったときの Zenzai の答え
+        var anchor = clause.IsEnglish ? IndexOf(candidates, reading)
+            : new[] { DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1, clause.Engine is { } answer ? IndexOf(candidates, answer) : -1 }.Max();
         if (anchor < 0) return candidates;
-        var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.Deadline));
+        var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.WaitsForAnswers));
         return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
     }
 
-    /// <summary>
-    /// 1 つの読みの変換の答え answer を 1 つの文節の候補にした一覧。変換エンジンが 2 つ以上の文節に分けて答えたら、前の文節は最初の候補のまま、
-    /// 最後の文節の候補を並べる (をとる → を + 取る・撮る)。
-    /// </summary>
-    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<Engines.ConversionClause>? answer) =>
+    /// <summary>をとる → を取る・を撮る</summary>
+    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<ConversionClause>? answer) =>
         answer is [.., { Candidates: { } last }] ? [.. last.Select(c => string.Concat(answer.SkipLast(1).Select(s => s.Text)) + c)] : [];
 
     private static int IndexOf(IReadOnlyList<string> candidates, string text)

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Engine.Detection;
+using Meltype.Engine.Romaji;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Detection;
@@ -9,7 +11,7 @@ namespace Meltype.Detection;
 /// <see cref="CompositionDetector"/> の部品。どれも作った後は書き換えない。
 /// 組み込みの辞書だけから作る部品は、作るのに数 ms かかるので、プロセスで 1 つを共有する。
 /// </summary>
-internal sealed record DetectorParts(RomajiDetector Romaji, EnglishDetector English, ProperNouns Proper)
+internal sealed record DetectorParts(RomajiDetector Romaji, EnglishDetector English, ProperNouns Proper, RomajiConverter Keys, LanguageLexicon Lexicon)
 {
     private static readonly Lazy<DetectorParts> BuiltIn = new(() => Create(null, Config.RomajiTable.Standard));
 
@@ -22,6 +24,7 @@ internal sealed record DetectorParts(RomajiDetector Romaji, EnglishDetector Engl
         var romaji = RomajiDetector.CreateDefault(userDictionaryDirectory, romajiTable);
         var proper = ProperNouns.Load(userDictionaryDirectory);
         var english = new EnglishDetector(DictionarySource.LoadEnglish(userDictionaryDirectory).Concat(proper.LowercaseWords));
-        return new(romaji, english, proper);
+        var keys = LanguageEngine.LoadRomaji(userDictionaryDirectory, romajiTable);
+        return new(romaji, english, proper, keys, LanguageEngine.LoadLexicon(userDictionaryDirectory, keys));
     }
 }

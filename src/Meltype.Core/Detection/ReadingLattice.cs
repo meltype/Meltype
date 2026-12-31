@@ -46,8 +46,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     private const int MinNameLength = 4;
     // 語にならないかな 1 音、日本語の中に残る読めない英字 1 文字
     internal const double UnknownKanaCost = 3;
-    // 語にならない っ・ー、x で打った小書きの母音が語の 1 音目 (だめ|ぇ)
+    // 語にならない っ・ー
     internal const double LightKanaCost = 0.5;
+    // x で打った小書きの母音 (だめ|ぇ)。0.5 では xi で終わる英単語が負ける (ここ|でた|ぃ|を が ここ|で|taxi|を より軽い)
+    private const double SmallVowelCost = 1;
     // 入力の最後の、打っている途中の語。日本語の語の頭 (おこのみや・ともだ|ch) と英単語の頭 (insta・meetin) を同じ重みで比べる: 英単語の頭だけを軽くすると、
     // 日本語を打っている途中が英単語の頭に割れる (とも|dach)。同じ重みなら日本語 (EnglishTieBreak)。
     // 英単語 + 日本語 1 音 (ins + た) より軽く、よく使う日本語の語より重い
@@ -289,10 +291,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             return count;
         }
 
-        // 日本語の語 previous が nn で打った ん で終わり、next (日本語でも英語でも) がすぐ後ろの母音から始まるか
-        private bool SplitsAfterDoubledN(LatticeEdge previous, LatticeEdge next) =>
+        // 日本語の語 previous が nn・xn で打った ん で終わり、next (日本語でも英語でも) がすぐ後ろの母音から始まるか
+        private bool SplitsAfterSpelledN(LatticeEdge previous, LatticeEdge next) =>
             previous is { English: false, Neutral: false, Kana: [.., 'ん'] } && previous.End == next.Start && next.Start < length &&
-            lowerText.AsSpan(0, next.Start).EndsWith("nn") && "aiueo".Contains(lowerText[next.Start]);
+            next.Start >= 2 && lowerText[next.Start - 1] == 'n' && lowerText[next.Start - 2] is 'n' or 'x' && "aiueo".Contains(lowerText[next.Start]);
 
         // position の英字が、次の文字と同じ子音を重ねたもの (tt の t = っ)
         private bool DoubledAt(int position) => position + 1 < length && char.IsAsciiLetter(text[position]) && lowerText[position + 1] == lowerText[position];
@@ -303,7 +305,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             var japanese = !edge.English && !edge.Neutral;
             if (japanese) CountJapaneseLinks(from, state, edge, counts);
             else if (state.Sokuon) counts[(int)LinkFeature.DanglingSokuon]++;
-            if (SplitsAfterDoubledN(from.Edge, edge)) counts[(int)LinkFeature.DoubledNBeforeVowel]++;
+            if (SplitsAfterSpelledN(from.Edge, edge)) counts[(int)LinkFeature.SpelledNBeforeVowel]++;
 
             if (edge.English) CountEnglishLinks(from, state, edge, counts);
             else if (japanese) CountSwitchesToJapanese(from, state, edge, counts);
@@ -902,8 +904,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (First && !wordOnly)
             {
                 // 1 音目は、語にならなくても読める (打っている途中の子音だけなら重み 0)
-                // x で打った小書きの母音 (だめ|xe = ぇ) は伸ばす音なので ー と同じ
-                var unknownCost = reading.Length == 0 ? 0 : reading is "ぁ" or "ぃ" or "ぅ" or "ぇ" or "ぉ" && text[start] == 'x' ? LightKanaCost : UnknownKana(reading);
+                var unknownCost = reading.Length == 0 ? 0 : reading is "ぁ" or "ぃ" or "ぅ" or "ぇ" or "ぉ" && text[start] == 'x' ? SmallVowelCost : UnknownKana(reading);
                 cost = double.IsNaN(cost) ? unknownCost : Math.Min(cost, unknownCost);
                 First = false;
             }

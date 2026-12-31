@@ -8,8 +8,8 @@
 # こっかいかいせつのちょくゆ が 国会解説の直喩 (Zenzai では 国会開設の直輸) になっていた (#2693)
 国会開設の勅諭	CLASS NOUN	READING こっかいかいせつのちょくゆ
 # 辞書追加リクエストのメモの語
-蛍石	CLASS NOUN	READING けいせき
-年周	CLASS NOUN	READING ねんしゅう
+蛍石	CLASS NOUN	READING けいせき RARE
+年周	CLASS NOUN	READING ねんしゅう RARE
 示性式	CLASS NOUN	READING しせいしき
 # Issue #3254 (3 つ以上の数の比。Mozc は レンピ・連pi にする)
 連比	CLASS NOUN	READING れんぴ

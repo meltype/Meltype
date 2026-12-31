@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Rewriting;
-
 namespace Meltype.Conversion.Utility;
 
 /// <summary>英語の短縮語だけを打って変換すると、ひらいた形を候補に足す (idk → I don't know)。</summary>

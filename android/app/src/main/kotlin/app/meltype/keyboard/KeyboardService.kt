@@ -19,6 +19,7 @@ import android.graphics.Color
 import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
+import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import android.inputmethodservice.InputMethodService
@@ -61,7 +62,7 @@ import app.meltype.keyboard.clipboard.clipboardPillThumbnailPx
 import app.meltype.keyboard.clipboard.decodeClipboardThumbnail
 import app.meltype.keyboard.core.CaretWatch
 import app.meltype.keyboard.core.CoreInputAdapter
-import app.meltype.keyboard.core.CoreMozcCallbacks
+import app.meltype.keyboard.core.CoreConversionCallback
 import app.meltype.keyboard.core.ImeFieldFacts
 import app.meltype.keyboard.core.ImeJson
 import app.meltype.keyboard.core.ImeView
@@ -104,9 +105,6 @@ import app.meltype.keyboard.view.ImeGlassSurface
 import app.meltype.keyboard.view.KeyboardTopEdgeHighlight
 import app.meltype.keyboard.view.Palette
 import app.meltype.keyboard.view.bottomPaddingPx
-import app.meltype.keyboard.mozc.MozcBackend
-import app.meltype.keyboard.mozc.MozcConverter
-import app.meltype.keyboard.mozc.MozcEngine
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -139,11 +137,14 @@ class KeyboardService : InputMethodService(), KeyListener {
         if (nativeCoreUnavailable) return null
         core?.let { return it }
         return try {
-            MeltypeCoreHost.open(coreDataDirectory(this), coreCallbacks(this)).also { core = it }
+            MeltypeCoreHost.open(coreDataDirectory(this), ensureDictionaryFile(this), coreCallbacks()).also { core = it }
         } catch (error: RuntimeException) {
             enterEmergencyMode(error)
             null
         } catch (error: LinkageError) {
+            enterEmergencyMode(error)
+            null
+        } catch (error: IOException) {
             enterEmergencyMode(error)
             null
         }
@@ -490,9 +491,13 @@ class KeyboardService : InputMethodService(), KeyListener {
         ClipboardCleanupJob.ensureScheduled(this)
         updateLatestClipboard()
         Settings(this).registerChangeListener(settingsListener)
-        // 辞書を写すので時間がかかる。開き終わるまで、Core の変換は待つ。
-        val mozc = mozc(this)
-        worker.execute { mozc.value }
+        worker.execute {
+            try {
+                ensureDictionaryFile(this)
+            } catch (error: IOException) {
+                Log.w(TAG, "meltype.dic の展開に失敗しました", error)
+            }
+        }
     }
 
     // 設定が変わったら、開いているキーボードにもすぐ効かせる。弱い参照で持たれるので、フィールドで握る。
@@ -2033,33 +2038,64 @@ class KeyboardService : InputMethodService(), KeyListener {
         private const val TAG = "KeyboardService"
 
         // The native Core keeps the first callbacks for the whole process (meltype_android_init), so they must not
-        // hold a KeyboardService: Mozc is opened once per process, and results go to the service shown now.
-        private var mozc: Lazy<MozcBackend?>? = null
-        private var callbacks: CoreMozcCallbacks? = null
+        // hold a KeyboardService: results go to the service shown now.
+        private var callbacks: CoreConversionCallback? = null
 
         /** The service whose keyboard shows the Core's conversion results. */
         @Volatile private var active: WeakReference<KeyboardService>? = null
 
-        private fun mozc(context: Context): Lazy<MozcBackend?> =
-            mozc ?: lazy { openMozc(context.applicationContext) }.also { mozc = it }
-
-        private fun coreCallbacks(context: Context): CoreMozcCallbacks =
-            callbacks ?: CoreMozcCallbacks(mozc(context)) {
+        private fun coreCallbacks(): CoreConversionCallback =
+            callbacks ?: CoreConversionCallback {
                 active?.get()?.let { service -> service.mainHandler.post(service::coreConversionFinished) }
             }.also { callbacks = it }
 
-        /**
-         * Mozc を開く。開けなければ null（変換できないまま、かなの入力だけで動き続ける）。
-         * [worker] か Core の変換のスレッドで 1 回だけ呼ばれる。
-         */
-        private fun openMozc(context: Context): MozcBackend? = try {
-            val start = System.nanoTime()
-            MozcEngine.open(context)?.let { engine ->
-                MozcConverter(engine).also { PerfLog.event("mozc-open", (System.nanoTime() - start) / 1000) }
+        /** APK アセットの meltype.dic をアプリ専用領域に展開してパスを返す。アプリ更新時は再展開する。 */
+        @Synchronized
+        private fun ensureDictionaryFile(context: Context): File {
+            val appContext = context.applicationContext ?: context
+            val dir = coreDataDirectory(context)
+            dir.mkdirs()
+            val target = File(dir, "meltype.dic")
+            val stampFile = File(dir, "meltype.dic.stamp")
+            val currentStamp = dictionaryStamp(appContext)
+            if (currentStamp != null && target.isFile && target.length() > 0L &&
+                stampFile.isFile && runCatching { stampFile.readText() }.getOrNull() == currentStamp
+            ) {
+                return target
             }
-        } catch (t: Throwable) {
-            // Avoid logging text from the user's input.
-            Log.w(TAG, "mozc: ${t.javaClass.simpleName}")
+            val temp = File(dir, "meltype.dic.tmp")
+            try {
+                appContext.assets.open("meltype.dic").use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
+            } finally {
+                if (temp.exists()) temp.delete()
+            }
+            if (currentStamp != null) {
+                runCatching { stampFile.writeText(currentStamp) }
+            } else {
+                stampFile.delete()
+            }
+            return target
+        }
+
+        private fun dictionaryStamp(context: Context): String? = try {
+            val pm = context.packageManager ?: return null
+            val name = context.packageName ?: return null
+            @Suppress("DEPRECATION")
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(name, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                pm.getPackageInfo(name, 0)
+            }
+            if (info.lastUpdateTime <= 0L) null else "${info.longVersionCode}:${info.lastUpdateTime}"
+        } catch (_: RuntimeException) {
+            null
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
             null
         }
     }

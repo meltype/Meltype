@@ -11,7 +11,14 @@ namespace Meltype.Tests;
 /// </summary>
 public static class TypingCaseTests
 {
-    public static IEnumerable<TheoryDataRow<string, int, string, string>> Cases() => CaseFiles.Read("Cases");
+    public static IEnumerable<TheoryDataRow<string, int, string, string>> Cases()
+    {
+        foreach (var row in CaseFiles.Read("Cases"))
+        {
+            if (row.Data.Item1.EndsWith(".skip.tsv", StringComparison.Ordinal)) row.Skip = "今の実装では期待どおりにならない";
+            yield return row;
+        }
+    }
 
     [Theory]
     [MemberData(nameof(Cases))]

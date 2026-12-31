@@ -69,6 +69,12 @@ Netflix	CLASS PROPER_NOUN	SPELLING netflix	READING ねっとふりっくす
 Hulu	CLASS PROPER_NOUN	SPELLING hulu
 Prime	CLASS PROPER_NOUN	SPELLING prime
 Twitch	CLASS PROPER_NOUN	SPELLING twitch	READING ついっち
+# 後ろが英語なら英字 (nicolive・nico-api)、日本語ならニコ生・ニコ動 にする。RARE でないと nico生 になる
+nico	CLASS PROPER_NOUN	SPELLING nico RARE
+# video は ゔぃでお とも読めるので、nico だけでは に個ヴィデオ になる
+nicovideo	CLASS PROPER_NOUN	SPELLING nicovideo
+# nicokarawoutau が nicoからを歌う になっていた (ニコニコ動画のカラオケ動画)
+ニコカラ	CLASS PROPER_NOUN	READING にこから
 Vimeo	CLASS PROPER_NOUN	SPELLING vimeo
 Dailymotion	CLASS PROPER_NOUN	SPELLING dailymotion
 Spotify	CLASS PROPER_NOUN	SPELLING spotify	READING すぽてぃふぁい

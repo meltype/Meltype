@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using Meltype.Engine.Detection;
 using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
@@ -9,15 +11,27 @@ namespace Meltype.Detection;
 /// <summary>
 /// 変換ボックスの中身のうち、どこを英字のまま見せるかを決める。
 ///
-/// 日本語入力中に google と打って「ごおｇぇ」になるのを防ぐのが目的。英語かどうかは区間ごとに判定するので、
-/// 「きょうは google」なら google の部分だけが英字になる。区切り方は <see cref="ReadingLattice"/>。
+/// 日本語入力中に google と打って「ごおｇぇ」になるのを防ぐのが目的。英語かどうかは語ごとに判定するので、
+/// 「きょうは google」なら google の部分だけが英字になる。区切り方は <see cref="LanguageEngine"/> が、かな漢字変換と同じ辞書から決める。
 /// </summary>
 internal sealed class CompositionDetector
 {
-    private CompositionDetector(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, IEnumerable<string> userJapaneseWords, LinkWeights weights, Action<string>? latticeTrace)
+    /// <summary>
+    /// 別案を探すとき、英語の語・n 1 つの ん 1 つの重みに足す・引く量と、選んだ区切りより重くてもよい量 (botto は bot|と より ぼっと が 2500 軽い)。
+    /// 辞書の単位で、確率が e 倍違うと 500。
+    /// </summary>
+    private const int Leaning = 4000, AlternativeMargin = 3000;
+
+    /// <summary>別案を探すとき、英語の語 1 つ・n 1 つで打った ん 1 つの重みに足す量。</summary>
+    private readonly record struct Lean(int English = 0, int LoneN = 0);
+
+    private static readonly ImmutableArray<Lean> Leans = [new(English: -Leaning), new(English: Leaning), new(LoneN: -Leaning), new(LoneN: Leaning)];
+
+    private CompositionDetector(DetectorParts parts, IEnumerable<string> userJapaneseWords, LinkWeights weights, Action<string>? latticeTrace)
     {
-        Words = new WordJudge(romaji, english, proper, userJapaneseWords);
+        Words = new WordJudge(parts.Romaji, parts.English, parts.Proper, userJapaneseWords);
         Lattice = new ReadingLattice(Words, weights) { LatticeTrace = latticeTrace };
+        Engine = new LanguageEngine(parts.Lexicon, parts.Keys);
     }
 
     /// <summary>語の判定。</summary>
@@ -26,15 +40,15 @@ internal sealed class CompositionDetector
     /// <summary>日英の区切りのラティス。</summary>
     internal ReadingLattice Lattice { get; }
 
+    /// <summary>日英の区切りとかな漢字変換のエンジン。</summary>
+    internal LanguageEngine Engine { get; }
+
     public static CompositionDetector CreateDefault(string? userDictionaryDirectory = null, Config.RomajiTable romajiTable = Config.RomajiTable.Standard) =>
         CreateDefault(userDictionaryDirectory, LinkWeights.Default, romajiTable);
 
     /// <summary>辺をつなぐ重みを変えて作る (重みを探す道具 --tune-weights が使う)。latticeTrace は <see cref="ReadingLattice.LatticeTrace"/> (--segments)。</summary>
-    internal static CompositionDetector CreateDefault(string? userDictionaryDirectory, LinkWeights weights, Config.RomajiTable romajiTable = Config.RomajiTable.Standard, Action<string>? latticeTrace = null)
-    {
-        var parts = DetectorParts.Load(userDictionaryDirectory, romajiTable);
-        return new CompositionDetector(parts.Romaji, parts.English, parts.Proper, DictionarySource.LoadUser("japanese.txt", userDictionaryDirectory), weights, latticeTrace);
-    }
+    internal static CompositionDetector CreateDefault(string? userDictionaryDirectory, LinkWeights weights, Config.RomajiTable romajiTable = Config.RomajiTable.Standard, Action<string>? latticeTrace = null) =>
+        new(DetectorParts.Load(userDictionaryDirectory, romajiTable), DictionarySource.LoadUser("japanese.txt", userDictionaryDirectory), weights, latticeTrace);
 
     public RomajiDetector Romaji => Words.Romaji;
 
@@ -43,40 +57,130 @@ internal sealed class CompositionDetector
     /// <summary>
     /// 単位列 (+ 入力途中の子音) を英語区間と日本語区間に分ける。
     /// </summary>
-    /// <param name="precedingEnglish">入力欄のキャレットの前の確定済みの文字が英語なら true、日本語なら false、分からなければ null。</param>
-    /// <param name="followingEnglish">キャレットの後ろの文字が英語なら true、日本語なら false、分からなければ null。</param>
-    /// <param name="manual">自動判定を使わない (設定 AutoDetection が OFF)。Shift で打った大文字始まりの語だけを英語にする。</param>
-    /// <param name="englishSentence">キャレットの前が英文 (空白で区切った英単語が 2 語以上続いて空白で終わる: "I want ")。
-    /// 日本語の文の中の英単語 (GitHub の) より強い英語の根拠として扱う。</param>
-    /// <param name="punctuateAfterEnglish">英単語のすぐ後ろの , . を句読点にする。false なら、英字だけの入力の , . は半角のまま。</param>
     /// <param name="reasons">渡したら、区切りを選んだ理由を足す (確定のログ用。issue #1644)。文字列にするのはログに書くときだけ。</param>
-    /// <param name="englishMentions">@ の後ろの名前を英字のまま守る (設定「@ の後ろを英語にする」)。false なら @ の後ろのローマ字も日本語と比べる。</param>
-    internal IReadOnlyList<CompositionSegment> Segment(LanguageMemory? learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish, bool? followingEnglish,
-        bool manual, bool englishSentence, bool punctuateAfterEnglish, bool englishMentions, List<Func<bool, string>>? reasons = null) =>
-        SegmentAlternatives(learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence, punctuateAfterEnglish, englishMentions, 1, reasons)[0];
+    internal IReadOnlyList<CompositionSegment> Segment(IReadOnlyList<CompositionUnit> units, string pending, SegmentConditions conditions, List<Func<bool, string>>? reasons = null) =>
+        SegmentAlternatives(units, pending, conditions, 1, reasons)[0];
 
     /// <summary>
-    /// <see cref="Segment"/> の区切りと、その別案 (軽い順に count 案まで)。先頭は <see cref="Segment"/> と同じ。
-    /// 別案は、ラティスの上位案と、打った英字をすべてローマ字として読んだ案 (botto → ぼっと)。記号の入った語は別案を出さない。
+    /// <see cref="Segment"/> の区切りと、その別案 (count 案まで)。先頭は <see cref="Segment"/> と同じ。
+    /// 別案は軽い順に、英語寄り・日本語寄りの区切りと、ん を n 1 つで打ったかで読みが変わる案 (tanni → 単に・単位)。その後ろに、
+    /// 打った英字をすべてローマ字として読んだ案 (botto → ぼっと)。記号の入った語は別案を出さない。
     /// </summary>
-    internal IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentAlternatives(LanguageMemory? learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish,
-        bool? followingEnglish, bool manual, bool englishSentence, bool punctuateAfterEnglish, bool englishMentions, int count, List<Func<bool, string>>? reasons = null)
+    internal IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentAlternatives(IReadOnlyList<CompositionUnit> units, string pending, SegmentConditions conditions, int count, List<Func<bool, string>>? reasons = null)
     {
         var prepared = Prepared.Of(units);
         var token = prepared.Raw + pending;
-        if (IsOpaqueToken(token, englishMentions))
+        if (IsOpaqueToken(token, conditions.EnglishMentions))
         {
             reasons?.Add(_ => "記号の入った語 (メールアドレス・URL・_ の入った名前など) なので英字のまま");
             return [[new CompositionSegment(true, "", token)]];
         }
-        var alternatives = Lattice.FindSpanAlternatives(prepared, learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence && precedingEnglish == true, punctuateAfterEnglish, englishMentions, 0, count, reasons);
+        var segments = new LanguageSegments(prepared, pending, Engine.Detector, conditions);
+        var chosen = Read(token, conditions);
+        var alternatives = new List<IReadOnlyList<CompositionSegment>> { segments.Of(chosen) };
+        reasons?.Add(recordText => Explain(token, conditions, recordText));
+        if (count > 1)
+        {
+            bool hasEnglish = chosen.Words.Any(w => w.Kind == SpanKind.English);
+            bool hasAmbiguousN = HasAmbiguousN(token);
+            foreach (var other in Leans
+                .Where(lean => (lean.English <= 0 || hasEnglish) && (lean.LoneN == 0 || hasAmbiguousN))
+                .Select(lean => Leaned(token, conditions, lean, chosen))
+                .Where(r => r.Dearer <= AlternativeMargin)
+                .OrderBy(r => r.Dearer)) AddNew(segments.Of(other.Reading));
+        }
         // すべてローマ字として読んだ案。入力途中の子音は含めない (日本語の区間と同じく、変換するときに足す)。
         // ローマ字として読めない英字が残る読み (google → ごおgぇ) は、日本語の案にならないので出さない
-        if (alternatives.Count < count && string.Concat(units.Select(u => u.Kana)) is var kana &&
-            !(kana + Words.Romaji.ConvertLenient(pending.ToLowerInvariant(), final: true)).Any(char.IsAsciiLetter) &&
-            new CompositionSegment(false, kana, token) is var japanese && !alternatives.Any(a => a.SequenceEqual([japanese])))
-            alternatives.Add([japanese]);
+        if (!(prepared.Kana + Words.Romaji.ConvertLenient(pending.ToLowerInvariant(), final: true)).Any(char.IsAsciiLetter))
+            AddNew([new CompositionSegment(false, prepared.Kana, token)]);
         return alternatives;
+
+        void AddNew(IReadOnlyList<CompositionSegment> found)
+        {
+            if (alternatives.Count < count && !alternatives.Any(a => a.SequenceEqual(found))) alternatives.Add(found);
+        }
+    }
+
+    /// <summary>
+    /// 英語の候補を軽くして区切り直した結果 (変換の候補に、日本語にした語の英語を含む区切り midika → midiか を出すのに使う)。
+    /// </summary>
+    internal IReadOnlyList<CompositionSegment> SegmentLeaningEnglish(LanguageMemory? learning, IReadOnlyList<CompositionUnit> units)
+    {
+        var prepared = Prepared.Of(units);
+        var conditions = new SegmentConditions { Learned = learning };
+        return new LanguageSegments(prepared, "", Engine.Detector, conditions).Of(Read(prepared.Raw, conditions, new Lean(English: -Leaning)));
+    }
+
+    /// <summary>
+    /// 打った文字のうち、後ろのかなと合わせて読まない ん の n の位置。後ろがな行・や行の語なら、ん を n 1 つで打つ人がいる
+    /// (nihonno: にほんお でなく にほんの、senyou: せにょう でなく せんよう)。
+    /// </summary>
+    /// <param name="allJapanese">英語とみなさずに、すべてローマ字として読む (F6 でかなにしたときなど)。</param>
+    internal IReadOnlyList<int> LoneNs(string raw, SegmentConditions conditions, bool allJapanese) =>
+        raw.Contains('n', StringComparison.OrdinalIgnoreCase)
+            ? [.. Read(raw, conditions, allJapanese: allJapanese).Words.Where(w => w.Kind == SpanKind.Japanese).SelectMany(w => w.LoneNs)] : [];
+
+    /// <summary>読んだ結果を決めるもの。</summary>
+    private sealed record ReadKey(string Raw, SegmentConditions Conditions, int LearnedVersion, int UserWordsVersion, Lean Lean, bool AllJapanese);
+
+    // 1 キーごとに、表示・Space の扱いなどで同じものを何度も読む。最近の分だけ持つ。
+    // 配列は書き換えずに置き換えるので、テストのように並列に読んでもよい (読み直しになるだけ)
+    private const int Kept = 32;
+    private (ReadKey Key, KeyReading Reading)[] _recent = [];
+
+    /// <summary>KeyLattice.CanBeLoneN が発火し得る並び (nn・ny) を含むか。無ければ LoneNBias を動かしても区切りは変わらない。</summary>
+    private static bool HasAmbiguousN(string raw)
+    {
+        for (int i = 0; i < raw.Length - 1; i++)
+            if (raw[i] is 'n' or 'N' && raw[i + 1] is 'n' or 'N' or 'y' or 'Y') return true;
+        return false;
+    }
+
+    private KeyReading Read(string raw, SegmentConditions conditions, Lean lean = default, bool allJapanese = false)
+    {
+        var key = new ReadKey(raw, conditions, conditions.Learned?.Version ?? -1, Engine.UserWords.Version, lean, allJapanese);
+        var recent = _recent;
+        foreach (var (known, answer) in recent)
+            if (known == key) return answer;
+        var reading = Engine.Detector.ReadWords(raw, new DetectionOptions
+        {
+            Mode = allJapanese ? DetectionMode.JapaneseOnly : conditions.Manual ? DetectionMode.JapaneseFirst : DetectionMode.Auto,
+            TextBefore = conditions.Before,
+            BeforeEnglish = conditions.BeforeEnglish,
+            AtSignVerbatim = conditions.EnglishMentions,
+            CommandPrefixVerbatim = !conditions.SlashAsDot,
+            EnglishBias = lean.English,
+            LoneNBias = lean.LoneN,
+        }, conditions.Learned);
+        _recent = [(key, reading), .. recent.Take(Kept - 1)];
+        return reading;
+    }
+
+    /// <summary>重みに lean を足して選び直した区切りと、それが選んだ区切りより重い量。</summary>
+    private (KeyReading Reading, int Dearer) Leaned(string raw, SegmentConditions conditions, Lean lean, KeyReading? chosen = null)
+    {
+        var reading = Read(raw, conditions, lean);
+        var added = lean.English * reading.Words.Count(w => w.Kind == SpanKind.English) + lean.LoneN * reading.Words.Sum(w => w.LoneNs.Count);
+        return (reading, reading.Cost - added - (chosen ?? Read(raw, conditions)).Cost);
+    }
+
+    /// <summary>選んだ区切りと次点。次点は、英語寄り・日本語寄りにしていって最初に語の言語が変わった区切りのうち、軽い方。</summary>
+    private string Explain(string text, SegmentConditions conditions, bool recordText)
+    {
+        var chosen = Read(text, conditions);
+        var languages = LanguageOf(chosen);
+        var (runner, dearer) = ((int[])[-1, 1]).Select(way => Enumerable.Range(0, 4).Select(i => Leaned(text, conditions, new Lean(English: way * Leaning << i))).FirstOrDefault(r => LanguageOf(r.Reading) != languages))
+            .Where(r => r.Reading is not null).DefaultIfEmpty().MinBy(r => r.Dearer);
+        return $"区切り {Describe(chosen)} 計 {chosen.Cost}" + (runner is null ? "、ほかの区切りなし" : $"、次点 {Describe(runner)} (差 {dearer})");
+
+        // 語ごとに 言語:打った文字=表記+重み を並べる。打った文字を出さないなら、文字の代わりに文字数を出す (JA(6)+5120)
+        string Describe(KeyReading reading) => string.Join(" ", reading.Words.Select(w =>
+        {
+            var (raw, label) = (text[w.Start..w.End], w.Kind switch { SpanKind.English or SpanKind.Verbatim => "EN", SpanKind.Japanese => "JA", _ => "--" });
+            return (recordText ? $"{label}:{raw}{(w.Surface.Length > 0 && w.Surface != raw ? "=" + w.Surface : "")}" : $"{label}({raw.Length})") + $"+{w.Cost}";
+        }));
+
+        static string LanguageOf(KeyReading reading) => string.Concat(reading.Words.Select(w => new string(w.Kind == SpanKind.English ? 'E' : w.Kind == SpanKind.Japanese ? 'J' : '-', w.End - w.Start)));
     }
 
     // Structured Latin tokens are opaque; their components are not Japanese readings.
@@ -101,15 +205,6 @@ internal sealed class CompositionDetector
     /// </summary>
     private static bool IsHexColor(string token) => token.Length is 4 or 5 or 7 or 9 && token[0] == '#' && token.Skip(1).All(char.IsAsciiHexDigit) &&
         token.Skip(1).SkipWhile(char.IsAsciiDigit).Any(char.IsAsciiDigit);
-
-    /// <summary>
-    /// 英語の候補を軽くして区切り直した結果 (変換の候補に、日本語にした語の英語を含む区切り midika → midiか を出すのに使う)。
-    /// </summary>
-    internal IReadOnlyList<CompositionSegment> SegmentLeaningEnglish(LanguageMemory? learning, IReadOnlyList<CompositionUnit> units)
-    {
-        var prepared = Prepared.Of(units);
-        return Lattice.FindSpanAlternatives(prepared, learning, units, "", null, null, false, false, true, true, ReadingLattice.LeaningEnglishBias, 1)[0];
-    }
 
     /// <summary>
     /// 記号を混ぜて書く名前・略語か (#303)。英字 1 文字ずつを . で区切った大文字を含む略語 (B.o.B、U.S.A.) と、

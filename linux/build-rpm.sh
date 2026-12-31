@@ -108,15 +108,17 @@ pkill -f %{target}/ibus-engine-meltype > /dev/null 2>&1 || :
 %files
 %dir %{target}
 %{target}/libMeltypeNative.so
+%{target}/meltype.dic
 %{target}/ibus-engine-meltype
 %{target}/meltype-settings
 %{target}/libSkiaSharp.so
 %{target}/libHarfBuzzSharp.so
 %{target}/icon.png
-%{target}/mozc
 %{target}/zenzai
 %{target}/THIRD-PARTY-NOTICES.md
 %license %{target}/LICENSE
+%license %{target}/MOZC-LICENSE.txt
+%license %{target}/MOZC-UT-NOTICE.txt
 %{_datadir}/ibus/component/meltype.xml
 %{_bindir}/meltype-settings
 %{_datadir}/applications/ibus-setup-meltype.desktop

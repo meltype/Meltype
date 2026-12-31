@@ -11,7 +11,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 # 版とハッシュは zenzai.env に 1 か所だけ書く (mac/build.sh と共通)
 $versions = @{}
-Get-Content -LiteralPath (Join-Path $PSScriptRoot 'zenzai.env') | Where-Object { $_ -match '^\s*([A-Z0-9_]+)=(.*)$' } | ForEach-Object { $versions[$Matches[1]] = $Matches[2].Trim() }
+Get-Content -LiteralPath (Join-Path $PSScriptRoot 'zenzai.env') -Encoding UTF8 | Where-Object { $_ -match '^\s*([A-Z0-9_]+)=(.*)$' } | ForEach-Object { $versions[$Matches[1]] = $Matches[2].Trim() }
 # llama.cpp (MIT License)
 $llamaBuild = $versions['LLAMA_BUILD']
 $llamaUrl = "https://github.com/ggml-org/llama.cpp/releases/download/$llamaBuild/llama-$llamaBuild-bin-win-cpu-x64.zip"
