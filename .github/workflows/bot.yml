@@ -166,9 +166,11 @@ jobs:
           "MELTYPE_DIC=$dic" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       # 最新のリリース (pre-release を除く) の zip。リリースの版は、その zip の mozc/ の Mozc で打つ (main の mozc_server とは版によってやり取りできない)。
       # /repro は Zenzai (zip の zenzai/ の llama-server とモデル) も使った結果を返す
+      # 最新リリースの zip が取れなくても main の確認は続ける (このステップの失敗は Run のステップに伝える)
       - name: Latest release
         id: release
-        if: contains(fromJSON('["repro","ca"]'), needs.parse.outputs.action)
+        if: contains(fromJSON('["repro","ca"]'), needs.parse.outputs.action) && needs.parse.outputs.versions == ''
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           ACTION: ${{ needs.parse.outputs.action }}
@@ -176,6 +178,7 @@ jobs:
           # フォークにはリリースが無いことがあるので、upstream から取る。'Meltype-*-linux.zip' は端末版の zip にも当たるので、タグから名前を作る
           $tag = gh release view --repo meltype/Meltype --json tagName --jq .tagName
           $zip = "Meltype-$($tag.TrimStart('v'))-linux.zip"
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           gh release download $tag --repo meltype/Meltype --pattern $zip --dir $env:RUNNER_TEMP
           # 1.9.1 以前の zip には meltype.dic が無く、辞書を meltype.dic に変えた後の zip には mozc/ が無い。
           # 無い名前を渡すと unzip は 11 を返し、GitHub Actions は最後のネイティブコマンドの終了コードでステップの成否を決めるので、
@@ -186,7 +189,6 @@ jobs:
           $dic = "$env:RUNNER_TEMP/Meltype-linux/meltype.dic"
           $mozc = @('mozc_server', 'meltype_mozc_helper' | ForEach-Object { "$env:RUNNER_TEMP/Meltype-linux/mozc/$_" } | Where-Object { Test-Path $_ })
           if (-not (Test-Path $dic) -and $mozc.Count -eq 0) { throw "$zip に meltype.dic も Mozc もありません" }
-          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           if (Test-Path $dic) { "dic=$dic" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8 }
           if ($mozc.Count -gt 0) { "mozc=$($mozc[0])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8 }
           if ($env:ACTION -eq 'repro') {
@@ -202,6 +204,7 @@ jobs:
           KEYS: ${{ needs.parse.outputs.keys }}
           REPROS: ${{ needs.parse.outputs.repros }}
           VERSIONS: ${{ needs.parse.outputs.versions }}
+          RELEASE_OK: ${{ steps.release.outcome }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
           RELEASE_DIC: ${{ steps.release.outputs.dic }}
           RELEASE_MOZC: ${{ steps.release.outputs.mozc }}
@@ -216,10 +219,30 @@ jobs:
           # repro と ca (Mozc があれば漢字も。ca も repro と同じく打つ。last は space)。REPROS の i 番目の結果は results/<i>/repro-<版の名前>.json
           # 打つ版は VERSIONS (/repro <SHA> の PR の前・PR・main)。無ければ main と最新のリリース。同じ commit の版は 1 度だけ打つ。
           # PR は最後に打つ (PR のビルドが失敗してもほかの版の結果を返す。PR のコードが動く前に、ほかの版を打ち終える)。
+          # 版・入力ごとに失敗を捕まえ、失敗したものは空の結果ファイルにして report に行 (失敗) を出させる。ほかの版は続ける
           # 表の並びは report (meltype-bot.ts) が VERSIONS の順に決める
+          $repros = @($env:REPROS | ConvertFrom-Json)
+          $failed = $false
+          function Set-FailedResult([string]$name) {
+            $i = 0
+            foreach ($r in $repros) {
+              New-Item -ItemType Directory -Force "results/$i" | Out-Null
+              New-Item -ItemType File -Force "results/$i/repro-$name.json" | Out-Null
+              $i++
+            }
+          }
+          # 最新リリースの zip を取れなかったときも、その版が失敗した行を出す
+          if (-not $env:VERSIONS -and $env:RELEASE_OK -ne 'success') {
+            $failed = $true
+            $releaseName = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } else { 'latest' }
+            Set-FailedResult $releaseName
+          }
           $versions = if ($env:VERSIONS) { @($env:VERSIONS | ConvertFrom-Json) } else {
-            [pscustomobject]@{ name = 'main'; sha = (git rev-parse HEAD) }
-            [pscustomobject]@{ name = $env:RELEASE_TAG; sha = (git rev-parse "$env:RELEASE_TAG^{commit}"); dic = $env:RELEASE_DIC; mozc = $env:RELEASE_MOZC }
+            $list = @([pscustomobject]@{ name = 'main'; sha = (git rev-parse HEAD) })
+            if ($env:RELEASE_OK -eq 'success') {
+              $list += [pscustomobject]@{ name = $env:RELEASE_TAG; sha = (git rev-parse "$env:RELEASE_TAG^{commit}"); dic = $env:RELEASE_DIC; mozc = $env:RELEASE_MOZC }
+            }
+            $list
           }
           $head = git rev-parse HEAD
           $mainDic = $env:MELTYPE_DIC
@@ -227,34 +250,48 @@ jobs:
           foreach ($v in @($versions | Sort-Object -Stable { $_.name -eq 'pr' })) {
             if ($done.ContainsKey($v.sha)) { continue }
             $done[$v.sha] = $true
-            $env:MELTYPE_DIC = if ($v.dic) { $v.dic } else { $mainDic }
-            $env:MELTYPE_MOZC = if ($v.mozc) { $v.mozc } else { '' }
-            $root = '.'
-            if ($v.sha -ne $head) {
-              $root = "../$($v.name)"
-              git fetch --quiet --no-tags origin $v.sha
-              git worktree add --quiet --detach $root $v.sha
-            }
-            # src/Meltype.Core.DevTools に分ける前の commit (/repro <SHA> の、古い main から分かれた PR の merge base) は、--repro が src/Meltype.Core.Tests にある
-            $devTools = if (Test-Path "$root/src/Meltype.Core.DevTools") { "$root/src/Meltype.Core.DevTools" } else { "$root/src/Meltype.Core.Tests" }
-            # native/engines.py のある版の DevTools は環境変数を読まないので、同じ変換エンジンを --engines の JSON で渡す
-            $engines = if ((Test-Path "$root/native/engines.py") -and $env:MELTYPE_MOZC) {
-              $zenzai = if ($env:MELTYPE_ZENZAI_SERVER) { @{ server = $env:MELTYPE_ZENZAI_SERVER; model = $env:MELTYPE_ZENZAI_MODEL } }
-              @{ mozc = $env:MELTYPE_MOZC; zenzai = $zenzai } | ConvertTo-Json | Out-File "$env:RUNNER_TEMP/engines-$($v.name).json" -Encoding utf8NoBOM
-              '--engines'; "$env:RUNNER_TEMP/engines-$($v.name).json"
-            }
-            $i = 0
-            foreach ($r in ($env:REPROS | ConvertFrom-Json)) {
-              $build = if ($i -gt 0) { '--no-build' }
-              New-Item -ItemType Directory -Force "results/$i" | Out-Null
-              # /learn の手順 (学習に対応する前の版は --learn を読まない。結果に learned が無いことで report が見分ける)
-              $learn = @($r.learn | Where-Object { $_ } | ForEach-Object { '--learn'; $_ })
-              # /context の前の文 (前の文に対応する前の版は --context を読まない。結果に context が無いことで report が見分ける)
-              $context = if ($r.context) { '--context'; $r.context }
-              dotnet run --project $devTools -c Release $build -- @engines --repro "$($r.keys)" "$($r.last)" @learn @context | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
-              $i++
+            try {
+              $env:MELTYPE_DIC = if ($v.dic) { $v.dic } else { $mainDic }
+              $env:MELTYPE_MOZC = if ($v.mozc) { $v.mozc } else { '' }
+              $root = '.'
+              if ($v.sha -ne $head) {
+                $root = "../$($v.name)"
+                git fetch --quiet --no-tags origin $v.sha
+                git worktree add --quiet --detach $root $v.sha
+              }
+              # src/Meltype.Core.DevTools に分ける前の commit (/repro <SHA> の、古い main から分かれた PR の merge base) は、--repro が src/Meltype.Core.Tests にある
+              $devTools = if (Test-Path "$root/src/Meltype.Core.DevTools") { "$root/src/Meltype.Core.DevTools" } else { "$root/src/Meltype.Core.Tests" }
+              # native/engines.py のある版の DevTools は環境変数を読まないので、同じ変換エンジンを --engines の JSON で渡す
+              $engines = if ((Test-Path "$root/native/engines.py") -and $env:MELTYPE_MOZC) {
+                $zenzai = if ($env:MELTYPE_ZENZAI_SERVER) { @{ server = $env:MELTYPE_ZENZAI_SERVER; model = $env:MELTYPE_ZENZAI_MODEL } }
+                @{ mozc = $env:MELTYPE_MOZC; zenzai = $zenzai } | ConvertTo-Json | Out-File "$env:RUNNER_TEMP/engines-$($v.name).json" -Encoding utf8NoBOM
+                '--engines'; "$env:RUNNER_TEMP/engines-$($v.name).json"
+              }
+              $i = 0
+              foreach ($r in $repros) {
+                $build = if ($i -gt 0) { '--no-build' }
+                $out = "results/$i/repro-$($v.name).json"
+                try {
+                  New-Item -ItemType Directory -Force "results/$i" | Out-Null
+                  # /learn の手順 (学習に対応する前の版は --learn を読まない。結果に learned が無いことで report が見分ける)
+                  $learn = @($r.learn | Where-Object { $_ } | ForEach-Object { '--learn'; $_ })
+                  # /context の前の文 (前の文に対応する前の版は --context を読まない。結果に context が無いことで report が見分ける)
+                  $context = if ($r.context) { '--context'; $r.context }
+                  dotnet run --project $devTools -c Release $build -- @engines --repro "$($r.keys)" "$($r.last)" @learn @context | Out-File $out -Encoding utf8
+                } catch {
+                  $failed = $true
+                  Write-Host "::error::$($v.name) ($($r.keys)): $_"
+                  New-Item -ItemType File -Force $out | Out-Null
+                }
+                $i++
+              }
+            } catch {
+              $failed = $true
+              Write-Host "::error::$($v.name): $_"
+              Set-FailedResult $v.name
             }
           }
+          if ($failed) { exit 1 }
       # 途中で失敗しても、できた分の結果を返す
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
