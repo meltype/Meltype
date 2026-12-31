@@ -33,13 +33,25 @@ internal sealed record UtilityInput(TypedText Text, string? Reading, bool Direct
 internal sealed record UtilityContext(
     Settings Settings,
     DateTime Now,
-    Func<string?> Clipboard,
-    Func<(string Title, string Artist)?> NowPlaying,
-    GitHubIssueTitles? GitHubTitles,
-    Func<string?> OtherTipVersion,
+    UtilitySources Sources,
     string? PrecedingText,
     UserDictionary? UserDictionary,
     string? SelectionAtStart = null);
+
+/// <summary>候補に使う、OS とネットワークの値。変換した瞬間に読む (読めなければ null)。</summary>
+internal sealed record UtilitySources
+{
+    /// <summary>クリップボードの文字。文字ではない・履歴に残さない印がある (パスワード管理ソフトなど) ときも null。</summary>
+    public Func<string?> Clipboard { get; init; } = () => null;
+
+    /// <summary>今再生している曲 (曲名・アーティスト。「なう」の候補に出す)。再生していなければ null。</summary>
+    public Func<(string Title, string Artist)?> NowPlaying { get; init; } = () => null;
+
+    /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (Ime の IImeEnvironment.OtherTipVersion。「ばーじょん」の候補に出す)。</summary>
+    public Func<string?> OtherTipVersion { get; init; } = () => null;
+
+    public Func<GitHubIssueTitles?> GitHubTitles { get; init; } = () => null;
+}
 
 internal enum UtilityPlacement
 {

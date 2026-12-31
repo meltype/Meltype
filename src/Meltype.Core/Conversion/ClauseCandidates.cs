@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Text;
+using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Engines;
 using Meltype.Libraries.Chars;
@@ -37,9 +39,28 @@ internal static class ClauseCandidates
 
     private static string? EnglishSplit(ConversionEnv env, string raw)
     {
+        if (raw.Length <= 1) return null;
+        var reading = env.Detector.ReadLeaningEnglish(env.LearnedLanguages, raw);
+        var hasEnglish = false;
+        var allEnglish = true;
+        var words = reading.Words;
+        for (var i = 0; i < words.Count; i++)
+        {
+            var word = words[i];
+            var isEnglish = word.Kind switch
+            {
+                MeltCore.Detection.SpanKind.English or MeltCore.Detection.SpanKind.Verbatim => !word.IsLaughter,
+                MeltCore.Detection.SpanKind.Japanese => raw.AsSpan(word.Start, word.End - word.Start).Equals(word.Surface, StringComparison.OrdinalIgnoreCase),
+                _ => false,
+            };
+            if (isEnglish) hasEnglish = true;
+            else allEnglish = false;
+            if (hasEnglish && !allEnglish) break;
+        }
+        if (!hasEnglish || allEnglish) return null;
         var typed = TypedText.Fragment(raw, env);
         if (typed.Pending.Length > 0) return null;
-        var segments = env.Detector.SegmentLeaningEnglish(env.LearnedLanguages, TypedMarks.Read(typed));
+        var segments = env.Detector.SegmentLeaningEnglish(env.LearnedLanguages, typed.PreparedOf(TypedMarks.Read(typed)));
         if (!segments.Any(s => s.IsEnglish) || segments.All(s => s.IsEnglish)) return null;
         return string.Concat(segments.Select(s => s.IsEnglish ? s.Raw : s.Kana));
     }
@@ -58,18 +79,36 @@ internal static class ClauseCandidates
         {
             built.Add(half);
         }
-        if (clause.Raw is { } raw && raw.Any(c => c is >= '!' and <= '~'))
+        if (clause.Raw is { } raw && HasAsciiSymbol(raw))
         {
             // 英語を含む区切り (midika → 身近 の候補に midiか)
-            if (raw.All(char.IsAsciiLetter) && EnglishSplit(env, raw) is { } split && !built.Contains(split)) built.Add(split);
+            if (IsAsciiLetters(raw) && EnglishSplit(env, raw) is { } split && !built.Contains(split)) built.Add(split);
             // /// で打った … を中点に戻した形 (それで・・・)
             if (built.Count > 0 && KeyReader.SlashesAsDots(built[0], raw) is { } dots && !built.Contains(dots)) built.Add(dots);
-            foreach (var candidate in new[] { raw, TextChars.ToFullWidth(raw) })
-            {
-                if (!built.Contains(candidate)) built.Add(candidate);
-            }
+            if (!built.Contains(raw)) built.Add(raw);
+            if (TextChars.ToFullWidth(raw) is var full && !built.Contains(full)) built.Add(full);
         }
         return clause with { Built = built };
+    }
+
+    /// <summary>raw に打ったままの記号 (半角の !〜~) があるか。</summary>
+    private static bool HasAsciiSymbol(string raw)
+    {
+        for (var i = 0; i < raw.Length; i++)
+        {
+            if (raw[i] is >= '!' and <= '~') return true;
+        }
+        return false;
+    }
+
+    /// <summary>raw が英字だけか。</summary>
+    private static bool IsAsciiLetters(string raw)
+    {
+        for (var i = 0; i < raw.Length; i++)
+        {
+            if (!char.IsAsciiLetter(raw[i])) return false;
+        }
+        return true;
     }
 
     private static Clause AddOldKana(Clause clause)
@@ -94,7 +133,14 @@ internal static class ClauseCandidates
     {
         if (clause.Engine is not { } engine) return clause;
         var chosen = clause.Built;
-        return clause with { Built = [.. chosen, .. JapaneseCandidates(env, clause.Reading, engine, null, ConversionUse.Standalone).Where(c => !chosen.Contains(c))] };
+        var added = JapaneseCandidates(env, clause.Reading, engine, null, ConversionUse.Standalone);
+        var built = new List<string>(chosen.Count + added.Count);
+        built.AddRange(chosen);
+        for (var i = 0; i < added.Count; i++)
+        {
+            if (!chosen.Contains(added[i])) built.Add(added[i]);
+        }
+        return clause with { Built = built };
     }
 
     internal static List<string> JapaneseCandidates(ConversionEnv env, string reading, string? inContext, string? before, ConversionUse use)
@@ -109,26 +155,77 @@ internal static class ClauseCandidates
     {
         var katakana = KanaChars.ToKatakana(reading);
         return DistinctShown(env, reading, english: false, [inContext, .. env.Sources.UserDictionary?.Lookup(reading) ?? [], standalone, .. env.Sources.Candidates?.LookupWords(reading) ?? [],
-            reading, katakana, KanaChars.ToHalfWidthKatakana(katakana), .. EmojiBlock(env, reading)]);
+            reading, katakana, KanaChars.ToHalfWidthKatakana(katakana),
+            // 英語の綴り (でぷろい → deploy) は、日本語の候補の順を変えないように後ろに出す
+            .. env.Sources.Candidates?.EnglishSpellings(katakana) ?? [], .. EmojiBlock(env, reading)]);
     }
 
     /// <summary>「，．」の設定では、打った 、 の候補と、変換エンジンが返す ， の候補が、入力欄で同じ ， になる。</summary>
     private static List<string> DistinctShown(ConversionEnv env, string reading, bool english, IEnumerable<string?> candidates)
     {
+        var style = env.Settings.Punctuation;
         var shown = new HashSet<string>(StringComparer.Ordinal);
-        return [.. candidates.OfType<string>().Where(c => c.Length > 0 && shown.Add(NotationRules.Write(english ? ComposedText.English(c) : ComposedText.Converted(reading, c), env.Settings.Punctuation)))];
+        var result = new List<string>();
+        foreach (var c in candidates)
+        {
+            if (string.IsNullOrEmpty(c)) continue;
+            // 候補の文字列自体は保持し、表示後の文字列で重複だけを除く (選択・学習は元の候補を比べる)
+            if (shown.Add(Shown(reading, c, english, style))) result.Add(c);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 候補 1 語の、入力欄に書く文字。候補は 1 語なので、区間 (<see cref="ComposedText"/>) を作らずに
+    /// <see cref="NotationRules.Write"/> と同じ文字にする: 読みのままの候補の打った 、。 だけが、設定の句読点になる。
+    /// </summary>
+    private static string Shown(string reading, string candidate, bool english, PunctuationStyle punctuation)
+    {
+        if (english || candidate != reading)
+        {
+            _ = Punctuation.Marks(punctuation);
+            return candidate;
+        }
+        return Punctuation.Rewrite(candidate, punctuation);
     }
 
     /// <summary>いちばんよく使う絵文字を一覧の最後に置き、変換してすぐ ↑ を押すと選べるようにする (えがお → 😊: issue #133)。</summary>
-    private static IEnumerable<string> EmojiBlock(ConversionEnv env, string reading) =>
-        (env.Sources.Candidates?.LookupEmoji(reading) ?? []).Reverse();
+    private static List<string> EmojiBlock(ConversionEnv env, string reading)
+    {
+        if (env.Sources.Candidates?.LookupEmoji(reading) is not { Count: > 0 } emoji) return [];
+        // いちばんよく使う絵文字が最初なので、逆順にして最後に置く
+        var reversed = new List<string>(emoji.Count);
+        for (var i = emoji.Count - 1; i >= 0; i--) reversed.Add(emoji[i]);
+        return reversed;
+    }
 
     private static Clause MoveEmojiLast(ConversionEnv env, Clause clause)
     {
         // 変換エンジンが最初の候補に絵文字を返すことがある。今選んでいる候補なので動かさない
-        var block = EmojiBlock(env, clause.Reading).Where(e => clause.Built.Skip(1).Contains(e)).ToList();
+        var emoji = EmojiBlock(env, clause.Reading);
+        var block = new List<string>();
+        for (var i = 0; i < emoji.Count; i++)
+        {
+            if (ContainsFrom(clause.Built, 1, emoji[i])) block.Add(emoji[i]);
+        }
         if (block.Count == 0) return clause;
-        return clause with { Built = [.. clause.Built.Where(c => !block.Contains(c)), .. block] };
+        var built = new List<string>(clause.Built.Count);
+        for (var i = 0; i < clause.Built.Count; i++)
+        {
+            if (!block.Contains(clause.Built[i])) built.Add(clause.Built[i]);
+        }
+        built.AddRange(block);
+        return clause with { Built = built };
+    }
+
+    /// <summary>texts の from 番目から text があるか。</summary>
+    private static bool ContainsFrom(IReadOnlyList<string> texts, int from, string text)
+    {
+        for (var i = from; i < texts.Count; i++)
+        {
+            if (texts[i] == text) return true;
+        }
+        return false;
     }
 
     /// <param name="shown">入力中に見せる形 (<see cref="TypedEnglish"/>)</param>
@@ -147,8 +244,17 @@ internal static class ClauseCandidates
         return source is null ? null : TextComposer.Form(mode, source);
     }
 
-    public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate) =>
-        candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None);
+    public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate)
+    {
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var other = candidates[i];
+            if (ReferenceEquals(candidate, other)) continue;
+            var note = WidthAgainst(candidate, other);
+            if (note != CandidateNote.None) return note;
+        }
+        return CandidateNote.None;
+    }
 
     private static CandidateNote WidthAgainst(string candidate, string other)
     {
@@ -165,13 +271,32 @@ internal static class ClauseCandidates
     }
 
     /// <summary>かなの候補には半角カタカナの候補が必ずあるので、かな (ア → ｱ) を半角にすると、注記がすべての候補に付く。</summary>
-    private static char HalfWidth(char c) =>
-        "。、・「」".IndexOf(c) is >= 0 and var i ? "｡､･｢｣"[i] : TextChars.ToHalfWidth(c.ToString())[0];
+    internal static char HalfWidth(char c) => c switch
+    {
+        '。' => '｡',
+        '、' => '､',
+        '・' => '･',
+        '「' => '｢',
+        '」' => '｣',
+        >= '！' and <= '～' => (char)(c - 0xFEE0),
+        '　' => ' ',
+        _ => c,
+    };
 
     internal static string? RomajiReading(ConversionEnv env, string raw)
     {
         // 大文字だけで打った語は、最後の n を ん と読む (TEN → てん: issue #833)。英文の中の pen を日本語にしないように、小文字の語の最後の n は ん と読まない
-        return env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant(), final: raw.All(char.IsAsciiLetterUpper)) is { IsValid: true, Partial: "", Kana: { Length: > 0 } kana } ? kana : null;
+        return env.Detector.Romaji.TryConvertFragment(raw, final: IsUpperOnly(raw), out var kana) && kana.Length > 0 ? kana : null;
+    }
+
+    /// <summary>raw が大文字の英字だけか。</summary>
+    private static bool IsUpperOnly(string raw)
+    {
+        for (var i = 0; i < raw.Length; i++)
+        {
+            if (!char.IsAsciiLetterUpper(raw[i])) return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -180,7 +305,17 @@ internal static class ClauseCandidates
     /// 大文字だけで打った語 (TEN) の kana は英字のままなので、語だけで読む。
     /// </summary>
     internal static string? EnglishReading(ConversionEnv env, string raw, string? kana) =>
-        kana is { Length: > 0 } && kana.All(KanaChars.IsKana) ? kana : RomajiReading(env, raw);
+        kana is { Length: > 0 } && IsKanaOnly(kana) ? kana : RomajiReading(env, raw);
+
+    /// <summary>text がかなだけか。</summary>
+    private static bool IsKanaOnly(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!KanaChars.IsKana(text[i])) return false;
+        }
+        return true;
+    }
 
     internal static List<string> Distinct(params string?[] candidates)
     {
@@ -197,8 +332,21 @@ internal static class ClauseCandidates
         var kana = IndexOf(candidates, reading);
         // 読みより後ろに回した辞書の語 (記号の 、 など) は数えない
         var limit = kana < 0 ? candidates.Count : kana;
-        var words = (env.Sources.UserDictionary?.Lookup(reading) ?? []).Concat(env.Sources.Candidates?.LookupWords(reading) ?? []);
-        return Math.Max(0, words.Select(word => IndexOf(candidates, word)).Where(index => index < limit).DefaultIfEmpty(-1).Max());
+        return Math.Max(0, Math.Max(LastIndexOf(candidates, env.Sources.UserDictionary?.Lookup(reading), limit),
+            LastIndexOf(candidates, env.Sources.Candidates?.LookupWords(reading), limit)));
+    }
+
+    /// <summary>words のうち candidates にある位置で、limit より前の最も後ろの位置。無ければ -1。</summary>
+    private static int LastIndexOf(IReadOnlyList<string> candidates, IReadOnlyList<string>? words, int limit)
+    {
+        if (words is null) return -1;
+        var last = -1;
+        for (var i = 0; i < words.Count; i++)
+        {
+            var index = IndexOf(candidates, words[i]);
+            if (index < limit && index > last) last = index;
+        }
+        return last;
     }
 
     internal static IReadOnlyList<string> WithEngineCandidates(ConversionEnv env, Clause clause, IReadOnlyList<string> candidates)
@@ -211,12 +359,25 @@ internal static class ClauseCandidates
             : new[] { DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1, clause.Engine is { } answer ? IndexOf(candidates, answer) : -1 }.Max();
         if (anchor < 0) return candidates;
         var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.WaitsForAnswers));
-        return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
+        // 変換エンジンの答えは、控えた位置 (anchor) の後ろに入れる
+        var merged = new List<string?>(candidates.Count + engine.Count);
+        for (var i = 0; i <= anchor && i < candidates.Count; i++) merged.Add(candidates[i]);
+        for (var i = 0; i < engine.Count; i++) merged.Add(NormalizeHalfWidth(engine[i], reading));
+        for (var i = anchor + 1; i < candidates.Count; i++) merged.Add(candidates[i]);
+        return DistinctShown(env, clause.Reading, clause.IsEnglish, merged);
     }
 
     /// <summary>をとる → を取る・を撮る</summary>
-    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<ConversionClause>? answer) =>
-        answer is [.., { Candidates: { } last }] ? [.. last.Select(c => string.Concat(answer.SkipLast(1).Select(s => s.Text)) + c)] : [];
+    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<ConversionClause>? answer)
+    {
+        if (answer is not [.., { Candidates: { } last }]) return [];
+        var head = new StringBuilder();
+        for (var i = 0; i < answer.Count - 1; i++) head.Append(answer[i].Text);
+        var prefix = head.ToString();
+        var candidates = new string[last.Count];
+        for (var i = 0; i < candidates.Length; i++) candidates[i] = prefix + last[i];
+        return candidates;
+    }
 
     private static int IndexOf(IReadOnlyList<string> candidates, string text)
     {

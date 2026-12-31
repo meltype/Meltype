@@ -10,7 +10,7 @@
 | フォルダー | 中身 |
 |---|---|
 | `src/Meltype.Core/` | 入力の判断を受け持つ部分 (Windows・Mac・Linux・TTY・Android 共通)。英語 / 日本語の判定・ローマ字・変換ボックスの中身・辞書・学習・設定 |
-| `src/Meltype.Engine/` | かな漢字変換と日英判定のエンジン (`meltype.dic` を読む) |
+| `src/MeltCore/` | かな漢字変換と日英判定のエンジン (`meltype.dic` を読む) |
 | `src/Meltype.Base/` | Meltype.Core と変換エンジンの両方が使う部品 (変換エンジンとの契約・文字の判定・ログ) |
 | `src/Meltype.Windows/` | Windows 版 (キーボードフック・変換ボックスの画面・IMM32 / TSF・UI Automation・トレイ) |
 | `src/Meltype.Core.CApi/` | Mac・Linux・TTY・Android 版から呼ぶ C の関数 (Meltype.Core を NativeAOT で dylib・so にする) |
@@ -112,7 +112,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語�
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
-テストと、打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`) は、`Meltype.Engine` が読み込む辞書 (`MELTYPE_DIC` または同梱の `meltype.dic`) で漢字に変換します。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
+テストと、打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`) は、`MeltCore` が読み込む辞書 (`MELTYPE_DIC` または同梱の `meltype.dic`) で漢字に変換します。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
 
 - `meltype.dic`: Mozc 辞書データ・Mozc-UT 辞書・`dictionaries/` から `dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary ...` で生成します
 - Zenzai: 環境変数 `MELTYPE_ZENZAI_SERVER`・`MELTYPE_ZENZAI_MODEL` があるとき、`--repro`・`--jht` は Zenzai も使った結果を `zenzai` に出します
@@ -149,7 +149,7 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/cu
 node bots/github/pr-checks.ts compare "$tmp/base.json" "$tmp/current.json" "$tmp/changes.tsv"
 ```
 
-`Meltype.Engine` で変換した結果は、`Meltype.Core.Tests` の `ConversionCaseTests` が確かめます ([src/Meltype.Core.Tests/AGENTS.md](../../src/Meltype.Core.Tests/AGENTS.md))。
+`MeltCore` で変換した結果は、`Meltype.Core.Tests` の `ConversionCaseTests` が確かめます ([src/Meltype.Core.Tests/AGENTS.md](../../src/Meltype.Core.Tests/AGENTS.md))。
 
 ### 品質テスト
 
@@ -233,11 +233,11 @@ flowchart TD
     host --> composition["CompositionController"]
     composition --> detection["日英判定 / ローマ字"]
     composition --> engine["EngineConverter"]
-    engine --> dic["Meltype.Engine (meltype.dic)"]
+    engine --> dic["MeltCore (meltype.dic)"]
     engine --> zenzai["Zenzai"]
 ```
 
-デスクトップ・TTY・Android のどれも、同じプロセス内で `Meltype.Engine` が `meltype.dic` を使って変換します。デスクトップ・TTY は Zenzai の llama-server を別プロセスで動かします (Android は Zenzai を同梱しません)。辞書・学習・エンジンの組み立ては [MeltypeRuntime](../../src/Meltype.Core/Ime/MeltypeRuntime.cs) が受け持ちます。
+デスクトップ・TTY・Android のどれも、同じプロセス内で `MeltCore` が `meltype.dic` を使って変換します。デスクトップ・TTY は Zenzai の llama-server を別プロセスで動かします (Android は Zenzai を同梱しません)。辞書・学習・エンジンの組み立ては [MeltypeRuntime](../../src/Meltype.Core/Ime/MeltypeRuntime.cs) が受け持ちます。
 
 ### Meltype キーボード
 

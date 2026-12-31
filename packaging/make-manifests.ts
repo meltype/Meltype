@@ -83,6 +83,7 @@ PackageVersion: ${version}
 PackageLocale: ja-JP
 Publisher: Yukishiro
 PublisherUrl: https://github.com/yksr-melt
+PrivacyUrl: ${repo}#プライバシー
 PackageName: Meltype
 PackageUrl: ${repo}
 License: GPL-3.0-or-later

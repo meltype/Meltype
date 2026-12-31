@@ -2,7 +2,7 @@
 shiainigosennenharau	試合に5000円払う
 shiainochikettohagosennen	試合のチケットは5000円
 zenshoushitegosennenmoratta	全勝して5000円もらった
-# V2 エンジンの共起・単語重み (weights.txt.br: 曲↔転調/拍子/聴, n並行) および辞書コスト差 (互選<五戦, 和音<WAON) で Mozc と異なる
+# MeltCore の共起・単語重み (weights.txt.br: 曲↔転調/拍子/聴, n並行) および辞書コスト差 (互選<五戦, 和音<WAON) で Mozc と異なる
 tenchounosukinakyoku	店長の好きな曲
 kyokunohyoushi	曲の表紙
 yuubinnkyokudekiitakyoku	郵便局で聞いた曲

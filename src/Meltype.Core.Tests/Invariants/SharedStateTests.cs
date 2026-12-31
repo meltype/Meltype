@@ -81,7 +81,7 @@ public static class SharedStateTests
                     return;
             }
             // 割り当てた辞書のファイル (ポインターで読む)。作った後は読むだけ
-            if (value is Engine.Lexicon.SystemDictionary) return;
+            if (value is MeltCore.Lexicon.SystemDictionary) return;
             if (Ours(type) && value is not System.Text.Json.Serialization.JsonSerializerContext)
             {
                 for (var t = type; t is not null && Ours(t); t = t.BaseType)

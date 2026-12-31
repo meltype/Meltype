@@ -35,7 +35,7 @@ on:
       - '.github/actions/linux-zenzai/**'
       - 'src/Meltype.Base/**'
       - 'src/Meltype.Core/**'
-      - 'src/Meltype.Engine/**'
+      - 'src/MeltCore/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
       - 'package.json'

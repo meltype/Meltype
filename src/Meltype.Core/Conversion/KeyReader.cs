@@ -29,6 +29,43 @@ internal sealed class TextReading(CompositionTextState state)
     public DisplayMode Mode => State.Mode;
     public bool SlashAtStart => State.Options.SlashAtStart;
 
+    // 読み終えたら作る。打った文字と入力途中の子音は、打っている間 (表示・文節・変換) に何度も読むので、
+    // 読み終えたら (書き換えないので) 作った文字を残す
+    private bool _frozen;
+    private string? _pending;
+    private string? _raw;
+    private Prepared? _prepared;
+
+    internal bool IsFrozen => _frozen;
+
+    /// <summary>読み終えたら呼ぶ。以後は <see cref="Pending"/> も <see cref="Units"/> も書き換えない。</summary>
+    internal void Freeze() => _frozen = true;
+
+    /// <summary>入力途中の子音。読み終えた読みなら、作った文字を返す。</summary>
+    internal string PendingString() => _frozen ? _pending ??= Pending.ToString() : Pending.ToString();
+
+    /// <summary>読みの英字 (単位の打った文字 + 入力途中の子音)。読み終えた読みなら、作った文字を返す。</summary>
+    internal string RawString() => _frozen ? _raw ??= BuildRaw() : BuildRaw();
+
+    /// <summary>単位の連結と位置。読み終えた読みなら、作った値を残す。</summary>
+    internal Prepared PreparedUnits() => _frozen ? _prepared ??= Prepared.Of(Units) : Prepared.Of(Units);
+
+    private string BuildRaw()
+    {
+        var length = Pending.Length;
+        foreach (var unit in Units) length += unit.Raw.Length;
+        return string.Create(length, this, static (chars, reading) =>
+        {
+            var at = 0;
+            foreach (var unit in reading.Units)
+            {
+                unit.Raw.CopyTo(chars[at..]);
+                at += unit.Raw.Length;
+            }
+            reading.Pending.CopyTo(0, chars[at..], reading.Pending.Length);
+        });
+    }
+
     public TextReading Clone(CompositionTextState state)
     {
         var copy = new TextReading(state) { SettledUnits = SettledUnits, KeptUnits = KeptUnits };
@@ -76,8 +113,8 @@ internal static class KeyReader
     private static bool ReadEllipsis(TextReading state)
     {
         // … になった / の続きの / は、同じ … に足す (4〜6 個で ……、7〜9 個で ………: 3 個ごとに … を 1 つ増やす。issue #495)
-        if (state.Pending.Length == 0 && state.Units.Count >= 1 && state.Units[^1] is { Kana: [.., '…'] } ellipsis && ellipsis.Raw.Length >= 3 && ellipsis.Raw.All(x => x == '/') &&
-            ellipsis.Kana.All(x => x == '…'))
+        if (state.Pending.Length == 0 && state.Units.Count >= 1 && state.Units[^1] is { Kana: [.., '…'] } ellipsis && ellipsis.Raw.Length >= 3 &&
+            AllSame(ellipsis.Raw, '/') && AllSame(ellipsis.Kana, '…'))
         {
             var raw = ellipsis.Raw + "/";
             state.Units[^1] = new CompositionUnit(new string('…', (raw.Length + 2) / 3), raw);
@@ -287,7 +324,7 @@ internal static class KeyReader
     private static int KeepLaughterAt(TextReading state, TextEnv env, int end, bool withPending)
     {
         var pending = withPending ? state.Pending.ToString() : "";
-        if (!pending.All(c => c is 'w' or 'W')) return end;
+        for (var i = 0; i < pending.Length; i++) if (pending[i] is not ('w' or 'W')) return end;
         var start = end;
         while (start > state.SettledUnits && state.Units[start - 1].Raw is [var c] && c is 'w' or 'W' && state.Units[start - 1].Kana is "っ" or "w" or "W") start--;
         var count = end - start + pending.Length;
@@ -313,7 +350,22 @@ internal static class KeyReader
     /// <summary>
     /// 英字を打って、英字かかなを見せている単位か。英字から作った記号 (zl → →) は含めない (英字の並びに入れると、単位・笑いの判定に混ざる)。
     /// </summary>
-    private static bool IsLetters(CompositionUnit unit) => unit.Raw.Length > 0 && unit.Raw.All(char.IsAsciiLetter) && unit.Kana.All(char.IsLetter);
+    private static bool IsLetters(CompositionUnit unit)
+    {
+        var raw = unit.Raw;
+        if (raw.Length == 0) return false;
+        for (var i = 0; i < raw.Length; i++) if (!char.IsAsciiLetter(raw[i])) return false;
+        var kana = unit.Kana;
+        for (var i = 0; i < kana.Length; i++) if (!char.IsLetter(kana[i])) return false;
+        return true;
+    }
+
+    /// <summary>text の文字がすべて c か。</summary>
+    private static bool AllSame(string text, char c)
+    {
+        for (var i = 0; i < text.Length; i++) if (text[i] != c) return false;
+        return true;
+    }
 
     /// <summary>
     /// 数字のすぐ後ろの単位 (10mm、5min、3mol)。ローマ字として読める綴りでも英字のままにする

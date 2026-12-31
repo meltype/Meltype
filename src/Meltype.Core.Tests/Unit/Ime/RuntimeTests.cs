@@ -31,7 +31,7 @@ public static class RuntimeTests
         // Mac・Linux には Windows のジョブオブジェクトが無いので、終了するとき (meltype_shutdown) に解放して llama-server を終わらせる
         if (OperatingSystem.IsWindows() || !File.Exists("/bin/sh")) return;
         using var app = new TempDirectory();
-        var server = app.Write(Path.Combine("zenzai", "llama-server"), "#!/bin/sh\nexec sleep 120\n");
+        var server = app.Write(Path.Combine("zenzai", "llama-server"), "#!/bin/sh\nif [ \"$1\" = --list-devices ]; then exit; fi\nexec sleep 120\n");
         File.SetUnixFileMode(server, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         app.Write(Path.Combine("zenzai", "model.gguf"), "");
         using var directory = new TempDirectory();

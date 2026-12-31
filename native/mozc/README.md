@@ -1,6 +1,6 @@
 # Mozc / Mozc-UT 辞書データ
 
-Meltype は [Mozc](https://github.com/google/mozc) (BSD-3-Clause) の辞書データ (`src/data/dictionary_oss`) と Mozc-UT の辞書 (`UT_DICTIONARIES`)、および `dictionaries/` を元に、`Meltype.Engine` 用の単一辞書 `meltype.dic` を生成して同梱します (`dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary ...`)。
+Meltype は [Mozc](https://github.com/google/mozc) (BSD-3-Clause) の辞書データ (`src/data/dictionary_oss`) と Mozc-UT の辞書 (`UT_DICTIONARIES`)、および `dictionaries/` を元に、`MeltCore` 用の単一辞書 `meltype.dic` を生成して同梱します (`dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary ...`)。
 
 | ファイル | 中身 |
 | --- | --- |

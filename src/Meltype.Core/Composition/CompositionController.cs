@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text;
+using System.Collections.Immutable;
 using Meltype.Conversion;
 using Meltype.Input;
 using Meltype.Notation;
@@ -60,22 +61,18 @@ internal static class CompositionController
     /// 入力中は、選択を動かすだけ (<see cref="CandidateAction.Highlight"/>) なら何もせず、選んだら確定する。
     /// </summary>
     public static SessionResult Candidate(CompositionState state, CompositionEnv env, int index, CandidateAction action) =>
-        state.Scene.Match(new CompositionScene.Cases<SessionResult>
+        state.Scene switch
         {
-            Idle = _ => CompositionOutput.Result(env, consumed: true),
-            Typing = typing => action.Match(new CandidateAction.Cases<SessionResult>
+            CompositionScene.Idle => CompositionOutput.Result(env, consumed: true),
+            CompositionScene.Typing typing => action switch
             {
-                Highlight = _ => CompositionOutput.Result(env, consumed: true),
-                Choose = _ => CommitTypingListItem(state, env, typing.Input, index),
-                ChooseAndCommit = _ => CommitTypingListItem(state, env, typing.Input, index),
-            }),
-            Converting = converting => SelectCandidate(state, env, converting, index, action.Match(new CandidateAction.Cases<bool>
-            {
-                Highlight = _ => false,
-                Choose = _ => false,
-                ChooseAndCommit = _ => true,
-            })),
-        });
+                CandidateAction.Highlight => CompositionOutput.Result(env, consumed: true),
+                CandidateAction.Choose or CandidateAction.ChooseAndCommit => CommitTypingListItem(state, env, typing.Input, index),
+                _ => throw new InvalidOperationException(),
+            },
+            CompositionScene.Converting converting => SelectCandidate(state, env, converting, index, action is CandidateAction.ChooseAndCommit),
+            _ => throw new InvalidOperationException(),
+        };
 
     /// <summary>変換中の文節の候補を番号で選ぶ。commitThroughClause なら、選んだ文節までを同じ出来事で確定する。</summary>
     private static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, CompositionScene.Converting converting, int index, bool commitThroughClause)
@@ -178,6 +175,10 @@ internal static class CompositionController
     internal static void CancelPending(CompositionState state) => CompositionLifecycle.CancelPending(state);
 
     /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー。入力していなければ空。ほかの Ctrl のキーは、確定してアプリへ送る。</summary>
-    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) =>
-        state.Scene is CompositionScene.WithInput scene ? [.. env.Keymap.ControlKeys(scene is CompositionScene.Converting).Distinct().Order()] : [];
+    internal static ImmutableArray<int> ComposingControlKeys(CompositionState state, Keymap keymap) => state.Scene switch
+    {
+        CompositionScene.Converting => keymap.ConvertingControlKeys,
+        CompositionScene.Typing => keymap.TypingControlKeys,
+        _ => [],
+    };
 }

@@ -11,7 +11,7 @@ namespace Meltype.Conversion;
 /// </summary>
 internal static class SigilWord
 {
-    /// <summary>名前の前に付ける記号。englishMentions (設定「@ の後ろを英語にする」) が OFF なら @ は普通の文字。</summary>
+    /// <summary>名前の前に付ける記号。englishMentions (設定「@ の後ろを英語にする」。コードの入力欄では常に true) が false なら @ は普通の文字。</summary>
     public static bool IsSigil(char c, bool englishMentions) => c is '/' or '$' || c == '@' && englishMentions;
 
     /// <summary>名前に使う文字: 空白以外の半角の英数字・記号 (review、skill-name、src/app.ts、plugin:cmd)。</summary>
