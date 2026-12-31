@@ -63,7 +63,7 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 
 数語の追加は、Issue の「[変換・判定の間違い](https://github.com/meltype/Meltype/issues/new?template=2-misdetection.yml)」でお送りください。
 
-分野ごとの辞書は、次の 3 段階で作ります。1 つの段階だけの参加もできます。特に 1・2 の Issue を歓迎します (「[改善・機能の提案](https://github.com/meltype/Meltype/issues/new?template=4-idea.yml)」でお送りください)。
+分野ごとの辞書は、次の 3 段階で作ります。1 つの段階だけの参加もできます。特に 1・2 の Issue を歓迎します (「[分野の辞書の提案・調査](https://github.com/meltype/Meltype/issues/new?template=3-field-dictionary.yml)」でお送りください)。
 
 1. **欲しい分野の提案** (Issue)
 2. **分野の調査** (Issue): 分野に含める範囲、単語を集める元の資料とそのライセンス、分野で使う単語を調べます。単語は、次のものも含めて、できるだけ網羅してください。
