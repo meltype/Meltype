@@ -50,6 +50,7 @@ internal static class ImeStates
         return new ImeCapture
         {
             PrintableAscii = !direct,
+            LayoutKeys = japanese ? KeyLayer.WindowsScans(KeyLayout.Of(settings.InputLayout)) : [],
             Shortcuts = keys.Distinct().ToList(),
             CtrlKeysWhileComposing = composingControlKeys.Select(key => new ImeShortcut(key, (int)ShortcutModifiers.Control)).ToList(),
             AltKeys = settings.AltKeysSwitchKeyboard,

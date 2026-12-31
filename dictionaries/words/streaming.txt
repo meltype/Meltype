@@ -9,3 +9,5 @@
 ぶいすぽ	CLASS PROPER_NOUN	READING ぶいすぽ
 # Discord の変換レポートで不足していた語
 すこん部	CLASS NOUN	READING すこんぶ
+# Issue #469 (VTuber グループ)
+holoX	CLASS PROPER_NOUN	SPELLING holox

@@ -18,7 +18,7 @@ mod key;
 mod messages;
 mod server;
 
-pub use key::Phase;
+pub use crate::keys::Phase;
 
 use commit::Trigger;
 use focus::Selection;
@@ -229,11 +229,13 @@ pub struct Ime {
     setting_open: Cell<bool>,
     /// 応答の開閉を、編集セッションを終えてからコンパートメントに入れる
     pending_open: Cell<Option<bool>>,
-    /// 押下を受け取り、解放の通知をまだ受け取っていないキー。解放もアプリに渡さない。
-    eaten: RefCell<[bool; 256]>,
+    /// 押下の通知を受け、解放の通知をまだ受けていないキー (受け取った押下・本体に送った押下)
+    down: RefCell<keys::DownKeys>,
     passed: Cell<Option<Passed>>,
     /// OnTestKeyDown で素通しにしたキー (アプリによっては、このあと OnKeyDown も呼ぶ)
     pass_through: Cell<Option<(u8, Instant)>>,
+    /// OnTestKeyUp で素通しにした、送り直したキーの解放 (アプリによっては、このあと OnKeyUp も呼ぶ)
+    pass_through_up: Cell<Option<(u8, Instant)>>,
     probe: RefCell<Option<Probe>>,
     /// フォーカスが入った入力欄の状態を、まだ Meltype.exe から受け取っていない (最初の打鍵の前に受け取る)
     stale_state: Cell<bool>,
@@ -341,9 +343,10 @@ impl Ime {
                 own_edit: Cell::new(false),
                 setting_open: Cell::new(false),
                 pending_open: Cell::new(None),
-                eaten: RefCell::new([false; 256]),
+                down: RefCell::new(keys::DownKeys::default()),
                 passed: Cell::new(None),
                 pass_through: Cell::new(None),
+                pass_through_up: Cell::new(None),
                 probe: RefCell::new(None),
                 stale_state: Cell::new(false),
                 reinjector: RefCell::new(Reinjector::default()),

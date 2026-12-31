@@ -9,7 +9,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -198,6 +198,8 @@ internal static class TypingHarness
         private bool _stale = true;
         // 押しているキー (自動の繰り返しを見分ける)
         private readonly HashSet<int> _held = [];
+        // 押下を本体に送ったキー (離したら解放も送る)
+        private readonly HashSet<int> _sent = [];
         public FakeHost Host { get; } = new();
 
         /// <summary>入力欄のアプリの設定。下の設定のプロパティはこれを読み書きする。</summary>
@@ -208,7 +210,7 @@ internal static class TypingHarness
 
         private bool _shiftHeld;
 
-        public RomajiLayout RomajiLayout { get => Settings.RomajiLayout; set => Settings.RomajiLayout = value; }
+        public InputLayout Layout { get => Settings.InputLayout; set => Settings.InputLayout = value; }
         public bool ZSymbols { get => Settings.ZSymbols; set => Settings.ZSymbols = value; }
         public bool NumberKeysSelectCandidates { get => Settings.NumberKeysSelectCandidates; set => Settings.NumberKeysSelectCandidates = value; }
         public bool SpaceAroundEnglish { get => Settings.SpaceAroundEnglish; set => Settings.SpaceAroundEnglish = value; }
@@ -237,6 +239,7 @@ internal static class TypingHarness
         public bool SeparateKeyRoles { get => Settings.SeparateKeyRoles; set => Settings.SeparateKeyRoles = value; }
         public bool NonConvertCyclesKana { get => Settings.NonConvertCyclesKana; set => Settings.NonConvertCyclesKana = value; }
         public bool EnglishFirstInput { get => Settings.EnglishFirstInput; set => Settings.EnglishFirstInput = value; }
+        public bool ExpandEnglishAbbreviations { get => Settings.ExpandEnglishAbbreviations; set => Settings.ExpandEnglishAbbreviations = value; }
         public bool KeigoMode { get => Settings.KeigoMode; set => Settings.KeigoMode = value; }
 
         /// <summary>句読点の組み合わせ (設定)。</summary>
@@ -274,7 +277,7 @@ internal static class TypingHarness
         /// <summary>補助辞書。ユーザーの candidates.txt の語は <see cref="CandidateDictionary.Add"/> で足す。</summary>
         public CandidateDictionary Candidates { get; } = CandidateDictionary.Load(null);
 
-        public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IKanjiConverter? converter = null,
+        public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IConversionEngine? converter = null,
             Func<string, IReadOnlyList<string>>? moreCandidates = null, UserDictionary? userDictionary = null, LanguageMemory? languages = null,
             TranslationDictionary? translations = null, ChoiceCounts? translationHistory = null, ChoiceCounts? utilityFormats = null, Predictor? predictor = null,
             Func<DateTime>? now = null, Meltype.Config.TypedKeysStyle typedKeys = Meltype.Config.TypedKeysStyle.Off, bool tabConversion = false, bool englishNamePredictions = false,
@@ -308,10 +311,9 @@ internal static class TypingHarness
                 Now = now ?? (() => DateTime.Now),
             };
             MeltypeRuntime.Connect(detector, services);
-            _ime = new ImeHost(this, new SessionParts(detector,
-                new ConversionService(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates)), services)
+            var engine = new SelectionReadings(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates), () => Host.Selection);
+            _ime = new ImeHost(this, new SessionParts(detector, new ConversionService(engine), services)
             {
-                ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
                 NowPlaying = () => Host.NowPlaying,
                 Time = _time,
             }, () => Settings);
@@ -357,8 +359,9 @@ internal static class TypingHarness
             if (VirtualKeys.IsModifier(vk) || !_state.HandlesInput) return false;
             var mods = (shift ? 1 : 0) | (_ctrlHeld ? 2 : 0);
             if (_state.Capture.Shortcuts.Any(key => ToggleShortcut.NormalizeKey(key.Vk) == ToggleShortcut.NormalizeKey(vk) && key.Modifiers == mods)) return true;
-            return !_ctrlHeld && vk is not (>= 0x60 and <= 0x6F) &&
-                Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii;
+            // 配列のキーは、出す文字によらず位置 (このキーボードは JIS 配列なので、仮想キーコードの位置のスキャンコード) で受け取る
+            return !_ctrlHeld && vk is not (>= 0x60 and <= 0x6F) && (JisKeys.Vks.IndexOf(vk) is >= 0 and var index && _state.Capture.LayoutKeys.Contains(JisKeys.WindowsScans[index]) ||
+                Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii);
         }
 
         /// <summary>キーを押す・離す。本体が受け取った (アプリに通さなかった) なら true。</summary>
@@ -372,6 +375,8 @@ internal static class TypingHarness
             {
                 HoldModifier(vk, false);
                 _held.Remove(vk);
+                // 押下を送ったキーは、解放も送る (アプリに通すかは押下の consumed で決まるので、返事の consumed は見ない)
+                if (_sent.Remove(vk)) Send(new ImeEvent.KeyReleased(new ImeKeyRelease(vk)));
                 return false;
             }
             var repeat = !_held.Add(vk);
@@ -384,6 +389,7 @@ internal static class TypingHarness
                 return false;
             }
             var ch = !_ctrlHeld && Host.CharFromKey(vk, shift) is { } c && !char.IsControl(c) ? c : 0;
+            _sent.Add(vk);
             var consumed = Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat }),
                 vk: vk, shift: shift).Consumed;
             if (!consumed) HoldModifier(vk, true);

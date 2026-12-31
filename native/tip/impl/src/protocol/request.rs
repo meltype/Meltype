@@ -273,6 +273,8 @@ impl Physical {
 pub struct KeyRelease {
     pub vk: u32,
     pub interrupted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physical: Option<Physical>,
 }
 
 /// ImeCaret。

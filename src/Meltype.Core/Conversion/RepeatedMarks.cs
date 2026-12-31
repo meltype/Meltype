@@ -28,7 +28,7 @@ internal static partial class RepeatedMarks
         {
             '/' => new(run, ClauseCandidates.Distinct([.. UserWords(run), new string('…', (run.Length + 2) / 3), new string('・', run.Length), run, ToFullWidth(run)]))
             {
-                // Mozc は最後の / だけを変換した候補 (//➗️) を返す
+                // 変換エンジンは打ったままの /// を候補に返し、・・・ より前に並ぶ
                 EngineCandidates = [],
             },
             '。' or '.' => Marks('.', period),

@@ -91,7 +91,7 @@ want war warm wash watch water wave way weak wear weather web wedding week weigh
 wide wife wild will win wind wine wing winner winter wire wise wish woman women won wonder wood wool
 work world worry worse worst worth would wound write wrong yard yeah year yellow yes yesterday yet
 yoga young youth zero zone zoo
-anatomy anonymous anomaly michael michigan minnesota minnow kaiser tantrum sonata senate
+anatomy anonymous anomaly minnow kaiser tantrum sonata senate
 myopia genesis hibiscus hippo hobby hockey homage honorary hopeful horizon hose hospital
 monopoly monotone monolith monsoon monster monsters mosaic moose mop mob mode model moderate modest
 nod node nomad nope nose notation notebook nuance nugget nun nut
@@ -138,12 +138,12 @@ ah ooh wow oops yay huh ugh aww hmm whoa yo
 english japanese chinese korean french german spanish italian russian portuguese arabic hindi thai vietnamese indonesian dutch swedish latin greek
 # --- bot まわり (korosuzobot → 殺すぞbot。bo + t として 墓t になっていた) ---
 bot bots chatbot chatbots
-# --- 略語・ゲームの名前 (ローマ字として読めない英字を含むもの。ai・ui のように読めるものは日本語とまぎらわしいので入れない) ---
-av vr ar tv pc pv mv cg sns rta fps rpg nft dm dlc npc pvp pve mvp cv bgm geoguessr geoguesser
-vc vrc bpm mac dtm pro gb jk asmr luna yann tetr iidx
+# --- 略語 (ローマ字として読めない英字を含むもの。ai・ui のように読めるものは日本語とまぎらわしいので入れない) ---
+av vr ar tv pc pv mv cg sns rta fps rpg nft dm dlc npc pvp pve mvp cv bgm geoguesser
+vc bpm mac dtm pro gb jk asmr
 # --- テスターのチャット (summary.json) で英字のまま打たれていた語 (ローマ字として読めない、または日本語でまず使わない綴り) ---
-everyone jc revanced lavalink skeb vol rtx fanbox ryzen wav mov unix lim lite launcher intellisense zenfone firmware llm npm
-riverside seaside teenage teenager woah mod mods hardcore tacz nsfw sfw fbc mineall probot carlbot disboard
+everyone jc vol wav mov lim lite launcher firmware llm
+riverside seaside teenage teenager woah mod mods hardcore nsfw sfw fbc
 # --- Issue #12 ---
 online
 # --- 英単語 + する (pushして) の site と同じ綴りで終わる語 (web + site で分けない) ---
@@ -158,8 +158,6 @@ enshittification
 finfluencer
 # Issue #692
 greedflation
-# Issue #725
-openstreetmap
 # Issue #726
 malvertising
 # Issue #730
@@ -168,10 +166,6 @@ adtech
 robonomics
 # Issue #733
 netizenry
-# Issue #735
-tver
-# Issue #249
-mozc
 
 # Issue #822
 autoclicker
@@ -187,37 +181,27 @@ exe
 
 # Issue #1365・#1391・#1426・#1377・#1158: 英語で打つことの多い語 (metadata・megatrends・pre・beep・eq)
 metadata mega pre beep eq
-# Issue #1607・#1557・#1556・#1487・#1625・#1389: 英字のまま打つ語 (colab・qwen・quickshare・alma・プリプロセッサ指令・inotify)
-colab
-qwen
-quickshare
-alma
+# Issue #1625: 英字のまま打つ語 (プリプロセッサ指令)
 undef
 ifndef
 elifndef
 include
 pragma
-inotify
 # Issue #1390: stat・stats (statsuruno → statするの のように英字のまま打つ語)
 stat
 stats
 # Issue #2389 (まとめ) の技術用語
-assignee assignees sideload sideloading linpeas ver
+assignee assignees sideload sideloading ver
 # 辞書追加リクエストのメモの語
-unlicense licence
-# Issue #2607
-efibootmgr
+licence
 # ばぐ (software.txt の バグ、Issue #1984) を足すと バグ絵って になる
 baguette
-# これはngrok が これhangrok になっていた (#2781)
-ngrok
 # typonaosita が tyぽ直した、typomitai が tyぽみたい になっていた
 typo typos
-# LaTeX のパッケージ・クラス (imakeidx が 今兄dx、tikz が ちkz になっていた)
-imakeidx makeidx tikz beamer siunitx natbib luatexja pxjahyper jlreq jsarticle bxjsarticle ltjsarticle
-# TeX のエンジン・形式 (xelatex が ぇlatex、etex が 得てx、texinfo が ティンフォ になっていた)
-xelatex etex initex texinfo
 # 音楽制作 (DTM) の略語 (daw が だw、sidechain が 市でchain になっていた)
-daw vst vsti lfo adsr ott sidechain
-# 辞書追加リクエストのメモの語 (abseil が abせil、mingw が みんgw になっていた)
-abseil abseil-cpp gguf
+daw lfo adsr ott sidechain
+# reprosita が れproした になっていた
+repro repros
+
+# --- ローマ字として途中まで読める英語の短縮語 ---
+afaik asap cuz fyi hbu iirc imho

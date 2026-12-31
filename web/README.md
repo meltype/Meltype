@@ -27,7 +27,7 @@ pnpm run guide
 
 ## トップの見本を作り直す
 
-トップの見本 (打ったキーと、出てくる文字) は、`scripts/make-demo.ts` が DevTools の `--repro` で 1 キーずつ打った表示です。例を変えるときと、判定・変換を変えて見本の表示が変わるときは、リポジトリのいちばん上のフォルダーで作り直して、`public/assets/demo.generated.json` をコミットしてください (.NET と `mozc_server` が要ります)。
+トップの見本 (打ったキーと、出てくる文字) は、`scripts/make-demo.ts` が DevTools の `--repro` で 1 キーずつ打った表示です。例を変えるときと、判定・変換を変えて見本の表示が変わるときは、リポジトリのいちばん上のフォルダーで作り直して、`public/assets/demo.generated.json` をコミットしてください (.NET と `meltype.dic` が要ります)。
 
 ```bash
 node web/scripts/make-demo.ts

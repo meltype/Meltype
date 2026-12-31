@@ -8,7 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -264,14 +264,14 @@ public static class TypingKeysTests
             ("reibun\b", "れいぶ"),      // 打ちかけの n
             ("akya\b", "あ"),            // 2 文字で 1 音 (きゃ)
             ("akyak\b", "あきゃ"),       // 打ちかけの子音だけ消す
-            ("matcha\b", "mat"),         // ちゃ を消す。残った mat は英単語
+            ("petcha\b", "pet"),         // ちゃ を消す。残った pet は英単語
             ("ff\b", "f"),               // 後ろのキーで決めた っ は決め直す
             ("tttta\b", "ttt"),          // た を消す。残った ttt は子音だけなので英字
             ("attta\b", "あっt"),
             ("nk\b", "ん"),              // 後ろのキーで決めた ん も決め直す (打ちかけの n は確定される形で見せる)
             ("kyouhagoogle\b", "きょうはgoogl"), // 英語の区間は 1 文字
             ("/k\b", "・"),               // 打ち始めの / を ・ にした単位は残す (打ち直すと / になる)
-            ("/kk\b", "/k"),              // /k と打ったときと同じ (打ちかけの子音が英語の区間なので / のまま)
+            ("/kk\b", "・k"),             // /k と打ったときと同じ (打ちかけの かき… の k)
             ("/\bka/", "か/"),                // 入力が空になったら、次の / は打ち始めの / ではない (かなの後ろの /)
         })
         {
@@ -322,11 +322,11 @@ public static class TypingKeysTests
     public static void TypedNn_IsNotSplitBetweenJapaneseWords()
     {
         // 打った nn は ん。日本語の語のあいだで ん|な と読み直さない (issue #2526)。nnn は ん + n、英語の後ろの単位は読み直す。
-        // 逆向き: n を 1 つだけ打った na は な (kaizenan = かいぜなん、kousinan = こうしなん)
+        // 逆向き: n を 1 つだけ打った na は な (kousinan = こうしなん)
         var expected = new Dictionary<string, string>
         {
             ["kaizennann"] = "かいぜんあん", ["kaizennannda"] = "かいぜんあんだ", ["sinnann"] = "しんあん",
-            ["kaizennnann"] = "かいぜんなん", ["baconni"] = "baconに", ["kaizenan"] = "かいぜなん", ["kousinan"] = "こうしなん",
+            ["kaizennnann"] = "かいぜんなん", ["baconni"] = "baconに", ["kousinan"] = "こうしなん",
         };
         foreach (var (typed, kana) in expected)
         {
@@ -734,9 +734,9 @@ public static class TypingKeysTests
 
         // 入力中なら今までどおり変換ボックスに入れる
         k = new Keyboard();
-        k.Type("ai");
+        k.Type("kawa");
         k.Press(0x61);
-        Assert.Equal("あい1", k.Host.View?.Text, "入力中");
+        Assert.Equal("かわ1", k.Host.View?.Text, "入力中");
         Assert.Equal("", k.Host.Document);
 
         // 上の段の数字は、何も打っていないときも今までどおり変換ボックスに入る

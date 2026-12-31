@@ -5,7 +5,7 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 
 namespace Meltype.Tests;
@@ -21,7 +21,7 @@ internal sealed class TestSession : IImeEnvironment
 
     /// <param name="lateResults">変換エンジンの答えを待たず、後から RefreshConversion で受け取るか (<see cref="SessionParts.LateResults"/>)。</param>
     /// <param name="time">キーを処理した時刻と、変換エンジンの答えを待つ時間を測る時計 (<see cref="SessionParts.Time"/>)。null なら進まない偽の時計。</param>
-    public TestSession(Func<Settings> settings, IKanjiConverter? converter = null, CompositionServices? services = null, CompositionDetector? detector = null,
+    public TestSession(Func<Settings> settings, IConversionEngine? converter = null, CompositionServices? services = null, CompositionDetector? detector = null,
         bool lateResults = false, TimeProvider? time = null)
         : this(new SessionParts(detector ?? Detection.CompositionDetector.CreateDefault(), new ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices())
         {
@@ -31,15 +31,16 @@ internal sealed class TestSession : IImeEnvironment
     {
     }
 
-    /// <summary>見るたびに、入力が変換エンジンの答えを待てる時間 (InputBudget) だけ進む時計。答えが届いていなければ、Space などは待てる時間を過ぎて返る。</summary>
-    public static Microsoft.Extensions.Time.Testing.FakeTimeProvider ImpatientTime() => new() { AutoAdvanceAmount = CompositionEnv.InputBudget };
-
     /// <param name="parts">入力欄の本体を作る部品 (<see cref="MeltypeRuntime.SessionParts"/> で作ったもの)。</param>
     public TestSession(SessionParts parts, Func<Settings> settings)
     {
+        Conversion = parts.Conversion;
         MeltypeRuntime.Connect(parts.Detector, parts.Services);
         _host = new ImeHost(this, parts, settings);
     }
+
+    /// <summary>変換エンジンに頼む変換サービス。答えが後から届いたら <see cref="ConversionService.ResultReady"/> で知らせる。</summary>
+    public ConversionService Conversion { get; }
 
     public InputMode? InputMethod => null;
 

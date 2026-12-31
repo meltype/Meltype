@@ -178,16 +178,16 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
         guard::com(|| eaten(self.ime().is_some_and(|ime| ime.on_test_key_down(context.as_ref(), wparam.0 as u32, KeyParam(lparam)))))
     }
 
-    fn OnTestKeyUp(&self, _: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard::com(|| eaten(self.ime().is_some_and(|ime| ime.on_key_up(wparam.0 as u32, KeyParam(lparam), Phase::Test))))
+    fn OnTestKeyUp(&self, context: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guard::com(|| eaten(self.ime().is_some_and(|ime| ime.on_key_up(context.as_ref(), wparam.0 as u32, KeyParam(lparam), Phase::Test))))
     }
 
     fn OnKeyDown(&self, context: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
         guard::com(|| eaten(self.ime().is_some_and(|ime| ime.on_key_down(context.as_ref(), wparam.0 as u32, KeyParam(lparam)))))
     }
 
-    fn OnKeyUp(&self, _: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        guard::com(|| eaten(self.ime().is_some_and(|ime| ime.on_key_up(wparam.0 as u32, KeyParam(lparam), Phase::Handle))))
+    fn OnKeyUp(&self, context: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        guard::com(|| eaten(self.ime().is_some_and(|ime| ime.on_key_up(context.as_ref(), wparam.0 as u32, KeyParam(lparam), Phase::Handle))))
     }
 
     fn OnPreservedKey(&self, context: Ref<ITfContext>, guid: *const GUID) -> Result<BOOL> {
