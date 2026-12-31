@@ -31,12 +31,13 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         MathOperator().IsMatch(clause.Reading) && clause.Text.IndexOfAny(['×', '÷', '+', '＋', '-', '－', '=', '＝']) >= 0;
 
     /// <summary>確定した文節を学習する (次に同じ読みを変換したとき最初の候補にする)。</summary>
-    public void Learn(IReadOnlyList<ChosenClause> clauses, string precedingText = "", string followingText = "")
+    /// <param name="input">入力全体の読み。文節を途中まで確定したとき (Shift+Enter) は、clauses の読みより長い。</param>
+    public void Learn(IReadOnlyList<ChosenClause> clauses, string input, string precedingText, string followingText)
     {
         LearnLanguages(clauses);
         LearnProperNounCase(clauses);
         LearnTranslationsAndFormats(clauses);
-        LearnConversions(clauses, precedingText, followingText);
+        LearnConversions(clauses, input, precedingText, followingText);
     }
 
     private void LearnLanguages(IReadOnlyList<ChosenClause> clauses)
@@ -82,31 +83,27 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         }
     }
 
-    private void LearnConversions(IReadOnlyList<ChosenClause> clauses, string precedingText, string followingText)
+    private void LearnConversions(IReadOnlyList<ChosenClause> clauses, string input, string precedingText, string followingText)
     {
         if (services.History is not { } history) return;
-        var input = string.Concat(clauses.Select(c => c.Reading));
         var before = new System.Text.StringBuilder(precedingText);
         for (var i = 0; i < clauses.Count; i++)
         {
             var clause = clauses[i];
-            if (!clause.IsEnglish && ConversionHistory.IsLearnableReading(clause.Reading)
+            if (!clause.IsEnglish
                 && !(clause.Text == clause.Raw && clause.Raw != clause.Reading)
-                && !ConversionHistory.IsPartOfWord(clause.Reading, input)
                 && !clause.Translations.Contains(clause.Text) && Learnable(clause))
             {
                 var after = string.Concat(clauses.Skip(i + 1).Select(c => c.Text)) + followingText;
-                history.Remember(clause.Reading, clause.Text, before.ToString(), clause.Changed, after, surfaceCost);
+                history.Remember(clause.Reading, clause.Text, ConversionHistory.PlaceOf(clause.Reading, input), before.ToString(), clause.Changed, after, surfaceCost);
             }
             before.Append(clause.Text);
         }
     }
 
     /// <summary>入力全体をかなにして確定した文節の読みを、そのかなの形で覚える (候補からかなを選んで確定したのと同じ)。</summary>
-    public void LearnKana(string reading, string kana)
-    {
-        if (ConversionHistory.IsLearnableReading(reading)) services.History?.Remember(reading, kana);
-    }
+    public void LearnKana(string reading, string kana, string input) =>
+        services.History?.Remember(reading, kana, ConversionHistory.PlaceOf(reading, input));
 
     /// <summary>
     /// ユーザーが自分で英字 / かなに直して確定した語を覚える (api と打って F10 で英字にした → 次から api は英字)。
@@ -161,15 +158,15 @@ internal abstract record LearningEffect
     public abstract void Apply(CompositionLearning learning);
 
     /// <summary>確定した文節 (<see cref="CompositionLearning.Learn"/>)。</summary>
-    public sealed record Clauses(IReadOnlyList<ChosenClause> Chosen, string PrecedingText = "", string FollowingText = "") : LearningEffect
+    public sealed record Clauses(IReadOnlyList<ChosenClause> Chosen, string Input, string PrecedingText, string FollowingText) : LearningEffect
     {
-        public override void Apply(CompositionLearning learning) => learning.Learn(Chosen, PrecedingText, FollowingText);
+        public override void Apply(CompositionLearning learning) => learning.Learn(Chosen, Input, PrecedingText, FollowingText);
     }
 
     /// <summary>入力全体をかなの形にして確定した読み (<see cref="CompositionLearning.LearnKana"/>)。</summary>
-    public sealed record Kana(string Reading, string Text) : LearningEffect
+    public sealed record Kana(string Reading, string Text, string Input) : LearningEffect
     {
-        public override void Apply(CompositionLearning learning) => learning.LearnKana(Reading, Text);
+        public override void Apply(CompositionLearning learning) => learning.LearnKana(Reading, Text, Input);
     }
 
     /// <summary>変換せずに確定した入力の英語 / 日本語 (<see cref="CompositionLearning.LearnLanguage"/>)。</summary>

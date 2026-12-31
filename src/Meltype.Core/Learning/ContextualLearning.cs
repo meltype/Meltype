@@ -130,6 +130,7 @@ internal sealed class ContextualLearning
                 if (sep <= 0 || sep >= rawKey.Length - 1) continue;
                 var cue = rawKey[..sep];
                 var reading = rawKey[(sep + 1)..];
+                if (!ConversionHistory.IsSharedAcrossPlaces(reading)) continue;
                 var bucket = new Dictionary<string, ContextualEntry>(StringComparer.Ordinal);
                 foreach (var (text, entry) in candidates)
                 {
@@ -148,7 +149,7 @@ internal sealed class ContextualLearning
     /// </summary>
     public bool Remember(string preceding, string reading, string text, bool changed, string? following = null, Func<string, int?>? surfaceCost = null)
     {
-        if (string.IsNullOrEmpty(reading) || string.IsNullOrEmpty(text) || StaleWords.IsStale(reading, text)) return false;
+        if (string.IsNullOrEmpty(text) || !ConversionHistory.IsSharedAcrossPlaces(reading) || StaleWords.IsStale(reading, text)) return false;
         var cues = ExtractAllCues(preceding, following, surfaceCost);
         if (cues.Count == 0) return false;
 

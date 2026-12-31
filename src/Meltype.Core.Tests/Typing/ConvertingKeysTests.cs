@@ -25,18 +25,22 @@ public static class ConvertingKeysTests
     public static void PartialCommit_RestUsesTheLearnedChoiceFromTheNextKey()
     {
         // Shift+Enter で選び直した文節まで確定すると、学習は応答の後にするので、同じ応答の残りの文節は学習する前の答え。
-        // 次の打鍵 (Enter) からは学習した答えになる (学習する前のライブ変換の控えを使わない)
-        var converter = new SplitConverter(new() { ["はしをはしを"] = [new("はしを", "橋を"), new("はしを", "橋を")], ["はしを"] = [new("はしを", "橋を")] });
+        // 次の打鍵 (Enter) からは学習した答えになる (学習する前のライブ変換の控えを使わない)。文の中で選んだ語なので、残りも 2 文節にする
+        var converter = new SplitConverter(new()
+        {
+            ["はしをはしをはしを"] = [new("はしを", "橋を"), new("はしを", "橋を"), new("はしを", "橋を")],
+            ["はしをはしを"] = [new("はしを", "橋を"), new("はしを", "橋を")],
+        });
         var k = new Keyboard(live: true, converter: converter, moreCandidates: reading => reading == "はしを" ? ["橋を", "箸を"] : []) { PartialCommit = true };
-        k.Type("hashiwohashiwo ");
-        Assert.Equal("橋を|橋を", string.Join("|", k.Host.View!.Clauses!));
+        k.Type("hashiwohashiwohashiwo ");
+        Assert.Equal("橋を|橋を|橋を", string.Join("|", k.Host.View!.Clauses!));
         Assert.Equal(0, k.Host.View.SelectedClause);
         k.SelectCandidate(k.Host.View.Candidates.ToList().IndexOf("箸を"));
         k.TypeKeys((VirtualKeys.Return, true));
         Assert.Equal("箸を", k.Host.Document);
-        Assert.Equal("橋を", k.Showing, "同じ応答の残りの文節は、学習する前の答え");
+        Assert.Equal("橋を橋を", k.Showing, "同じ応答の残りの文節は、学習する前の答え");
         k.Type("\n");
-        Assert.Equal("箸を箸を", k.Host.Document, "次の打鍵からは学習した答え");
+        Assert.Equal("箸を箸を箸を", k.Host.Document, "次の打鍵からは学習した答え");
     }
 
     [Fact]
