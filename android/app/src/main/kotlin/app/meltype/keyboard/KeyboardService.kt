@@ -19,6 +19,7 @@ import android.graphics.Color
 import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
+import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.math.abs
