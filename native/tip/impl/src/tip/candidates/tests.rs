@@ -74,6 +74,7 @@ fn view(selected: usize) -> CandidateView {
         // 9 行が画面に収まらない大きさの文字
         font_scale: 8.0,
         font_family: None,
+        preset: None,
         numbered: false,
         typed: Wide::default(),
         hint: Wide::default(),
@@ -129,10 +130,18 @@ fn windows_are_owned_by_the_current_input_window() {
 /// 一覧と意味の中身を、渡された DC に描く。Windows の検索のプロセスでは、窓に直接描けない (#3240)
 #[test]
 fn draws_into_the_given_dc() {
+    // 同じ一覧を出したまま設定を変えても、次に出すときに色が変わる
     let f = fixture();
-    f.list.show(CandidateView { meaning: Wide::from("意味"), font_scale: 1.0, ..view(0) }, f.place(None));
+    let sakura = Preset { background: [0xFF, 0xEF, 0xF5], text: [0x3A, 0x33, 0x48], secondary: [0x5F, 0x55, 0x70], accent: [0x98, 0x22, 0x52] };
+    for preset in [None, Some(sakura), None] {
+        draws_with(&f, preset);
+    }
+}
+
+fn draws_with(f: &Fixture, preset: Option<Preset>) {
+    f.list.show(CandidateView { meaning: Wide::from("意味"), font_scale: 1.0, preset, ..view(0) }, f.place(None));
     let meaning = f.meaning_window();
-    let D2D1_COLOR_F { r, g, b, .. } = Palette::current().background;
+    let D2D1_COLOR_F { r, g, b, .. } = Palette::of(preset).background;
     let byte = |v: f32| (v * 255.0).round() as u32;
     let background = COLORREF(byte(r) | byte(g) << 8 | byte(b) << 16);
     for (window, pane) in [(f.window(), Pane::List), (meaning, Pane::Meaning)] {

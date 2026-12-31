@@ -570,8 +570,8 @@ internal sealed class TipServer : IDisposable
         // 入力欄かは FocusInspector の結果でも決められない。FocusInspector はフォーカスの移動を知らせより遅れて知ることがあり、そのときは直前の欄の結果が残っている
         if (output.State.ModeIndicatorMs > 0 && request.Thread != 0 && (request.Anchor is not null || e is not ImeEvent.WithCaret { Caret.FocusEntered: true }))
             _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
-        var (scalePercent, font) = _composition.TipCandidateAppearance();
-        return output.ToJson(scalePercent, font);
+        var (scalePercent, font, palette) = _composition.TipCandidateAppearance();
+        return output.ToJson(scalePercent, font, palette);
     }
 
     // ---- フックで見て DLL に知らせるキー: 左右の Alt (ImeCapture.AltKeys)・切り替えキーに登録した CapsLock ----

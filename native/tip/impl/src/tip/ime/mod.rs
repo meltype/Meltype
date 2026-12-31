@@ -57,7 +57,7 @@ use crate::protocol::{
 use crate::text::Wide;
 
 use super::attributes::Attribute;
-use super::candidates::{CandidateView, CandidateWindow, Place, parse_color};
+use super::candidates::{CandidateView, CandidateWindow, Place, Preset, parse_color};
 use super::guids::STUB_IMPL_STALE;
 use super::keyboard::{self, KeyParam, Reinjector};
 use super::lang_bar::{Button, Owner};

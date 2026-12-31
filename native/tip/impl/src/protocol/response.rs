@@ -121,7 +121,19 @@ pub struct View {
     pub candidate_scale_percent: Option<u32>,
     #[serde(default)]
     pub candidate_font: Option<Wide>,
+    /// 設定「変換ボックスの色」のプリセット。選んでいなければ None (Windows の設定の色で描く)
+    #[serde(default)]
+    pub candidate_palette: Option<CandidatePalette>,
     pub candidates: Option<Candidates>,
+}
+
+/// CompositionPalette (#rrggbb)
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct CandidatePalette {
+    pub background: String,
+    pub text: String,
+    pub secondary: String,
+    pub accent: String,
 }
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]

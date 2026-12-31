@@ -41,7 +41,29 @@ fn registry_dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
 }
 
 impl Palette {
-    pub(super) fn current() -> Palette {
+    pub(super) fn of(preset: Option<Preset>) -> Palette {
+        preset.map_or_else(Palette::windows, Palette::preset)
+    }
+
+    /// 選んでいる行などの地は、アクセントの色を重ねる
+    fn preset(Preset { background, text, secondary, accent }: Preset) -> Palette {
+        let color = |[r, g, b]: [u8; 3], a: f32| rgba(r, g, b, a);
+        // 縁は、背景とアクセントの間の色
+        let [r, g, b] = [0, 1, 2].map(|i| (u32::from(background[i]) * 3 + u32::from(accent[i]) * 2) / 5);
+        Palette {
+            background: color(background, 1.0),
+            text: color(text, 1.0),
+            secondary: color(secondary, 1.0),
+            selected_fill: color(accent, 0.16),
+            hover_fill: color(accent, 0.08),
+            accent: color(accent, 1.0),
+            separator: color(accent, 0.2),
+            suggestion_fill: color(accent, 0.12),
+            border: COLORREF(r | g << 8 | b << 16),
+        }
+    }
+
+    fn windows() -> Palette {
         let dark = registry_dword(w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("AppsUseLightTheme")) == Some(0);
         // Windows のアクセントの色 (AABBGGRR)。無ければ Windows の既定の青
         let (r, g, b) = registry_dword(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor"))

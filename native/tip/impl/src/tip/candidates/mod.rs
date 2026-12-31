@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 //! 候補の一覧。Windows 11 の Microsoft IME に寄せた見た目:
-//!   角丸 (DWM)、ライト / ダークは Windows の設定に合わせる、縦 1 列で番号 + 候補、
+//!   角丸 (DWM)、色は設定「変換ボックスの色」のプリセットか、Windows の設定に合わせたライト / ダーク、縦 1 列で番号 + 候補、
 //!   選んでいる行は背景を薄く塗って左端にアクセントの縦線、9 個ずつのページ。
 //! 打ったキーと「もしかして」は一覧の上に、選んでいる候補の意味は一覧の右に出す。
 //! Meltype キーボードの変換ボックス (src/Meltype.Windows の CompositionWindow) は別の実装なので、見た目を変えたら両方を直す。
@@ -57,7 +57,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, BSTR, GUID, Interface, PCWSTR, Result, implement, w};
 use windows_numerics::Vector2;
 
-use crate::protocol::Rect;
+use crate::protocol::{CandidatePalette, Rect};
 use crate::text::Wide;
 
 use super::affine::Affine;
@@ -103,6 +103,8 @@ pub struct CandidateView {
     pub font_scale: f32,
     /// None ならシステムの既定のフォント
     pub font_family: Option<Wide>,
+    /// None なら Windows の設定の色
+    pub preset: Option<Preset>,
     /// 番号を出すか (数字キーで選べる一覧)
     pub numbered: bool,
     /// 打ったキー (ローマ字)
@@ -122,6 +124,27 @@ pub fn parse_color(hex: &str) -> Option<[u8; 4]> {
     let digits = hex.strip_prefix('#').filter(|d| d.len() == 8 && d.is_ascii())?;
     let byte = |i: usize| u8::from_str_radix(&digits[i * 2..i * 2 + 2], 16).ok();
     Some([byte(0)?, byte(1)?, byte(2)?, byte(3)?])
+}
+
+/// 設定「変換ボックスの色」のプリセット (RGB)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Preset {
+    background: [u8; 3],
+    text: [u8; 3],
+    secondary: [u8; 3],
+    accent: [u8; 3],
+}
+
+impl Preset {
+    pub fn parse(palette: &CandidatePalette) -> Option<Preset> {
+        let rgb = |hex: &str| parse_color(&format!("{hex}ff")).map(|[r, g, b, _]| [r, g, b]);
+        Some(Preset {
+            background: rgb(&palette.background)?,
+            text: rgb(&palette.text)?,
+            secondary: rgb(&palette.secondary)?,
+            accent: rgb(&palette.accent)?,
+        })
+    }
 }
 
 #[derive(Clone, Copy)]

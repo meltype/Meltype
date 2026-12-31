@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Meltype.Composition;
+using Meltype.Config;
 using Meltype.Ime;
 
 namespace Meltype.Tests;
@@ -33,7 +34,7 @@ public static class FrontProtocolTests
             // 入力モードと、左右の Alt (フックで見る) は Meltype.exe (TipServer) が使う。要求と応答は 1 本のパイプで同期に 1 往復するので、古い状態 (revision) は届かない
             Unused: ["version", "modeIndicatorMs", "insertByPaste", "altKeys", "revision"],
             // Meltype.exe (TipServer) が足す応答: 候補の見た目。Windows の設定を使うため、ほかのフロント向けの JSON には含まれない
-            Others: ["candidateScalePercent", "candidateFont"]),
+            Others: ["candidateScalePercent", "candidateFont", "candidatePalette", "background", "secondary", "accent"]),
         new("fcitx5", "linux/fcitx5/meltype.cpp", source => source, new(["get", "str", "flag", "integer", "strings"]),
             Unused: ["version", "handlesInput", "imeOpen", "printableAscii", "layoutKeys", "shortcuts", "vk", "modifiers",
                 "ctrlKeysWhileComposing", "revision", "insertByPaste", "colors"],
@@ -92,6 +93,10 @@ public static class FrontProtocolTests
         var candidate = JsonElement.Parse(output.ToJson(160, "Yu Gothic UI")).GetProperty("result").GetProperty("view");
         Assert.Equal(160, candidate.GetProperty("candidateScalePercent").GetInt32());
         Assert.Equal("Yu Gothic UI", candidate.GetProperty("candidateFont").GetString());
+        Assert.Equal(JsonValueKind.Null, candidate.GetProperty("candidatePalette").ValueKind);
+        var themed = JsonElement.Parse(output.ToJson(100, "", new CompositionPalette("#000001", "#000002", "#000003", "#000004")))
+            .GetProperty("result").GetProperty("view").GetProperty("candidatePalette");
+        Assert.Equal("""{"background":"#000001","text":"#000002","secondary":"#000003","accent":"#000004"}""", themed.GetRawText());
         var standard = JsonElement.Parse(output.ToJson()).GetProperty("result").GetProperty("view");
         Assert.True(!standard.TryGetProperty("candidateFont", out _), "他のフロントに Windows のフォントを送らない");
     }

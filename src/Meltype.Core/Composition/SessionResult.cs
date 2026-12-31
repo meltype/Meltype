@@ -30,7 +30,7 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
     /// 項目は値が無くても毎回すべて出す (null・0・false)。view と candidates だけは、出さないときに丸ごと null。
     /// 項目を足したら、各フロントが読むか使わないかを FrontProtocolTests で決める。
     /// </summary>
-    internal string ToJson(int? candidateScalePercent, string? candidateFont)
+    internal string ToJson(int? candidateScalePercent, string? candidateFont, CompositionPalette? candidatePalette = null)
     {
         var builder = new StringBuilder();
         builder.Append("{\"consumed\":").Append(Consumed ? "true" : "false").Append(",\"commits\":[");
@@ -68,6 +68,20 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
             builder.Append(",\"candidateScalePercent\":").Append(percent);
             builder.Append(",\"candidateFont\":");
             AppendNullable(builder, candidateFont);
+            builder.Append(",\"candidatePalette\":");
+            if (candidatePalette is { } palette)
+            {
+                builder.Append("{\"background\":");
+                AppendString(builder, palette.Background);
+                builder.Append(",\"text\":");
+                AppendString(builder, palette.Text);
+                builder.Append(",\"secondary\":");
+                AppendString(builder, palette.Secondary);
+                builder.Append(",\"accent\":");
+                AppendString(builder, palette.Accent);
+                builder.Append('}');
+            }
+            else builder.Append("null");
         }
         builder.Append(",\"candidates\":");
         var predictions = view.Predictions is { Count: > 0 };
