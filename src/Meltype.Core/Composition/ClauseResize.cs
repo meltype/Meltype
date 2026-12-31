@@ -113,12 +113,13 @@ internal static class ClauseResize
     {
         var before = string.Concat(clauses.Take(index).Select(c => conversion.Chosen(c).Text));
         var (converted, zenzai) = EngineClauses.ConvertWithAttribution(env, reading, EngineClauses.SegmentBefore(env, before), ConversionUse.Sentence);
-        Clause clause = new Clause.Japanese(reading, ClauseCandidates.CandidateList(env, reading, inContext: null, standalone: converted))
+        var clause = new Clause.Japanese(reading, ClauseCandidates.CandidateList(env, reading, inContext: null, standalone: converted))
         {
             EngineAnswer = converted,
             Zenzai = zenzai,
         };
-        if (env.LearnedConversion(clause.Reading, input.Text) is { } learned) clause = ClauseCandidates.Prefer(clause, learned);
+        if (env.LearnedConversion(clause.Reading, input.Text) is { } learned)
+            clause = (Clause.Japanese)ClauseCandidates.Prefer(clause, learned) with { PromotionReasons = clause.PromotionReasons.SetItem(learned, Dictionary.CandidateNote.Learned) };
         return EngineClauses.KeepTypedSymbols(input.Text, clause, clause.Reading);
     }
 }

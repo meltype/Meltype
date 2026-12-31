@@ -182,7 +182,7 @@ internal static class EngineClauses
             ContextualRanked: (reading, beforeClauses, engineText, afterClauses) => env.ContextualRankedConversions(reading, before + beforeClauses, engineText, afterClauses));
         return [.. AnswerFixes.Fix(parts, kana, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
         {
-            EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
+            EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord, PromotionReasons = a.Reasons,
             EngineCandidates = result is not null ? a.EngineCandidates : null,
         })];
     }
@@ -194,9 +194,9 @@ internal static class EngineClauses
     internal static Clause KeepTypedSymbols(CompositionTextState text, Clause clause, string reading)
     {
         if (!TypedLetterOrDigit(text)) return clause;
-        var answer = new FixedAnswer(reading, clause.Engine ?? clause.First, clause.Built, clause.ZenzaiText);
+        var answer = new FixedAnswer(reading, clause.Engine ?? clause.First, clause.Built, clause.ZenzaiText) { Reasons = clause.Reasons };
         if (AnswerFixes.KeepTypedSymbols([answer], reading) is not [var kept] || ReferenceEquals(kept, answer)) return clause;
-        return clause is Clause.Japanese japanese ? japanese with { Built = [.. kept.Candidates], Zenzai = kept.Zenzai } : clause with { Built = [.. kept.Candidates] };
+        return clause is Clause.Japanese japanese ? japanese with { Built = [.. kept.Candidates], Zenzai = kept.Zenzai, PromotionReasons = kept.Reasons } : clause with { Built = [.. kept.Candidates] };
     }
 
     /// <summary>
