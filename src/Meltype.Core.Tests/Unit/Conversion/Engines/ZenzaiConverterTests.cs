@@ -374,6 +374,27 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void HybridScoring_DoesNotCacheAnswersCutShortByTheBudget()
+    {
+        var time = new FakeTimeProvider();
+        using var server = new FakeServer
+        {
+            ProbeResponse = p =>
+            {
+                // 2 トークン目の確認の間に、1 回の変換の時間切れになる
+                if (p.EndsWith('遺') || p.EndsWith('意')) time.Advance(EngineConverter.DefaultBudget);
+                return """{"completion_probabilities":[{"top_logprobs":[{"token":"遺","logprob":-0.15},{"token":"意","logprob":-2.5}]}]}""";
+            },
+        };
+        using var zenzai = Zenzai(server);
+        var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, time) { HybridScoring = true };
+        converter.ConvertAsync("かれのいしをつぐ", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.StartsWith("hybrid", converter.LastTier, StringComparison.Ordinal);
+        converter.ConvertAsync("かれのいしをつぐ", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.False(converter.LastTier is "cache" or "clause-cache", converter.LastTier);
+    }
+
+    [Fact]
     public static void ZenzaiConverter_CachesRepeatedAnswersAndProbes()
     {
         using var server = new FakeServer

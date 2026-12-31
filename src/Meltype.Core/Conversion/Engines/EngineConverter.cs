@@ -170,7 +170,7 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
             if (fallback || winner is null)
                 return await ConvertGenerateAsync(z, hiragana, prev, reading, context, head, late, cancel).ConfigureAwait(false);
 
-            if (nextReading.Length > 0 && !cancel.IsCancellationRequested)
+            if (nextReading.Length > 0 && !late.IsCancellationRequested && !cancel.IsCancellationRequested)
                 StoreClauseChoice(z, zenzaiContext, prefixSoFar, clause.Reading, nextReading, choicesKey, winner.Value.Surface);
             AppendChoice(chosenPath, prefix, winner.Value, bestChoice, ref anyReranked);
         }
@@ -179,7 +179,8 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
             : anyClauseCached ? "clause-cache"
             : "v2-confident";
         var built = BuildClauses(converter.BuildSegments(hiragana, words, Candidates, follows, plan.Lattice, chosenPath), answer: null);
-        if (!cancel.IsCancellationRequested) StorePrefix(z, hiragana, prev, built);
+        // 時間切れのときは、残りの文節を採点せずに V2 の 1 位にしている。覚えると、同じ読みでは二度と採点しなくなる
+        if (!late.IsCancellationRequested && !cancel.IsCancellationRequested) StorePrefix(z, hiragana, prev, built);
         return built;
     }
 
