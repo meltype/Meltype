@@ -22,7 +22,7 @@ flowchart TD
    - `mac/Resources/Info.plist` の `CFBundleShortVersionString` (プレリリースの接尾辞を除いた `X.Y.Z`。bot が照合する) と `CFBundleVersion` (バンドルのビルド番号)。ビルドしたアプリの表示用 `CFBundleShortVersionString` は `mac/build.sh` が Core と同じ版で書き換える
    - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/special/exchange-rates.generated.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
    - 上場会社の証券コードの表を作り直す: `node tools/make-stock-codes.ts` (金融庁 EDINET のコードリストから `dictionaries/special/stock-codes.generated.txt` を書く。証券コード (5253) から社名 (カバー(株)) を出す候補で使う)
-   - 「こみけ」の候補に出すコミックマーケットの会期を作り直す: `node tools/make-comiket.ts` (コミックマーケット準備会のトップページに載っている開催回と会期を `dictionaries/special/comiket.generated.txt` に書く)
+   - 催しの日程 (「こみけ」などの候補) に、主催者が発表した次の回があれば `dictionaries/special/events.txt` に足す (確かめるページはファイルのコメントにある。足さなくても、終わった回が次の回として出ることは無い)
    - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。書き方と画像の作り方は下の「リリースノートの形式」。設定アプリに埋め込み、どの OS でも設定の「Meltype」のページから見られる。更新したあとの初めての起動では (初めて入れたときは、使い方を出すので出さない)、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が設定アプリで見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ設定アプリのビルド (すべての OS) が止まる
    - 前の版の後にマージした PR の本文から、「先に読んでほしいこと」の下書きを集めて反映する。下書きが無くても、機能・設定・操作の削除と既定の動きの変更は差分で確かめて書く
    - 通常版では、リリースノートの「新しい機能」「変わったこと」に当たる Web サイトのトップ (`web/public/index.html` の「できること」「インストール」「よくある質問」) の説明を直す。トップは `docs/` から作らないので、文書を直しただけでは古いまま残る

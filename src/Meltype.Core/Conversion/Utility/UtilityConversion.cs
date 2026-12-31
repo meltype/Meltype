@@ -125,7 +125,6 @@ internal static class UtilityConversions
         new RelativeDateConversion(),
         new EraConversion(),
         new YearProgressConversion(),
-        new ComiketConversion(),
         new NowConversion(),
         new TimestampConversion(),
         new ClockConversion(),
@@ -133,6 +132,8 @@ internal static class UtilityConversions
         new OmikujiConversion(),
         new TraditionalUnitConversion(),
         new PitchConversion(),
+        // 音名 (C4 の周波数) と回の名前 (C4) が重なるので、音名の後
+        new EventConversion(),
         new ElementConversion(),
         new ConstantConversion(),
         new KeigoWordConversion(),
