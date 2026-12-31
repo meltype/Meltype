@@ -35,7 +35,9 @@ internal static class Program
     private static int Run(string[] args, Func<Window> window)
     {
         FamilylessFonts.Exclude();
-        return AppBuilder.Configure(() => new App(window)).UsePlatformDetect()
+        // Wayland セッションでは Wayland バックエンドで動かす。XWayland の X11 バックエンドは入力メソッドに接続できない (#3752) か、
+        // KDE の IBus で入力が確定される (#3760)。Wayland を使えない環境では X11 で動く
+        return AppBuilder.Configure(() => new App(window)).UsePlatformDetect().UseWaylandWithFallback()
             .With(new FontManagerOptions { DefaultFamilyName = JapaneseFont() })
             .StartWithClassicDesktopLifetime(args);
     }

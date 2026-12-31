@@ -75,6 +75,11 @@
     "hash": "sha256-8tBzJTxn9267xM7nSQ4rBkSsdtikgI6SsX7FvAJ7rzA="
   },
   {
+    "pname": "Avalonia.Wayland",
+    "version": "12.2.1",
+    "hash": "sha256-Ehx49SuJjMKr+4WNEK16DvhWV3f3+YBfaXDnQ+EDjfI="
+  },
+  {
     "pname": "Avalonia.Win32",
     "version": "12.2.1",
     "hash": "sha256-rGK0l1H+yYCEkb96Vqrti3Z5Eb6i13MB5/K/7ZnOZpk="
@@ -88,16 +93,6 @@
     "pname": "FluentAvaloniaUI",
     "version": "3.1.0",
     "hash": "sha256-ETh0jQX+KS9VxR3ZZiU9T0QlZzFiVGF8g7X29bGrPZs="
-  },
-  {
-    "pname": "Google.Protobuf",
-    "version": "3.36.2",
-    "hash": "sha256-EYJZDbF1+QV3B4V6HfSLIXIm0HMnFs01P6SqRoPTjcs="
-  },
-  {
-    "pname": "Grpc.Tools",
-    "version": "2.86.0",
-    "hash": "sha256-7ZOLjTidKZQvgnJlYqizyxULyazEsXOxymFANmS6WPE="
   },
   {
     "pname": "HarfBuzzSharp",
@@ -133,6 +128,11 @@
     "pname": "MicroCom.Runtime",
     "version": "0.11.7",
     "hash": "sha256-W5x47+GfRnDDJOnfEgG2743ONPMHhvfXdleFZba0auQ="
+  },
+  {
+    "pname": "NWayland",
+    "version": "0.11.0",
+    "hash": "sha256-6I5F9aYQCP7JWsNMCkvUCYvsp20Gn+eYNO2ySuKUuhY="
   },
   {
     "pname": "SkiaSharp",

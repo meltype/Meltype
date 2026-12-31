@@ -13,7 +13,11 @@
   zlib,
   icu,
   fontconfig,
+  glib,
+  libdrm,
+  libglvnd,
   libx11,
+  libxkbcommon,
   libice,
   libsm,
   libxcursor,
@@ -21,6 +25,8 @@
   libxi,
   libxrandr,
   meltypeVersion,
+  mesa,
+  wayland,
 }:
 buildDotnetModule {
   pname = "meltype-settings";
@@ -63,7 +69,7 @@ buildDotnetModule {
     zlib
     fontconfig
   ];
-  # NEEDED に無く dlopen で読むもの: ICU (InvariantGlobalization=false)・Avalonia の X11 と fontconfig
+  # NEEDED に無く dlopen で読むもの: ICU (InvariantGlobalization=false)・Avalonia の X11・Wayland と fontconfig
   runtimeDependencies = map lib.getLib [
     icu
     fontconfig
@@ -74,6 +80,12 @@ buildDotnetModule {
     libxext
     libxi
     libxrandr
+    wayland
+    libxkbcommon
+    libglvnd
+    mesa
+    libdrm
+    glib
   ];
 
   # publish の出力のうち、要るのは実行ファイルと隣に置くライブラリだけ (ほかはデバッグ情報)
