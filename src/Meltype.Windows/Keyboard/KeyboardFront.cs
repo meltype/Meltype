@@ -479,9 +479,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing && _fieldAtComposition is { } atComposition) return new(atComposition with { Composing = true }, Volatile.Read(ref _changes));
         var changes = Volatile.Read(ref _changes);
-        var app = _foreground.Current;
-        return _composition.Focus is { Resolved: true, Current: var focus } ? new(Facts(new(focus, new(), app.Window)), changes)
-            : new(Unconfirmed(app), Volatile.Read(ref _stateChanges));
+        return _composition.Focus.LatestSurvey is { } survey ? new(Facts(survey), changes)
+            : new(Unconfirmed(_foreground.Current), Volatile.Read(ref _stateChanges));
     }
 
     private ImeField? _fieldAtComposition;

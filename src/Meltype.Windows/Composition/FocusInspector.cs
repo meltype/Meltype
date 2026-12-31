@@ -31,6 +31,9 @@ public sealed class FocusInspector : IDisposable
     // 調べたときの前面のウィンドウとフォーカスのある窓 (欄) も持ち、フォーカスの通知より先に移ったことを見つける (Outdated)。
     private sealed record FocusState(long Sequence, FocusInfo Info, IntPtr AffinityWindow = default, IntPtr Foreground = default, IntPtr FocusWindow = default)
     {
+        /// <summary>この欄で最後に読んだ文字。</summary>
+        public FieldText Text { get; init; } = new();
+
         /// <summary>文字を読むとタイムアウトした。同じフォーカスの間は読み直さない (変換を始めるたびに 2 秒待たないように)。</summary>
         public bool TextUnanswered { get; init; }
     }
@@ -85,6 +88,8 @@ public sealed class FocusInspector : IDisposable
             if (!Outdated() && _state is { AffinityWindow: not 0 } affinity) RefreshAffinity(affinity);
             var info = Outdated() ? InspectNow(Interlocked.Read(ref _focusSequence)) : _info;
             var text = ReadText(info);
+            // 調べている間に移って InspectNow の結果が採用されなかったら、_state は別の欄のことがある
+            if (_state.Info == info) _state = _state with { Text = text };
             // 調べている間に移ったら調べ直す。続けて 2 回同じ欄だったら、通知が続いていても終える (同じ欄の中で通知を出し続けるアプリで、キーを止め続けない)
             if (!Outdated() || info == previous) return new(info, text, _inspectedForeground);
             previous = info;
@@ -110,6 +115,9 @@ public sealed class FocusInspector : IDisposable
     }
 
     public FocusInfo Current => _info;
+
+    /// <summary>今のフォーカスを調べ終えた結果と、その欄で最後に読んだ文字。フォーカスが移って調べている最中なら null。</summary>
+    internal FocusSurvey? LatestSurvey => _state is var state && state.Sequence == Interlocked.Read(ref _focusSequence) ? new(state.Info, state.Text, state.Foreground) : null;
 
     /// <summary>最新のフォーカスを調べ終わっているか (移った直後で、まだ調べている最中なら false)。</summary>
     public bool Resolved => _state.Sequence == Interlocked.Read(ref _focusSequence);
@@ -284,7 +292,9 @@ public sealed class FocusInspector : IDisposable
     {
         // 調べている間にまたフォーカスが変わっていたら、この結果は採用しない (次の要求で調べ直す)。
         if (sequence != Interlocked.Read(ref _focusSequence)) return;
-        _state = new FocusState(sequence, info, affinityWindow, foreground, focusWindow);
+        // 同じ欄のままフォーカスの通知が来ただけなら、読んだ文字は残す
+        var text = _state.Info == info && _state.Foreground == foreground && _state.FocusWindow == focusWindow ? _state.Text : new();
+        _state = new FocusState(sequence, info, affinityWindow, foreground, focusWindow) { Text = text };
 
         // 変換中に入力先がパスワード欄・入力欄でない所に変わったら、変換中の内容を捨てさせる (移った先に入らないように)。
         // UI Automation で調べられなかっただけ (確認できない・フォーカスなし) のときは捨てない。
