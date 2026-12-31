@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Buffers;
-using Meltype.Conversion;
 using Meltype.Engine.Detection;
 
 namespace Meltype.Detection;
@@ -100,12 +99,11 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
     /// <summary>英文の中では半角のままにする記号。[ ] は日本語の入力では「」なので含めない (英単語の後ろでも「」: bot「Thinking」)。</summary>
     private static bool IsAsciiSymbol(char c) => c is >= '!' and <= '~' && !char.IsAsciiLetterOrDigit(c) && c is not ('[' or ']');
 
-    /// <summary>英単語のすぐ後ろの記号を半角のままにするか。すぐ後ろに英数字が続く . は、語の中の区切り。/// は、変換で … にする (<see cref="RepeatedMarks"/>)。</summary>
+    /// <summary>英単語のすぐ後ろの記号を半角のままにするか。すぐ後ろに英数字が続く . は、語の中の区切り。</summary>
     private bool KeepsHalfWidth(int at) => _text[at] switch
     {
         ',' => !conditions.PunctuateAfterEnglish,
         '.' => !conditions.PunctuateAfterEnglish || at + 1 < _text.Length && char.IsAsciiLetterOrDigit(_text[at + 1]),
-        '/' => !_text.AsSpan(at).StartsWith("///"),
         _ => true,
     };
 

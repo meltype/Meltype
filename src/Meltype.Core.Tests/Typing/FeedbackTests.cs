@@ -118,10 +118,10 @@ public static class FeedbackTests
     {
         // 報告 (Discord のリスト #4): /// を … にできるようにする。URL (file:///) はそのまま。
         // 打ち始めの / を ・ にする設定 (SigilWords) でも、/// は … にする。
-        // ライブ変換が OFF なら、Space で変換するまで打ったまま (#3606)。
+        // … にするのは、設定「記号の合成」で和文を選んだとき。ライブ変換が OFF なら、Space で変換するまで打ったまま (#3606)。
         foreach (var (live, sigilWords) in new[] { (true, true), (true, false), (false, true), (false, false) })
         {
-            var k = new TypingHarness.Keyboard(live: live) { SigilWords = sigilWords };
+            var k = new TypingHarness.Keyboard(live: live) { SigilWords = sigilWords, Ligatures = Meltype.Config.LigatureStyle.Japanese };
             k.Type("///");
             Assert.Equal(live ? "…" : "///", k.Showing);
             k.Type(" \n");

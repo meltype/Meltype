@@ -3,6 +3,7 @@
 
 using System.Collections.Frozen;
 using System.Text;
+using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Notation;
@@ -48,6 +49,11 @@ internal static class TextSegments
         {
             result = [.. result.Select((s, i) => Fixes(s, i) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
             reasons.Add(_ => "設定「記号の形」で形を決めた記号を日本語に");
+        }
+        if (LigatureSpans(text) is { Count: > 0 } ligatures)
+        {
+            result = WithLigatures(result, ligatures);
+            reasons.Add(_ => "設定「記号の合成」で字が変わる記号を日本語に");
         }
         return result;
     }
@@ -109,7 +115,7 @@ internal static class TextSegments
         foreach (var unit in text.Units) key.Append(unit.Kana).Append('\u0001').Append(unit.Raw).Append('\u0002');
         key.Append('\u0003').Append(text.Pending).Append('\u0003').Append(context.PrecedingText).Append('\u0003')
             .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
-            .Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key)
+            .Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key).Append(text.Ligatures)
             .Append(text.EffectiveManual ? 'M' : '-')
             .Append(env.LearnedLanguages?.Version ?? -1).Append(':').Append(env.Detector.Engine.UserWords.Version);
         return key.ToString();
@@ -173,7 +179,9 @@ internal static class TextSegments
     private static IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentWithProtection(TypedText text, IReadOnlyList<CompositionUnit> units, List<Func<bool, string>> reasons, int count)
     {
         var env = text.Env;
-        var spans = text.ProtectedSpans();
+        // 設定「記号の合成」の記号の途中から始まる保護区間 (P/\Q の \Q) は、守ると記号が分かれるので守らない
+        var ligatures = LigatureSpans(text);
+        var spans = text.ProtectedSpans().Where(span => !ligatures.Any(ligature => ligature.Start < span.Start && span.Start < ligature.End)).ToList();
         if (spans.Count == 0) return env.Detector.SegmentAlternatives(units, text.Pending, text.Conditions(), count, reasons);
         var raw = text.Raw;
         var result = new List<CompositionSegment>();
@@ -199,6 +207,56 @@ internal static class TextSegments
                 segments = [.. segments.Take(segments.Count - 1), segments[^1] with
                     { Kana = segments[^1].Kana + env.Detector.Romaji.ConvertLenient(pending.ToLowerInvariant(), final: true) }];
             result.AddRange(segments);
+        }
+    }
+
+    /// <summary>設定「記号の合成」で字が変わる記号の、打った英字の中の範囲。保護区間の中の記号 (URL の a--b) は除く。</summary>
+    private static List<(int Start, int End)> LigatureSpans(TypedText text)
+    {
+        var spans = new List<(int Start, int End)>();
+        foreach (var (unit, row) in LigatureUnits.Find(text.Units, text.Ligatures))
+        {
+            var start = text.Units.Take(unit).Sum(u => u.Raw.Length);
+            if (!text.ProtectedSpans().Any(span => span.Start <= start && start < span.End)) spans.Add((start, start + row.Length));
+        }
+        return spans;
+    }
+
+    /// <summary>
+    /// 区間分け segments の、英語の区間に入っている記号 ligatures (wow--great の --、a_|_b の _|_) を、変換を通す日本語の区間にする。日本語の区間の中の記号は、変換するときに分ける (<see cref="RepeatedMarks"/>)。
+    /// 先に記号で区切ると、記号の前後の英字がそれぞれを英語とみる手がかりにならない (one->two が おね→two になる) ので、区間分けの後で分ける。
+    /// </summary>
+    private static List<CompositionSegment> WithLigatures(IReadOnlyList<CompositionSegment> segments, List<(int Start, int End)> ligatures)
+    {
+        var result = new List<CompositionSegment>();
+        var start = 0;
+        foreach (var segment in segments)
+        {
+            var end = start + segment.Raw.Length;
+            var from = start;
+            foreach (var ligature in ligatures.Where(l => l.Start < end && l.End > start && (segment.IsEnglish || l.Start < start || l.End > end)))
+            {
+                Add(from, ligature.Start);
+                if (ligature.Start >= start) result.Add(LigatureSegment(ligature));
+                from = Math.Min(ligature.End, end);
+            }
+            Add(from, end);
+            start = end;
+
+            void Add(int left, int right)
+            {
+                if (left >= right) return;
+                var (head, tail) = (left - (end - segment.Raw.Length), end - right);
+                // 日本語の区間から除くのは端の記号だけで、記号の読みは打った文字と同じ長さ
+                result.Add(segment with { Raw = segment.Raw[head..^tail], Kana = segment.IsEnglish ? segment.Kana : segment.Kana[head..^tail] });
+            }
+        }
+        return result;
+
+        CompositionSegment LigatureSegment((int Start, int End) span)
+        {
+            var typed = string.Concat(segments.Select(s => s.Raw))[span.Start..span.End];
+            return new CompositionSegment(false, typed, typed);
         }
     }
 

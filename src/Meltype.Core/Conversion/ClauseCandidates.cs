@@ -136,7 +136,7 @@ internal static class ClauseCandidates
         var capitalized = raw.Length > 0 ? char.ToUpperInvariant(raw[0]) + raw[1..] : raw;
         // 短縮語をひらいて見せたときは、ほかのひらいた形も打ったままの短縮語より前に出す
         var expanded = EnglishAbbreviations.Expand(raw) is var forms && forms.Contains(shown) ? forms : [];
-        return Distinct([shown, .. expanded, raw, canonical, capitalized, raw.ToUpperInvariant(), TextChars.ToFullWidth(raw)]);
+        return Distinct([shown, .. expanded, raw, canonical, capitalized, raw.ToUpperInvariant(), .. Ligatures.Forms(raw), TextChars.ToFullWidth(raw)]);
     }
 
     public static string? Form(Clause clause, DisplayMode mode)
@@ -146,7 +146,7 @@ internal static class ClauseCandidates
     }
 
     public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate) =>
-        candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None);
+        candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None, CandidateNote.None);
 
     private static CandidateNote WidthAgainst(string candidate, string other)
     {

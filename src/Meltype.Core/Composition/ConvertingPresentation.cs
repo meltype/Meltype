@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Config;
 using Meltype.Conversion;
+using Meltype.Conversion.Utility;
 using Meltype.Dictionary;
 using Meltype.Notation;
 
@@ -10,21 +12,31 @@ namespace Meltype.Composition;
 /// <summary>変換中の表示: 文節・候補の一覧・候補の注記と意味。</summary>
 internal static class ConvertingPresentation
 {
-    /// <summary>選んでいる候補の意味: 日本語の意味 (ウィクショナリー)、無ければ英訳 (JMdict)。</summary>
+    /// <summary>選んでいる候補の説明: 意味と、記号なら次から使える LaTeX のコマンド。</summary>
+    private static string? CandidateDescription(CompositionEnv env, ChosenClause clause) =>
+        string.Join("\n", new[] { CandidateMeaning(env, clause), LatexHint(clause) }.OfType<string>()) is { Length: > 0 } text ? text : null;
+
+    // Space だけでは、LaTeX の本文を書けるように変換しない。コマンドを打って変換しているときは出さない
+    private static string? LatexHint(ChosenClause clause) =>
+        LatexSymbolConversion.CommandFor(clause.Text) is { } command && !clause.Candidates.Contains(command) ? $"{command} と打って Shift+Space でも変換できます" : null;
+
+    /// <summary>選んでいる候補の意味: 続けて打った記号の字 (設定「記号の合成」) の使う場面、日本語の意味 (ウィクショナリー)、無ければ英訳 (JMdict)。</summary>
     private static string? CandidateMeaning(CompositionEnv env, ChosenClause clause) =>
-        env.Services.Meanings?.Lookup(clause.Text, clause.IsEnglish ? null : clause.Reading) ?? env.Services.Translations?.Meaning(clause.Text);
+        (Ligatures.Is(clause.Reading) ? SymbolName.Of(clause.Text)?.Description : null) ?? env.Services.Meanings?.Lookup(clause.Text, clause.IsEnglish ? null : clause.Reading) ?? env.Services.Translations?.Meaning(clause.Text);
 
     /// <summary>
-    /// 候補の右に小さく出す注記: Zenzai の答え、英訳 (complex)、半角 / 全角 (同じ記号・英数字の半角と全角が両方候補にあるとき。# と ＃ は見分けにくい)。
+    /// 候補の右に小さく出す注記: Zenzai の答え、英訳 (complex)、半角 / 全角 (同じ記号・英数字の半角と全角が両方候補にあるとき。# と ＃ は見分けにくい)、続けて打った記号の字の名前か文字コード。
     /// 注記が 1 つも無ければ null。
     /// </summary>
     private static List<CandidateNote>? CandidateNotes(ChosenClause clause)
     {
+        var symbols = Ligatures.Is(clause.Reading);
         var notes = clause.Candidates.Select(c =>
         {
             if (c == clause.ZenzaiText) return CandidateNote.Zenzai;
             if (clause.Translations.Contains(c)) return CandidateNote.Translation;
-            return ClauseCandidates.WidthNote(clause.Candidates, c);
+            var width = ClauseCandidates.WidthNote(clause.Candidates, c);
+            return width == CandidateNote.None && symbols ? new CandidateNote(SymbolName.Identifier(c)) : width;
         }).ToList();
         return notes.Any(n => n != CandidateNote.None) ? notes : null;
     }
@@ -46,7 +58,7 @@ internal static class ConvertingPresentation
             clauses,
             conversion.Selected,
             CandidateNotes(selected),
-            CandidateMeaning(env, selected),
+            CandidateDescription(env, selected),
             ViewParts.Suggestion(CompositionSpelling.MisspellingSuggestion(input, env)),
             Typed: ViewParts.TypedKeys(input, conversion, env),
             Committed: ComposedText.Concat(clauses), ContextHint: contextHint, Colors: selected.Colors);

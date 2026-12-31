@@ -3,8 +3,10 @@
 
 using System.Collections.Immutable;
 using System.Text;
+using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Conversion;
 
@@ -131,8 +133,8 @@ internal static class KeyReader
             state.Units.Add(new CompositionUnit("・", "/"));
             return;
         }
-        // /// は変換で … にする (RepeatedMarks) ので、打ち始めの / も / に戻す
-        if (c == '/' && state.Units is [{ Kana: "・", Raw: "/" }, { Raw: "/" }]) state.Units[0] = new CompositionUnit("/", "/");
+        // / を続けて打ったら中黒 1 つではないので、打ったままの読みに戻す (/// を ・// にしない)。「記号の形」で ・ を選んでいれば ・・・ のまま
+        if (c == '/' && state.Units is [{ Kana: "・", Raw: "/" } first] && state.State.Options.Symbols.Fixed('/', closing: false) != '・') state.Units[0] = first with { Kana = "/" };
         // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は JoinHyphens、, . は TypedMarks が決める。
         state.Units.Add(new CompositionUnit(c == '-' ? HyphenKana(state, env, state.Units.Count, joins: false) : c.ToString(), c.ToString()));
     }
@@ -171,6 +173,14 @@ internal static class KeyReader
                 next is { } after && char.IsAsciiLetterOrDigit(after) && TypedMarks.JoinsName(state.Units, i, env);
             state.Units[i] = hyphen with { Kana = HyphenKana(state, env, i, joins) };
         }
+        KeepLigatures(state);
+    }
+
+    /// <summary>設定「記号の合成」で字が変わる記号 (それ-&gt; の -&gt;、打ち始めの /=) を、長音や ・ でなく、打ったままの読みにする。</summary>
+    private static void KeepLigatures(TextReading state)
+    {
+        foreach (var (unit, row) in LigatureUnits.Find(state.Units, state.State.Options.Ligatures).ToList())
+            for (var i = unit; i < unit + row.Length; i++) state.Units[i] = state.Units[i] with { Kana = state.Units[i].Raw };
     }
 
     // 読みのキャッシュ (TextReadings) は env.Context() を鍵に含むので、キャレットの前の文字が変われば読み直す

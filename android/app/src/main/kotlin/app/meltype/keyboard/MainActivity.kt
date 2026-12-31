@@ -575,6 +575,13 @@ class MainActivity : Activity() {
         else -> "/ のまま"
     }
 
+    private fun ligatureLabel(style: String): String = when (style) {
+        CoreConfig.LIGATURES_MATH -> "数学"
+        CoreConfig.LIGATURES_JAPANESE -> "和文"
+        CoreConfig.LIGATURES_WESTERN -> "欧文"
+        else -> "しない"
+    }
+
     private fun symbols(content: LinearLayout) {
         title(content, "記号・時計")
         card(content, "記号・スペース") {
@@ -607,6 +614,21 @@ class MainActivity : Activity() {
                     "/ のまま" to { settings.slashStyle = CoreConfig.SLASH_SLASH },
                     "中黒「・」" to { settings.slashStyle = CoreConfig.SLASH_MIDDLE_DOT },
                     "全角「／」" to { settings.slashStyle = CoreConfig.SLASH_FULL_WIDTH },
+                ))
+            }
+            divider()
+            entry("記号の合成", ligatureLabel(settings.ligatureStyle)) {
+                val current = when (settings.ligatureStyle) {
+                    CoreConfig.LIGATURES_MATH -> 1
+                    CoreConfig.LIGATURES_JAPANESE -> 2
+                    CoreConfig.LIGATURES_WESTERN -> 3
+                    else -> 0
+                }
+                choose("記号の合成", current, listOf(
+                    "しない" to { settings.ligatureStyle = CoreConfig.LIGATURES_OFF },
+                    "数学（<< → ≪）" to { settings.ligatureStyle = CoreConfig.LIGATURES_MATH },
+                    "和文（<< → 《）" to { settings.ligatureStyle = CoreConfig.LIGATURES_JAPANESE },
+                    "欧文（<< → «）" to { settings.ligatureStyle = CoreConfig.LIGATURES_WESTERN },
                 ))
             }
             divider()

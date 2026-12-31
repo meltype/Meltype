@@ -105,9 +105,9 @@ internal static class EngineClauses
     internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use)
     {
         var result = new List<Clause>();
-        foreach (var part in RepeatedMarks.Split(kana))
+        foreach (var part in RepeatedMarks.Split(kana, text.Options.Ligatures))
         {
-            if (RepeatedMarks.Is(part)) result.Add(RepeatedMarks.Clause(part, env));
+            if (RepeatedMarks.Is(part)) result.Add(RepeatedMarks.Clause(part, text, env));
             else result.AddRange(ConvertPart(text, env, part, before + string.Concat(result.Select(c => c.First)), use));
         }
         return result;
@@ -177,9 +177,12 @@ internal static class EngineClauses
     private static Clause KeptClause(CompositionTextState text, ConversionEnv env, string run)
     {
         Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(run) ?? [], run, .. env.Sources.Candidates?.Lookup(run) ?? [], ToFullWidth(run)]));
-        // 記号だけを打って変換したときは、覚えた候補 (? → ⁉)。英数字と一緒に打った記号は打ったまま (#519)
-        return !TypedLetterOrDigit(text) && env.LearnedConversion(run, text) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
+        return PreferLearned(text, env, kept, run);
     }
+
+    /// <summary>打った記号 run の文節 clause を、記号だけを打って変換したときは、覚えた候補 (? → ⁉) から始める。英数字と一緒に打った記号は打ったまま (#519)。</summary>
+    internal static Clause PreferLearned(CompositionTextState text, ConversionEnv env, Clause clause, string run) =>
+        !TypedLetterOrDigit(text) && env.LearnedConversion(run, text) is { } learned ? ClauseCandidates.Prefer(clause, learned) : clause;
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
     private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use, char? following = null)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Config;
 using Meltype.Conversion;
 using Meltype.Input;
 using Meltype.Learning;
@@ -75,5 +76,31 @@ public static class LatexSupportTests
             Assert.Equal(expected, sym.Host.View!.Candidates[0]);
             Assert.Contains(cmd, sym.Host.View.Candidates);
         }
+    }
+
+    // 候補の説明は、同じ記号に変換できるコマンドを案内する。案内どおり打って Shift+Space を押すと、その記号になる
+    [Theory]
+    [InlineData("->", "→", @"\to")]
+    [InlineData("/=", "≠", @"\neq")]
+    [InlineData("~/=", "≉", @"\napprox")]
+    [InlineData("//", "∥", @"\parallel")]
+    [InlineData("||", "‖", @"\Vert")]
+    [InlineData("_|_", "⊥", @"\perp")]
+    [InlineData(":=", "≔", @"\coloneqq")]
+    [InlineData("[[", "⟦", @"\llbracket")]
+    public static void SymbolCandidate_TellsTheLatexCommand(string typed, string symbol, string command)
+    {
+        var k = new Keyboard { Ligatures = LigatureStyle.Math, SigilWords = false };
+        k.Type(typed + " ");
+        Assert.EndsWith($"{command} と打って Shift+Space でも変換できます", k.Host.View!.Meaning, StringComparison.Ordinal);
+
+        var latex = new Keyboard();
+        latex.Type(command);
+        latex.Key(VirtualKeys.LShift);
+        latex.Press(VirtualKeys.Space);
+        latex.Key(VirtualKeys.LShift, up: true);
+        Assert.DoesNotContain("と打って", latex.Host.View!.Meaning ?? "", StringComparison.Ordinal);
+        latex.Press(VirtualKeys.Return);
+        Assert.Equal(symbol, latex.Host.Document);
     }
 }
