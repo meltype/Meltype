@@ -57,9 +57,10 @@ internal static class ImeSession
         if (e.Field is { Composing: true } && state.Field is { } previous) field = e.Field with { After = previous.After };
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
         if (ImeFields.IsPassword(field)) return HandlePassword(state, env, e, rev);
+        var last = state.Field;
         state.Field = field;
         var active = ImeFields.IsActive(env.Environment, env.Settings, state.Field);
-        SessionCore.ApplyFacts(state, e, env.Settings);
+        SessionCore.ApplyFacts(state, last, e, env.Settings);
         var core = new SessionCore(state, env, CodeLines.LineBefore(state, e.Field));
         var output = Run(state.Features, new RawTurn(e, core) { Active = active });
         CodeLines.TrackLine(state, e, output.Result);

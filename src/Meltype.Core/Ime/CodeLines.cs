@@ -114,24 +114,64 @@ internal static class CodeLines
     }
 
     /// <summary>
-    /// キャレットが動いた (passedVk はアプリに通したキー。0 ならクリックなど、control は Ctrl を押していたか)。
-    /// 半角/全角 で日本語にしていたら、キャレットを別の場所に動かすキー (矢印・Home・End・PageUp・PageDown・Tab)・Ctrl の操作 (元に戻すなどで、キャレットがどこに動くか分からない)・クリックで英数に戻す。
-    /// 改行・BackSpace・Delete では戻さない。
-    /// アプリに通した Esc (vim などの操作に移る) でも戻す。ターミナルは、出力でもキャレットが動くので、キーなしの移動では戻さない。
-    /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
+    /// キャレットを動かすことがあるキーをアプリに通した (vk はそのキー、control は Ctrl を押していたか)。半角/全角 で日本語にしていたコードの行を英数に戻すか決める。
+    /// 矢印・Home・End・PageUp・PageDown と、Esc (vim などの操作に移る) は、すぐに戻す。改行・BackSpace・Delete では戻さない。
+    /// Ctrl の操作 (保存・貼り付け・元に戻す) と Tab は、キャレットが動いたかをキーから決められないので、次に届いた入力欄の文字で決める (<see cref="SettleCaret"/>)。
+    /// キャレットの前後が届かない入力欄では、すぐに戻す。
+    /// 仕様は docs/dev/CODE_INPUT.md、OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
     /// </summary>
-    public static void CaretMoved(ImeSessionState state, int passedVk, bool control)
+    public static void KeyPassed(ImeSessionState state, int vk, bool control)
     {
-        if (state.Code is not { JapaneseLine: true }) return;
-        var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) || !CodeTerminal(state) && passedVk == 0;
-        if (moved) ForgetCodeLine(state);
+        if (state.Code is not { JapaneseLine: true } code) return;
+        if (MovesCaret(vk)) ForgetCodeLine(state);
+        else if (!control && vk != VirtualKeys.Tab) return;
+        else if (state.Field is { Before: not null, After: not null }) state.Code = code with { Unsettled = true };
+        else ForgetCodeLine(state);
+    }
+
+    /// <summary>
+    /// 出来事に付いてきた入力欄の文字と、キャレットの移動の知らせから、半角/全角 で日本語にしていたコードの行を英数に戻すか決める。previous は前の出来事の入力欄。
+    /// クリックなどキーを伴わない移動も、キャレットが前と同じ場所なら戻さない (アプリは、動いていなくても選択の変化を知らせることがある)。
+    /// ターミナルは、出力でもキャレットが動くので、キーを伴わない移動では戻さない。
+    /// </summary>
+    public static void SettleCaret(ImeSessionState state, ImeField? previous, ImeEvent e)
+    {
+        if (state.Code is not { JapaneseLine: true } code) return;
+        var caret = (e as ImeEvent.WithCaret)?.Caret;
+        // 押したキーの解放は、アプリがキーを処理する前に届くことがあるので、決めるのに使わない
+        var settles = code.Unsettled && e.Field is not null && (caret is not null || e is ImeEvent.KeyPressed);
+        if (settles) state.Code = code with { Unsettled = false };
+        var moved = caret?.PassedKey is { } vk && (MovesCaret(vk) ||
+            (caret.Ctrl || vk == VirtualKeys.Tab || vk == 0 && !CodeTerminal(state)) && !SamePlace(previous, e.Field));
+        if (moved || settles && !SamePlace(previous, e.Field)) ForgetCodeLine(state);
+    }
+
+    /// <summary>矢印・Home・End・PageUp・PageDown と Esc。</summary>
+    private static bool MovesCaret(int vk) => vk is VirtualKeys.Escape or (>= 0x21 and <= 0x28);
+
+    /// <summary>
+    /// 前後の文字から見て、キャレットが前と同じ場所か。キャレットの前で文字が増減しただけ (貼り付け・Tab の字下げ・確定) も同じ場所とする。
+    /// 前後のどちらかが届かなければ、分からないので false。空行から空行への移動のように、前後の文字が同じ場所は見分けられない。
+    /// </summary>
+    internal static bool SamePlace(ImeField? previous, ImeField? current) =>
+        previous is { Before: { } before, After: { } after } && current is { Before: { } nowBefore, After: { } nowAfter } &&
+        after == nowAfter && (Extends(before, nowBefore) || Extends(nowBefore, before));
+
+    /// <summary>longer が shorter の後ろに文字を足したものか。フロントは前の文字を <see cref="MaxLine"/> 文字までしか送らないので、足した分だけ先頭が落ちたものも含む。</summary>
+    private static bool Extends(string shorter, string longer)
+    {
+        if (longer.StartsWith(shorter, StringComparison.Ordinal)) return true;
+        const int Overlap = 200;
+        if (shorter.Length < Overlap || longer.Length < MaxLine) return false;
+        var dropped = shorter.IndexOf(longer[..Overlap], StringComparison.Ordinal);
+        return dropped > 0 && longer.StartsWith(shorter[dropped..], StringComparison.Ordinal);
     }
 
     /// <summary>コードの行を日本語にしていたのをやめる (キャレットが別の場所に移った・フォーカスが外れた)。</summary>
     public static void ForgetCodeLine(ImeSessionState state)
     {
         if (state.Code is not { JapaneseLine: true } code) return;
-        state.Code = code with { JapaneseLine = false };
+        state.Code = code with { JapaneseLine = false, Unsettled = false };
         Diagnostics.Log.Info("コードの行: キャレットが別の場所に移ったので英数に戻す");
     }
 

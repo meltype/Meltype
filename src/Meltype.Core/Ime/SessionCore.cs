@@ -81,16 +81,16 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     // ==== 出来事の始めと終わり ====
 
-    /// <summary>出来事に付いてきた事実 (OS の IME の開閉・キャレットの移動・入力欄の種類) を反映する。</summary>
-    public static void ApplyFacts(ImeSessionState state, ImeEvent e, Settings settings)
+    /// <summary>出来事に付いてきた事実 (OS の IME の開閉・キャレットの移動・入力欄の種類) を反映する。previous は前の出来事の入力欄。</summary>
+    public static void ApplyFacts(ImeSessionState state, ImeField? previous, ImeEvent e, Settings settings)
     {
         // OS の IME の開閉が変わった (アプリ・Windows が変えた・ほかのフロントの操作): 本体のモードを合わせる
         if (e.ImeOpen is { } open && CompositionController.IsDirect(state.Composition) == open)
             CompositionController.SetDirect(state.Composition, !open);
+        CodeLines.SettleCaret(state, previous, e);
         if (e is ImeEvent.WithCaret { Caret: var caret })
         {
             if (caret.Moved) CompositionController.ForgetLastCommit(state.Composition);
-            if (caret.PassedKey is { } vk) CodeLines.CaretMoved(state, vk, caret.Ctrl);
             // 入力欄を出入りした (入った知らせだけで、出た知らせが来ないこともある)
             if (caret.FocusLeft || caret.FocusEntered) CodeLines.ForgetCodeLine(state);
         }

@@ -63,5 +63,6 @@ internal sealed class SessionStates(object[] raw, KeyLayerState layer, object[] 
 /// <summary>
 /// コードの入力欄。Terminal はターミナルか。JapaneseLine は 半角/全角 で、コードの行でも日本語にしている (改行しても続ける。Meltype キーボードと同じ)。
 /// エディターとターミナルを行き来したら・コードの入力欄に入り直したら、JapaneseLine は false から始める。
+/// Unsettled は、キャレットが動いたか分からないキー (Ctrl の操作・Tab) をアプリに通して、JapaneseLine を戻すかを次の入力欄の文字で決めるところか。
 /// </summary>
-internal sealed record CodeField(bool Terminal, bool JapaneseLine = false);
+internal sealed record CodeField(bool Terminal, bool JapaneseLine = false, bool Unsettled = false);
