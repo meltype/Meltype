@@ -18,6 +18,7 @@ public static class SharedStateTests
     // 書き換えるが共有してよい static (Field が null なら型の static すべて)。
     // Log: プロセスのログ。どこからでも書くので共有し、テストは Log.Capture で自分のログだけを読む。
     // TextReadings.Caches: 控え。外れても作り直すだけで、結果は同じ。
+    // LanguageEngine.Shared: 最後に読んだ「前の文字」の控えを持つ。外れても読み直すだけで、結果は同じ
     // GitHubIssueTitles.Client・ReleaseCheck.Client: HttpClient は並列に使え、プロセスで 1 つを共有する (作るたびに接続を作り直さない)
     // LinuxGameWindow: X の前面のウィンドウ。プロセスで 1 つの見張りのスレッドが書く。C API からだけ呼び、テストは呼ばない
     private static readonly ImmutableArray<(Type Type, string? Field)> Allowed =
@@ -25,6 +26,7 @@ public static class SharedStateTests
         (typeof(Diagnostics.Log), null),
         (typeof(Ime.LinuxGameWindow), null),
         (typeof(Conversion.TextReadings), "Caches"),
+        (typeof(Detection.LanguageEngine), "Shared"),
         (typeof(Conversion.Utility.GitHubIssueTitles), "Client"),
         (typeof(Config.ReleaseCheck), "Client"),
     ];
@@ -78,6 +80,8 @@ public static class SharedStateTests
                     Problems.Add($"{path}: 配列 ({type.Name})。ImmutableArray などにする");
                     return;
             }
+            // 割り当てた辞書のファイル (ポインターで読む)。作った後は読むだけ
+            if (value is Engine.Lexicon.SystemDictionary) return;
             if (Ours(type) && value is not System.Text.Json.Serialization.JsonSerializerContext)
             {
                 for (var t = type; t is not null && Ours(t); t = t.BaseType)

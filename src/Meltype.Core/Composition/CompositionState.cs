@@ -5,10 +5,8 @@ using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Learning;
 using Meltype.Notation;
-using Meltype.Rewriting;
 using System.Collections.Immutable;
 
 namespace Meltype.Composition;
@@ -19,7 +17,7 @@ namespace Meltype.Composition;
 internal sealed record CompositionEnv(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services, Config.Settings Settings)
     : ConversionEnv(Detector, Conversion, Services, Settings)
 {
-    public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns);
+    public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns, Detector.Engine.Converter.Dictionary.MinSurfaceCost);
 
     /// <summary>キーの働き。設定を読み直したときに作ったものを渡す。渡さなければ、使うときに Settings から作る。</summary>
     public Keymap Keymap { get => field ??= Keymap.FromSettings(Settings); init; }
@@ -36,10 +34,8 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     /// <summary>入力を覚えないように求める入力欄か。その欄で扱った未確定入力は、欄を離れて確定しても学習しない (<see cref="CompositionInput.Private"/>)。</summary>
     public bool PrivateField { get; init; }
 
-    /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
-    internal static readonly TimeSpan InputBudget = TimeSpan.FromMilliseconds(400);
-
-    internal CompositionEnv WaitingForInput() => LateResults ? this with { Deadline = Deadline.After(Time, InputBudget) } : this;
+    /// <summary>Space・確定では、答えを後から受け取れるフロントでも変換エンジンの答えを待つ (待つ上限は変換エンジンが決める)。</summary>
+    internal CompositionEnv WaitingForInput() => this with { WaitsForAnswers = true };
 
     /// <summary>フロントが送ってきた、キャレットの前の確定済みの文字 (この出来事の前のもの。読めなければ null)。</summary>
     public string? Before { get; init; }
@@ -52,9 +48,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 
     /// <summary>このキーで始める入力の、打ち始めの / を中黒 (・) にするか (<see cref="CompositionTextState.StartingSlash"/>)。</summary>
     public bool SlashAtStart { get; init; }
-
-    /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
-    public Func<string, string?> ReadingOf { get; init; } = _ => null;
 }
 
 internal enum ConversionTrigger { Other, Space, Tab }

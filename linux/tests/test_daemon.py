@@ -606,7 +606,7 @@ def main():
         package = args.package.resolve(strict=True)
     except FileNotFoundError:
         parser.error("package directory does not exist")
-    for relative in ("ibus-engine-meltype", "libMeltypeNative.so", "mozc/mozc_server"):
+    for relative in ("ibus-engine-meltype", "libMeltypeNative.so", "meltype.dic"):
         if not (package / relative).is_file():
             parser.error("package is missing " + relative)
     PrivateDaemonTests.package = package

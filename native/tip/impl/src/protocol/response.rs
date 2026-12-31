@@ -73,6 +73,8 @@ pub enum LanguageMode {
 #[serde(rename_all = "camelCase")]
 pub struct Capture {
     pub printable_ascii: bool,
+    /// Windows のスキャンコード (set 1、拡張キーでないもの)
+    pub layout_keys: Vec<u32>,
     pub shortcuts: Vec<Shortcut>,
     pub ctrl_keys_while_composing: Vec<Shortcut>,
 }
@@ -114,7 +116,7 @@ pub struct View {
     pub hint: Wide,
     pub spelling_suggestion: Option<Wide>,
     pub typed_keys: Option<Wide>,
-    /// Meltype.exe の設定「候補の文字の大きさ」「候補のフォント」。TipServer が Meltype IME への応答にだけ足す
+    /// 候補の文字の倍率 (Windows の「テキストのサイズ」) と、Meltype.exe の設定「変換ボックスのフォント」。TipServer が Meltype IME への応答にだけ足す
     #[serde(default)]
     pub candidate_scale_percent: Option<u32>,
     #[serde(default)]

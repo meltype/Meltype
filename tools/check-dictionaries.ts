@@ -107,14 +107,16 @@ const dictionaries: Record<string, Config> = {
     keysOf: (line) =>
       coreTokens(line).map((w) => [w.toLowerCase(), w.toLowerCase()]),
   },
-  "treat-as-japanese.txt": {
-    format: words((w) =>
-      /^[a-z]+$/.test(w) ? null : `「${w}」が小文字のローマ字でない`,
-    ),
-  },
   "keigo-words.txt": {
     format: tabbed(2, 9, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
+  // 短縮語<Tab>ひらいた形 …。Core は打った語を小文字にして引く
+  "english-abbreviations.txt": {
+    format: tabbed(2, 5, ([word]) => [
+      /^[a-z]+$/.test(word) ? null : `短縮語「${word}」が小文字の英字でない`,
     ]),
     keysOf: (line) => [[line.split("\t")[0]!, line]],
   },
@@ -133,6 +135,17 @@ const dictionaries: Record<string, Config> = {
         [fields[1]!, line],
       ];
     },
+  },
+  // 読み<Tab>記号<Tab>値<Tab>単位
+  "constants.txt": {
+    format: tabbed(4, 4, ([reading, symbol, value]) => [
+      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+      symbol.length > 0 ? null : "記号が無い",
+      /^-?[0-9]+(?:\.[0-9]+)?(?:e-?[0-9]+)?$/.test(value!)
+        ? null
+        : `値「${value}」が数でない`,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
   },
   // 読み 候補 : 手がかり …。Core (ConversionPreferences) は最初の : で分け、前後を空白・タブ・全角空白で区切る (: の前後の空白は問わない)
   "contexts.txt": {
@@ -166,6 +179,27 @@ const dictionaries: Record<string, Config> = {
       hiragana.test(kana) ? null : `かな「${kana}」がひらがなでない`,
     ]),
     keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
+  // 配列<Tab>打つキー<Tab>値 (配列の表)。打つキーは刻印の 1 文字・L・R の 2 つまでを空白 (並び) か + (同時) でつなぐ。S+ は Shift を押しながら打つ 1 キー。
+  // 値はかなか、英字キーの列 (a〜z , . だけ。SKY 配列)。Core の InputLayouts.ValueOf と同じ決まり
+  "input-layouts.txt": {
+    format: tabbed(3, 3, ([layout, keys, value]) => [
+      /^[A-Z][A-Za-z0-9]+$/.test(layout)
+        ? null
+        : `配列「${layout}」が InputLayout の名前でない`,
+      /^(S\+[1-90\-^\\a-z@[;:\],./_]|([1-90\-^\\a-z@[;:\],./_LR])([ +][1-90\-^\\a-z@[;:\],./_LR])?)$/.test(
+        keys,
+      )
+        ? null
+        : `打つキー「${keys}」の書き方が違う`,
+      /^[a-z,.]+$/.test(value) || /^[^\x00-\x7f]+$/.test(value)
+        ? null
+        : `値「${value}」がかなでも英字キーの列でもない`,
+    ]),
+    keysOf: (line) => {
+      const [layout, keys] = line.split("\t");
+      return [[`${layout}\t${keys}`, line]];
+    },
   },
   // 読み<Tab>語句<Tab>出し始める読み (予測変換の定型句)。出し始める読みは、読みの打ちかけ
   "greetings.txt": {

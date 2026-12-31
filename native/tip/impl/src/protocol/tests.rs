@@ -5,7 +5,7 @@ use super::*;
 use crate::text::Wide;
 
 const OUTPUT: &str = r#"{"version":1,"state":{"handlesInput":true,"imeOpen":true,"languageMode":"Japanese","modeIndicatorMs":0,
-    "capture":{"printableAscii":true,"shortcuts":[{"vk":25,"modifiers":0},{"vk":32,"modifiers":1}],
+    "capture":{"printableAscii":true,"layoutKeys":[2,11],"shortcuts":[{"vk":25,"modifiers":0},{"vk":32,"modifiers":1}],
     "ctrlKeysWhileComposing":[{"vk":72,"modifiers":2}],"altKeys":false},"revision":3},
     "result":{"consumed":true,"commits":[{"text":"今日","moveCaretBack":0,"insertByPaste":false}],
     "view":{"text":"は","converting":true,"clauses":["は"],"selectedClause":0,"caretBack":0,"hint":"","spellingSuggestion":null,"typedKeys":null,
@@ -16,6 +16,7 @@ fn reads_output() {
     let Some(Response::Output(output)) = Response::parse(OUTPUT.as_bytes()) else { panic!("読めない") };
     assert!(output.state.handles_input);
     assert_eq!(output.state.language_mode, LanguageMode::Japanese);
+    assert_eq!(output.state.capture.layout_keys, vec![2, 11]);
     assert_eq!(output.state.capture.shortcuts[1], Shortcut { vk: 32, modifiers: crate::keys::Modifiers::SHIFT });
     assert_eq!(output.result.commits[0].text, Wide::from("今日"));
     let view = output.result.view.unwrap();
@@ -61,6 +62,17 @@ fn writes_key_event_with_anchor() {
     assert_eq!(
         json,
         r#"{"impl":"ABC","thread":7,"x":10,"y":44,"event":{"version":1,"instance":"1-2-3","imeOpen":true,"field":{"before":"前","after":"後","composing":false,"traits":["Private"]},"type":"KeyPressed","key":{"vk":65,"ch":97,"physical":{"type":"Windows","scan":30,"extended":false},"shift":false,"ctrl":false,"alt":false,"command":false}}}"#
+    );
+}
+
+#[test]
+fn writes_key_release_with_physical_key() {
+    let key = KeyRelease { vk: 0x20, interrupted: true, physical: Physical::windows(crate::keys::ScanCode { code: 0x39, extended: false }) };
+    let event = Event::new("i", true, None, EventKind::KeyReleased { key });
+    let json = Request::Event { thread: 1, anchor: None, event }.to_json("A");
+    assert!(
+        json.ends_with(r#""type":"KeyReleased","key":{"vk":32,"interrupted":true,"physical":{"type":"Windows","scan":57,"extended":false}}}}"#),
+        "{json}"
     );
 }
 

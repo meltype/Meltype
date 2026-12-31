@@ -1007,7 +1007,10 @@ describe("報告の振り分け", async () => {
     const issue = created[0] ?? assert.fail("Issue を作っていない");
     assert.equal(issue.title, "直したタイトル");
     assert.deepEqual(issue.labels, ["誤判定"]);
-    assert.match(issue.body, /### 打ったもの \(キーをそのまま\)\n\nしゃおみ/);
+    assert.match(
+      issue.body,
+      /### 打ったもの \(押したキーをそのまま半角で\)\n\nしゃおみ/,
+    );
     assert.ok(!issue.body.includes("### 出たもの"));
     assert.match(issue.body, /連絡先は公開しないため載せていません/);
     assert.ok(!issue.body.includes("Discord: someone"));

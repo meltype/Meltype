@@ -60,21 +60,39 @@ public abstract record ImeEvent
     {
         public required Func<KeyPressed, T> KeyPressed { get; init; }
         public required Func<KeyReleased, T> KeyReleased { get; init; }
-        public required Func<ModeToggleRequested, T> ModeToggleRequested { get; init; }
-        public required Func<JapaneseModeSelected, T> JapaneseModeSelected { get; init; }
-        public required Func<AlphanumericModeSelected, T> AlphanumericModeSelected { get; init; }
-        public required Func<CommitRequested, T> CommitRequested { get; init; }
-        public required Func<CommittedByApp, T> CommittedByApp { get; init; }
-        public required Func<CandidateClicked, T> CandidateClicked { get; init; }
-        public required Func<CandidateHighlighted, T> CandidateHighlighted { get; init; }
-        public required Func<ConversionFinished, T> ConversionFinished { get; init; }
-        public required Func<CaretMoved, T> CaretMoved { get; init; }
-        public required Func<StateRequested, T> StateRequested { get; init; }
-        public required Func<InstanceDestroyed, T> InstanceDestroyed { get; init; }
+        public required Func<NonKey, T> NonKey { get; init; }
+    }
+
+    /// <summary>
+    /// キー以外の出来事。キーの出来事 (KeyPressed・KeyReleased) はキー入力層 (<see cref="KeyInput"/>) が読み、後ろの段には層の出力
+    /// (<see cref="SessionEvent"/>) だけを渡すので、後ろの段がそのまま受け取る出来事はこの型にする。
+    /// </summary>
+    public abstract record NonKey : ImeEvent
+    {
+        private protected NonKey() { }
+
+        internal sealed override T Match<T>(ImeEvent.Cases<T> cases) => cases.NonKey(this);
+
+        internal abstract T Match<T>(Cases<T> cases);
+
+        internal new readonly record struct Cases<T>
+        {
+            public required Func<ModeToggleRequested, T> ModeToggleRequested { get; init; }
+            public required Func<JapaneseModeSelected, T> JapaneseModeSelected { get; init; }
+            public required Func<AlphanumericModeSelected, T> AlphanumericModeSelected { get; init; }
+            public required Func<CommitRequested, T> CommitRequested { get; init; }
+            public required Func<CommittedByApp, T> CommittedByApp { get; init; }
+            public required Func<CandidateClicked, T> CandidateClicked { get; init; }
+            public required Func<CandidateHighlighted, T> CandidateHighlighted { get; init; }
+            public required Func<ConversionFinished, T> ConversionFinished { get; init; }
+            public required Func<CaretMoved, T> CaretMoved { get; init; }
+            public required Func<StateRequested, T> StateRequested { get; init; }
+            public required Func<InstanceDestroyed, T> InstanceDestroyed { get; init; }
+        }
     }
 
     /// <summary>キャレットがどう動いたかも知らせる出来事。</summary>
-    public abstract record WithCaret : ImeEvent
+    public abstract record WithCaret : NonKey
     {
         private protected WithCaret(ImeCaret caret) => Caret = caret;
 
@@ -86,26 +104,32 @@ public abstract record ImeEvent
         internal override T Match<T>(Cases<T> cases) => cases.KeyPressed(this);
     }
 
-    /// <summary>キーを離した。送るのは、ImeCapture.AltKeys のあいだに KeyPressed で送った左右の Alt だけ (Windows・Linux・Android のフロント)。</summary>
+    /// <summary>
+    /// キーを離した。フロントは、KeyPressed で押下を送ったキーの解放をすべて送る (端末は送らない)。
+    /// 親指シフト・同時打鍵の配列は、離したことで文字を決める (<see cref="Input.KeyLayer"/>)。
+    /// 返事は待たない。解放をアプリに通すかは、押下の consumed に合わせてフロントが決める (押下を通したキーの解放だけを通す)。
+    /// 返事の commits・view は、ほかの出来事と同じく適用する。
+    /// 左右の Alt (ImeCapture.AltKeys) だけは、解放をアプリに通すかを返事の consumed で決める (<see cref="ImeCapture.AltKeys"/>)。
+    /// </summary>
     public sealed record KeyReleased(ImeKeyRelease Key) : ImeEvent
     {
         internal override T Match<T>(Cases<T> cases) => cases.KeyReleased(this);
     }
 
     /// <summary>キーを使わない日本語 ⇔ 英数の切り替え (タスクバーのボタンなど)。</summary>
-    public sealed record ModeToggleRequested : ImeEvent
+    public sealed record ModeToggleRequested : NonKey
     {
         internal override T Match<T>(Cases<T> cases) => cases.ModeToggleRequested(this);
     }
 
     /// <summary>キーを使わずに日本語を選んだ (入力メニューなど)。</summary>
-    public sealed record JapaneseModeSelected : ImeEvent
+    public sealed record JapaneseModeSelected : NonKey
     {
         internal override T Match<T>(Cases<T> cases) => cases.JapaneseModeSelected(this);
     }
 
     /// <summary>キーを使わずに英数を選んだ (入力メニューなど)。</summary>
-    public sealed record AlphanumericModeSelected : ImeEvent
+    public sealed record AlphanumericModeSelected : NonKey
     {
         internal override T Match<T>(Cases<T> cases) => cases.AlphanumericModeSelected(this);
     }
@@ -123,7 +147,7 @@ public abstract record ImeEvent
     }
 
     /// <summary>前の応答の一覧 (view.candidates) の Index 番目をクリックした。予測変換の候補なら確定する。</summary>
-    public sealed record CandidateClicked(int Index) : ImeEvent
+    public sealed record CandidateClicked(int Index) : NonKey
     {
         /// <summary>候補を選び、その文節までを確定する操作か。省略時は変換の候補を選ぶだけ。</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -133,13 +157,13 @@ public abstract record ImeEvent
     }
 
     /// <summary>前の応答の一覧の Index 番目にマウスで選択を動かした。予測変換の候補は確定しない。</summary>
-    public sealed record CandidateHighlighted(int Index) : ImeEvent
+    public sealed record CandidateHighlighted(int Index) : NonKey
     {
         internal override T Match<T>(Cases<T> cases) => cases.CandidateHighlighted(this);
     }
 
     /// <summary>背景の変換の結果が届いた。</summary>
-    public sealed record ConversionFinished : ImeEvent
+    public sealed record ConversionFinished : NonKey
     {
         internal override T Match<T>(Cases<T> cases) => cases.ConversionFinished(this);
     }
@@ -154,7 +178,7 @@ public abstract record ImeEvent
     }
 
     /// <summary>今の状態だけを受け取る (設定を変えたかもしれないときなど)。入力の本体は作らない。</summary>
-    public sealed record StateRequested : ImeEvent
+    public sealed record StateRequested : NonKey
     {
         internal override T Match<T>(Cases<T> cases) => cases.StateRequested(this);
     }
@@ -163,7 +187,7 @@ public abstract record ImeEvent
     /// フロントの IME のインスタンス (Instance) がなくなった (TSF の Deactivate)。未確定の文字は捨てる。
     /// 1 つのインスタンスですべての入力欄を受け持つフロント (Meltype キーボード・Mac・IBus・fcitx5・Android) は送らない。
     /// </summary>
-    public sealed record InstanceDestroyed : ImeEvent
+    public sealed record InstanceDestroyed : NonKey
     {
         internal override T Match<T>(Cases<T> cases) => cases.InstanceDestroyed(this);
     }
@@ -177,7 +201,7 @@ public sealed record ImeKey
 {
     public int Vk { get; init; }
     public int Ch { get; init; }
-    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、SKY 配列は Vk の位置のキーとみなす。</summary>
+    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、配列 (設定「配列」) は Vk の位置のキーとみなす。</summary>
     public PhysicalKey? Physical { get; init; }
     public bool Shift { get; init; }
     public bool Ctrl { get; init; }
@@ -194,7 +218,8 @@ public sealed record ImeKey
 
 /// <summary>離したキー。</summary>
 /// <param name="Interrupted">離すまでのあいだに、ほかのキー (修飾キーを含む)・マウスのボタンを押していた (このキーより先に押していたものも含む)。</param>
-public sealed record ImeKeyRelease(int Vk, bool Interrupted = false);
+/// <param name="Physical">離した物理キー (押したときの <see cref="ImeKey.Physical"/> と同じもの)。</param>
+public sealed record ImeKeyRelease(int Vk, bool Interrupted = false, PhysicalKey? Physical = null);
 
 /// <summary>OS (・Windows のフロントが調べた) 入力欄の性質。JSON の名前はメンバー名のまま。知らない性質のある出来事は、警告をログに出して受け持たない。</summary>
 public enum ImeTrait
@@ -320,6 +345,12 @@ public sealed record ImeState
 public sealed record ImeCapture
 {
     public bool PrintableAscii { get; init; }
+    /// <summary>
+    /// 配列 (かなの配列) で使うキーの位置。Windows のスキャンコード (set 1、拡張キーでないもの)。受け取るキーを手元で決めるフロント (Windows) は、
+    /// Ctrl・Alt・Windows キーを押さずに押したこの位置のキーを、出す文字によらず受け取る (Shift と一緒でも)。
+    /// かなはキーの位置で決まり、ASCII の文字を出さないキーもある (JIS 配列の Shift+0 の を。PrintableAscii では受け取れない)。
+    /// </summary>
+    public IReadOnlyList<int> LayoutKeys { get; init; } = [];
     public IReadOnlyList<ImeShortcut> Shortcuts { get; init; } = [];
     /// <summary>変換中に Ctrl と一緒に押しても変換ボックスで使うキー (設定「Control キーの割り当て」)。ほかの Ctrl・Alt・Win と一緒のキーは、確定してアプリに通す。</summary>
     public IReadOnlyList<ImeShortcut> CtrlKeysWhileComposing { get; init; } = [];

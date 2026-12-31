@@ -30,8 +30,8 @@ public static class ScoredSegmentationTests
     {
         // 英単語の最後の子音と は が 1 つの単位 (sha・tha・dha) になっても、英単語 + は に分ける。今までの区切りでは しゃ・てゃ・でゃ になっていた
         foreach (var (typed, expected) in new[] {
-            ("soredemedalsha", "それでmedalsは"), ("tsukattepresidentha", "つかってpresidentは"), ("kinouhasnaredha", "きのうはsnaredは"),
-            ("atodestraightsha", "あとでstraightsは") })
+            ("soredeitemsha", "それでitemsは"), ("tsukattepresidentha", "つかってpresidentは"), ("kinouhasnaredha", "きのうはsnaredは"),
+            ("atodeaccessha", "あとでaccessは") })
             Assert.Equal(expected, Type(typed), typed);
     }
 

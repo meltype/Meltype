@@ -111,10 +111,7 @@ internal object ImeJson {
             JSONObject().apply {
                 put("vk", vk)
                 put("ch", ch)
-                // Android の KeyEvent.scanCode は Linux の evdev キーコードと一致する (SKY 配列の物理位置判定に使う)。
-                if (scanCode > 0) {
-                    put("physical", JSONObject().put("type", "Evdev").put("code", scanCode))
-                }
+                physical(scanCode)
                 if (shift) put("shift", true)
                 if (ctrl) put("ctrl", true)
                 if (alt) put("alt", true)
@@ -125,11 +122,19 @@ internal object ImeJson {
         )
     }
 
-    /** 左右の Alt 単独押しの解放通知 (ImeEvent.KeyReleased)。 */
-    fun keyReleased(vk: Int, interrupted: Boolean, field: ImeFieldFacts?): String =
+    /**
+     * KeyPressed で押下を送ったキーの解放。[vk]・[scanCode] は押下で送ったもの (0 は送っていない)。
+     * 画面のキーの文字 ([characterKey]) は vk を送っていないので 0。
+     */
+    fun keyReleased(vk: Int, interrupted: Boolean, scanCode: Int, field: ImeFieldFacts?): String =
         event("KeyReleased", field) {
-            put("key", JSONObject().put("vk", vk).put("interrupted", interrupted))
+            put("key", JSONObject().put("vk", vk).put("interrupted", interrupted).apply { physical(scanCode) })
         }
+
+    private fun JSONObject.physical(scanCode: Int) {
+        // Android の KeyEvent.scanCode は Linux の evdev キーコードと一致する (SKY 配列の物理位置判定に使う)。
+        if (scanCode > 0) put("physical", JSONObject().put("type", "Evdev").put("code", scanCode))
+    }
 
     /** 未確定の内容を確定させる。確定する文字は応答で返る。 */
     fun commitRequested(field: ImeFieldFacts?, focusLeft: Boolean = false): String =

@@ -8,11 +8,13 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
+using Meltype.Engines;
 using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
+using Meltype.Libraries.Lexicon;
 using Meltype.Notation;
 using static Meltype.DevTools.TypingHarness;
 
@@ -95,19 +97,27 @@ public static class ConversionTests
     {
         // summary.json: 文頭の「え、」が 得、、がちで が 勝ちで になっていた (勝ち の読みは かち)
         // 英日の区切りの別案 (え、し|ran) があると文全体の 1 文節になるので、文節の区切りでなく変換した文で比べる
-        foreach (var (typed, expected) in new[] { ("e,shiran ", "え、知らん"), ("ekaku ", "絵描く"), ("gachideyabai ", "ガチでヤバい"),
-            // 英単語 + 付属語・する: python|奈良、push|下、commit|死体 になっていた。英単語の無いところ (なら = 奈良、した = 下) は変換エンジンのまま
-            ("pythonnara ", "pythonなら"), ("nara ", "奈良"), ("pushshita ", "pushした"), ("commitshitai ", "commitしたい"), ("shita ", "下") })
+        foreach (var (typed, expected) in new[] { ("e,shiran ", "え、知らん"), ("ewokaku ", "絵を描く"), ("gachidesugoi ", "ガチですごい"),
+            // 英単語 + 付属語・する: python|奈良、push|下、commit|死体 になっていた。英単語の無いところ (奈良に、靴下) は、付属語にしない
+            ("pythonnara ", "pythonなら"), ("narani ", "奈良に"), ("pushshita ", "pushした"), ("commitshitai ", "commitしたい"), ("kutsushita ", "靴下") })
         {
-            var k = new Keyboard();
+            var k = new Keyboard(converter: ConverterCalls.Engine());
             k.Type(typed);
             Assert.Equal(expected, string.Concat(k.Host.View!.Clauses!), typed);
         }
     }
+    // 同梱の手がかり (アプリでは辞書の重みになる) を、ユーザーが contexts.txt に書いたものとして読む
+    private static ContextRules BundledCues()
+    {
+        var rules = new ContextRules();
+        rules.AddText(DictionarySource.ReadEmbedded("contexts.txt"));
+        return rules;
+    }
+
     [Fact]
     public static void CorpusContextRules_PreferChatFormsWhenCued()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         Assert.Equal("ガチで", ChooseKana(rules, "がちで", "終わってる")!);
         Assert.Equal("垢", ChooseKana(rules, "あか", "Twitterのアカウント")!);
         Assert.Equal("鯖", ChooseKana(rules, "さば", "Discordコミュ")!);
@@ -130,12 +140,12 @@ public static class ConversionTests
     [Fact]
     public static void QuestionParticle_KaStaysKana()
     {
-        // Mozc だけで変換したとき、名詞の後ろの疑問の か を 化 にしない (ワークアラウンド: Mozc の誤変換)
-        foreach (var (typed, expected) in new[] { ("hiruka ", "昼|か"), ("inuka ", "犬|か") })
+        // 名詞の後ろの疑問の か を 化 にしない
+        foreach (var (typed, expected) in new[] { ("hiruka ", "昼か"), ("umika ", "海か") })
         {
-            var k = new Keyboard();
+            var k = new Keyboard(converter: ConverterCalls.Engine());
             k.Type(typed);
-            Assert.Equal(expected, string.Join("|", k.Host.View!.Clauses!), typed);
+            Assert.Equal(expected, string.Concat(k.Host.View!.Clauses!), typed);
         }
     }
     [Fact]
@@ -200,7 +210,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesIke()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         Assert.Equal("行け", ChooseKana(rules, "いけ", "ねむ学校"), "学校いけ → 行け (池にしない)");
         Assert.Equal("行けよ", ChooseKana(rules, "いけよ", "早く"), "助詞付きでも 行け");
         Assert.Equal("池", ChooseKana(rules, "いけ", "公園の"), "公園なら 池");
@@ -210,7 +220,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesDoNotReplacePartOfAnotherWord()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         foreach (var surrounding in new[] { "メール", "コード", "メール。" })
         {
             foreach (var (reading, engine) in new[]
@@ -224,11 +234,22 @@ public static class ConversionTests
             Assert.Equal(null, rules.Choose(reading, surrounding, engine), $"{surrounding}: {reading} も語の途中で補正しない");
     }
     [Fact]
+    public static void Conversion_ContextRulesDoNotReplaceAmounts()
+    {
+        // 試合のチケットは5000円 が 五戦円、楽譜に5000円払う が 五線円、委員に5000円渡す が 互選円 になっていた (#3603)
+        var rules = ContextRules.Load(null);
+        foreach (var before in new[] { "試合のチケットは", "全勝して", "楽譜に", "委員に" })
+        {
+            Assert.Null(rules.Choose("ごせん", before, "5000"));
+            Assert.Null(rules.Choose("ごせん", before, "御千"));
+        }
+    }
+    [Fact]
     public static void Conversion_ContextRulesDoNotReplaceVerbStems()
     {
         // 送り仮名が助詞の頭の文字 (し・さ・っ・す・せ) で始まる動詞も、語の途中で置き換えない (#1352 のレビュー)。
         // 変換エンジンの 隠 / 変わ / 交わ は、規則の候補 (かく → 書く、かわ → 川) に無い。
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         foreach (var (reading, surrounding, engine) in new[]
         {
             ("かくして", "メール", "隠して"), ("かくした", "メール", "隠した"), ("かくさない", "メール", "隠さない"),
@@ -240,7 +261,7 @@ public static class ConversionTests
     public static void Conversion_ContextRulesKeepOpenEndedParticles()
     {
         // 語尾は列挙しない。変換エンジンが 先頭部分の語 + 残りのかな と区切っていれば補正する (#1352 のレビュー)。
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         foreach (var (reading, surrounding, engine, expected) in new[]
         {
             ("はしには", "ご飯", "橋には", "箸には"), ("かわでは", "泳ぐ", "皮では", "川では"),
@@ -253,7 +274,7 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesKeepParticlesAndInflections()
     {
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         foreach (var (reading, surrounding, engine, expected) in new[]
         {
             ("かく", "メール", "核", "書く"), ("かく", "イラスト", "書く", "描く"), ("かくよ", "メール", "描くよ", "書くよ"),
@@ -291,17 +312,17 @@ public static class ConversionTests
     [Fact]
     public static void Conversion_ContextRulesPickTheRightWord()
     {
-        var k = new Keyboard();
+        var k = new Keyboard(converter: ConverterCalls.Engine());
         k.Host.PrecedingText = "今日の気温は";
         k.Type("atsui ");
         Assert.Equal("暑い", k.Host.View!.Clauses![0], "気温 が前にあれば あつい → 暑い");
 
-        k = new Keyboard();
+        k = new Keyboard(converter: ConverterCalls.Engine());
         k.Host.PrecedingText = "財布の";
         k.Type("kawa ");
         Assert.Equal("革", k.Host.View!.Clauses![0], "財布 が前にあれば かわ → 革");
 
-        k = new Keyboard();
+        k = new Keyboard(converter: ConverterCalls.Engine());
         k.Type("kawa ");
         Assert.Equal("川", k.Host.View!.Clauses![0], "手がかりが無ければ変換エンジンの結果");
     }
@@ -310,17 +331,17 @@ public static class ConversionTests
     {
         var history = new ConversionHistory(null);
         var k = new Keyboard(history: history);
-        k.Type("toutennwo ");
+        k.Type("toutenn ");
         var candidates = k.Host.View!.Candidates;
-        var index = candidates.ToList().IndexOf("、を");
+        var index = candidates.ToList().IndexOf("、");
         Assert.True(index > 0, string.Join(",", candidates));
         for (var i = 0; i < index; i++) k.Type(" ");
         k.Type("\n");
-        Assert.Equal("、を", k.Host.Output.Single());
+        Assert.Equal("、", k.Host.Output.Single());
 
         k = new Keyboard(history: history);
-        k.Type("toutennwo ");
-        Assert.Equal("、を", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
+        k.Type("toutenn ");
+        Assert.Equal("、", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
     }
     [Fact]
     public static void LearningOff_RemembersNothing()
@@ -329,11 +350,11 @@ public static class ConversionTests
         var history = new ConversionHistory(null);
         var languages = new LanguageMemory(null);
         var k = new Keyboard(history: history, languages: languages) { Learning = false };
-        k.Type("toutennwo ");
-        var index = k.Host.View!.Candidates.ToList().IndexOf("、を");
+        k.Type("toutenn ");
+        var index = k.Host.View!.Candidates.ToList().IndexOf("、");
         for (var i = 0; i < index; i++) k.Type(" ");
         k.Type("\n");
-        Assert.Equal("、を", k.Host.Output.Single());
+        Assert.Equal("、", k.Host.Output.Single());
         k.Type("api");
         k.Press(VirtualKeys.F10);
         k.Type("\n");
@@ -415,10 +436,12 @@ public static class ConversionTests
         // かなのすぐ後ろの ? は ？ を付けて変換エンジンに頼む (ちがくない だけでは 土地学内)。Mozc は付けた ？ を ? でも ？ でも返す
         foreach (var answer in new[] { "?", "？" })
         {
-            using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "ちがくない？"
-                ? "ちがくない\x1f違くない\x1e？\x1f" + answer
-                : reading + '\x1f' + (reading == "ちがくない" ? "土地学内" : reading)));
-            var k = new Keyboard(converter: mozc);
+            var converter = new SplitConverter(new()
+            {
+                ["ちがくない？"] = [new("ちがくない", "違くない"), new("？", answer)],
+                ["ちがくない"] = [new("ちがくない", "土地学内")],
+            });
+            var k = new Keyboard(converter: converter);
             k.Type("tigakunai? ");
             k.Press(VirtualKeys.Return);
             Assert.Equal("違くない？", k.Host.Document, "Mozc の答えの記号: " + answer);
@@ -432,13 +455,12 @@ public static class ConversionTests
         {
             foreach (var (typed, expected) in new[] { ("mi=go", "ミ＝ゴ"), ("kotae=3", half ? "答え=3" : "答え＝3") })
             {
-                using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+                var converter = new SplitConverter(new()
                 {
-                    "み=ご" => "み=ご\x1fミ＝ゴ",
-                    "こたえ" => "こたえ\x1f答え",
-                    _ => reading + '\x1f' + reading,
-                }));
-                var k = half ? new Keyboard(converter: mozc) { Symbols = { ["="] = "=" } } : new Keyboard(converter: mozc);
+                    ["み=ご"] = [new("み=ご", "ミ＝ゴ")],
+                    ["こたえ"] = [new("こたえ", "答え")],
+                });
+                var k = half ? new Keyboard(converter: converter) { Symbols = { ["="] = "=" } } : new Keyboard(converter: converter);
                 k.Type(typed + " ");
                 k.Press(VirtualKeys.Return);
                 Assert.Equal(expected, k.Host.Document, $"{typed} (= は半角: {half})");
@@ -465,14 +487,14 @@ public static class ConversionTests
         }
 
         // ライブ変換の確定 (Enter) も、Space と同じ読み (入力途中の子音 r を含む みとうjr) で変換する
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading + '\x1f' + (reading == "みとうjr" ? "未踏ジュニア" : reading)));
-        var live = new Keyboard(live: true, converter: mozc);
+        var converter = new SplitConverter(new() { ["みとうjr"] = [new("みとうjr", "未踏ジュニア")] });
+        var live = new Keyboard(live: true, converter: converter);
         live.Type("mitoujr");
         live.Press(VirtualKeys.Return);
         Assert.Equal("未踏ジュニア", live.Host.Document);
 
-        // 読みと大文字・小文字が違う英字 (IGG) と、1 音の途中 (jr|a の ra) では語にしない
-        foreach (var (typed, shown) in new[] { ("IGGsogaiyaku", "IGGそがいやく"), ("mitoujra", "みとうjら") })
+        // 読みと大文字・小文字が違う英字 (IGG) と、1 音の途中 (jr|o の ro) では語にしない
+        foreach (var (typed, shown) in new[] { ("IGGsogaiyaku", "IGGそがいやく"), ("mitoujro", "みとうjro") })
         {
             var k = new Keyboard();
             k.Type(typed);
@@ -605,31 +627,18 @@ public static class ConversionTests
     }
 
     /// <summary>しけんし を 試験し、しけんしたい を 試験したい にする変換エンジン (issue #1276)。</summary>
-    private sealed class ShikenshiConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => hiragana switch
-        {
-            "しけんし" => "試験し",
-            "しけんしたい" => "試験したい",
-            _ => null,
-        };
-
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
-            Convert(hiragana, before) is { } text ? [new(hiragana, text)] : null;
-    }
-
     [Fact]
     public static void EnglishInTheSameCompositionIsAContextCue()
     {
         // #1276: ph|しけんし の しけんし は、同じ変換ボックスの英字 (ph) を手がかりに 試験紙 にする
         foreach (var live in new[] { false, true })
         {
-            var k = new Keyboard(live: live, converter: new ShikenshiConverter());
+            var k = new Keyboard(live: live, converter: ConverterCalls.Engine());
             k.Type("phsikennsi ");
             Assert.Equal("pH試験紙", k.Host.View?.Text, $"Space (ライブ変換 {live})");
         }
         // 手がかりが無ければ、変換エンジンのまま
-        var plain = new Keyboard(converter: new ShikenshiConverter());
+        var plain = new Keyboard(converter: ConverterCalls.Engine());
         plain.Type("sikennsi ");
         Assert.Equal("試験し", plain.Host.View?.Text);
         // ph を含む英単語は手がかりにしない (php・iphone・phone・graph・alpha の ph)
@@ -637,12 +646,12 @@ public static class ConversionTests
         {
             foreach (var (typed, expected) in new[] { ("phpsikennsitai ", "PHP試験したい"), ("iphonesikennsitai ", "iPhone試験したい"), ("phonesikennsi ", "phone試験し") })
             {
-                var k = new Keyboard(live: live, converter: new ShikenshiConverter());
+                var k = new Keyboard(live: live, converter: ConverterCalls.Engine());
                 k.Type(typed);
                 Assert.Equal(expected, k.Host.View?.Text, $"{typed}(ライブ変換 {live})");
             }
         }
-        var rules = ContextRules.Load(null);
+        var rules = BundledCues();
         Assert.Equal(null, ChooseKana(rules, "しけんし", "graphと alphaの"), "確定済みの英単語の中の ph も手がかりにしない");
         Assert.Equal("試験紙", ChooseKana(rules, "しけんし", "pHの"), "英単語の境界にある pH は手がかり");
     }
@@ -679,5 +688,77 @@ public static class ConversionTests
                 k.Press(VirtualKeys.Return);
                 Assert.Equal(word, k.Host.Document, reading + "の確定");
             }
+    }
+    [Fact]
+    public static void LearnedDigitIsOnlyForDigitsTypedAlone()
+    {
+        // 数字だけを変換して選んだ候補 (1 → ①) は、数字だけを打ったときだけ使う。かなと一緒に打った数字 (第1位・中1) は語の一部
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        history.Remember("12", "十二");
+        var converter = new SplitConverter(new()
+        {
+            ["だい1い"] = [new("だい", "第"), new("1", "1"), new("い", "位")],
+            ["ちゅう1"] = [new("ちゅう", "中"), new("1", "1")],
+            ["だい12い"] = [new("だい", "第"), new("12", "12"), new("い", "位")],
+        });
+        foreach (var (typed, expected) in new[] { ("dai1i", "第1位"), ("tyuu1", "中1"), ("dai12i", "第12位") })
+        {
+            var space = new Keyboard(history: history, converter: converter);
+            space.Type(typed + " ");
+            Assert.Equal(expected, space.Showing, typed + ": Space で変換");
+            var live = new Keyboard(live: true, history: history, converter: converter);
+            live.Type(typed);
+            Assert.Equal(expected, live.Showing, typed + ": ライブ変換");
+        }
+        foreach (var (typed, expected) in new[] { ("1", "①"), ("12", "十二") })
+        {
+            var alone = new Keyboard(history: history);
+            alone.Type(typed + " ");
+            Assert.Equal(expected, alone.Showing, typed + ": 数字だけを変換すると覚えた候補");
+        }
+    }
+
+    [Fact]
+    public static void DigitChosenInsideAWordIsNotLearned()
+    {
+        // かなと一緒に打った数字 (第|1|位 の 1) で選んだ候補は、数字だけの読みに覚えない。覚えた 1 → ① を上書きしない
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        var converter = new SplitConverter(new() { ["だい1い"] = [new("だい", "第"), new("1", "1"), new("い", "位")] });
+        var k = new Keyboard(history: history, converter: converter);
+        k.Type("dai1i ");
+        Assert.Equal("第|1|位", string.Join("|", k.Host.View!.Clauses!));
+        k.Press(VirtualKeys.Right); // 1
+        var candidates = k.Host.View!.Candidates.ToList();
+        var index = candidates.FindIndex(c => c != "1");
+        Assert.True(index >= 0, "1 の文節にほかの候補: " + string.Join(",", candidates));
+        k.SelectCandidate(index);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("①", history.Get("1"), "語の中で選んだ数字は覚えない: " + candidates[index]);
+        var alone = new Keyboard(history: history);
+        alone.Type("1 ");
+        Assert.Equal("①", alone.Showing, "数字だけを変換すると、前に覚えた候補のまま");
+    }
+
+    [Fact]
+    public static void ChoosingTypedDigitIsLearned()
+    {
+        // 覚えた 1 → ① から、打ったままの 1 に選び直したら、次から 1 にする
+        var history = new ConversionHistory(null);
+        history.Remember("1", "①");
+        var k = new Keyboard(history: history);
+        k.Type("1 ");
+        Assert.Equal("①", k.Showing);
+        k.Press(VirtualKeys.Space);
+        var index = k.Host.View!.Candidates.ToList().IndexOf("1");
+        Assert.True(index >= 0, "候補に 1: " + string.Join(",", k.Host.View.Candidates));
+        k.SelectCandidate(index);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("1", k.Host.Document);
+        Assert.Equal("1", history.Get("1"), "打ったままの数字を選んだら覚える");
+        var again = new Keyboard(history: history);
+        again.Type("1 ");
+        Assert.Equal("1", again.Showing, "次に 1 を変換すると 1");
     }
 }

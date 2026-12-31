@@ -141,7 +141,7 @@ const namesOf = new Map<string, number>();
 for (const [a] of sorted) namesOf.set(a, (namesOf.get(a) ?? 0) + 1);
 
 // 読みは、変換で打てるひらがな (と ー) だけのもの。
-// 読みは SHORTENED (ライブ変換で出さず、Space の候補の後ろにだけ出す。Mozc に渡さない) と RARE (日英の判定で重い語にし、読みで文節をまとめない) にする。
+// 読みは SHORTENED (略語そのものの後ろの候補に出す) と RARE (日英の判定で重い語にし、読みで文節をまとめない) にする。
 // 括弧を添えた形は、打った語の言い換えでなく補足なので、ライブ変換や最初の候補にはしない
 const typeable = /^[ぁ-ゖー]+$/;
 const line = (surface: string, readings: string[]) =>
