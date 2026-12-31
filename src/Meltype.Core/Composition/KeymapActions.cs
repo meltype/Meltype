@@ -301,11 +301,11 @@ internal abstract record TypedAction
     internal sealed record KeepTyping : TypedAction;
 }
 
-/// <summary>変換中に修飾キー無しで 1〜9 (テンキーを含む) を押したとき。</summary>
+/// <summary>変換中に修飾キー無しで 1〜9 (テンキーを含む) か、A S D F G H J K L を押したとき。</summary>
 internal abstract record DigitsAction
 {
     private DigitsAction() { }
 
-    /// <summary>今見えている候補の一覧のページから、押した数字の番号の候補を選ぶ。</summary>
+    /// <summary>今見えている候補の一覧のページから、押したキーの番号の候補を選ぶ。</summary>
     internal sealed record SelectCandidate : DigitsAction;
 }

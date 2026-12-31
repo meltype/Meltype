@@ -380,4 +380,41 @@ public static class ConvertingKeysTests
         on.Type("1");
         Assert.True(!on.Host.Document.Contains('1'), "番号で選ぶ: " + on.Host.Document);
     }
+
+    [Fact]
+    public static void HomeRowKeysSelectCandidates()
+    {
+        // #3736: 設定が ON なら、変換中の A S D F G H J K L で、今のページの 1〜9 番目の候補を選ぶ
+        var many = Enumerable.Range(1, 20).Select(i => "候補" + i).ToArray();
+        Keyboard Create(bool on = true, bool numbers = true)
+        {
+            var k = new Keyboard(moreCandidates: reading => reading == "かわ" ? many : []) { NumberKeysSelectCandidates = numbers };
+            k.Settings.HomeRowKeysSelectCandidates = on;
+            k.Type("kawa ");
+            return k;
+        }
+        var expected = Create().Host.View!.Candidates.ToList();
+        for (var i = 0; i < 9; i++)
+        {
+            var k = Create();
+            k.Type("asdfghjkl"[i].ToString());
+            Assert.Equal(expected[i], k.Host.Document);
+        }
+        var page2 = Create();
+        page2.Press(VirtualKeys.PageDown);
+        page2.Type("s");
+        Assert.Equal(expected[10], page2.Host.Document, "2 ページ目の 2 番目");
+
+        var other = Create();
+        other.Type("ta");
+        Assert.Equal(expected[0], other.Host.Document, "ほかの英字は、確定して次の入力を始める");
+        Assert.Equal("た", other.Showing);
+        var numbers = Create(numbers: false);
+        numbers.Type("s");
+        Assert.Equal(expected[1], numbers.Host.Document, "数字キーで選ばない設定でも使える");
+        var off = Create(on: false);
+        off.Type("sa");
+        Assert.Equal(expected[0], off.Host.Document, "既定 (OFF) は、確定して次の入力を始める");
+        Assert.Equal("さ", off.Showing);
+    }
 }

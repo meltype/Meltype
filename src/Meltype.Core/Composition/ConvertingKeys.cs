@@ -9,11 +9,17 @@ namespace Meltype.Composition;
 /// <summary>変換中のキー: 文節の移動・候補を選ぶ・区切りを動かす・文節までの確定・選んだ文節だけの F6〜F10 と Esc。</summary>
 internal static class ConvertingKeys
 {
-    /// <summary>変換中の行のキーと、変換中の 1〜9。処理したら true。</summary>
+    /// <summary>候補を選ぶホームポジションの行のキー。並びが候補の番号。</summary>
+    private static ReadOnlySpan<int> HomeRow => ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'];
+
+    /// <summary>変換中の行のキーと、変換中の 1〜9・A S D F G H J K L。処理したら true。</summary>
     internal static bool Handle(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, Chord chord)
     {
         var keymap = env.Keymap;
         if (keymap.Converting.TryGetValue(chord, out var action)) return Run(state, scene, env, action);
+        // ホームポジションの行で選ぶ (A が 1 番目)。一覧を出していなければ、次の文字を打ったものとして扱う
+        if (keymap.HomeRow is DigitsAction.SelectCandidate && chord.Modifiers == ShortcutModifiers.None && scene.Conversion.SelectedClause.Candidates.Count > 1 &&
+            HomeRow.IndexOf(chord.Vk) is >= 0 and var key) return SelectByNumber(state, scene, env, key);
         // 候補の一覧の番号 (1〜9) で選ぶ。番号の無い候補 (一覧より後ろ) なら、普通に打った数字として扱う。
         var row = chord switch
         {
@@ -113,7 +119,7 @@ internal static class ConvertingKeys
     }
 
     /// <summary>
-    /// 数字キーで、今見えている候補の一覧のページから選ぶ (2 → そのページの 2 番目)。選んだら次の文節へ進み、
+    /// 数字キー・ホームポジションの行のキーで、今見えている候補の一覧のページから選ぶ (2 → そのページの 2 番目)。選んだら次の文節へ進み、
     /// 最後の文節なら確定する (Microsoft IME と同じく、番号で選んだ候補はそのまま使う)。
     /// </summary>
     private static bool SelectByNumber(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int row)

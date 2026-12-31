@@ -511,6 +511,18 @@ public static class SessionFacadeTests
     }
 
     [Fact]
+    public static void CandidateNumbers_AreShownWhenKeysSelect()
+    {
+        foreach (var (digits, homeRow) in new[] { (true, false), (false, true), (false, false) })
+        {
+            var session = new TestSession(() => new Settings { NumberKeysSelectCandidates = digits, HomeRowKeysSelectCandidates = homeRow });
+            var view = Type(session, "kyou ")[^1].View!;
+            Assert.True(view is { Converting: true, Candidates.Count: > 1 });
+            Assert.Equal(digits || homeRow, view.Numbered, $"数字キー: {digits}, A〜L: {homeRow}");
+        }
+    }
+
+    [Fact]
     public static void CodeInput_PassesCodeButComposesCommentsAndStrings()
     {
         var session = Create();
