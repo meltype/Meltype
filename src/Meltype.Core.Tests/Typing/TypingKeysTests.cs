@@ -114,6 +114,45 @@ public static class TypingKeysTests
         Assert.Equal("みじがりにいきます", k.Host.Document, "確定は直した読みのまま");
     }
     [Fact]
+    public static void CtrlArrows_CancelConversionAndEditTheReading()
+    {
+        // 変換中の Ctrl+← → は変換をやめてひらがなに戻し、読みの途中を直せる
+        static void Ctrl(Keyboard k, int vk)
+        {
+            k.Key(VirtualKeys.LControl);
+            k.Press(vk);
+            k.Key(VirtualKeys.LControl, up: true);
+        }
+        var k = new Keyboard(live: true);
+        k.Type("kyouha");
+        Assert.Equal("今日は", k.Showing);
+        Ctrl(k, VirtualKeys.Left);
+        Assert.Equal("きょうは", k.Showing, "ライブ変換をやめてひらがなに戻す");
+        Assert.Equal(1, k.Host.View!.CaretBack, "Ctrl+← で読みの末尾から 1 つ左");
+        k.Press(VirtualKeys.Delete);
+        Assert.Equal("きょう", k.Showing, "Delete はカーソルの後ろを消す");
+        k.Type("ha");
+        Assert.Equal("きょうは", k.Showing, "カーソルの位置で直す");
+        k.Press(VirtualKeys.End);
+        k.Type(" ");
+        Assert.True(k.Host.View!.Converting, "直した読みを Space で変換する");
+
+        var converted = new Keyboard();
+        converted.Type("kyouha ");
+        Assert.True(converted.Host.View!.Converting);
+        Ctrl(converted, VirtualKeys.Left);
+        Assert.Equal("きょうは", converted.Showing, "Space の変換もやめてひらがなに戻す");
+        Assert.Equal(1, converted.Host.View!.CaretBack);
+        Ctrl(converted, VirtualKeys.Right);
+        Assert.Equal(0, converted.Host.View!.CaretBack, "Ctrl+→ で右へ戻る");
+
+        var english = new Keyboard();
+        english.Type("hello");
+        Ctrl(english, VirtualKeys.Left);
+        Assert.Equal("hello", english.Host.Document, "英字だけは確定して Ctrl+← をアプリに渡す");
+        Assert.True(!english.Captured);
+    }
+    [Fact]
     public static void EscOnHiragana_ArrowsEditTheReadingAfterSkippingToRomaji()
     {
         var k = new Keyboard(live: true, converter: new SplitConverter(new()

@@ -97,8 +97,8 @@ internal static class FormKeys
         return input with { Text = input.Text with { Mode = mode, Case = LetterCase.AsTyped } };
     }
 
-    // 表示の形を選ぶ入力。抜けた変換と、自動の表示で見えていた文節は、確定の記録とかなの学習のために残す
-    private static CompositionInput LeaveConversion(CompositionScene.WithInput scene, CompositionEnv env) => scene switch
+    /// <summary>表示の形を選ぶ入力。抜けた変換と、自動の表示で見えていた文節は、確定の記録とかなの学習のために残す。</summary>
+    internal static CompositionInput LeaveConversion(CompositionScene.WithInput scene, CompositionEnv env) => scene switch
     {
         CompositionScene.Converting { Input: var input, Conversion: var conversion } => input with { Learning = input.Learning with { LeftConversion = (conversion, input.Text.TypedRaw) } },
         { Input: { Text.Mode: DisplayMode.Auto } input } => input with { Learning = input.Learning with { ShownBeforeForm = (CompositionCommit.ShownClauses(input, env), input.Text.TypedRaw) } },

@@ -90,6 +90,7 @@ internal abstract record TypingAction
         public required Func<DeleteBackward, T> DeleteBackward { get; init; }
         public required Func<DeleteForward, T> DeleteForward { get; init; }
         public required Func<Cursor, T> Cursor { get; init; }
+        public required Func<EditReading, T> EditReading { get; init; }
         public required Func<Nothing, T> Nothing { get; init; }
     }
 
@@ -168,6 +169,12 @@ internal abstract record TypingAction
     internal sealed record Cursor(CursorKey Key, bool Shift) : TypingAction
     {
         internal override T Match<T>(Cases<T> cases) => cases.Cursor(this);
+    }
+
+    /// <summary>変換をやめてひらがなの読みに戻し、読みの中のカーソルを動かす (Ctrl+← →)。英字だけの入力では使わない。</summary>
+    internal sealed record EditReading(CursorKey Key) : TypingAction
+    {
+        internal override T Match<T>(Cases<T> cases) => cases.EditReading(this);
     }
 
     /// <summary>キーを受け取って何もしない。</summary>

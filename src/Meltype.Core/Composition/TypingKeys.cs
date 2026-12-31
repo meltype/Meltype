@@ -25,7 +25,7 @@ internal static class TypingKeys
         }
 
         // 読みの途中を直している間も、カーソルを動かす・打つ・消す以外のキーは、カーソルを末尾に戻してから処理する
-        if (input.Text.HasTail && !(action is TypingAction.Cursor { Key: CursorKey.Left or CursorKey.Right or CursorKey.Home or CursorKey.End } or TypingAction.DeleteBackward or TypingAction.DeleteForward or TypingAction.Nothing ||
+        if (input.Text.HasTail && !(action is TypingAction.Cursor { Key: CursorKey.Left or CursorKey.Right or CursorKey.Home or CursorKey.End } or TypingAction.EditReading or TypingAction.DeleteBackward or TypingAction.DeleteForward or TypingAction.Nothing ||
                                          TypedCharacter(key) is not null && !key.Modifier))
             scene = Set(state, scene, input with { Text = input.Text.MergeTail() });
 
@@ -57,6 +57,7 @@ internal static class TypingKeys
         DeleteBackward = _ => DeleteBackward(state, scene, env),
         DeleteForward = _ => DeleteForward(state, scene, env),
         Cursor = cursor => ArrowKey(state, scene, env, cursor),
+        EditReading = edit => EditReading(state, scene, env, edit),
         Nothing = _ => true,
     });
 
@@ -211,6 +212,29 @@ internal static class TypingKeys
         // 変換前でも矢印キーで文節の選択に入る (Mac のライブ変換と同じ)。
         ConvertingKeys.EnterClauseSelection(state, input, env, vk, cursor.Shift);
         return true;
+    }
+
+    /// <summary>
+    /// Ctrl+← →: 変換をやめてひらがなの読みに戻し、その向きにカーソルを動かす。
+    /// 英字だけ・再変換は使わない (確定してアプリの単語移動に渡す)。すでに読みを直しているときはカーソルだけ動かす。
+    /// </summary>
+    private static bool EditReading(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction.EditReading edit)
+    {
+        var input = scene.Input;
+        if (input.Reconversion is not null || TypedText.Of(input.Text, env).IsAlphanumeric()) return false;
+        if (EditableReading(scene) is null)
+        {
+            var left = FormKeys.LeaveConversion(scene, env);
+            var next = left with
+            {
+                Text = left.Text.MergeTail() with { Mode = DisplayMode.Hiragana, Case = LetterCase.AsTyped },
+                Learning = left.Learning with { EscReverted = true },
+                ModeByKey = false,
+            };
+            CompositionLifecycle.StopConverting(state, next);
+            scene = new CompositionScene.Typing(next);
+        }
+        return ArrowKey(state, scene, env, new TypingAction.Cursor(edit.Key, false));
     }
 
     // Meltype IME は Space にも空白文字を付ける。読みの途中への挿入には使わず、後ろの読みも合わせて変換する (#2986)。
