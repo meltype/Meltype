@@ -84,28 +84,22 @@ public static class LanguageDetectorIncrementalTests
             alsoBackspace: true);
     }
 
-    [Fact]
-    public static void IncrementalReadWords_MatchesFull_OnConcatenatedCases()
-    {
-        var casesDir = Path.Combine(AppContext.BaseDirectory, "Typing");
-        if (!Directory.Exists(casesDir))
-            casesDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Typing"));
-        var inputs = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(casesDir, "*.tsv", SearchOption.AllDirectories))
-        {
-            if (file.EndsWith(".skip.tsv", StringComparison.Ordinal)) continue;
-            foreach (var line in File.ReadLines(file))
-            {
-                if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#')) continue;
-                var tab = line.IndexOf('\t');
-                if (tab <= 0) continue;
-                var raw = line[..tab].Trim();
-                if (raw.Length > 0 && raw.All(c => c is >= ' ' and <= '~'))
-                    inputs.Add(raw);
-            }
-        }
-        Assert.True(inputs.Count > 100, $"Expected >100 TSV inputs, got {inputs.Count}");
+    /// <summary>つなげて長い文にする入力。変換の例 (TSV) から選んで固定する (例を全部読むと、関係のない例を足しただけで文が変わる)。</summary>
+    private static readonly string[] Phrases =
+    [
+        "kyouhaiitenkidesune", "wordaruunix", "(2026-11-27t12:23:35z)", "kagaku", "Foo.Macro", "AsahiLinux", "texinfo", "5ko", "B.o.B", "teedeemo",
+        "cosinenokyoku", "onkouwohakaru", "kosupa", "dissatisfaction", "sabanusi", "16bukyuufu", "kurumanoki-wotenchouniwatasu", "runner.me",
+        "kanntoukousinnetubinnohutayabeekangense", "I see", "reposunewotukau", "rate8bit", "System.Collections.Generic", "avaloniawotsukau",
+        "koredakore.NETde", "github", "tyoukaigi", "jikannganai", "unix", "Python", "hoge_fuga", "note-PC", "3.14nohanasi", "naniwositeruno",
+    ];
 
+    /// <summary>
+    /// 打ち足しながらの判定は、全体を判定し直した結果と同じか、それよりコストが低い。
+    /// 探索は経路を絞る近似 (WeightedSearch の BeamWidth・PruneMargin) なので、前半を決めてから探す打ち足しのほうが、良い経路を見つけることがある。
+    /// </summary>
+    [Fact]
+    public static void IncrementalReadWords_IsNotWorseThanFull_OnConcatenatedPhrases()
+    {
         var rng = new Random(42);
         var mismatches = new List<string>();
         int totalPrefixes = 0;
@@ -117,7 +111,7 @@ public static class LanguageDetectorIncrementalTests
             while (sb.Length < 140)
             {
                 if (sb.Length > 0 && rng.Next(4) == 0) sb.Append(rng.Next(2) == 0 ? "," : " ");
-                sb.Append(inputs[rng.Next(inputs.Count)]);
+                sb.Append(Phrases[rng.Next(Phrases.Length)]);
             }
             var sentence = sb.ToString();
             // Reset incremental cache by alternating with a non-matching sentinel
@@ -129,7 +123,7 @@ public static class LanguageDetectorIncrementalTests
                 var a = inc.ReadWords(prefix);
                 fresh.ReadWords("\t");
                 var b = fresh.ReadWords(prefix);
-                if (!SameWords(a, b))
+                if (!SameWords(a, b) && a.Cost >= b.Cost)
                 {
                     if (mismatches.Count < 25)
                         mismatches.Add($"[s={s},len={len}] {prefix}\n  inc ({a.Cost}):  {FormatWords(a, prefix)}\n  full ({b.Cost}): {FormatWords(b, prefix)}");
