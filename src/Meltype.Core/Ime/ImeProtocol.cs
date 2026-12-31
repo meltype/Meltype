@@ -338,13 +338,15 @@ public sealed record ImeState
 /// 後から打ったキーと順番が入れ替わる、押したままの repeat として届くことがある (docs/dev/TSF_DESIGN.md の「キーの流れ」)。
 /// そのため本体は状態が変わるたびに使うキーを先に知らせ、フロントはそれ以外のキーを受け取らずにアプリに通す。
 /// PrintableAscii は、Ctrl・Alt・Command を押さずに打った ASCII の文字 (! から ~ まで。空白は含まない) を受け取るか。
-/// テンキー (仮想キーコード 0x60〜0x6F) の文字は、PrintableAscii でも受け取らない (変換していないときの本体はテンキーをそのまま通すので、
+/// テンキー (仮想キーコード 0x60〜0x6F) の文字は、Numpad が false なら PrintableAscii でも受け取らない (変換していないときの本体はテンキーをそのまま通すので、
 /// 受け取ってからアプリに入れ直すと、入れ直しが届かない入力欄でテンキーが効かなくなる: issue #2388)。
 /// Shortcuts は文字に関係なく受け取るキー (Space・Shift+Space・入力モードのキーなど。TSF は修飾キー付きのものを PreserveKey で登録する)。
 /// </summary>
 public sealed record ImeCapture
 {
     public bool PrintableAscii { get; init; }
+    /// <summary>テンキーの文字も、PrintableAscii の文字として受け取るか (設定「テンキーの数字も変換する」)。英数・コードの行では使わないので false。</summary>
+    public bool Numpad { get; init; }
     /// <summary>
     /// 配列 (かなの配列) で使うキーの位置。Windows のスキャンコード (set 1、拡張キーでないもの)。受け取るキーを手元で決めるフロント (Windows) は、
     /// Ctrl・Alt・Windows キーを押さずに押したこの位置のキーを、出す文字によらず受け取る (Shift と一緒でも)。

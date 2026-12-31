@@ -183,6 +183,7 @@ pub fn fallback_capture() -> Capture {
     let shortcut = |vk, modifiers| Shortcut { vk, modifiers };
     Capture {
         printable_ascii: true,
+        numpad: false,
         layout_keys: Vec::new(),
         shortcuts: vec![
             shortcut(VK_HANKAKU, Modifiers::NONE),
@@ -355,8 +356,8 @@ pub fn idle(capture: &Capture, server: Server, key: &KeyFacts, document: Documen
     if document == Document::Absent {
         return Idle::Pass(Pass::NoField);
     }
-    // テンキーは ImeCapture の契約で受け取らない (受け取ってから入れ直すと、ファイル保存ダイアログのファイル名欄で数字が消える: #2388)
-    if (0x60..=0x6F).contains(&key.vk) {
+    // テンキーは、capture.numpad でなければ ImeCapture の契約で受け取らない (受け取ってから入れ直すと、ファイル保存ダイアログのファイル名欄で数字が消える: #2388)
+    if !capture.numpad && (0x60..=0x6F).contains(&key.vk) {
         return Idle::Pass(Pass::Numpad);
     }
     // かなの配列のキーは、出す文字によらず位置で受け取る (JIS 配列の Shift+0 は ASCII の文字を出さない)
@@ -389,6 +390,7 @@ mod tests {
     fn capture() -> Capture {
         Capture {
             printable_ascii: true,
+            numpad: false,
             layout_keys: vec![0x0B],
             shortcuts: vec![Shortcut { vk: VK_SPACE, modifiers: Modifiers::NONE }, Shortcut { vk: VK_SPACE, modifiers: CTRL }],
             ctrl_keys_while_composing: vec![Shortcut { vk: 0x48, modifiers: CTRL }],
@@ -475,7 +477,10 @@ mod tests {
 
     #[test]
     fn passes_numpad_digits() {
-        assert_eq!(idle_in_field(&key(0x61, Some('1'))), Idle::Pass(Pass::Numpad));
+        let numpad_1 = key(0x61, Some('1'));
+        assert_eq!(idle_in_field(&numpad_1), Idle::Pass(Pass::Numpad));
+        let composes = Capture { numpad: true, ..capture() };
+        assert_eq!(idle(&composes, Server::Handles, &numpad_1, Document::Editable), Idle::Text);
     }
 
     #[test]

@@ -334,6 +334,11 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("変換中の数字キーで候補を選ぶ")]
     public bool NumberKeysSelectCandidates { get; set; } = true;
 
+    // Excel・CAD などで数値をそのまま打てるように、既定は OFF
+    [Category("キー操作"), DisplayName("テンキーの数字も変換する"),
+     Description("ON: 上の段の数字と同じく、確定するまで変換できます。OFF: 打ち始めのテンキーはそのまま入ります。")]
+    public bool NumpadStartsComposition { get; set; }
+
     [Category("キー操作"), DisplayName("変換したあとに続けて打っても確定しない")]
     public bool ContinueAfterConversion { get; set; }
 

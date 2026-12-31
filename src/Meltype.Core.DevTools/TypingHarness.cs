@@ -359,7 +359,7 @@ internal static class TypingHarness
             var mods = (shift ? 1 : 0) | (_ctrlHeld ? 2 : 0);
             if (_state.Capture.Shortcuts.Any(key => ToggleShortcut.NormalizeKey(key.Vk) == ToggleShortcut.NormalizeKey(vk) && key.Modifiers == mods)) return true;
             // 配列のキーは、出す文字によらず位置 (このキーボードは JIS 配列なので、仮想キーコードの位置のスキャンコード) で受け取る
-            return !_ctrlHeld && vk is not (>= 0x60 and <= 0x6F) && (JisKeys.Vks.IndexOf(vk) is >= 0 and var index && _state.Capture.LayoutKeys.Contains(JisKeys.WindowsScans[index]) ||
+            return !_ctrlHeld && (_state.Capture.Numpad || vk is not (>= 0x60 and <= 0x6F)) && (JisKeys.Vks.IndexOf(vk) is >= 0 and var index && _state.Capture.LayoutKeys.Contains(JisKeys.WindowsScans[index]) ||
                 Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii);
         }
 

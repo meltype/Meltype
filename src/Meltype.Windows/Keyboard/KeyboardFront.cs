@@ -219,8 +219,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (state.HandlesInput && !_stale)
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
-            // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)。配列のキーは、出す文字によらず位置で受け取る
-            return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) &&
+            // テンキー (0x60〜0x6F) は、Capture.Numpad でなければ文字を生んでも受け取らない (ImeCapture の契約)。配列のキーは、出す文字によらず位置で受け取る
+            return (mods & ~(int)ShortcutModifiers.Shift) == 0 && (state.Capture.Numpad || e.Vk is not (>= 0x60 and <= 0x6F)) &&
                 (key.Physical is PhysicalKey.Windows { Extended: false } physical && state.Capture.LayoutKeys.Contains(physical.Scan) ||
                     key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii);
         }
