@@ -8,21 +8,22 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Conversion.Utility;
 
 /// <summary>
-/// 催しの名前 (こみけ・tgs) に、開催中か次の回の名前・初日までの日数・日程を出す。回の名前 (c29) には、その回の日程を出す。
+/// 催しの名前 (こみけ・tgs) に、開催中か次の回の名前・初日までの日数・日程を出す。回の名前 (c110) には、その回の日程を出す。
+/// 終わった回は、表で KEEP を付けた回 (c29) だけ、回の名前で日程を引ける。表から行が消える前の版を使い続けても、ほかの終わった日程は出ない。
 /// 日程は同梱した dictionaries/special/events.txt。催しを足すときは、表に行を足すだけでよい。
 /// </summary>
 internal sealed class EventConversion : IUtilityConversion
 {
-    internal sealed record Edition(ImmutableArray<string> Keys, string Name, DateOnly Start, DateOnly End);
+    internal sealed record Edition(ImmutableArray<string> Keys, string Name, DateOnly Start, DateOnly End, bool Keep);
 
     private static readonly Lazy<ImmutableArray<Edition>> Bundled = new(() => Parse(DictionarySource.ReadEmbedded("events.txt")));
 
-    /// <summary>events.txt (「読み・綴り&lt;Tab&gt;回の名前&lt;Tab&gt;初日&lt;Tab&gt;最終日」の行) を読む。</summary>
+    /// <summary>events.txt (「読み・綴り&lt;Tab&gt;回の名前&lt;Tab&gt;初日&lt;Tab&gt;最終日[&lt;Tab&gt;KEEP]」の行) を読む。</summary>
     internal static ImmutableArray<Edition> Parse(string text) =>
     [
         .. DictionarySource.DataLines(text)
-            .Select(line => line.Split('\t') is [var keys, var name, var start, var end]
-                ? new Edition([.. keys.Split(' ')], name, Day(start), Day(end))
+            .Select(line => line.Split('\t') is [var keys, var name, var start, var end, .. [] or ["KEEP"]] fields
+                ? new Edition([.. keys.Split(' ')], name, Day(start), Day(end), Keep: fields.Length == 5)
                 : throw new FormatException($"events.txt の行の形式が違います: {line}")),
     ];
 
@@ -36,10 +37,10 @@ internal sealed class EventConversion : IUtilityConversion
         return Candidates(input.Text.Raw.ToLowerInvariant(), today, Bundled.Value) is { } typed ? new(typed, UtilityPlacement.Append) : null;
     }
 
-    /// <summary>typed (読みか、小文字にした綴り) が指す回の候補。どの回も指さないか、催しの次の回が表に無ければ null。</summary>
+    /// <summary>typed (読みか、小文字にした綴り) が指す回の候補。どの回も指さないか、終わった回 (KEEP を除く) か、催しの次の回が表に無ければ null。</summary>
     internal static List<string>? Candidates(string typed, DateOnly today, ImmutableArray<Edition> editions)
     {
-        if (editions.FirstOrDefault(e => e.Name.Equals(typed, StringComparison.OrdinalIgnoreCase)) is { } exact)
+        if (editions.FirstOrDefault(e => (e.Keep || today <= e.End) && e.Name.Equals(typed, StringComparison.OrdinalIgnoreCase)) is { } exact)
             return [.. Countdown(exact, today), Dates(exact)];
         return editions.Where(e => today <= e.End && e.Keys.Contains(typed)).MinBy(e => e.Start) is { } next
             ? [next.Name, .. Countdown(next, today), Dates(next)]

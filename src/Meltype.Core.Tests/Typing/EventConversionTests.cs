@@ -12,8 +12,8 @@ public static class EventConversionTests
     // 同梱の表は催しの発表のたびに変わるので、日付で変わる候補は固定の表で確かめる
     private static readonly System.Collections.Immutable.ImmutableArray<EventConversion.Edition> Editions = EventConversion.Parse("""
         # コメント
-        こみけ	C109	2026-12-29	2026-12-31
-        こみけ	C110	2027-08-14	2027-08-15
+        こみけ	C109	2026-12-29	2026-12-31	KEEP
+        こみけ	C110	2027-08-14	2027-08-15	KEEP
         こみてぃあ comitia	COMITIA159	2027-03-14	2027-03-14
         としこし	年越し祭1	2027-12-31	2028-01-01
         """);
@@ -39,10 +39,12 @@ public static class EventConversionTests
     }
 
     [Fact]
-    public static void EditionName_OffersItsDatesEvenAfterItEnded()
+    public static void EditionName_OffersItsDatesAfterItEndedOnlyWhenKept()
     {
         Assert.Equal(["2026年12月29日(火)～12月31日(木)"], Candidates("c109", 2030, 1, 1));
         Assert.Null(Candidates("c111", 2030, 1, 1));
+        Assert.Equal(["2027年3月14日(日)"], Candidates("comitia159", 2027, 3, 14));
+        Assert.Null(Candidates("comitia159", 2027, 3, 15));
     }
 
     [Theory]

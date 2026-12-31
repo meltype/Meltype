@@ -1,0 +1,83 @@
+name: ended-events
+
+# 終わった催しの日程を dictionaries/special/events.txt から消す Pull Request を、最終日の翌日 (日本時間) に作成する
+# (tools/remove-ended-events.ts。KEEP を付けた回は残す)。main には直接 push しない。
+#
+# Pull Request の作成に使用するトークン: Bot の GitHub App (vars.BOT_APP_ID) が設定されていれば使用する (CI も起動する)。未設定の場合は github.token を使用する。
+on:
+  schedule:
+    # 日本時間の 0:23。日付が変わった後に確認する
+    - cron: '23 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ended-events
+  cancel-in-progress: false
+
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: app-token
+        if: vars.BOT_APP_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Remove ended events
+        run: node tools/remove-ended-events.ts | tee "$RUNNER_TEMP/removed.md"
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          file=dictionaries/special/events.txt
+          if git diff --quiet -- "$file"; then
+            echo "終わった催しはありません。"
+            exit 0
+          fi
+          branch=bot/ended-events
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          open_pr="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[].number')"
+          # 同じ内容の PR が開いている間は push しない (毎日 push すると、そのたびに CI が動く)
+          if [[ -n "$open_pr" ]] && git fetch --quiet --depth 1 "$remote" "$branch" && git diff --quiet FETCH_HEAD -- "$file"; then
+            echo "PR #$open_pr は最新です。"
+            exit 0
+          fi
+          {
+            echo "次の催しが終わったので、日程を \`$file\` から消しました。"
+            echo
+            cat "$RUNNER_TEMP/removed.md"
+            echo
+            echo "主催者が次の回の日程を発表していれば、同じファイルに足してください。ended-events ワークフローが毎日確認して出しています。"
+          } > "$RUNNER_TEMP/body.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$branch"
+          git commit -m "dictionaries: 終わった催しの日程を消す" -- "$file"
+          git push --force "$remote" "$branch"
+          if [[ -n "$open_pr" ]]; then
+            gh api -X PATCH "repos/$REPO/pulls/$open_pr" -F body=@"$RUNNER_TEMP/body.md" --silent
+          else
+            gh pr create --repo "$REPO" --base main --head "$branch" \
+              --title "dictionaries: 終わった催しの日程を消す" --body-file "$RUNNER_TEMP/body.md"
+          fi

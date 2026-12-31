@@ -255,9 +255,9 @@ const dictionaries: Record<string, Config> = {
         : `レート「${rate}」が正の数でない`,
     ]),
   },
-  // 催しの読み・綴り<Tab>回の名前<Tab>初日<Tab>最終日。Core (EventConversion) は回の名前の大文字・小文字を区別しない
+  // 催しの読み・綴り<Tab>回の名前<Tab>初日<Tab>最終日[<Tab>KEEP]。Core (EventConversion) は回の名前の大文字・小文字を区別しない
   "events.txt": {
-    format: tabbed(4, 4, ([keys, name, start, end]) => [
+    format: tabbed(4, 5, ([keys, name, start, end, keep]) => [
       /^[ぁ-ゖーa-z0-9]+(?: [ぁ-ゖーa-z0-9]+)*$/.test(keys)
         ? null
         : `読み・綴り「${keys}」がひらがな・小文字の英数字でない`,
@@ -265,6 +265,9 @@ const dictionaries: Record<string, Config> = {
       isDate(start) && isDate(end) && start <= end
         ? null
         : `日程「${start}〜${end}」が日付の順でない`,
+      keep === undefined || keep === "KEEP"
+        ? null
+        : `「${keep}」が KEEP でない`,
     ]),
     keysOf: (line) => [[(line.split("\t")[1] ?? line).toLowerCase(), line]],
   },
