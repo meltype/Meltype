@@ -21,7 +21,7 @@
   meltypeVersion,
   meltype-core,
   meltype-settings,
-  mozc-server,
+  meltype-dic,
   llama-server,
   zenz-model,
   zenzaiEnv,
@@ -40,7 +40,9 @@ let
     "meltype-settings" = "${meltype-settings}/lib/meltype-settings/MeltypeSettings";
     "libSkiaSharp.so" = "${meltype-settings}/lib/meltype-settings/libSkiaSharp.so";
     "libHarfBuzzSharp.so" = "${meltype-settings}/lib/meltype-settings/libHarfBuzzSharp.so";
-    "mozc" = mozc-server;
+    "meltype.dic" = "${meltype-dic}/meltype.dic";
+    "MOZC-LICENSE.txt" = ../../native/mozc/MOZC-LICENSE.txt;
+    "MOZC-UT-NOTICE.txt" = ../../native/mozc/MOZC-UT-NOTICE.txt;
     "zenzai/llama-server" = lib.getExe' llama-server "llama-server";
     "zenzai/${zenzaiEnv.ZENZ_NAME}" = zenz-model;
     "meltype.xml" = replaceVars ../../linux/meltype.xml {
@@ -100,7 +102,7 @@ stdenv.mkDerivation {
   nativeInstallCheckInputs = [ xvfb-run ];
   installCheckPhase = ''
     runHook preInstallCheck
-    export HOME=$TMPDIR PYTHONPATH=${ibusOverrides}
+    export HOME=$TMPDIR PYTHONPATH=${ibusOverrides} MELTYPE_DIC=$out/lib/meltype/meltype.dic
     python3 linux/tests/test_virtual_key.py
     mkdir $TMPDIR/ibus-engine
     ln -s $out/lib/meltype/.ibus-engine-meltype-wrapped $TMPDIR/ibus-engine/ibus-engine-meltype
@@ -137,11 +139,14 @@ stdenv.mkDerivation {
       gpl3Plus
       bsd3 # Mozc
       mit # llama.cpp
-      asl20 # zenz
+      cc-by-sa-40 # zenz
     ];
     # NixOS の i18n.inputMethod.ibus.engines は、これが無いパッケージを型の検査で弾く
     isIbusEngine = true;
     mainProgram = "meltype-settings";
-    platforms = mozc-server.meta.platforms;
+    platforms = [
+      "x86_64-linux"
+      "aarch64-linux"
+    ];
   };
 }

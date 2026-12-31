@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 # README の飾りの画像を作り直す。
-#   docs/images/demo.svg     … kyouhagoogledekensaku を打って「今日はgoogleで検索」になるまでの動き (ライブ変換。SMIL のアニメーション)
+#   docs/images/demo.svg     … kyouhagoogledekensaku を打って「今日はGoogleで検索」になるまでの動き (ライブ変換。SMIL のアニメーション)
 #   docs/images/features.svg … できること のカード 3 枚
 #   docs/images/cards/*.svg  … プライバシー・開発に参加する のカード (1 枚ずつ。カードごとにリンクを付ける)
 #   pip install fonttools
@@ -63,17 +63,17 @@ def mixed_color(ch):
     return BLUE if ch.isascii() and ch.isalpha() else INK
 
 
-# 打ったキーと、そのときの変換ボックスの見え方。ライブ変換 (既定で ON) なので、4 文字以上の日本語は打つそばから漢字になる。
-# かな・英字の見え方は --repro で確かめたもの。漢字は変換エンジンの結果 (きょうは → 今日は、でけんさく → で検索)。
-# 変換エンジンの結果が読めない途中 (きょうはご・でけんさ など) のコマは入れない。
+# 打ったキーと、そのときの変換ボックスの見え方。ライブ変換 (既定で ON) なので、打つそばから漢字になる。
+# 見え方は web/public/assets/demo.generated.json の 1 つ目の例 (web/scripts/make-demo.ts が --repro で 1 キーずつ打った表示) と同じにする。
+# 打っている途中に日英の判定が揺れるコマ (今日hag・今日は五・今日はgoogled・今日はgoogledeke) は入れない。
 TYPING = [
-    ("k", "k"), ("ky", "ky"), ("kyo", "きょ"), ("kyou", "きょう"), ("kyouh", "きょうh"), ("kyouha", "今日は"),
-    ("kyouhag", "今日はg"), ("kyouhagoog", "今日はgoog"), ("kyouhagoogl", "今日はgoogl"), ("kyouhagoogle", "今日はgoogle"),
-    ("kyouhagooglede", "今日はgoogleで"), ("kyouhagoogledek", "今日はgoogleでk"), ("kyouhagoogledeke", "今日はgoogleでけ"),
-    ("kyouhagoogledeken", "今日はgoogleでけn"), ("kyouhagoogledekens", "今日はgoogleでけんs"),
-    ("kyouhagoogledekensaku", "今日はgoogleで検索"),
+    ("k", "k"), ("ky", "ky"), ("kyo", "きょ"), ("kyou", "今日"), ("kyouh", "今日h"), ("kyouha", "今日は"),
+    ("kyouhagoo", "今日はgoo"), ("kyouhagoog", "今日はgoog"), ("kyouhagoogl", "今日はgoogl"), ("kyouhagoogle", "今日はGoogle"),
+    ("kyouhagooglede", "今日はGoogleで"), ("kyouhagoogledek", "今日はGoogleでk"),
+    ("kyouhagoogledeken", "今日はGoogleで県"), ("kyouhagoogledekens", "今日はGoogleで県s"),
+    ("kyouhagoogledekensa", "今日はGoogleで検査"), ("kyouhagoogledekensaku", "今日はGoogleで検索"),
 ]
-CONVERTED = "今日はgoogleで検索"
+CONVERTED = "今日はGoogleで検索"
 
 
 def demo(out):
@@ -133,8 +133,9 @@ def demo(out):
         layers.append(f'<g opacity="{1 if a == 0 else 0}"><animate attributeName="opacity" calcMode="discrete" values="{values}" keyTimes="{times}" dur="{total:.2f}s" repeatCount="indefinite"/>{body}</g>')
         start += duration
 
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="kyouhagoogledekensaku と打つと、今日はgoogleで検索 になる">
-<title>kyouhagoogledekensaku → 今日はgoogleで検索</title>
+    typed = TYPING[-1][0]
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="{typed} と打つと、{CONVERTED} になる">
+<title>{typed} → {CONVERTED}</title>
 {g.defs_xml()}
 <rect x="{card_x + 4}" y="{card_y + 6}" width="{card_w}" height="{card_h}" rx="22" fill="{OUTLINE}"/>
 <rect x="{card_x}" y="{card_y}" width="{card_w}" height="{card_h}" rx="22" fill="#ffffff" stroke="{OUTLINE}" stroke-width="3"/>

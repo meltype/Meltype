@@ -66,8 +66,7 @@ internal static class KeyInput
     private static SessionEvent EventOf(Stroke stroke, PressedKey? pressed) => stroke switch
     {
         Stroke.Key(var vk, var ch) => new SessionEvent.Key(new PressedKey(vk, ch ?? 0, null, false, false, false, false, pressed?.Repeat == true)),
-        Stroke.Kana(var kana) => new SessionEvent.Kana(kana),
-        Stroke.ReplaceLast(var rewrite) => new SessionEvent.ReplaceLast(rewrite),
+        Stroke.Kana(var rewrite) => new SessionEvent.Kana(rewrite),
         _ => throw new InvalidOperationException(),
     };
 }

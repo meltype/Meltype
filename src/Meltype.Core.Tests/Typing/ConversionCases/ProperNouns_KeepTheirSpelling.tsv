@@ -2,7 +2,7 @@ ClaudeCode	ClaudeCode
 claudecode	claudecode
 dlsite	DLsite
 tver	TVer
-openstreetmap	openstreetmap
+openstreetmap	OpenStreetMap
 opencode	opencode
 holoX	holoX
 Gemma4	Gemma4
@@ -12,10 +12,10 @@ fcitx5	fcitx5
 iGPU	iGPU
 iCloud	iCloud
 AsahiLinux	AsahiLinux
-colab	colab
-qwen	qwen
+colab	Colab
+qwen	Qwen
 quickshare	quickshare
-alma	alma
+alma	Alma
 picco	picco
 nqrse	nqrse
 azooKey	azooKey
@@ -44,3 +44,6 @@ oeksound	oeksound
 u-he	u-he
 zellij	Zellij
 pixelorama	Pixelorama
+gguf	GGUF
+geoguessr	GeoGuessr
+vst	VST

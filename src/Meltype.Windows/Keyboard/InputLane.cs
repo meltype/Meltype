@@ -11,10 +11,10 @@ namespace Meltype.Keyboard;
 /// <param name="post">UI スレッドで実行させる。実行できなければ false。</param>
 /// <param name="holds">処理が終わるまで、後の入力も列に並べる入力か (アプリに通した入力の知らせは false)。</param>
 /// <param name="gather">入力の処理に要る事実を調べる。要らなければすぐ完了する。next は次に並んでいる入力。</param>
-/// <param name="process">入力を処理する。</param>
+/// <param name="process">入力を処理する。next は次に並んでいる入力。</param>
 /// <param name="failed">gather・process の例外。列は空にして、まだ処理していない入力 (gather の例外なら、その入力も) を渡す。</param>
 internal sealed class InputLane<T, TFacts>(
-    Func<Action, bool> post, Func<T, bool> holds, Func<T, T?, Task<TFacts>> gather, Action<T, TFacts> process, Action<Exception, List<T>> failed)
+    Func<Action, bool> post, Func<T, bool> holds, Func<T, T?, Task<TFacts>> gather, Action<T, T?, TFacts> process, Action<Exception, List<T>> failed)
     where T : struct
 {
     private readonly Queue<T> _queue = new();
@@ -84,11 +84,13 @@ internal sealed class InputLane<T, TFacts>(
                     lock (Gate)
                     {
                         if (_flushes != flushes) continue;
+                        // 調べている間に後の入力が並ぶことがある
+                        next = _queue.Count > 1 ? _queue.ElementAt(1) : null;
                         _queue.Dequeue();
                         if (holds(input)) _holding--;
                         _processing = input;
                     }
-                    process(input, facts);
+                    process(input, next, facts);
                 }
                 catch (Exception ex)
                 {

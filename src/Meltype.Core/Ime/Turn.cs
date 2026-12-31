@@ -5,6 +5,7 @@ namespace Meltype.Ime;
 
 // 打鍵が通る層: 打鍵 (ImeKey) → キー入力層 (KeyInput・Input/KeyLayer) → ローマ字の英字キー (PressedKey) / かな → 英語の判定 (Composition・Detection) → 変換 …
 // キー入力層の後ろの段 (ImeSession.Pipeline のミドルウェア・SessionCore・Composition) には、層の出力 (このファイルの型) だけを渡す。
+// 後ろの段に流れるキーの出来事は、英字キー (Key。判定を通る) と、かな (Kana。最後の未確定の読みの 1 文字を書き換える) の 2 種類。
 // 層の出力の型は、キーの位置 (ImeKey.Physical) と元の出来事 (ImeEvent.KeyPressed・KeyReleased) を持たない。前のかな入力は、キーの位置と文字を
 // Core のあちこちで混ぜて読んで壊れた (KanaDetector・ScoreEngine の Q/X/V/L・TextSegments の @ など) ので、キーの位置を読むのはキー入力層だけにする。
 
@@ -32,7 +33,6 @@ internal abstract record SessionEvent
     {
         public required Func<Key, T> Key { get; init; }
         public required Func<Kana, T> Kana { get; init; }
-        public required Func<ReplaceLast, T> ReplaceLast { get; init; }
         public required Func<Released, T> Released { get; init; }
         public required Func<Other, T> Other { get; init; }
     }
@@ -43,19 +43,13 @@ internal abstract record SessionEvent
         internal override T Match<T>(Cases<T> cases) => cases.Key(this);
     }
 
-    /// <summary>かなの配列で打ったかな。読みとして変換ボックスに入れる。</summary>
-    public sealed record Kana(string Text) : SessionEvent
+    /// <summary>
+    /// かなの配列で打ったかな。変換ボックスの最後の未確定の読みの 1 文字 (無ければ null) を Rewrite の戻り値に置き換える
+    /// (かなを足すなら c => c + か、濁点なら か → が)。キー入力層は変換ボックスの今の状態を知らないので、置き換える文字は変換ボックスが渡す。
+    /// </summary>
+    public sealed record Kana(Func<char?, string> Rewrite) : SessionEvent
     {
         internal override T Match<T>(Cases<T> cases) => cases.Kana(this);
-    }
-
-    /// <summary>
-    /// 変換ボックスの最後の未確定の読みの 1 文字 (無ければ null) を Rewrite の戻り値に置き換える (か + ゛ → が)。
-    /// キー入力層は変換ボックスの今の状態を知らないので、置き換える文字は変換ボックスが渡す。
-    /// </summary>
-    public sealed record ReplaceLast(Func<char?, string> Rewrite) : SessionEvent
-    {
-        internal override T Match<T>(Cases<T> cases) => cases.ReplaceLast(this);
     }
 
     /// <summary>配列が受け持たないキーを離した。Vk はフロントが送った仮想キーコード、Interrupted は <see cref="ImeKeyRelease.Interrupted"/>。</summary>

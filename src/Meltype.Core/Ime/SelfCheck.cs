@@ -8,6 +8,7 @@ using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Learning;
 
 namespace Meltype.Ime;
@@ -18,7 +19,7 @@ namespace Meltype.Ime;
 /// </summary>
 public static class SelfCheck
 {
-    /// <summary>確かめる名前と、確かめる処理 (結果の説明を返す。失敗は例外)。appDirectory は同梱の Mozc (mozc_server) を置いたフォルダー。</summary>
+    /// <summary>確かめる名前と、確かめる処理 (結果の説明を返す。失敗は例外)。appDirectory はプログラムのフォルダー。</summary>
     public static IReadOnlyList<(string Name, Func<string> Run)> Checks(string appDirectory) =>
     [
         ("設定", () => new Config.Settings().Clone().Normalize().Mode.ToString()),
@@ -48,30 +49,23 @@ public static class SelfCheck
         // Xiaomi は語の辞書 (computers.txt) にだけある
         ("補助辞書", () => CandidateDictionary.Load(null).LookupWords("しゃおみ") is var words && words.Contains("Xiaomi")
             ? string.Join(",", words) : throw new InvalidOperationException($"語の辞書を読めていません (しゃおみ → {string.Join(",", words)})")),
-        ("文脈の手がかり辞書", () => ContextRules.Load(null).Choose("あつい", "気温", "厚い") ?? "(なし)"),
         ("ユーザー辞書", () => new UserDictionary(null).Add("きごうとう", "記号等") ?? "登録できる"),
         // XML (System.Private.Xml) は、利用者が plist を置いたときと、壊れたファイルの例外を調べるとき (Config.DataFile.IsBrokenContent) にだけ読み込まれる。
         // ここで読み込まないと、配布用にランタイムを削るときに消え、壊れたファイルがあるだけで起動できなくなる
         ("ユーザー辞書の plist (XML)", () => UserDictionaryFile.Parse("<plist><array><dict><key>shortcut</key><string>きごうとう</string><key>phrase</key><string>記号等</string></dict></array></plist>"u8.ToArray()).Words is [var word]
             ? word.Word : throw new InvalidOperationException("plist の語を読めていません")),
-        ("変換エンジン (Mozc)", () =>
+        ("変換エンジン", () =>
         {
             var directory = TemporaryDirectory();
             try
             {
                 using var runtime = new MeltypeRuntime(directory);
                 var converter = runtime.CreateConverter(appDirectory);
-                if (!converter.MozcInstalled) return "(Mozc (mozc_server) が無い)";
                 // Zenzai (llama-server) は起動しない
-                // 同梱しているのに変換できないなら、配布物が壊れている (Mozc を起動できない・やり取りできない)
-                var clauses = converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = ZenzaiUse.MozcOnly })
-                    ?? throw new InvalidOperationException("Mozc が変換しませんでした (理由はログの Mozc の行)");
-                var reading = converter.Reading("漢字") ?? throw new InvalidOperationException("Mozc が逆変換しませんでした (理由はログの Mozc の行)");
-                // 同梱の Mozc のデータ (mozc.data。MozcServer.LoadData) を読めていなければ、語の辞書の活用しない語 (Mozc のデータにだけある competitive-programming.txt の 競プロ) が出ない。
-                // competitive-programming.txt から 競プロ を消すときは、Mozc のデータにだけある別の語に替える
-                var word = string.Concat((converter.Convert(new ConversionRequest("きょうぷろ", null) { Zenzai = ZenzaiUse.MozcOnly }) ?? []).Select(c => c.Text));
-                if (word != "競プロ") throw new InvalidOperationException($"Mozc が Mozc のデータ (mozc.data) を読んでいません (きょうぷろ → {word}。理由はログの Mozc の行)");
-                return $"{string.Concat(clauses.Select(c => c.Text))} / 漢字 → {reading} / きょうぷろ → {word}";
+                string Convert(string reading) => string.Concat((converter.LookupAsync(reading, null, CancellationToken.None).GetAwaiter().GetResult() ?? []).Select(c => c.Text));
+                var text = Convert("きょうはいいてんき");
+                if (text != "今日はいい天気") throw new InvalidOperationException($"変換の辞書が壊れています (きょうはいいてんき → {text})");
+                return $"{text} / 漢字 → {converter.Reading("漢字")} / きょうぷろ → {Convert("きょうぷろ")}";
             }
             finally
             {
@@ -101,11 +95,10 @@ public static class SelfCheck
             using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            var server = Task.Run(() => AnswerOnce(listener, """{"content":"今日は"}"""));
-            // 答えを確かめる Mozc は、きょうは を 今日は にするだけの偽物
-            using var mozc = new MozcConverter(new OneWordMozc());
-            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), mozc, timeoutMs: 10000);
-            var text = zenzai.Convert(new ConversionRequest("きょうは", null)) is [var clause] ? clause.Text : null;
+            var server = Task.Run(() => AnswerOnce(listener, "data: {\"content\":\"今日は\",\"stop\":false}\n\ndata: {\"content\":\"\",\"stop\":true}\n\n"));
+            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"));
+            using var late = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var text = zenzai.AnswerAsync("きょうは", null, late.Token, CancellationToken.None).GetAwaiter().GetResult();
             // 偽のサーバーの側で例外になったときは、その例外を出す (Wait が投げる)
             server.Wait(TimeSpan.FromSeconds(10));
             return text ?? throw new InvalidOperationException("偽の llama-server から答えを受け取れない");
@@ -124,8 +117,8 @@ public static class SelfCheck
         catch (IOException) { }
     }
 
-    /// <summary>HTTP の要求を 1 つ受け取り (見出しと Content-Length の本文を読み切る)、JSON の本文で答える。</summary>
-    private static void AnswerOnce(System.Net.Sockets.TcpListener listener, string json)
+    /// <summary>HTTP の要求を 1 つ受け取り (見出しと Content-Length の本文を読み切る)、llama-server のストリームの形の本文で答える。</summary>
+    private static void AnswerOnce(System.Net.Sockets.TcpListener listener, string events)
     {
         using var client = listener.AcceptTcpClient();
         using var stream = client.GetStream();
@@ -138,15 +131,9 @@ public static class SelfCheck
         var header = Encoding.ASCII.GetString([.. received], 0, headerEnd);
         var length = header.Split("\r\n").Select(l => l.Split(':', 2)).FirstOrDefault(p => p.Length == 2 && p[0].Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase)) is { } p ? int.Parse(p[1].Trim(), CultureInfo.InvariantCulture) : 0;
         while (received.Count < headerEnd + 4 + length && (read = stream.Read(buffer)) > 0) received.AddRange(buffer[..read]);
-        var body = Encoding.UTF8.GetBytes(json);
-        stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
+        var body = Encoding.UTF8.GetBytes(events);
+        stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
         stream.Write(body);
-    }
-
-    /// <summary>きょうは を 今日は に変換するだけの Mozc (Zenzai の自己診断で、答えを確かめるのに使う)。</summary>
-    private sealed class OneWordMozc : LineMozcEngine
-    {
-        protected override string? Send(string line) => line.StartsWith('C') ? "きょうは\x1f今日は" : "";
     }
 
     private sealed class NoEnvironment : IImeEnvironment
@@ -158,9 +145,12 @@ public static class SelfCheck
         public string? OtherTipVersion => null;
     }
 
-    private sealed class NoConverter : IKanjiConverter
+    private sealed class NoConverter : IConversionEngine
     {
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => null;
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => null;
+        public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) => Task.FromResult<IReadOnlyList<ConversionClause>?>(null);
+
+        public string? Reading(string text) => null;
+
+        public bool SetUserDictionary(IReadOnlyList<(string Reading, string Word, string Pos)> words) => false;
     }
 }

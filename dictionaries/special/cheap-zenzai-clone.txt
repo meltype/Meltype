@@ -40,3 +40,8 @@
 したいすねえ	CLASS INTERJECTION	READING したいすねえ
 # saigonoyousonoato が 最後のよう|その後 に区切られていた (#3414)
 要素の後	CLASS NOUN	READING ようそのあと
+# キリスト教進行・仏教進行 になっていた
+キリスト教信仰	CLASS NOUN	READING きりすときょうしんこう
+仏教信仰	CLASS NOUN	READING ぶっきょうしんこう
+# 音楽理論の 長二度 (music-theory.txt) が 超二度 に勝ち、長二度身 になる
+超二度見	CLASS NOUN	READING ちょうにどみ

@@ -132,11 +132,8 @@ internal abstract record Stroke
     /// <summary>キーを押したことにする (SKY 配列の英字キー・単独で離した親指キー)。</summary>
     public sealed record Key(int Vk, char? Ch) : Stroke;
 
-    /// <summary>かなを読みとして入れる。</summary>
-    public sealed record Kana(string Text) : Stroke;
-
-    /// <summary>受け取った側の最後の未確定の読みの 1 文字 (無ければ null) を Rewrite の戻り値に置き換える (null を渡したら戻り値を足す)。</summary>
-    public sealed record ReplaceLast(Func<char?, string> Rewrite) : Stroke;
+    /// <summary>かな。受け取った側の最後の未確定の読みの 1 文字 (無ければ null) を Rewrite の戻り値に置き換える (かなを足すなら c => c + か)。</summary>
+    public sealed record Kana(Func<char?, string> Rewrite) : Stroke;
 }
 
 /// <summary>キー入力層の状態。Typing は文字キーの打ちかけ、HeldShift は押したままのシフトのキーと、文字に使ったか。</summary>
@@ -315,10 +312,10 @@ internal static class KeyLayer
                 break;
             // 濁点・半濁点のキーは、変換ボックスの最後の読みの音に付ける (か + ゛ → が)。付かない音・読みが無いなら ゛ ゜ を足す
             case Mapped.Kana { Text: [var mark and ('゛' or '゜')] }:
-                strokes.Add(new Stroke.ReplaceLast(c => c is { } previous && KanaChars.Combine(previous, mark) is { } joined ? joined.ToString() : $"{c}{mark}"));
+                strokes.Add(new Stroke.Kana(c => c is { } previous && KanaChars.Combine(previous, mark) is { } joined ? joined.ToString() : $"{c}{mark}"));
                 break;
             case Mapped.Kana kana:
-                strokes.Add(new Stroke.Kana(kana.Text));
+                strokes.Add(new Stroke.Kana(c => $"{c}{kana.Text}"));
                 break;
             default:
                 throw new InvalidOperationException();

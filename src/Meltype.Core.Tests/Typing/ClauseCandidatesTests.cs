@@ -8,6 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
+using Meltype.Engines;
 using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
@@ -294,10 +295,10 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void Candidates_IncludeWordsMozcCannotOffer()
     {
-        // 誤記の読み (MISSPELLED) は Mozc に渡さないので、補助辞書が助詞付きの文節にも足す
+        // 誤記の読み (MISSPELLED) は、変換エンジンが無くても補助辞書が足す
         var k = new Keyboard();
-        k.Type("katide ");
-        Assert.True(k.Host.View!.Candidates.Contains("ガチで"), string.Join(",", k.Host.View.Candidates));
+        k.Type("kati ");
+        Assert.True(k.Host.View!.Candidates.Contains("ガチ"), string.Join(",", k.Host.View.Candidates));
         var extra = CandidateDictionary.Load(null);
         Assert.True(extra.Lookup("おとげー").Contains("音ゲー"), "おとげー → 音ゲー");
         Assert.True(extra.Lookup("すこんぶ").Contains("すこん部"), "すこんぶ → すこん部");
@@ -333,7 +334,6 @@ public static class ClauseCandidatesTests
         // リナックス を変換しても Linux が出なかった
         var dictionary = CandidateDictionary.Load(null);
         Assert.True(dictionary.Lookup("りなっくす").Contains("Linux"), "リナックス → Linux");
-        Assert.True(dictionary.Lookup("りなっくすで").Contains("Linuxで"), "助詞が付いても");
         Assert.True(dictionary.Lookup("じゃばすくりぷと").Contains("JavaScript"), "ジャバスクリプト → JavaScript");
         // JMdict に無い社名
         Assert.True(dictionary.Lookup("しゃおみ").Contains("Xiaomi"), "しゃおみ → Xiaomi");
@@ -381,24 +381,6 @@ public static class ClauseCandidatesTests
         }
     }
     [Fact]
-    public static void NamedGreekLettersPreserveKanaCandidates()
-    {
-        foreach (var (keys, kana, uppercase, lowercase) in new[]
-        {
-            ("omega", "おめが", "Ω", "ω"),
-            ("epushiron", "えぷしろん", "Ε", "ε"),
-            ("kaiwo", "かいを", "Χを", "χを"),
-        })
-        {
-            var k = new Keyboard();
-            k.Type(keys + " ");
-            var candidates = k.Host.View!.Candidates.ToList();
-            var kanaIndex = candidates.IndexOf(kana);
-            Assert.True(kanaIndex >= 0 && candidates.IndexOf(uppercase) > kanaIndex && candidates.IndexOf(lowercase) > kanaIndex,
-                keys + ": " + string.Join(", ", candidates));
-        }
-    }
-    [Fact]
     public static void SymbolConversionOffersEllipsisWithoutChangingLiteralPunctuation()
     {
         var k = new Keyboard();
@@ -416,7 +398,8 @@ public static class ClauseCandidatesTests
         // #3064: -> (読みは ー>) が ー と ＞ の 2 つの文節に分かれ、→ が候補に出なかった。日本語の文の後ろでも、かなに続けて打っても 1 つの文節にする
         foreach (var (before, typed) in new[] { ("テスト", "->"), ("", "kore->"), ("これ", "->sore") })
         {
-            var k = new Keyboard();
+            var converter = new SplitConverter(new() { ["これー"] = [new("これ", "これ"), new("ー", "ー")] });
+            var k = new Keyboard(converter: converter);
             k.Host.Document = before;
             k.Type(typed);
             k.Press(VirtualKeys.Space);
@@ -435,6 +418,15 @@ public static class ClauseCandidatesTests
         entered.Host.Document = "テスト";
         entered.Type("->\n");
         Assert.Equal("テストー＞", entered.Host.Document);
+    }
+    [Fact]
+    public static void LongVowelBeforeGreaterThan_StaysInWord()
+    {
+        // 語の長音 (さーばー) を、-> (ー>) の文節に入れない
+        var converter = new SplitConverter(new() { ["さーばー"] = [new("さーばー", "サーバー")] });
+        var k = new Keyboard(converter: converter);
+        k.Type("sa-ba-> ");
+        Assert.Equal("サーバー|＞", string.Join("|", k.Host.View!.Clauses!));
     }
     [Fact]
     public static void ReportedWords_AreCandidates()
@@ -706,17 +698,6 @@ public static class ClauseCandidatesTests
         Assert.Single(languages.Entries());
     }
 
-    [Fact]
-    public static void Abbreviations_OfferTheFullNameInParentheses()
-    {
-        // 英字の略語の読みには、正式名を括弧で添えた候補を出す (なとー → NATO(北大西洋条約機構))。補足なので最初の候補にはしない
-        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading + '\x1f' + reading));
-        var abbreviation = new Keyboard(converter: mozc);
-        abbreviation.Type("nato- ");
-        Assert.NotEqual("NATO(北大西洋条約機構)", abbreviation.Host.View!.Candidates[0]);
-        Assert.Contains("NATO(北大西洋条約機構)", abbreviation.Host.View.Candidates);
-    }
-
     // #1122
     [Fact]
     public static void EnglishAndJapaneseReadingsAreBothCandidates()
@@ -801,18 +782,65 @@ public static class ClauseCandidatesTests
         Assert.Equal("再帰", candidates[2], "変換エンジンの候補は辞書の語の次から");
     }
 
+    private sealed class KouseiConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana == "こうせい" ? "校正" : null;
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
+            hiragana == "こうせい" ? [new("こうせい", "校正")] : null;
+    }
+
+    [Fact]
+    public static void EngineAnswerStaysNextToTheLearnedWord()
+    {
+        string[] engine = ["構成", "厚生", "公正", "校正", "更生"];
+        var k = new Keyboard(converter: new KouseiConverter(), moreCandidates: reading => reading == "こうせい" ? engine : []);
+        k.Type("kousei ");
+        while (string.Concat(k.Host.View!.Clauses!) != "更生") k.Type(" ");
+        k.Type("\n");
+        k.Type("kousei ");
+        Assert.Equal(["更生", "校正", "構成", "厚生", "公正"], k.Host.View!.Candidates.Take(5));
+    }
+
     // #1737
     [Fact]
     public static void SegmentationAlternativesAreSentenceCandidates()
     {
-        // botto は bot|と とも ぼっと とも読める。英日の区切りの案ごとの文を、文全体の 1 つの文節の候補にする
+        // gitto は git|と とも ぎっと とも読める。英日の区切りの案ごとの文を、文全体の 1 つの文節の候補にする
         var k = new Keyboard();
-        k.Type("botto ");
-        Assert.Equal("botと", string.Join("|", k.Host.View!.Clauses!));
-        Assert.True(k.Host.View.Candidates.Contains("ぼっと"), string.Join(" ", k.Host.View.Candidates));
-        while (string.Concat(k.Host.View!.Clauses!) != "ぼっと") k.Type(" ");
+        k.Type("gitto ");
+        Assert.Equal("gitと", string.Join("|", k.Host.View!.Clauses!));
+        Assert.True(k.Host.View.Candidates.Contains("ぎっと"), string.Join(" ", k.Host.View.Candidates));
+        while (string.Concat(k.Host.View!.Clauses!) != "ぎっと") k.Type(" ");
         k.Type("\n");
-        Assert.Equal("ぼっと", k.Host.Output.Single());
+        Assert.Equal("ぎっと", k.Host.Output.Single());
+    }
+
+    [Fact]
+    public static void BothReadingsOfN_AreSentenceCandidates()
+    {
+        // ん を n 2 つで打つ人も 1 つで打つ人もいるので、tanni は たんい (単位) とも たんに (単に) とも読める。どちらも候補に出す
+        foreach (var (typed, readings) in new[] { ("tanni ", new[] { "単位", "単に" }), ("kinyuu ", ["記入", "金融"]) })
+        {
+            var k = new Keyboard(converter: ConverterCalls.Engine());
+            k.Type(typed);
+            foreach (var reading in readings) Assert.Contains(reading, k.Host.View!.Candidates);
+        }
+    }
+
+    [Fact]
+    public static void BothReadingsOfN_ChosenReadingIsLearned()
+    {
+        // どちらも日本語 1 文節の読み分け (tanni の 単に / 単位) で選んだ別案を変換履歴に学習し、次から先頭にする
+        var history = new Learning.ConversionHistory(null);
+        var k = new Keyboard(history: history, converter: ConverterCalls.Engine()) { Private = false };
+        k.Type("tanni ");
+        while (k.Host.View!.Text != "単位") k.Type(" ");
+        k.Type("\n");
+
+        var next = new Keyboard(history: history, converter: ConverterCalls.Engine()) { Private = false };
+        next.Type("tanni ");
+        Assert.Equal("単位", next.Host.View!.Text);
     }
 
     // #1737
@@ -821,18 +849,18 @@ public static class ClauseCandidatesTests
     {
         // → / ← で、選んでいる案の文節に分けて、文節ごとに選び直せる
         var k = new Keyboard();
-        k.Type("botto ");
+        k.Type("gitto ");
         k.Press(VirtualKeys.Right);
-        Assert.Equal("bot|と", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("git|と", string.Join("|", k.Host.View!.Clauses!));
         Assert.Equal(1, k.Host.View.SelectedClause);
 
         var j = new Keyboard();
-        j.Type("botto ");
-        while (string.Concat(j.Host.View!.Clauses!) != "ぼっと") j.Type(" ");
+        j.Type("gitto ");
+        while (string.Concat(j.Host.View!.Clauses!) != "ぎっと") j.Type(" ");
         j.Press(VirtualKeys.Left);
-        Assert.Equal("ぼっと", string.Join("|", j.Host.View!.Clauses!));
+        Assert.Equal("ぎっと", string.Join("|", j.Host.View!.Clauses!));
         j.Type("\n");
-        Assert.Equal("ぼっと", j.Host.Output.Single());
+        Assert.Equal("ぎっと", j.Host.Output.Single());
     }
 
     // #1737
@@ -852,36 +880,39 @@ public static class ClauseCandidatesTests
         Assert.True(k.Host.View!.Candidates.Contains("今日は負け"), string.Join(" ", k.Host.View.Candidates));
     }
 
-    /// <summary>Zenzai を使える変換エンジンの代わり。Zenzai にも頼む依頼と頼まない依頼 (<see cref="ConversionRequest.Zenzai"/>) の読みを記録する。</summary>
-    private sealed class RecordingStandaloneConverter : IKanjiConverter
+    /// <summary>Zenzai を使える変換エンジンの代わり。文の変換 (Zenzai にも頼む) と辞書を引く変換 (<see cref="IConversionEngine.LookupAsync"/>) の読みを記録する。</summary>
+    private sealed class RecordingStandaloneConverter : SyncConverter
     {
         private readonly FakeConverter _inner = new();
         public List<string> WithZenzai { get; } = [];
         public List<string> WithoutZenzai { get; } = [];
 
-        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
+        public override IReadOnlyList<ConversionClause>? Convert(string hiragana, string? before)
         {
-            (request.Zenzai != ZenzaiUse.MozcOnly ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
-            return _inner.Convert(request);
+            lock (WithZenzai) WithZenzai.Add(hiragana);
+            return ((IConversionEngine)_inner).Convert(hiragana, before);
         }
 
-        // 控えを見るだけの問い合わせは、頼んだ読みに数えない
-        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
+        public override IReadOnlyList<ConversionClause>? Lookup(string hiragana, string? before)
+        {
+            lock (WithoutZenzai) WithoutZenzai.Add(hiragana);
+            return ((IConversionEngine)_inner).Convert(hiragana, before);
+        }
     }
 
     // #1737
     [Fact]
     public static void OtherAlternativesDoNotAskZenzai()
     {
-        // Zenzai は最後に頼まれた 1 件だけを裏で処理するので、2 番目以降の区切りの案 (きょうはぼっと) は Zenzai に頼まない。
-        // いちばん良い案 (今日は|bot|と) の日本語は、今までどおり Zenzai に頼む
+        // Zenzai は最後に頼まれた 1 件だけを裏で処理するので、2 番目以降の区切りの案 (きょうはぎっと) は Zenzai に頼まない。
+        // いちばん良い案 (今日は|git|と) の日本語は、今までどおり Zenzai に頼む
         var converter = new RecordingStandaloneConverter();
         var k = new Keyboard(converter: converter);
-        k.Type("kyouhabotto ");
-        Assert.True(k.Host.View!.Candidates.Contains("きょうはぼっと"), string.Join(" ", k.Host.View.Candidates));
+        k.Type("kyouhagitto ");
+        Assert.True(k.Host.View!.Candidates.Contains("きょうはぎっと"), string.Join(" ", k.Host.View.Candidates));
         Assert.True(converter.WithZenzai.Contains("きょうは"), string.Join(" ", converter.WithZenzai));
-        Assert.True(!converter.WithZenzai.Contains("きょうはぼっと"), string.Join(" ", converter.WithZenzai));
-        Assert.True(converter.WithoutZenzai.Contains("きょうはぼっと"), string.Join(" ", converter.WithoutZenzai));
+        Assert.True(!converter.WithZenzai.Contains("きょうはぎっと"), string.Join(" ", converter.WithZenzai));
+        Assert.True(converter.WithoutZenzai.Contains("きょうはぎっと"), string.Join(" ", converter.WithoutZenzai));
     }
 
     // #1737

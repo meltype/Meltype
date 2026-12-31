@@ -34,6 +34,7 @@ public class InputLaneTests
     // 大文字はキー (後の入力を待たせる)、小文字は知らせ (待たせない)
     private readonly Pumped _ui = new();
     private readonly List<string> _processed = [];
+    private readonly List<char?> _next = [];
     private readonly List<char> _failedPending = [];
     private readonly Dictionary<char, TaskCompletionSource<int>> _surveys = [];
     private readonly InputLane<char, int> _lane;
@@ -42,7 +43,11 @@ public class InputLaneTests
         action => { _ui.Post(_ => action(), null); return true; },
         char.IsUpper,
         (input, _) => _surveys.TryGetValue(input, out var survey) ? survey.Task : Task.FromResult(0),
-        (input, facts) => _processed.Add($"{input}{facts}"),
+        (input, next, facts) =>
+        {
+            _processed.Add($"{input}{facts}");
+            _next.Add(next);
+        },
         (_, pending) => _failedPending.AddRange(pending));
 
     private TaskCompletionSource<int> Survey(char input) => _surveys[input] = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -63,6 +68,8 @@ public class InputLaneTests
         survey.SetResult(7);
         _ui.Run();
         Assert.Equal(["K7", "A0"], _processed);
+        // 調べている間に並んだ入力も、処理するときには次の入力として見える
+        Assert.Equal(['A', null], _next);
         Assert.False(Holding());
     }
 

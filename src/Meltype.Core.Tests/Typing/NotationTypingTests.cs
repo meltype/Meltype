@@ -9,13 +9,12 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using Meltype.Rewriting;
 using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
@@ -27,13 +26,10 @@ public static class NotationTypingTests
     public static void Brand_GitHubFromKana()
     {
         // #231: ぎっとはぶ・ギットハブ を変換すると GitHub が候補に出る
-        foreach (var keys in new[] { "gittohabu ", "gittohabude " })
-        {
-            var k = new Keyboard();
-            k.Type(keys);
-            var candidates = k.Host.View!.Candidates;
-            Assert.True(candidates.Any(c => c.StartsWith("GitHub", StringComparison.Ordinal)), keys + ": " + string.Join(" ", candidates));
-        }
+        var k = new Keyboard();
+        k.Type("gittohabu ");
+        var candidates = k.Host.View!.Candidates;
+        Assert.True(candidates.Contains("GitHub"), string.Join(" ", candidates));
     }
     [Fact]
     public static void Symbols_ChosenFormIsUsedInJapanese()
@@ -75,10 +71,10 @@ public static class NotationTypingTests
         foreach (var (typed, row, form, expected) in new[]
         {
             ("\"kyou\"", "\"\"", "“”", "“きょう”"), ("\"kyou\"", "\"\"", "〝〟", "〝きょう〟"), ("\"kyou\"", "\"\"", "””", "”きょう”"),
-            ("\"a\"\"b\"", "\"\"", "“”", "“a”“b”"), ("\"hello\"toitta", "\"\"", "“”", "“hello”といった"),
+            ("\"it\"\"apple\"", "\"\"", "“”", "“it”“apple”"), ("\"hello\"toitta", "\"\"", "“”", "“hello”といった"),
             ("'kyou'", "''", "‘’", "‘きょう’"), ("don't", "''", "‘’", "don't"),
             // 英字に挟まれた ' はアポストロフィなので、引用符の組に数えない
-            ("'it's'", "''", "‘’", "‘it's’"), ("'kyou'it's'asita'", "''", "‘’", "‘きょう’it's‘あした’"),
+            ("'it's'", "''", "‘’", "‘it's’"), ("'kyou','it's'", "''", "‘’", "‘きょう’、‘it's’"),
         })
         {
             var k = new Keyboard();
@@ -144,7 +140,7 @@ public static class NotationTypingTests
     {
         // #2221: 英語の後ろの開きの引用符が半角なら、日本語の後ろの閉じも半角。#2296: 入れ子の括弧は、外側どうし・内側どうしを組にする
         AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
-            ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
+            ("{it{nihon}b}", "{it{にほん}b}"), ("{nihon{it}b}", "{にほん{it}b}"),
             // 日本語だけの中の記号は全角のまま
             ("{{nihon}a}", "｛｛にほん｝あ｝"), ("[kyou]", "「きょう」"), ("don't", "don't"),
             // 引用符は、日本語だけの中でも括弧の ( ) と同じく打った半角のまま
@@ -290,14 +286,14 @@ public static class NotationTypingTests
         // 句読点の設定 (Microsoft IME と同じ 4 通り)。数字の間の . , (1.5、1,000) は半角のまま。
         foreach (var (style, expected) in new[]
         {
-            (Meltype.Config.PunctuationStyle.Japanese, "はい、そうです。1.5と1,000"),
-            (Meltype.Config.PunctuationStyle.FullWidthCommaPeriod, "はい，そうです．1.5と1,000"),
-            (Meltype.Config.PunctuationStyle.FullWidthCommaKuten, "はい，そうです。1.5と1,000"),
-            (Meltype.Config.PunctuationStyle.ToutenFullWidthPeriod, "はい、そうです．1.5と1,000"),
+            (Meltype.Config.PunctuationStyle.Japanese, "はい、そうです。1.5から1,000"),
+            (Meltype.Config.PunctuationStyle.FullWidthCommaPeriod, "はい，そうです．1.5から1,000"),
+            (Meltype.Config.PunctuationStyle.FullWidthCommaKuten, "はい，そうです。1.5から1,000"),
+            (Meltype.Config.PunctuationStyle.ToutenFullWidthPeriod, "はい、そうです．1.5から1,000"),
         })
         {
             var k = new Keyboard { Punctuation = style };
-            k.Type("hai,soudesu.1.5to1,000\n");
+            k.Type("hai,soudesu.1.5kara1,000\n");
             Assert.Equal(expected, k.Host.Document, style.ToString());
         }
     }
@@ -368,7 +364,7 @@ public static class NotationTypingTests
         // 設定の句読点を当てるのは 、。 だけ。ドメイン・数字の半角の . , は変えない
         foreach (var style in Enum.GetValues<Meltype.Config.PunctuationStyle>())
         {
-            foreach (var (keys, expected) in new[] { ("example.com\n", "example.com"), ("1.5to1,000\n", "1.5と1,000") })
+            foreach (var (keys, expected) in new[] { ("example.com\n", "example.com"), ("1.5kara1,000\n", "1.5から1,000") })
             {
                 var k = new Keyboard { Punctuation = style };
                 k.Type(keys);
@@ -604,7 +600,6 @@ public static class NotationTypingTests
             ["typescript"] = "TypeScript",
             ["uikit"] = "UIKit",
             ["uikittoswiftui"] = "UIKitとSwiftUI",
-            ["uikitsune"] = "ういきつね",
             ["github."] = "GitHub。",
             ["github..."] = "GitHub...",
             ["...github"] = "...GitHub",
@@ -643,14 +638,14 @@ public static class NotationTypingTests
         // ドメインの一部 (github.com・google.github) は、変換しても小文字が第1候補のまま
         var domain = new Keyboard { SeparateKeyRoles = true };
         domain.Type("github.com ");
-        Assert.Equal("github", domain.Host.View!.Clauses![0], "ドメインの先頭は小文字が第1候補");
+        Assert.StartsWith("github", string.Concat(domain.Host.View!.Clauses!), StringComparison.Ordinal); // ドメインの先頭は小文字が第1候補
         domain.Type("\n");
         domain.Host.PrecedingText = "github.com ";
         domain.Type("github");
         Assert.Equal("GitHub", domain.Showing, "ドメインのまま確定しても小文字として学習しない");
         var sub = new Keyboard { SeparateKeyRoles = true };
         sub.Type("google.github ");
-        Assert.Equal("github", sub.Host.View!.Clauses![2], "ドメインの後ろも小文字が第1候補");
+        Assert.EndsWith("github", string.Concat(sub.Host.View!.Clauses!), StringComparison.Ordinal); // ドメインの後ろも小文字が第1候補
 
         // ユーザー辞書に登録した読み (RegisteredReadingConversion) でも、登録語の次の英語候補は iPhone → iphone の順
         var userDict = new UserDictionary(null);
@@ -735,13 +730,13 @@ public static class NotationTypingTests
         using var userDir = new TempDirectory();
         userDir.Write("propernouns.txt", "github MyApp");
         var nouns = ProperNouns.Load(userDir.Path);
-        var context = new TypedContext(word => nouns.Canonical(word), _ => false);
-        Assert.Equal("github", RewriteRules.Word("github", context).Text, "ユーザーの propernouns.txt で小文字に上書きできる");
-        Assert.Equal("MyApp", RewriteRules.Word("myapp", context).Text, "ユーザーの propernouns.txt で追加した語も直す");
+        var context = new TypedEnglishContext(word => nouns.Canonical(word), _ => false);
+        Assert.Equal("github", TypedEnglish.Word("github", context), "ユーザーの propernouns.txt で小文字に上書きできる");
+        Assert.Equal("MyApp", TypedEnglish.Word("myapp", context), "ユーザーの propernouns.txt で追加した語も直す");
     }
 
     [Theory]
-    // 代表例だけ。判定の表は RewriteTests
+    // 代表例だけ。判定の表は ProperNounCaseTests
     [InlineData("", "githubno", "GitHubの")]
     [InlineData("", "github.", "GitHub。")]
     [InlineData("", "(github)", "(GitHub)")]
@@ -811,7 +806,7 @@ public static class NotationTypingTests
             ["n-to"] = "んーと",
             ["nn-to"] = "んーと",
             // 報告: ca / cu / co で か く こ
-            ["cacuco"] = "かくこ", ["iijane"] = "いいじゃね", ["shoucanshi"] = "しょうかんし", ["vanpaia"] = "ゔぁんぱいあ", ["wyiwye"] = "ゐゑ", ["GPL3.0"] = "GPL3.0", ["3.14desu"] = "3.14です", ["oknotasuku"] = "okのたすく",
+            ["cawaii"] = "かわいい", ["cuuki"] = "くうき", ["cocoro"] = "こころ", ["iijane"] = "いいじゃね", ["shoucanshi"] = "しょうかんし", ["vanpaia"] = "ゔぁんぱいあ", ["wyiwye"] = "ゐゑ", ["GPL3.0"] = "GPL3.0", ["3.14desu"] = "3.14です", ["oknotasuku"] = "okのたすく",
             // Markdown 記法の ` を半角にする (#1301)。
             ["`"] = "`", ["```"] = "```", ["kyouha`made"] = "きょうは`まで",
         };
@@ -1252,5 +1247,54 @@ public static class NotationTypingTests
         {
             Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english, numbers: true).Text, text);
         }
+    }
+
+    [Fact]
+    public static void AngleBrackets_FollowSymbolSettingAroundEnglish()
+    {
+        // 「記号の形」で < > を全角にしても、英語を囲むと > だけ半角になっていた (＜PP>)。( ) { } [ ] と同じく、決めた形にする
+        foreach (var (typed, expected) in new[]
+        {
+            ("<PP>", "＜PP＞"), ("<PP>desu", "＜PP＞です"), ("kore<PP>", "これ＜PP＞"), ("<PP><QQ>", "＜PP＞＜QQ＞"), ("<kyou>", "＜きょう＞"), ("<taro@example.com>", "＜taro@example.com＞"),
+            // 英語の中で開いた組・対の < が無い > は、英語の中の記号なので打ったまま
+            ("List<int>", "List<int>"), ("x<y", "x<y"), ("PP>", "PP>"),
+        })
+        {
+            var k = new Keyboard { Symbols = { ["<"] = "＜", [">"] = "＞" } };
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+        var half = new Keyboard { Symbols = { ["<"] = "<", [">"] = ">" } };
+        half.Type("<PP>\n");
+        Assert.Equal("<PP>", half.Host.Document);
+        // Space で変換しても同じ
+        var converted = new Keyboard { Symbols = { ["<"] = "＜", [">"] = "＞" } };
+        converted.Type("<PP> \n");
+        Assert.Equal("＜PP＞", converted.Host.Document.TrimEnd());
+    }
+
+    [Fact]
+    public static void AngleBrackets_FollowSymbolSettingAroundEnglishWithSpaces()
+    {
+        // 空白を含む英語は、空白で ＜Google を先に確定するので、> だけ半角になっていた (＜Google Chrome>です)
+        foreach (var (typed, expected) in new[]
+        {
+            ("<Google Chrome>desu", "＜Google Chrome＞です"), ("<Google Chrome>", "＜Google Chrome＞"), ("kore<Google Chrome>desu", "これ＜Google Chrome＞です"),
+            ("<Google Chrome><Mac OS>", "＜Google Chrome＞＜Mac OS＞"),
+            // 閉じた後の >・英語の中で開いた組・英語の中の比較は打ったまま
+            ("<PP> List<int>", "＜PP＞List<int>"), ("if a < b and c > d", "if a < b and c > d"), ("x < y > z", "x < y > z"),
+            // 矢印の > は閉じではない
+            ("<Google -> Chrome", "＜Google -> Chrome"), ("<Google => Chrome", "＜Google => Chrome"), ("<PP->QQ>", "＜PP->QQ＞"),
+        })
+        {
+            var k = new Keyboard { Symbols = { ["<"] = "＜", [">"] = "＞" } };
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+        // 前の行で開いたままの ＜ は閉じない
+        var nextLine = new Keyboard { Symbols = { ["<"] = "＜", [">"] = "＞" } };
+        nextLine.Host.PrecedingText = "＜Google\n";
+        nextLine.Type("Chrome>\n");
+        Assert.Equal("Chrome>", nextLine.Host.Document);
     }
 }

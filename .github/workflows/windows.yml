@@ -90,6 +90,45 @@ jobs:
         shell: powershell
         run: .\packaging\Test-WindowsPackageScan.ps1
 
+      - name: Build meltype.dic
+        shell: bash
+        run: |
+          set -euo pipefail
+          src_root="$RUNNER_TEMP/meltype-dic-sources"
+          mozc_commit="$(tr -d ' \r\n' < native/mozc/MOZC_COMMIT)"
+          mozc_dir="$src_root/mozc-data/$mozc_commit"
+          mkdir -p "$mozc_dir"
+          git -C "$mozc_dir" init -q
+          git -C "$mozc_dir" remote add origin https://github.com/google/mozc.git
+          git -C "$mozc_dir" config core.sparseCheckout true
+          printf 'src/data/\n' > "$mozc_dir/.git/info/sparse-checkout"
+          git -C "$mozc_dir" fetch --depth 1 origin "$mozc_commit"
+          git -C "$mozc_dir" checkout -q FETCH_HEAD
+          ut_dir="$src_root/ut"
+          mkdir -p "$ut_dir"
+          python - "$ut_dir" <<'PY'
+          import bz2, hashlib, pathlib, sys, urllib.request
+          ut_dir = pathlib.Path(sys.argv[1])
+          for raw in pathlib.Path("native/mozc/UT_DICTIONARIES").read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  continue
+              name, commit, expected = line.split("\t")
+              txt = ut_dir / f"mozcdic-ut-{name}.txt"
+              bz = ut_dir / f"mozcdic-ut-{name}.txt.bz2"
+              url = f"https://raw.githubusercontent.com/utuhiro78/mozcdic-ut-{name}/{commit}/mozcdic-ut-{name}.txt.bz2"
+              urllib.request.urlretrieve(url, bz)
+              actual = hashlib.sha256(bz.read_bytes()).hexdigest()
+              if actual != expected:
+                  bz.unlink(missing_ok=True)
+                  raise SystemExit(f"SHA-256 mismatch for {name}: {actual} != {expected}")
+              with bz2.open(bz, "rb") as src, open(txt, "wb") as dst:
+                  dst.write(src.read())
+          PY
+          mkdir -p native/dictionary
+          dotnet run -c Release --no-build --project src/Meltype.Core.DevTools -- --build-dictionary "$mozc_dir/src/data" dictionaries native/dictionary/meltype.dic "$ut_dir"
+          echo "MELTYPE_DIC=$(cygpath -w "$PWD/native/dictionary/meltype.dic")" >> "$GITHUB_ENV"
+
       - name: Test
         run: dotnet test --solution Meltype.sln -c Release --no-build
 
@@ -109,72 +148,10 @@ jobs:
           dotnet build src/Meltype.Core.CApi -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
           dotnet build src/Meltype.Settings -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
 
-  # Mozc (mozc_server) (native/mozc) のビルドは時間がかかるので、ビルドするのは配布物を作るとき (package と同じ条件) と、
-  # native/mozc を変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。
-  mozc:
-    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
-    runs-on: windows-2022
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          fetch-depth: 0
-      # package が使うときはビルドする。main への push なら、native/mozc・語の辞書 (mozc.data に入る)・このファイルが変わったときだけ (変わっていなければ数秒で終わる)。
-      - name: Check
-        id: check
-        shell: bash
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" != push || "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          elif [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || git diff --name-only "$BEFORE" "$GITHUB_SHA" -- native/mozc dictionaries/words .github/workflows/windows.yml | grep . >/dev/null; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "native/mozc は変わっていないので、Mozc のビルドは飛ばします。"
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          fi
-        env:
-          BEFORE: ${{ github.event.before }}
-      - if: steps.check.outputs.build == 'true'
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-      - name: Bazelisk
-        if: steps.check.outputs.build == 'true'
-        run: |
-          # 版を固定し、ダウンロードしたものが公開されているものと同じか (SHA-256) を確かめる。
-          $version = 'v1.29.0'
-          $expected = '092a8738d5b41aae7a85c42cc961b1034e3389aba43ffc20c0fabda7b43e095b'
-          New-Item -ItemType Directory -Force -Path C:\tools | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/bazelbuild/bazelisk/releases/download/$version/bazelisk-windows-amd64.exe" -OutFile C:\tools\bazelisk.exe
-          $actual = (Get-FileHash C:\tools\bazelisk.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actual -ne $expected) { throw "Bazelisk のハッシュが違います: $actual" }
-      - if: steps.check.outputs.build == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            C:\bazel-cache
-            C:\mozc\src\third_party_cache
-            C:\mozc\ut-dictionaries
-          key: mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}-${{ hashFiles('native/mozc/UT_DICTIONARIES') }}
-          restore-keys: |
-            mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
-      - name: Build mozc_server
-        if: steps.check.outputs.build == 'true'
-        shell: powershell
-        run: .\native\mozc\Build-Mozc.ps1 -MozcSource C:\mozc -Python python -Bazelisk C:\tools\bazelisk.exe -DiskCache C:\bazel-cache
-      - if: steps.check.outputs.build == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: mozc-helper
-          path: native/mozc/bin/
-          retention-days: 7
-
   package:
     # タグ (v0.1.0 など) なら版番号付き、それ以外 (手動実行・bot.yml の /pack) ならテスト版の配布物を作り、Artifacts (meltype-package) に置く。
-    # 条件は job mozc がビルドする条件と同じにする (Mozc の無い配布物は Build-Package.ps1 が止める)
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [test, mozc]
+    needs: [test]
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -185,10 +162,47 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          name: mozc-helper
-          path: native/mozc/bin/
+          python-version: '3.12'
+      - name: Build meltype.dic
+        shell: bash
+        run: |
+          set -euo pipefail
+          src_root="$RUNNER_TEMP/meltype-dic-sources"
+          mozc_commit="$(tr -d ' \r\n' < native/mozc/MOZC_COMMIT)"
+          mozc_dir="$src_root/mozc-data/$mozc_commit"
+          mkdir -p "$mozc_dir"
+          git -C "$mozc_dir" init -q
+          git -C "$mozc_dir" remote add origin https://github.com/google/mozc.git
+          git -C "$mozc_dir" config core.sparseCheckout true
+          printf 'src/data/\n' > "$mozc_dir/.git/info/sparse-checkout"
+          git -C "$mozc_dir" fetch --depth 1 origin "$mozc_commit"
+          git -C "$mozc_dir" checkout -q FETCH_HEAD
+          ut_dir="$src_root/ut"
+          mkdir -p "$ut_dir"
+          python - "$ut_dir" <<'PY'
+          import bz2, hashlib, pathlib, sys, urllib.request
+          ut_dir = pathlib.Path(sys.argv[1])
+          for raw in pathlib.Path("native/mozc/UT_DICTIONARIES").read_text(encoding="utf-8").splitlines():
+              line = raw.strip()
+              if not line or line.startswith("#"):
+                  continue
+              name, commit, expected = line.split("\t")
+              txt = ut_dir / f"mozcdic-ut-{name}.txt"
+              bz = ut_dir / f"mozcdic-ut-{name}.txt.bz2"
+              url = f"https://raw.githubusercontent.com/utuhiro78/mozcdic-ut-{name}/{commit}/mozcdic-ut-{name}.txt.bz2"
+              urllib.request.urlretrieve(url, bz)
+              actual = hashlib.sha256(bz.read_bytes()).hexdigest()
+              if actual != expected:
+                  bz.unlink(missing_ok=True)
+                  raise SystemExit(f"SHA-256 mismatch for {name}: {actual} != {expected}")
+              with bz2.open(bz, "rb") as src, open(txt, "wb") as dst:
+                  dst.write(src.read())
+          PY
+          mkdir -p native/dictionary
+          dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary "$mozc_dir/src/data" dictionaries native/dictionary/meltype.dic "$ut_dir"
+          echo "MELTYPE_DIC=$(cygpath -w "$PWD/native/dictionary/meltype.dic")" >> "$GITHUB_ENV"
       # Meltype IME の impl (Rust) の版は native/tip/impl/rust-toolchain.toml で固定している
       - name: Rust
         working-directory: native/tip/impl

@@ -25,6 +25,12 @@ csharp_new_line_before_members_in_object_initializers = false
 [src/Meltype.Core/**.cs]
 dotnet_diagnostic.CA1502.severity = warning
 
+[src/Meltype.Engine/**.cs]
+# 辞書は SystemDictionary、語の印は WordFlags、文字のキーは Char と呼ぶ。Visual Basic の予約語と同じ名前 (End) も使う
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1720.severity = none
+
 [src/*.Tests/**.cs]
 # テスト名は「場面_期待」の形で _ を使うため
 dotnet_diagnostic.CA1707.severity = none

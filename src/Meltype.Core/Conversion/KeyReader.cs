@@ -215,13 +215,47 @@ internal static class KeyReader
 
     /// <summary>
     /// 打ったものを読んだだけの単位に、確定・変換に使う読みの仕上げをかける: 数字の後ろの単位を英字のままにし (5min を 5みん にしない)、
-    /// 音として確定した入力途中の子音を単位に移し、英字の並びの最後の w の連続 (笑い) を w のまま残す。打ったものは書き換えない。
+    /// 音として確定した入力途中の子音を単位に移し、英字の並びの最後の w の連続 (笑い) を w のまま残し、n 1 つで打った ん を分ける。打ったものは書き換えない。
     /// </summary>
     public static void Finish(TextReading state, TextEnv env)
     {
         SplitUnitAfterNumber(state, env, final: true);
         Normalize(state, env, final: false);
         KeepLaughter(state, env);
+        SplitLoneNs(state, env);
+    }
+
+    /// <summary>
+    /// ん を n 1 つで打って、後ろのかなと合わせて読まれた所を分ける: ん(nn)|お(o) → ん(n)|の(no) (nihonno: 日本の)、にゅ(nyu) → ん(n)|ゆ(yu) (kinyuu: 金融)。
+    /// 分けるかは綴りだけでは決まらない (kinen は きねん、kinnen は きんえん・きんねん) ので、語の並びから決める (<see cref="CompositionDetector.LoneNs"/>)。
+    /// </summary>
+    private static void SplitLoneNs(TextReading state, TextEnv env)
+    {
+        // SKY 配列は ん のキーがあるので、打ったとおりに読む (うんあ を うんな にしない)
+        if (env.Settings.InputLayout == Input.InputLayout.Sky) return;
+        var typed = TypedText.Of(state, env);
+        var loneNs = env.Detector.LoneNs(typed.Raw, typed.Conditions(), allJapanese: state.Mode != DisplayMode.Auto);
+        if (loneNs.Count == 0) return;
+        // 後ろの単位から見る (分けると後ろの番号がずれるので)
+        var at = state.Units.Sum(u => u.Raw.Length);
+        for (var i = state.Units.Count - 1; i >= Math.Max(state.SettledUnits, state.KeptUnits); i--)
+        {
+            at -= state.Units[i].Raw.Length;
+            if (!loneNs.Contains(at) || state.Units[i].Raw is not [_, _, ..] raw) continue;
+            // nn の 2 つ目の n は、次の単位の頭になる
+            var joined = raw.Length == 2 && i + 1 < state.Units.Count ? 2 : 1;
+            var rest = raw[1..] + (joined == 2 ? state.Units[i + 1].Raw : "");
+            if (env.Detector.Romaji.AnalyzeFragment(rest.ToLowerInvariant()) is not { IsValid: true, Partial: "" } read) continue;
+            state.Units.RemoveRange(i, joined);
+            state.Units.Insert(i, new CompositionUnit("ん", raw[..1]));
+            var position = 0;
+            foreach (var token in read.Tokens)
+            {
+                state.Units.Insert(++i, new CompositionUnit(token.Kana, rest.Substring(position, token.Romaji.Length)));
+                position += token.Romaji.Length;
+            }
+            i -= read.Tokens.Count;
+        }
     }
 
     /// <summary>

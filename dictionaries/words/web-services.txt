@@ -69,6 +69,12 @@ Netflix	CLASS PROPER_NOUN	SPELLING netflix	READING ねっとふりっくす
 Hulu	CLASS PROPER_NOUN	SPELLING hulu
 Prime	CLASS PROPER_NOUN	SPELLING prime
 Twitch	CLASS PROPER_NOUN	SPELLING twitch	READING ついっち
+# 後ろが英語なら英字 (nicolive・nico-api)、日本語ならニコ生・ニコ動 にする。RARE でないと nico生 になる
+nico	CLASS PROPER_NOUN	SPELLING nico RARE
+# video は ゔぃでお とも読めるので、nico だけでは に個ヴィデオ になる
+nicovideo	CLASS PROPER_NOUN	SPELLING nicovideo
+# nicokarawoutau が nicoからを歌う になっていた (ニコニコ動画のカラオケ動画)
+ニコカラ	CLASS PROPER_NOUN	READING にこから
 Vimeo	CLASS PROPER_NOUN	SPELLING vimeo
 Dailymotion	CLASS PROPER_NOUN	SPELLING dailymotion
 Spotify	CLASS PROPER_NOUN	SPELLING spotify	READING すぽてぃふぁい
@@ -87,7 +93,8 @@ Wikipedia	CLASS PROPER_NOUN	SPELLING wikipedia	READING ういきぺでぃあ	REA
 Quora	CLASS PROPER_NOUN	SPELLING quora	READING くおら
 Medium	CLASS PROPER_NOUN	SPELLING medium
 Substack	CLASS PROPER_NOUN	SPELLING substack
-Wakatte	CLASS PROPER_NOUN	SPELLING wakatte
+Wakatte	CLASS PROPER_NOUN	SPELLING wakatte RARE
+OpenStreetMap	CLASS PROPER_NOUN	SPELLING openstreetmap
 # 通販・宿泊・宅配
 Amazon	CLASS PROPER_NOUN	SPELLING amazon	READING あまぞん
 eBay	CLASS PROPER_NOUN	SPELLING ebay	READING いーべい

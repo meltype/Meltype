@@ -264,6 +264,10 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
 
     // ---- UI スレッド ----
 
+    // 描くのを後のキーに任せた表示と、変換ボックスに最後に出した表示
+    private CompositionView? _deferredView;
+    private CompositionView? _shownView;
+
     /// <summary>
     /// 入力の処理に要る入力欄の事実。変換中の文字は Meltype の変換ボックスにあり、アプリの入力欄の文字は変わらないので、変換を始めたときに調べたものを使う。
     /// </summary>
@@ -272,8 +276,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         // アプリに通した Alt の知らせには要らない
         if (input.Notice) return default;
         // クリックの確定は変換中のときだけ意味があり、クリックで移る前の入力欄を調べ直しても使わない。
-        // 離したキーでも調べ直さない (離すたびに UI Automation で読むと打鍵が遅れる)。事実を付けずに送ると、入力欄でない所でも受け持つ答えが返る
-        if (_composing || input.Mouse is not null || input is { Key.IsUp: true, AltRelease: null }) return LatestFacts();
+        // 離したキーでは、フォーカスが移っていなければ調べ直さない (離すたびに UI Automation で読むと打鍵が遅れる)。
+        // 事実を付けずに送ると、入力欄でない所でも受け持つ答えが返る
+        if (_composing || input.Mouse is not null || input is { Key.IsUp: true, AltRelease: null } && _composition.Focus.Resolved) return LatestFacts();
         // 続いたキャレットの動きは、最後の 1 回だけ調べる (途中はキーの情報だけ送る)。入力欄に入った知らせは、入力モードの表示に入力欄の事実が要る
         if (input.Caret is { FocusEntered: false } && next?.Caret is not null) return default;
         var changes = Volatile.Read(ref _changes);
@@ -287,11 +292,46 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         Log.Error($"Meltype キーボードで例外が起きたので入力をリセットしました: {ex}");
         _host.CloseAll();
         _composing = false;
+        _deferredView = null;
+        _shownView = null;
         _composition.Hide();
         Replay(pending);
     }
 
-    private void Process(Input input, FieldFacts facts)
+    private void FlushDeferredView()
+    {
+        if (_deferredView is not { } view) return;
+        _deferredView = null;
+        ShowIfChanged(view);
+    }
+
+    private void ShowIfChanged(CompositionView view)
+    {
+        if (SameView(_shownView, view)) return;
+        _shownView = view;
+        _composition.Show(view);
+    }
+
+    private static bool SameView(CompositionView? a, CompositionView b) =>
+        a is not null && a.Text == b.Text && a.SelectedClause == b.SelectedClause && a.SelectedIndex == b.SelectedIndex &&
+        a.Converting == b.Converting && a.Hint == b.Hint && a.Meaning == b.Meaning && a.Suggestion == b.Suggestion &&
+        a.SelectedPrediction == b.SelectedPrediction && a.Typed == b.Typed && a.ContextHint == b.ContextHint &&
+        a.Numbered == b.Numbered && a.CaretBack == b.CaretBack &&
+        SameList(a.Clauses, b.Clauses) && SameList(a.Candidates, b.Candidates) && SameList(a.Predictions, b.Predictions) &&
+        SameList(a.Notes, b.Notes) && SameList(a.Colors, b.Colors);
+
+    private static bool SameList<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b) =>
+        ReferenceEquals(a, b) || a is not null && b is not null && a.Count == b.Count && a.SequenceEqual(b);
+
+    private void Process(Input input, Input? next, FieldFacts facts)
+    {
+        // 後続のキーがすでに並んでいる間は、途中の変換ボックス再描画を省いて最後だけ描く (高速打鍵時のラグを防ぐ)
+        var moreKeysFollow = next is { Key: not null, AltRelease: null };
+        Process(input, facts, moreKeysFollow);
+        if (!moreKeysFollow) FlushDeferredView();
+    }
+
+    private void Process(Input input, FieldFacts facts, bool deferView)
     {
         if (input.Caret is { } caret)
         {
@@ -337,11 +377,11 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
                 sent = _sent.Remove(e.PhysicalId);
             }
             if (!consumed) _composition.Replay(e);
-            if (sent && input.Release is { } released) Send(new ImeEvent.KeyReleased(released), facts);
+            if (sent && input.Release is { } released) Send(new ImeEvent.KeyReleased(released), facts, deferView: deferView);
             return;
         }
         lock (_lane.Gate) _sent.Add(e.PhysicalId);
-        var output = Send(new ImeEvent.KeyPressed(key), facts);
+        var output = Send(new ImeEvent.KeyPressed(key), facts, deferView: deferView);
         if (_composing) _vrChatTyping.Typed(_foreground.Current.ProcessName);
         // Shift・Ctrl は、本体が使った押下もアプリに通す。止めた押下は GetAsyncKeyState に表れないので、通さないと
         // 押したまま打った後のキー (変換中の Shift + ←) が修飾キーなしになる (#2118)。
@@ -362,7 +402,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     }
 
     /// <summary>出来事を送り、返ってきた確定・表示・入力モードを反映する。</summary>
-    private ImeOutput Send(ImeEvent e, FieldFacts facts, bool apply = true)
+    private ImeOutput Send(ImeEvent e, FieldFacts facts, bool apply = true, bool deferView = false)
     {
         var output = _host.Handle(e with { Instance = Instance, Field = facts.Field });
         var wasMode = _state.LanguageMode;
@@ -371,8 +411,22 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (apply)
         {
             foreach (var edit in output.Result.Commits) Commit(edit);
-            if (output.Result.View is { } view) _composition.Show(view);
-            else _composition.Hide();
+            if (output.Result.View is { } view)
+            {
+                if (deferView && output.Result.Commits.Count == 0) _deferredView = view;
+                else
+                {
+                    _deferredView = null;
+                    if (output.Result.Commits.Count > 0) _shownView = null;
+                    ShowIfChanged(view);
+                }
+            }
+            else
+            {
+                _deferredView = null;
+                _shownView = null;
+                _composition.Hide();
+            }
             _composing = output.Result.View is not null;
         }
         if (output.State.ModeIndicatorMs > 0) _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs);
@@ -479,6 +533,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing) Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }), LatestFacts(), apply: false);
         _composing = false;
+        _deferredView = null;
+        _shownView = null;
         _composition.Hide();
         ReplayQueued();
     });
@@ -666,6 +722,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing) Send(new ImeEvent.CommitRequested(), LatestFacts());
         _composing = false;
+        _deferredView = null;
+        _shownView = null;
         _vrChatTyping.Closed();
         _composition.Hide();
         ReplayQueued();
