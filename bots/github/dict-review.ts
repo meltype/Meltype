@@ -557,6 +557,13 @@ export function renderDictReviewComment(report: DictReport): string {
   }
 
   if (!report.hasTsv && report.tsvTemplate.length > 0) {
+    // 語に ` や改行があっても、コードブロックの外に出さない
+    const tsv = report.tsvTemplate.map((l) => l.replace(/[\r\n]+/g, " "));
+    const longest = Math.max(
+      0,
+      ...tsv.flatMap((l) => (l.match(/`+/g) ?? []).map((run) => run.length)),
+    );
+    const fence = "`".repeat(Math.max(3, longest + 1));
     lines.push(
       "### 📝 ConversionCases TSV が含まれていません",
       "",
@@ -565,9 +572,9 @@ export function renderDictReviewComment(report: DictReport): string {
       "<details>",
       "<summary>そのまま貼れる TSV 案（クリックで展開）</summary>",
       "",
-      "```tsv",
-      ...report.tsvTemplate,
-      "```",
+      `${fence}tsv`,
+      ...tsv,
+      fence,
       "",
       "</details>",
       "",

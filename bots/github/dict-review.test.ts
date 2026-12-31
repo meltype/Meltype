@@ -237,6 +237,18 @@ test("findPrByHead: 計測したコミットが今の HEAD の、main 向けの 
   assert.equal(findPrByHead([pr(1, "a"), pr(2, "a")], "a"), null);
 });
 
+test("renderDictReviewComment: 語に ``` や改行があっても、TSV 案のコードブロックから出ない", () => {
+  const md = renderDictReviewComment({
+    ...emptyReport,
+    tsvTemplate: ["a\t```\n@someone [x](https://example.com)", "b\t語"],
+  });
+  const lines = md.split("\n");
+  const open = lines.indexOf("````tsv");
+  assert.ok(open > 0);
+  assert.equal(lines[open + 1], "a\t``` @someone [x](https://example.com)");
+  assert.equal(lines[open + 3], "````");
+});
+
 test("hasValidModeratorApproval: 最新 SHA へのモデレーターまたはメンテナー承認を検証する", () => {
   const moderators = new Set(["dict-mod"]);
   assert.equal(
