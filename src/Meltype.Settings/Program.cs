@@ -35,9 +35,12 @@ internal static class Program
     private static int Run(string[] args, Func<Window> window)
     {
         FamilylessFonts.Exclude();
-        return AppBuilder.Configure(() => new App(window)).UsePlatformDetect()
-            .With(new FontManagerOptions { DefaultFamilyName = JapaneseFont() })
-            .StartWithClassicDesktopLifetime(args);
+        var builder = AppBuilder.Configure(() => new App(window)).UsePlatformDetect()
+            .With(new FontManagerOptions { DefaultFamilyName = JapaneseFont() });
+        // Wayland セッションの XWayland では IM の環境変数が設定されない (LinuxInputMethod を参照)。
+        // 見つけた IME は LANG が CJK でなくても使う (Avalonia の X11 バックエンドは LANG で有効にするかを決める)。
+        if (LinuxInputMethod.TryEnable()) builder = builder.With(new X11PlatformOptions { EnableIme = true });
+        return builder.StartWithClassicDesktopLifetime(args);
     }
 
     private static MainWindow SettingsWindow(StartScreen screen)
