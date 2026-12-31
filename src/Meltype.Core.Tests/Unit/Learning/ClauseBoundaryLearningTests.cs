@@ -162,6 +162,30 @@ public static class ClauseBoundaryLearningTests
     }
 
     [Fact]
+    public static void ChoosingAnotherCandidateInLearnedBoundary_IsUsedNextTime()
+    {
+        var converter = new FixedSplitConverter(r => r switch
+        {
+            "ここではきものを" => [new("ここでは", "ここでは"), new("きものを", "着物を")],
+            "はきものを" => [new("はきものを", "履物を") { Candidates = ["履物を", "履き物を"] }],
+            _ => [new(r, r)],
+        });
+        var history = new ConversionHistory(null);
+        history.RememberBoundary([("ここで", "ここで"), ("はきものを", "履物を")]);
+        var k = new Keyboard(live: false, history: history, converter: converter);
+
+        k.Type("kokodehakimonowo ");
+        Assert.Equal(["ここで", "履物を"], k.Host.View?.Clauses);
+        k.Press(VirtualKeys.Right);
+        for (var i = 0; i < 20 && k.Host.View?.Clauses is not [_, "履き物を"]; i++) k.Press(VirtualKeys.Down);
+        Assert.Equal(["ここで", "履き物を"], k.Host.View?.Clauses);
+        k.Press(VirtualKeys.Return);
+
+        k.Type("kokodehakimonowo ");
+        Assert.Equal(["ここで", "履き物を"], k.Host.View?.Clauses);
+    }
+
+    [Fact]
     public static void LearningDisabled_DoesNotLearnBoundaries()
     {
         var converter = new FixedSplitConverter(r => r switch

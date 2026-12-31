@@ -109,7 +109,9 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     /// </summary>
     private void LearnBoundaries(IReadOnlyList<ChosenClause> clauses, IReadOnlyList<string>? initialReadings)
     {
-        if (services.History is not { } history || initialReadings is not { Count: > 0 } || clauses.Count == 0) return;
+        if (services.History is not { } history || clauses.Count == 0) return;
+        UpdateBoundaryTexts(history, clauses);
+        if (initialReadings is not { Count: > 0 }) return;
         var initBoundaries = new HashSet<int> { 0 };
         var initPos = 0;
         foreach (var r in initialReadings)
@@ -135,15 +137,39 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
             if (!initInner.SequenceEqual(finalInner))
             {
                 var span = clauses.Skip(spanStartIdx).Take(i - spanStartIdx + 1).ToList();
-                if (span.All(c => !c.IsEnglish && !(c.Text == c.Raw && c.Raw != c.Reading) && !c.Translations.Contains(c.Text) && Learnable(c)))
-                {
-                    history.RememberBoundary([.. span.Select(c => (c.Reading, c.Text))]);
-                }
+                if (span.All(LearnableInBoundary)) history.RememberBoundary([.. span.Select(c => (c.Reading, c.Text))]);
             }
             spanStartIdx = i + 1;
             spanStartPos = endPos;
         }
     }
+
+    /// <summary>
+    /// 学習した区切りの文節で、区切りを動かさずに候補だけを選び直したら、覚えた表記も選んだものにする。
+    /// 学習した区切りは表記も一緒に出すので、直さないと、選び直しが次の変換に効かない。
+    /// </summary>
+    private static void UpdateBoundaryTexts(ConversionHistory history, IReadOnlyList<ChosenClause> clauses)
+    {
+        if (history.Boundaries.Count == 0) return;
+        for (var start = 0; start < clauses.Count; start++)
+        {
+            var reading = "";
+            for (var end = start; end < clauses.Count && end - start < ClauseBoundaryLearning.MaxClausesPerEntry; end++)
+            {
+                if (!LearnableInBoundary(clauses[end])) break;
+                reading += clauses[end].Reading;
+                if (reading.Length > ClauseBoundaryLearning.MaxReadingLength) break;
+                var span = clauses.Skip(start).Take(end - start + 1).Select(c => (c.Reading, c.Text)).ToList();
+                if (history.GetBoundary(reading) is { } learned && learned.Select(c => c.Reading).SequenceEqual(span.Select(c => c.Reading))
+                    && clauses.Skip(start).Take(span.Count).Any(c => c.Changed) && !learned.SequenceEqual(span))
+                    history.RememberBoundary(span);
+            }
+        }
+    }
+
+    /// <summary>区切りと一緒に表記を覚えてよい文節か。</summary>
+    private static bool LearnableInBoundary(ChosenClause clause) =>
+        !clause.IsEnglish && !(clause.Text == clause.Raw && clause.Raw != clause.Reading) && !clause.Translations.Contains(clause.Text) && Learnable(clause);
 
     /// <summary>入力全体をかなにして確定した文節の読みを、そのかなの形で覚える (候補からかなを選んで確定したのと同じ)。</summary>
     public void LearnKana(string reading, string kana)
