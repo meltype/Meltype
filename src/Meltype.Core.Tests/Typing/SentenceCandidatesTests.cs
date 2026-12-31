@@ -5,7 +5,6 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Conversion;
 using Meltype.Engines;
-using Meltype.MozcZenzaiEngine;
 using Meltype.DevTools;
 using Meltype.Input;
 using Meltype.Learning;
@@ -13,12 +12,12 @@ using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
-/// <summary>Space の変換で、文全体の候補 (Mozc の N-best) から選ぶ UI。</summary>
+/// <summary>Space の変換で、文全体の候補 (変換エンジンの N-best) から選ぶ UI。</summary>
 public static class SentenceCandidatesTests
 {
     /// <summary>
     /// きょうはいいてんき を 今日は|いい天気 に変換し、文全体の候補 (N-best) に 京は|いい天気・今日は|良い天気 を返す変換エンジン。
-    /// N-best の 1 つめは、文節に分けた答えと同じ文 (Mozc の N-best の 1 つめは変換の答え)。
+    /// N-best の 1 つめは、文節に分けた答えと同じ文 (変換エンジンの N-best の 1 つめは変換の答え)。
     /// </summary>
     private sealed class NBest : TestConverter
     {
@@ -32,10 +31,10 @@ public static class SentenceCandidatesTests
             "きょうは" => [Clause("きょうは", "今日は", "京は")],
             "いいてんき" => [Clause("いいてんき", "いい天気", "良い天気")],
             "でかく" => [Clause("でかく", "で書く", "デカく")],
-            // 助詞だけの文節を漢字にする Mozc の誤変換 (AnswerFixes がかなに戻す)
-            "きょうはいぬか" => [Clause("きょうは", "今日は", "京は"), Clause("いぬ", "犬"), Clause("か", "化")],
+            // がち を 勝ち にする変換エンジンの誤変換 (AnswerFixes が ガチ に直す)
+            "がちでやばい" => [Clause("がちで", "勝ちで"), Clause("やばい", "ヤバい", "やばい")],
             "きょうはやまにいく" => [Clause("きょうは", "今日は"), Clause("やまに", "山に", "ヤマに"), Clause("いく", "行く")],
-            // 本物の Mozc は これー を これ|ー に分ける
+            // 変換エンジンが これー を これ|ー に分けたとき
             "これー" => [Clause("これ", "これ", "此れ"), Clause("ー", "ー")],
             _ => null,
         };
@@ -51,17 +50,16 @@ public static class SentenceCandidatesTests
                     [new("きょうは", "今日は"), new("いいてんき", "良い天気")],
                 ],
                 "きょうは" => [[new("きょうは", "今日は")], [new("きょうは", "京は")]],
-                "きょうはいぬか" => [
-                    [new("きょうは", "今日は"), new("いぬ", "犬"), new("か", "化")],
-                    [new("きょうは", "京は"), new("いぬ", "犬"), new("か", "化")],
+                "がちでやばい" => [
+                    [new("がちで", "勝ちで"), new("やばい", "ヤバい")],
+                    [new("がちで", "勝ちで"), new("やばい", "やばい")],
                 ],
                 "きょうはやまにいく" => [
                     [new("きょうは", "今日は"), new("やまに", "山に"), new("いく", "行く")],
                     [new("きょうは", "今日は"), new("やまに", "ヤマに"), new("いく", "行く")],
                 ],
                 "これー" => [[new("これ", "これ"), new("ー", "ー")], [new("これ", "此れ"), new("ー", "ー")]],
-                // 英単語の後の部分は、変換と同じく前の英単語を読みの頭に付けて頼まれる。Mozc は英単語を 1 つの文節にして返す
-                "githubでかく" => [[new("github", "GitHub"), new("でかく", "で書く")], [new("github", "GitHub"), new("でかく", "デカく")]],
+                "でかく" => [[new("でかく", "で書く")], [new("でかく", "デカく")]],
                 _ => null,
             };
         }
@@ -94,11 +92,11 @@ public static class SentenceCandidatesTests
     [Fact]
     public static void Sentences_AreFixedLikeTheAnswer()
     {
-        // 文全体の候補にも、変換の答えと同じ直しを当てる。当てないと、直した誤変換 (犬化) が 2 番目の候補に戻る
+        // 文全体の候補にも、変換の答えと同じ直しを当てる。当てないと、直した誤変換 (勝ちで) が 2 番目の候補に戻る
         var k = new Keyboard(converter: new NBest());
-        k.Type("kyouhainuka ");
-        Assert.Equal("今日は犬か,京は犬か", string.Join(",", k.Host.View!.Candidates.Take(2)));
-        Assert.DoesNotContain(k.Host.View.Candidates, c => c.EndsWith('化'));
+        k.Type("gachideyabai ");
+        Assert.Equal("ガチでヤバい,ガチでやばい", string.Join(",", k.Host.View!.Candidates.Take(2)));
+        Assert.DoesNotContain(k.Host.View.Candidates, c => c.StartsWith("勝ち", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -238,7 +236,7 @@ public static class SentenceCandidatesTests
         public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel) =>
             Task.FromResult<IReadOnlyList<ConversionClause>?>(hiragana == "きょうはいいてんき" ? [new("きょうは", "今日は"), new("いいてんき", "いい天気")] : null);
 
-        public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+        public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, string? before, int max, CancellationToken cancel) =>
             Task.FromResult<IReadOnlyList<IReadOnlyList<ConversionClause>>?>(_started && hiragana == "きょうはいいてんき"
                 ? [[new("きょうは", "今日は"), new("いいてんき", "いい天気")], [new("きょうは", "京は"), new("いいてんき", "いい天気")]]
                 : null);

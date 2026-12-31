@@ -8,17 +8,14 @@ namespace Meltype.DevTools;
 /// OS に依存しない部分 (Meltype.Core) の調査・計測の CLI。どの OS でも動く。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
-/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく Mozc (<see cref="EngineFiles"/>) で変換する。
+/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく同梱の辞書 (Meltype.Engine) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
-/// コマンドの前の --engines &lt;JSON のファイル&gt; は、native/engines.py の代わりに使う変換エンジン (リポジトリの外で動かすとき)。
 /// </summary>
 internal static class Program
 {
     public static int Main(string[] args)
     {
         // コマンドの前だけで読む (--repro の打ったキーなど、コマンドの引数に --judge-only が来ても読まない)
-        // --engines は EngineFiles が読む
-        if (args.FirstOrDefault() == "--engines") args = args[2..];
         var judgeOnly = args.FirstOrDefault() == "--judge-only";
         if (judgeOnly) args = args[1..];
         var henkan = new Henkan(judgeOnly);
@@ -41,7 +38,7 @@ internal static class Program
                 Repro.Type(henkan, args[1..]);
                 return 0;
             case "--segments":
-                // 調べる用: 打った文字の単位と、英語 / 日本語の区間分け (Enter の前) と、区間分けのラティスの道と重み
+                // 調べる用: 打った文字の単位と、英語 / 日本語の区間分けと、選んだ理由
                 {
                     var text = new Conversion.CompositionTextState();
                     var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
@@ -49,10 +46,9 @@ internal static class Program
                     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                     var typed = Conversion.TypedText.Of(text, env);
                     Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(typed).Select(u => $"{u.Raw}={u.Kana}")) + (typed.Pending.Length > 0 ? $" +{typed.Pending}" : ""));
-                    // 区間分けだけを、ラティスの道を書き出す判定器でやり直す
-                    var traced = TestSupport.Env(Detection.CompositionDetector.CreateDefault(null, Detection.LinkWeights.Default, latticeTrace: Console.WriteLine));
-                    var segments = Conversion.TextSegments.Segments(Conversion.TypedText.Of(text, traced));
-                    Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
+                    env.Settings.LogTypedText = true;
+                    Console.WriteLine("segments: " + string.Join(" | ", Conversion.TextSegments.Segments(typed).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
+                    Console.WriteLine(Conversion.TextSegments.ExplainSegments(typed));
                 }
                 return 0;
             case "--accuracy":
@@ -97,9 +93,9 @@ internal static class Program
                 MixedContext.Measure(henkan, args.ElementAtOrDefault(1));
                 henkan.Shutdown();
                 return 0;
-            case "--mozc-convert":
-                // 標準入力を Mozc だけで変換する。--reverse は入力から読みを逆変換する。
-                MozcConvert.Run(args.ElementAtOrDefault(1) == "--reverse");
+            case "--build-dictionary":
+                // --build-dictionary Mozc のデータのフォルダー 辞書のフォルダー 出力ファイル [Mozc UT のフォルダー]: 変換と日英の判定に使う meltype.dic を作る
+                Engine.Lexicon.DictionaryBuilder.BuildStandard(args[1], args[2], args[3], Console.Error.WriteLine, args.ElementAtOrDefault(4));
                 return 0;
             default:
                 // テストはここに無い (dotnet test src/Meltype.Core.Tests)

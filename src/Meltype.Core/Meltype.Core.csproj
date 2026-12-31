@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Meltype の中身のうち、OS に依存しない部分 (英語 / 日本語の判定・ローマ字・変換ボックスの中身・辞書・学習・設定)。
-    Windows 版 (src/Meltype) のほか、Mac 版・Linux 版からも使う。キー入力の受け取り・画面は各 OS 側で用意する。漢字変換エンジンは Meltype.MozcZenzaiEngine。
+    Windows 版 (src/Meltype) のほか、Mac 版・Linux 版からも使う。キー入力の受け取り・画面は各 OS 側で用意する。漢字変換エンジンは Meltype.Engine。
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -22,9 +22,14 @@
     <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
     <EmbeddedResource Include="..\..\dictionaries\words\*.txt" LogicalName="Meltype.dictionaries.words.%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\dictionaries\special\*.txt" LogicalName="Meltype.dictionaries.special.%(Filename)%(Extension)" />
+    <!-- 品詞の定義 (native/mozc/src/data/rules/*.def: Conversion/Engines/MozcPos.cs・UserWordForms.cs) -->
+    <EmbeddedResource Include="..\..\native\mozc\src\data\rules\*.def" LogicalName="Meltype.mozc.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Meltype.MozcZenzaiEngine\Meltype.MozcZenzaiEngine.csproj" />
+    <ProjectReference Include="..\Meltype.Base\Meltype.Base.csproj" />
+    <ProjectReference Include="..\Meltype.Engine\Meltype.Engine.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,7 @@
 # 性能の計測 (--perf)
 
 変更の前と後の性能は `--perf` で測り、`--perf-compare` で比べます。
-Meltype キーボードで決まった例文を打ち、1 キーの遅延・Space で変換する遅延・段階ごとの時間・候補の数・Mozc の控えの使い回し・メモリを測ります。
+Meltype キーボードで決まった例文を打ち、1 キーの遅延・Space で変換する遅延・段階ごとの時間・候補の数・変換の控えの使い回し・メモリを測ります。
 アプリ本体には組み込まないので、ふだんの入力では何も測らず、何もログに残しません。
 精度は `--perf` では測りません。[開発文書の「精度の比較」](../../docs/dev/DEVELOPMENT.md#精度の比較) の手順で比べます。
 
@@ -10,7 +10,7 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json
 ```
 
 `--perf 出力ファイル [例文のファイル] [回数]` です。例文は既定で `src/Meltype.Core.DevTools/data/perf-cases.txt` (1 行に 1 つの打ったもの)、回数は 5 回です。
-Mozc は `native/engines.py` が用意したものを使います ([開発文書](../../docs/dev/DEVELOPMENT.md#maclinux-でのテスト))。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
+同梱の辞書 (`meltype.dic`, `MELTYPE_DIC`) を使います ([開発文書](../../docs/dev/DEVELOPMENT.md#maclinux-でのテスト))。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は辞書変換ありのものと比べられません。
 必ず `-c Release` で動かしてください (結果の `meta.configuration` に残ります)。
 
 ## 前と後を比べる
@@ -35,20 +35,20 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare "$tm
 
 ## 測るもの
 
-1 つの例文を、変換の控えを捨ててから打つ (**cold**) のと、すぐにもう一度打つ (**warm**、控えが残っている) のを交互に繰り返します。最初の 1 周は JIT と mozc_server の起動を済ませるためだけに打ち、数えません。
+1 つの例文を、変換の控えを捨ててから打つ (**cold**) のと、すぐにもう一度打つ (**warm**、控えが残っている) のを交互に繰り返します。最初の 1 周は JIT と辞書の準備を済ませるためだけに打ち、数えません。
 時間はミリ秒で、p50 / p95 / p99 は小さい方から 50% / 95% / 99% の位置の値 (nearest-rank 法) です。
 
 | 結果の項目 | 意味 |
 |---|---|
-| `latency.keyCold` / `keyWarm` | 1 キーを押してから変換ボックスの表示ができるまで (ライブ変換で Mozc に頼む時間を含む) |
+| `latency.keyCold` / `keyWarm` | 1 キーを押してから変換ボックスの表示ができるまで (ライブ変換で変換エンジンに頼む時間を含む) |
 | `latency.conversionCold` / `conversionWarm` | Space を押してから変換の結果と候補が出るまで |
-| `stages.cold` / `warm` | 1 文 (例文を打って Space で変換するまで) あたりの時間の内訳。`ConverterMs` は変換エンジン (Mozc) を呼んだ時間 (候補の一覧のための変換を含む)、`OtherMs` はそれ以外 (判定・ローマ字・文節の組み立て・辞書の候補)、`ConverterCalls` は変換エンジンを呼んだ回数 |
-| `cache` | Mozc とのやり取り。`ConversionRequests` は Mozc への変換の数、`HelperMsPerCall` は Mozc との 1 回のやり取り (変換は IPC の数往復) の時間 |
+| `stages.cold` / `warm` | 1 文 (例文を打って Space で変換するまで) あたりの時間の内訳。`ConverterMs` は変換エンジン (`Meltype.Engine`) を呼んだ時間 (候補の一覧のための変換を含む)、`OtherMs` はそれ以外 (判定・ローマ字・文節の組み立て・辞書の候補)、`ConverterCalls` は変換エンジンを呼んだ回数 |
+| `cache` | 変換エンジンとのやり取り。`ConversionRequests` は変換の数、`HelperMsPerCall` は 1 回のやり取りの時間 |
 | `candidates` | Space で変換したときの、選んでいる文節の候補の数 |
-| `memory` | `managedHeapStartBytes` / `EndBytes` は辞書を読んだ後・測り終えた後の .NET のヒープ (常駐のメモリ)、`peakWorkingSetBytes` はプロセスの最大のメモリ、`helperWorkingSetBytes` は mozc_server のメモリ、`allocatedBytesPerKey` は 1 キーあたりに一時的に確保したメモリ |
+| `memory` | `managedHeapStartBytes` / `EndBytes` は辞書を読んだ後・測り終えた後の .NET のヒープ (常駐のメモリ)、`peakWorkingSetBytes` はプロセスの最大のメモリ、`helperWorkingSetBytes` は別プロセス変換エンジンのメモリ (`Meltype.Engine` では 0)、`allocatedBytesPerKey` は 1 キーあたりに一時的に確保したメモリ |
 | `results` | 例文ごとの結果 (結果の文字列・候補の数・1 キーの p95・変換の時間) |
 
-変換の控えの回数と Mozc とのやり取りの時間は、`MozcConverter.Statistics()` で読みます。控えを引くときに回数を足しているだけなので、ふだんの入力は遅くなりません (アプリはこれを読みません)。
+変換の回数と時間は計測側で数えています。ふだんの入力では数えません。
 
 ## 入力した文字について
 
@@ -70,4 +70,4 @@ Zenzai を使える Linux で測ります。
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --zenzai-perf
 ```
 
-毎回 `ZenzaiConverter` の控えを捨てて頼むので、時間には打鍵の区切りを待つ時間・llama-server の推論・Mozc で答えを確かめる時間が入ります。
+毎回 `ZenzaiConverter` の控えを捨てて頼むので、時間には打鍵の区切りを待つ時間・llama-server の推論・`Meltype.Engine` で答えを確かめる時間が入ります。

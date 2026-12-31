@@ -115,7 +115,6 @@ internal static class TypingKeys
         {
             CompositionCommit.Commit(state, scene, env, suffix: " ");
         }
-        else if (SpaceCommitsAutoEnglish(input.Text, env) && TypedText.Of(input.Text, env).Raw is var raw) CompositionCommit.CommitText(state, env, ComposedText.English(raw + " "), rule: "Space: かなにならない子音で終わる英単語");
         else
         {
             ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
@@ -283,10 +282,10 @@ internal static class TypingKeys
     }
 
     /// <summary>
-    /// Space を押したときに、変換ではなく確定して空白を入れる場面か (英語・数字で終わる 3 条件)。
+    /// Space を押したときに、変換ではなく確定して空白を入れる場面か (英語・数字か、かなにならない子音で終わる)。
     /// 例: hello (英語と判定) → true、kana → false。Tab で変換を始めるかの判定にも使う。
     /// </summary>
-    private static bool SpaceCommitsAsEnglish(CompositionTextState text, CompositionEnv env) => SpaceCommitsAlphanumeric(text, env) || SpaceCommitsEnglishOrDigits(text, env) || SpaceCommitsAutoEnglish(text, env);
+    private static bool SpaceCommitsAsEnglish(CompositionTextState text, CompositionEnv env) => SpaceCommitsAlphanumeric(text, env) || SpaceCommitsEnglishOrDigits(text, env);
 
     private static bool SpaceCommitsMarkdownMarker(CompositionInput input) => input.Text.Mode == DisplayMode.Auto && input.Text.IsMarkdownMarker;
 
@@ -304,12 +303,12 @@ internal static class TypingKeys
         return typed.Segments() switch
         {
             [.., { IsEnglish: true }] => true,
-            [.., { IsEnglish: true }, { Kana: [.., >= '0' and <= '9'] } last] => typed.Display(final: true).TakeLast(last.Kana.Length).All(char.IsAscii),
+            // かなにならない子音だけが残っている (my、Ed の d)。変換する日本語が無い
+            [.., { Kana: "" }] => typed.Display(final: true) is [.., var last] && char.IsAsciiLetter(last),
+            [.., { IsEnglish: true }, { Kana: [.., >= '0' and <= '9'] } digits] => typed.Display(final: true).TakeLast(digits.Kana.Length).All(char.IsAscii),
             _ => false,
         };
     }
-
-    private static bool SpaceCommitsAutoEnglish(CompositionTextState text, CompositionEnv env) => text.Mode == DisplayMode.Auto && env.Detector.Words.IsEnglishAtWordEnd(TypedText.Of(text, env).Raw, !env.Settings.AutoDetection);
 
     /// <summary>
     /// Space の分岐で変換を始める (StartConversion に行く) 場面か。Tab で始めるときも同じ場面に限る (issue #219)。

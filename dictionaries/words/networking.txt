@@ -15,3 +15,9 @@ OAuth	CLASS PROPER_NOUN	SPELLING oauth
 # 機器・回線
 Cisco	CLASS PROPER_NOUN	SPELLING cisco	READING しすこ
 Starlink	CLASS PROPER_NOUN	SPELLING starlink	READING すたーりんく
+# nurohikari が 塗ろ光、auhikari が 合う光 になっていた
+NURO 光	CLASS PROPER_NOUN	READING nuroひかり	READING にゅーろひかり
+auひかり	CLASS PROPER_NOUN	READING あうひかり	READING えーゆーひかり
+# heiikimou が 平易起毛 になっていた
+閉域網	CLASS NOUN	READING へいいきもう
+閉域回線	CLASS NOUN	READING へいいきかいせん

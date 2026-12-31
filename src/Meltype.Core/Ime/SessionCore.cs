@@ -36,8 +36,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// <summary>キーをアプリに通さず、表示を消す (view が null)。変換中の表示を残すなら <see cref="ConsumeKey"/>。</summary>
     public static SessionResult Consumed => new(true, [], null);
 
-    private const long UserDictionaryCheckMs = 1000;
-
     // ==== 変換ボックスの状態 ====
 
     /// <summary>英数 (直接入力) か。true の間はキーをすべてアプリに渡す (Mac の「英数」キー、「かな」キーで戻す)。</summary>
@@ -270,9 +268,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// <summary>入力欄を作り直さないフロント (Meltype キーボード) でも、外で変えたユーザー辞書を使う。</summary>
     private void RefreshUserDictionary(long now)
     {
-        if (IsComposing || now - State.UserDictionaryCheckedMs < UserDictionaryCheckMs) return;
-        State.UserDictionaryCheckedMs = now;
-        Env.UserDictionary?.Refresh();
+        if (!IsComposing) Env.UserDictionary?.RefreshThrottled(now);
     }
 
     /// <summary>変換ボックスを呼び、出した表示を覚える (表示を作り直さない出来事は、この表示を返す)。</summary>

@@ -20,7 +20,7 @@ on:
       - 'mac/**'
       - 'src/Meltype.Base/**'
       - 'src/Meltype.Core/**'
-      - 'src/Meltype.MozcZenzaiEngine/**'
+      - 'src/Meltype.Engine/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
       - 'dictionaries/**'
@@ -81,26 +81,7 @@ jobs:
           dotnet --version
       - name: Swift unit tests
         run: swift test --package-path mac
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/bazel-cache
-            ~/mozc/src/third_party_cache
-            ~/mozc/ut-dictionaries
-          key: mozc-macos-arm64-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}-${{ hashFiles('native/mozc/UT_DICTIONARIES') }}
-          restore-keys: |
-            mozc-macos-arm64-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
-      # Bazelisk は版を固定し、ダウンロードしたものが公開されているものと同じか (SHA-256) を確かめる (linux.yml と同じ)
-      - name: Bazelisk
-        run: |
-          mkdir -p "$HOME/tools"
-          if ! curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 -o "$HOME/tools/bazelisk" https://github.com/bazelbuild/bazelisk/releases/download/v1.29.0/bazelisk-darwin-arm64; then
-            curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 -H 'Accept: application/octet-stream' -o "$HOME/tools/bazelisk" https://api.github.com/repos/bazelbuild/bazelisk/releases/assets/406879037
-          fi
-          echo "cee851f726789227d5561004e9904a52be45c3efb56f8b38b6993d6adbaa0409  $HOME/tools/bazelisk" | shasum -a 256 -c -
-          chmod +x "$HOME/tools/bazelisk"
-      - name: Build mozc_server
-        run: BAZEL="$HOME/tools/bazelisk" native/mozc/build-mozc.sh "$HOME/mozc" "$HOME/bazel-cache"
+      - uses: ./.github/actions/build-dictionary
       # 配布用の署名 (Apple Developer Program の Developer ID の証明書があるときだけ。公証に時間がかかるので Pull Request ではしない)。秘密:
       #   MAC_CERT_P12_BASE64 (証明書の .p12 を Base64 にしたもの)、MAC_CERT_PASSWORD、MAC_IDENTITY ("Developer ID Application: 名前 (チームID)")
       - name: Signing certificate
@@ -134,11 +115,8 @@ jobs:
           python3 src/Meltype.Core.CApi/tests/test-native-boundaries.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
           python3 mac/Tests/test-mac-boundaries.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
           python3 mac/Tests/test-mac-events.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
-      # Mozc とのやり取り (Unix ソケット・ファイルのロック) は OS で動きが違い、Linux で動かす core.yml のテストでは macOS の不具合が分からない (#3214・#3563)
-      - name: Conversion with bundled Mozc
+      - name: Self-test bundled Meltype.app
         run: |
-          # native/engines.py は、上の build-mozc.sh がビルドした native/mozc/bin/mac/ を使う
-          dotnet test --project src/Meltype.Core.Tests --filter-class '*MozcServerTests'
           mac/build/Meltype.app/Contents/MacOS/Meltype --self-test
       # 公証 (notarization): 署名したときだけ。秘密 NOTARY_APPLE_ID・NOTARY_TEAM_ID・NOTARY_PASSWORD (App 用パスワード)
       - name: Notarize

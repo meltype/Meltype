@@ -12,9 +12,6 @@ namespace Meltype.DevTools;
 /// </summary>
 internal abstract class TestConverter : IConversionEngine
 {
-    /// <summary>答えを変える偽物は、変えるたびに増やす (変換サービスの控えを使わせない)。</summary>
-    public virtual int Generation { get; protected set; }
-
     public virtual string? Convert(string hiragana, string? before) => null;
 
     public virtual IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => null;
@@ -24,8 +21,10 @@ internal abstract class TestConverter : IConversionEngine
 
     public virtual bool HasSentences => false;
 
-    Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> IConversionEngine.SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+    Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> IConversionEngine.SentencesAsync(string hiragana, string? before, int max, CancellationToken cancel) =>
         Task.FromResult<IReadOnlyList<IReadOnlyList<ConversionClause>>?>(SentencesOf(hiragana)?.Take(max).ToList());
+
+    public virtual int Generation => 0;
 
     // 偽物は逆変換しない・ユーザー辞書を持たない (再変換の読みは TypingHarness の選んだ文字が持つ。SelectionReadings)
     public string? Reading(string text) => null;
@@ -38,7 +37,7 @@ internal abstract class TestConverter : IConversionEngine
 
     /// <summary>
     /// 読み全体の答え。無ければ、英数字の混ざった読み (githubにぷっしゅ) を、英数字の部分はそのままの文節、かなの部分はその部分だけの答えにする
-    /// (偽物はかなの読みの答えしか書かないが、変換エンジンには前の英数字の語を読みに付けて頼む)。どのかなの部分にも答えが無ければ null。
+    /// (偽物にはかなの読みの答えだけを書く)。どのかなの部分にも答えが無ければ null。
     /// </summary>
     private IReadOnlyList<ConversionClause>? Answer(string hiragana, string? before)
     {
@@ -107,8 +106,8 @@ internal sealed class SelectionReadings(IConversionEngine inner, Func<Compositio
 
     public bool HasSentences => inner.HasSentences;
 
-    public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
-        inner.SentencesAsync(hiragana, max, cancel);
+    public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, string? before, int max, CancellationToken cancel) =>
+        inner.SentencesAsync(hiragana, before, max, cancel);
 }
 
 /// <summary>
@@ -137,8 +136,8 @@ internal sealed class MoreCandidatesConverter(IConversionEngine inner, Func<stri
 
     public bool HasSentences => inner.HasSentences;
 
-    public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
-        inner.SentencesAsync(hiragana, max, cancel);
+    public Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, string? before, int max, CancellationToken cancel) =>
+        inner.SentencesAsync(hiragana, before, max, cancel);
 
     private List<ConversionClause>? With(string hiragana, IReadOnlyList<ConversionClause>? answer) =>
         answer?.Select(c => more(c.Reading) is { Count: > 0 } found ? c with { Candidates = found } : c).ToList()
@@ -148,6 +147,9 @@ internal sealed class MoreCandidatesConverter(IConversionEngine inner, Func<stri
 /// <summary>テストから変換エンジンを呼ぶ。</summary>
 internal static class ConverterCalls
 {
+    /// <summary>アプリと同じ変換エンジン (Zenzai なし)。付属語・活用のように、語のつながりで決まる変換は、偽の変換エンジンでは確かめられない。</summary>
+    public static Conversion.Engines.EngineConverter Engine() => new(Detection.CompositionDetector.CreateDefault().Engine);
+
     /// <summary>答えるまで待った文の変換。</summary>
     public static IReadOnlyList<ConversionClause>? Convert(this IConversionEngine converter, string hiragana, string? before) =>
         converter.ConvertAsync(hiragana, before, CancellationToken.None).GetAwaiter().GetResult();

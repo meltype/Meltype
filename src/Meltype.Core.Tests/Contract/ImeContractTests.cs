@@ -267,9 +267,9 @@ public static class ImeContractTests
 
         front = new Front();
         front.Event("StateRequested");
-        front.Type("ai");
+        front.Type("kawa");
         Assert.True(Consumed(front.Key(0x61, '1')), "入力中のテンキーは変換ボックスに入れる\n" + front.Trace);
-        Assert.Equal("あい1", front.Composition["t1"], front.Trace);
+        Assert.Equal("かわ1", front.Composition["t1"], front.Trace);
     }
 
     [Fact]
@@ -1419,7 +1419,7 @@ public static class ImeContractTests
         front.Type("tanniwotoru ");
         Assert.Equal("単位を取る", front.Composition["t1"], front.Trace);
         front.Traits.Clear();
-        front.Key(VirtualKeys.Right);
+        front.Key(VirtualKeys.Left);
         front.Key(VirtualKeys.Return, shift: true);
         Assert.Equal("単位を", front.Document, front.Trace);
         Assert.Equal("とる", front.Composition["t1"], front.Trace);
@@ -1635,15 +1635,14 @@ public static class ImeContractTests
     public static void CapsLock_TypesCapitalsOnlyWhenTheSettingIsOn()
     {
         // #837: 日本語入力中も CapsLock で大文字にしたい人と、CapsLock を ON のまま日本語にしたい人 (#736) がいる
-        foreach (var on in new[] { false, true })
+        foreach (var (on, shift) in new[] { (false, false), (false, true), (true, false), (true, true) })
         {
             var front = new Front();
             front.Settings.CapsLockTypesCapitals = on;
-            foreach (var c in "KA") front.Key(c, c, capsLock: true);
             // CapsLock 中の Shift は小文字
-            front.Key('N', 'n', shift: true, capsLock: true);
+            foreach (var c in "KAWA") front.Key(c, shift ? char.ToLowerInvariant(c) : c, shift: shift, capsLock: true);
             front.Key('\n');
-            Assert.Equal(on ? "KAn" : "かN", front.Document, front.Trace);
+            Assert.Equal(on == shift ? "かわ" : "KAWA", front.Document, front.Trace);
         }
     }
 

@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "keyboard"
-include(":mozc", ":app")
+include(":app")

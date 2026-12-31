@@ -71,18 +71,6 @@ internal sealed class WordJudge
     /// <summary>日本語の文の中でも英字のまま書くことの多い技術用語か (github, push, share)。</summary>
     public static bool IsTechnicalEnglishWord(ReadOnlySpan<char> lower) => TechnicalEnglishWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
 
-    /// <summary>
-    /// Space を押した時点で、かなにならない子音が残る英単語か (my, by, meeting)。日本語として変換しても子音が残るだけなので、
-    /// 英語として確定して空白を入れる。
-    /// </summary>
-    public bool IsEnglishAtWordEnd(string raw, bool manual)
-    {
-        if (manual || raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return false;
-        var lower = raw.ToLowerInvariant();
-        if (Romaji.Analyze(lower, final: true) is not { IsValid: true, Partial.Length: > 0 }) return false;
-        return _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
-    }
-
     /// <summary>同梱のよく使う英単語の一覧 (english-words.generated.txt) にある語か。</summary>
     internal static bool IsCommonEnglishWord(ReadOnlySpan<char> lower) => BuiltInWordChecker.Shared.IsWord(lower);
 
@@ -129,7 +117,7 @@ internal sealed class WordJudge
     private static readonly FrozenSet<string> HyphenPrefixes = ["e", "x", "re", "co", "ex", "non", "anti", "semi", "multi", "pre", "sub", "post", "mid", "self", "well"];
 
     // 接頭辞の規則では拾えない、- の入ったよく使う英単語 (後ろが 2 文字以下など)
-    private static readonly FrozenSet<string> HyphenatedWords = ["bio-break", "co-op", "re-do", "x-ray", "t-shirt", "wi-fi", "hi-fi", "lo-fi", "sci-fi", "e-book", "e-sports", "k-pop", "j-pop", "j-rock", "j-core", "p-hub", "talk-admin", "r-18", "sub-6", "gpt-6.7", "a-z", "u-turn", "check-in", "log-in", "sign-in", "add-on", "plug-in", "built-in", "follow-up", "set-up", "pop-up", "drop-down", "blu-ray", "binge-watch", "ad-blocker"];
+    private static readonly FrozenSet<string> HyphenatedWords = ["bio-break", "co-op", "re-do", "x-ray", "t-shirt", "wi-fi", "hi-fi", "lo-fi", "sci-fi", "e-book", "e-sports", "k-pop", "j-pop", "j-rock", "j-core", "p-hub", "talk-admin", "r-18", "sub-6", "gpt-6.7", "a-z", "u-turn", "check-in", "log-in", "sign-in", "add-on", "plug-in", "built-in", "opt-in", "add-in", "drop-in", "mix-in", "all-in", "hands-on", "one-to-one", "follow-up", "set-up", "pop-up", "drop-down", "blu-ray", "binge-watch", "ad-blocker"];
     // 日本語のローマ字の途中を英語の接頭辞と誤認しないよう、日本語に続けて拾うのは明示した英数字表記だけ。
     internal static readonly FrozenSet<string> NumericHyphenatedWords = ["r-18", "sub-6", "gpt-6.7"];
 

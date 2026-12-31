@@ -18,10 +18,9 @@ public sealed record ConversionClause(string Reading, string Text, bool Zenzai =
 }
 
 /// <summary>
-/// 変換エンジン: ひらがな → 漢字かな混じりの変換と、その逆変換・ユーザー辞書。Meltype 自身は変換の辞書を持たず、変換エンジンに頼む。
-/// 実装は Meltype.Base だけを参照するプロジェクトに置き (Meltype.MozcZenzaiEngine)、精度を上げた別の実装と差し替えられるようにする。
+/// 変換エンジン: ひらがな → 漢字かな混じりの変換と、その逆変換・ユーザー辞書。
 /// Meltype.Core では ConversionService だけが変換エンジンを持ち、答えを控える。具体的な型を使うのは作るところ (MeltypeRuntime.CreateConverter) だけ。
-/// 答えるまでの時間の上限は変換エンジンが決める (Meltype.MozcZenzaiEngine は、間に合わない Zenzai をあきらめて Mozc の答えにする)。呼ぶ側は待つか、終わったかを見るだけ。
+/// 答えるまでの時間の上限は変換エンジンが決める。呼ぶ側は待つか、終わったかを見るだけ。
 /// </summary>
 public interface IConversionEngine
 {
@@ -44,10 +43,9 @@ public interface IConversionEngine
     bool HasSentences => false;
 
     /// <summary>
-    /// 読み全体を変換した文の候補 (よい順に max まで。文ごとに文節の読みと文字)。前の文脈は使わない。答えない・候補が無ければ null。
-    /// cancel は <see cref="ConvertAsync"/> と同じ。
+    /// 読み全体を変換した文の候補 (よい順に max まで。文ごとに文節の読みと文字)。before・cancel は <see cref="ConvertAsync"/> と同じ。答えない・候補が無ければ null。
     /// </summary>
-    Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, int max, CancellationToken cancel) =>
+    Task<IReadOnlyList<IReadOnlyList<ConversionClause>>?> SentencesAsync(string hiragana, string? before, int max, CancellationToken cancel) =>
         Task.FromResult<IReadOnlyList<IReadOnlyList<ConversionClause>>?>(null);
 
     /// <summary>同じ要求への答えが変わりうるたびに変わる値 (ユーザー辞書を入れ替えた・Zenzai が答えられるようになった・休み始めた)。答えの控えは、この値が同じ間だけ使う。</summary>

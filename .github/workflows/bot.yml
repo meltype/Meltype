@@ -113,32 +113,35 @@ jobs:
           BOT_RELEASE_COMMAND: ${{ needs.parse.outputs.release_command }}
           BOT_RELEASE_VERSION: ${{ needs.parse.outputs.release_version }}
 
-  mozc:
+  dictionary:
     needs: parse
     if: contains(fromJSON('["repro","ca","jht","test-jht"]'), needs.parse.outputs.action)
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/linux-mozc
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: ./.github/actions/build-dictionary
+        with:
+          out: native/dictionary/meltype.dic
+          set-env: 'false'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: bot-mozc
-          # mozc.data は Meltype の語を足した Mozc のデータ。Core は mozc_server の隣にあれば読ませる
-          path: |
-            native/mozc/bin/linux/mozc_server
-            native/mozc/bin/linux/mozc.data
+          name: bot-dictionary
+          path: native/dictionary/meltype.dic
           if-no-files-found: error
           retention-days: 1
 
   # main 上での repro / ca / jht。/repro <SHA> は PR のコードも動かす (メンテナーのみ。parse で author_association と SHA を確認済み)
   run:
-    needs: [parse, mozc]
-    if: ${{ !cancelled() && needs.mozc.result == 'success' && contains(fromJSON('["repro","ca","jht"]'), needs.parse.outputs.action) }}
+    needs: [parse, dictionary]
+    if: ${{ !cancelled() && needs.dictionary.result == 'success' && contains(fromJSON('["repro","ca","jht"]'), needs.parse.outputs.action) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -151,19 +154,16 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - if: needs.mozc.result == 'success'
+      - if: needs.dictionary.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: bot-mozc
-          path: native/mozc/bin/linux
-      - name: mozc_server
-        if: needs.mozc.result == 'success'
-        run: &mozc-helper |
-          $helper = (Resolve-Path 'native/mozc/bin/linux/mozc_server').Path
-          chmod +x $helper
-          "MELTYPE_MOZC=$helper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          # native/engines.py のある版の DevTools は環境変数を読まず、コマンドの前の --engines の JSON で変換エンジンを受け取る
-          @{ mozc = $helper; zenzai = $null } | ConvertTo-Json | Out-File "$env:RUNNER_TEMP/engines.json" -Encoding utf8NoBOM
+          name: bot-dictionary
+          path: native/dictionary
+      - name: meltype.dic
+        if: needs.dictionary.result == 'success'
+        run: &meltype-dic |
+          $dic = (Resolve-Path 'native/dictionary/meltype.dic').Path
+          "MELTYPE_DIC=$dic" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       # 最新のリリース (pre-release を除く) の zip。リリースの版は、その zip の mozc/ の Mozc で打つ (main の mozc_server とは版によってやり取りできない)。
       # /repro は Zenzai (zip の zenzai/ の llama-server とモデル) も使った結果を返す
       - name: Latest release
@@ -177,16 +177,19 @@ jobs:
           $tag = gh release view --repo meltype/Meltype --json tagName --jq .tagName
           $zip = "Meltype-$($tag.TrimStart('v'))-linux.zip"
           gh release download $tag --repo meltype/Meltype --pattern $zip --dir $env:RUNNER_TEMP
-          unzip -q "$env:RUNNER_TEMP/$zip" 'Meltype-linux/mozc/*' 'Meltype-linux/zenzai/*' -d $env:RUNNER_TEMP
-          # ワークアラウンド: 1.8.0 までの zip の Mozc は変換ヘルパー (meltype_mozc_helper)。mozc_server を同梱したリリースが出たら meltype_mozc_helper を消す
+          unzip -q "$env:RUNNER_TEMP/$zip" 'Meltype-linux/meltype.dic' 'Meltype-linux/mozc/*' 'Meltype-linux/zenzai/*' -d $env:RUNNER_TEMP 2>$null
+          $dic = "$env:RUNNER_TEMP/Meltype-linux/meltype.dic"
           $mozc = @('mozc_server', 'meltype_mozc_helper' | ForEach-Object { "$env:RUNNER_TEMP/Meltype-linux/mozc/$_" } | Where-Object { Test-Path $_ })
-          if ($mozc.Count -eq 0) { throw "$zip の mozc/ に Mozc がありません" }
+          if (-not (Test-Path $dic) -and $mozc.Count -eq 0) { throw "$zip に meltype.dic も Mozc もありません" }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          "mozc=$($mozc[0])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if (Test-Path $dic) { "dic=$dic" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8 }
+          if ($mozc.Count -gt 0) { "mozc=$($mozc[0])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8 }
           if ($env:ACTION -eq 'repro') {
             $zenzai = "$env:RUNNER_TEMP/Meltype-linux/zenzai"
-            "MELTYPE_ZENZAI_SERVER=$zenzai/llama-server" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-            "MELTYPE_ZENZAI_MODEL=$((Get-Item "$zenzai/*.gguf").FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            if (Test-Path "$zenzai/llama-server") {
+              "MELTYPE_ZENZAI_SERVER=$zenzai/llama-server" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+              "MELTYPE_ZENZAI_MODEL=$((Get-Item "$zenzai/*.gguf").FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
           }
       - name: Run
         env:
@@ -195,13 +198,14 @@ jobs:
           REPROS: ${{ needs.parse.outputs.repros }}
           VERSIONS: ${{ needs.parse.outputs.versions }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_DIC: ${{ steps.release.outputs.dic }}
           RELEASE_MOZC: ${{ steps.release.outputs.mozc }}
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
           if ($env:ACTION -eq 'jht') {
             # KEYS は「出てほしい文」または「文 / 読み」(空白付きでも 1 引数)
-            dotnet run --project src/Meltype.Core.DevTools -c Release -- --engines "$env:RUNNER_TEMP/engines.json" --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
             exit 0
           }
           # repro と ca (Mozc があれば漢字も。ca も repro と同じく打つ。last は space)。REPROS の i 番目の結果は results/<i>/repro-<版の名前>.json
@@ -210,15 +214,16 @@ jobs:
           # 表の並びは report (meltype-bot.ts) が VERSIONS の順に決める
           $versions = if ($env:VERSIONS) { @($env:VERSIONS | ConvertFrom-Json) } else {
             [pscustomobject]@{ name = 'main'; sha = (git rev-parse HEAD) }
-            [pscustomobject]@{ name = $env:RELEASE_TAG; sha = (git rev-parse "$env:RELEASE_TAG^{commit}"); mozc = $env:RELEASE_MOZC }
+            [pscustomobject]@{ name = $env:RELEASE_TAG; sha = (git rev-parse "$env:RELEASE_TAG^{commit}"); dic = $env:RELEASE_DIC; mozc = $env:RELEASE_MOZC }
           }
           $head = git rev-parse HEAD
-          $mainMozc = $env:MELTYPE_MOZC
+          $mainDic = $env:MELTYPE_DIC
           $done = @{}
           foreach ($v in @($versions | Sort-Object -Stable { $_.name -eq 'pr' })) {
             if ($done.ContainsKey($v.sha)) { continue }
             $done[$v.sha] = $true
-            $env:MELTYPE_MOZC = if ($v.mozc) { $v.mozc } else { $mainMozc }
+            $env:MELTYPE_DIC = if ($v.dic) { $v.dic } else { $mainDic }
+            $env:MELTYPE_MOZC = if ($v.mozc) { $v.mozc } else { '' }
             $root = '.'
             if ($v.sha -ne $head) {
               $root = "../$($v.name)"
@@ -228,7 +233,7 @@ jobs:
             # src/Meltype.Core.DevTools に分ける前の commit (/repro <SHA> の、古い main から分かれた PR の merge base) は、--repro が src/Meltype.Core.Tests にある
             $devTools = if (Test-Path "$root/src/Meltype.Core.DevTools") { "$root/src/Meltype.Core.DevTools" } else { "$root/src/Meltype.Core.Tests" }
             # native/engines.py のある版の DevTools は環境変数を読まないので、同じ変換エンジンを --engines の JSON で渡す
-            $engines = if (Test-Path "$root/native/engines.py") {
+            $engines = if ((Test-Path "$root/native/engines.py") -and $env:MELTYPE_MOZC) {
               $zenzai = if ($env:MELTYPE_ZENZAI_SERVER) { @{ server = $env:MELTYPE_ZENZAI_SERVER; model = $env:MELTYPE_ZENZAI_MODEL } }
               @{ mozc = $env:MELTYPE_MOZC; zenzai = $zenzai } | ConvertTo-Json | Out-File "$env:RUNNER_TEMP/engines-$($v.name).json" -Encoding utf8NoBOM
               '--engines'; "$env:RUNNER_TEMP/engines-$($v.name).json"
@@ -255,9 +260,9 @@ jobs:
 
   # PR のコードで test / test-jht (メンテナーのみ。parse で author_association と SHA を確認済み)
   pr:
-    needs: [parse, mozc]
-    # job mozc は、test-jht のほかでは skipped になる
-    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.mozc.result) && contains(fromJSON('["test","test-jht"]'), needs.parse.outputs.action) }}
+    needs: [parse, dictionary]
+    # job dictionary は、test-jht のほかでは skipped になる
+    if: ${{ !cancelled() && contains(fromJSON('["success","skipped"]'), needs.dictionary.result) && contains(fromJSON('["test","test-jht"]'), needs.parse.outputs.action) }}
     runs-on: ${{ needs.parse.outputs.action == 'test' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     permissions:
@@ -270,14 +275,14 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - if: needs.mozc.result == 'success'
+      - if: needs.dictionary.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: bot-mozc
-          path: native/mozc/bin/linux
-      - name: mozc_server
-        if: needs.mozc.result == 'success'
-        run: *mozc-helper
+          name: bot-dictionary
+          path: native/dictionary
+      - name: meltype.dic
+        if: needs.dictionary.result == 'success'
+        run: *meltype-dic
       - name: Test
         if: needs.parse.outputs.action == 'test'
         run: |
@@ -299,9 +304,7 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
-          # native/engines.py の前の版の PR の DevTools は、環境変数 MELTYPE_MOZC の mozc_server で打つ
-          $engines = if (Test-Path native/engines.py) { '--engines'; "$env:RUNNER_TEMP/engines.json" }
-          dotnet run --project src/Meltype.Core.DevTools -c Release -- @engines --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
+          dotnet run --project src/Meltype.Core.DevTools -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
       # テストの失敗も結果として返すので、step が失敗しても上げる
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

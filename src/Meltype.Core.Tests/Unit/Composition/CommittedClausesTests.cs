@@ -30,7 +30,7 @@ public static class CommittedClausesTests
     {
         var (state, env) = Composing("tanniwotoru", liveConversion: false);
         Press(state, env, VirtualKeys.Space, ' ');
-        Press(state, env, VirtualKeys.Right);
+        Press(state, env, VirtualKeys.Left);
         CompositionController.Press(state, env, new KeyPress(VirtualKeys.Left, null, Shift: true, false, false, false, 0));
         Assert.Equal("たんい|単位|単位 / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
         Press(state, env, VirtualKeys.F6);
@@ -172,15 +172,7 @@ public static class CommittedClausesTests
 
     private sealed class LateItteConverter : TestConverter
     {
-        public bool Answered
-        {
-            get;
-            set
-            {
-                field = value;
-                Generation++;
-            }
-        }
+        public bool Answered { get; set; }
 
         public override string? Convert(string hiragana, string? before) => Answered && hiragana == "いって" ? "言って" : null;
     }

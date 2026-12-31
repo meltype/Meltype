@@ -21,6 +21,12 @@ Beabadoobee	CLASS PROPER_NOUN	SPELLING beabadoobee
 nqrse	CLASS PROPER_NOUN	SPELLING nqrse
 picco	CLASS PROPER_NOUN	SPELLING picco
 PSYQUI	CLASS PROPER_NOUN	SPELLING psyqui	READING さいき
+# livetune が live常、emocosine が 絵も越しね、kobaryo が コバ呂 になっていた
+livetune	CLASS PROPER_NOUN	SPELLING livetune	READING らいぶちゅーん
+EmoCosine	CLASS PROPER_NOUN	SPELLING emocosine	READING えもこさいん
+Kobaryo	CLASS PROPER_NOUN	SPELLING kobaryo
+Nhato	CLASS PROPER_NOUN	SPELLING nhato
+Frums	CLASS PROPER_NOUN	SPELLING frums
 # 映画「超かぐや姫!」の主題歌 (ex-otogibanashi が ex-おとぎ話 になっていた)
 Ex-Otogibanashi	CLASS PROPER_NOUN	SPELLING ex-otogibanashi	READING えくすおとぎばなし
 # 音楽制作 (DTM) のソフト・プラグイン。読みがカタカナ語と同じ名前 (コンタクト・ネクサス・スプライス) は読みを書かない
@@ -49,5 +55,9 @@ Steinway	CLASS PROPER_NOUN	SPELLING steinway	READING すたいんうぇい
 DTM	CLASS PROPER_NOUN	SPELLING dtm
 DTMer	CLASS PROPER_NOUN	SPELLING dtmer
 BPM	CLASS PROPER_NOUN	SPELLING bpm
+# suneawo が sunエアを になっていた
+スネア	CLASS NOUN	READING すねあ
+スネアドラム	CLASS NOUN	READING すねあどらむ
 VST	CLASS PROPER_NOUN	SPELLING vst
 VSTi	CLASS PROPER_NOUN	SPELLING vsti
+五度圏図	CLASS NOUN	READING ごどけんず

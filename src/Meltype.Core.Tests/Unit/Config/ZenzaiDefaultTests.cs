@@ -3,7 +3,7 @@
 
 using Meltype.Config;
 using Meltype.Conversion;
-using Meltype.MozcZenzaiEngine;
+using Meltype.Conversion.Engines;
 
 namespace Meltype.Tests;
 

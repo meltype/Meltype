@@ -86,8 +86,14 @@ internal static class ConversionStart
         if (SelectedAlternative(wholeClause, whole) is not { } clauses)
             return conversion.Replace(whole.Clause, whole.Clause with { NotLearned = whole.Clause.NotLearned.Add(whole.Text) });
         var edits = conversion.Edits with { Selected = 0, Resized = true };
-        if (!alternatives.ContainsKey(whole.Text) && clauses is [var single])
-            edits = edits with { Clauses = edits.Clauses.SetItem(single, edits.Of(single) with { Choice = whole.Text, Changed = whole.Changed }) };
+        if (clauses is [var single])
+        {
+            if (!alternatives.ContainsKey(whole.Text))
+                edits = edits with { Clauses = edits.Clauses.SetItem(single, edits.Of(single) with { Choice = whole.Text, Changed = whole.Changed }) };
+            else if (whole.Changed && !single.IsEnglish && alternatives.Values.FirstOrDefault() is [var first] && !first.IsEnglish)
+                // どちらも日本語 1 文節の読み分け (tanni の 単に/単位 など) を選び直したときは変換履歴に学習する (言語学習には入れない)
+                edits = edits with { Clauses = edits.Clauses.SetItem(single, edits.Of(single) with { Changed = true }) };
+        }
         return conversion with { Clauses = clauses, Edits = edits };
     }
 

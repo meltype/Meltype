@@ -9,7 +9,7 @@ using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Engines;
-using Meltype.MozcZenzaiEngine;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -56,7 +56,7 @@ public static class ClauseResizeTests
     {
         var k = new Keyboard();
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Right);
+        k.Press(VirtualKeys.Left);
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Left);
         Assert.Equal("単位|をとる", string.Join("|", k.Host.View!.Clauses!), "Shift+← で文節を 1 文字縮め、残りは次の文節へ");
@@ -71,7 +71,6 @@ public static class ClauseResizeTests
     {
         var k = new Keyboard();
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Right);
         ShiftArrow(k, VirtualKeys.Left);
         ShiftArrow(k, VirtualKeys.Left);
         ShiftArrow(k, VirtualKeys.Left);
@@ -86,7 +85,7 @@ public static class ClauseResizeTests
         // 区切りを変えた文節も、新しい読みで変換エンジンの候補の一覧を取り直す。
         var k = new Keyboard(moreCandidates: r => [r + "★"]);
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Right);
+        k.Press(VirtualKeys.Left);
         Assert.True(k.Host.View!.Candidates.Contains("たんいを★"), string.Join(",", k.Host.View.Candidates));
         k.Press(VirtualKeys.Right);
         Assert.True(k.Host.View.Candidates.Contains("とる★"), string.Join(",", k.Host.View.Candidates));
@@ -104,17 +103,15 @@ public static class ClauseResizeTests
     {
         // 区切りを変えた文節の候補の一覧にも、Mozc の 2 番目からの候補を出す。
         // Mozc は 読みだけで頼んだ をとる を を|とる の 2 文節に分けて答える
-        var fake = new FakeMozc((_, reading) => reading switch
+        var converter = new SplitConverter(new()
         {
-            "たんいをとる" => "たんいを\x1f単位を\x1f担意を" + '\x1e' + "とる\x1f取る\x1f撮る",
-            "たんい" => "たんい\x1f単位\x1f担意",
-            "をとる" => "を\x1fを" + '\x1e' + "とる\x1f取る\x1f撮る",
-            _ => reading + '\x1f' + reading,
+            ["たんいをとる"] = [new("たんいを", "単位を") { Candidates = ["単位を", "担意を"] }, new("とる", "取る") { Candidates = ["取る", "撮る"] }],
+            ["たんい"] = [new("たんい", "単位") { Candidates = ["単位", "担意"] }],
+            ["をとる"] = [new("を", "を") { Candidates = ["を"] }, new("とる", "取る") { Candidates = ["取る", "撮る"] }],
         });
-        using var mozc = FakeMozc.Converter(fake);
-        var k = new Keyboard(converter: mozc);
+        var k = new Keyboard(converter: converter);
         k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Right);
+        k.Press(VirtualKeys.Left);
         Assert.Equal("単位を|取る", string.Join("|", k.Host.View!.Clauses!));
         ShiftArrow(k, VirtualKeys.Left);
         Assert.True(k.Host.View.Candidates.Contains("担意"), "縮めた たんい: " + string.Join(",", k.Host.View.Candidates));
@@ -138,7 +135,7 @@ public static class ClauseResizeTests
         // 日本語の文節を読み直したときも、打ったままの英字の候補を足す (たんいを を縮めた たんい の文節に tanni・ｔａｎｎｉ)
         var japanese = new Keyboard();
         japanese.Type("tanniwotoru ");
-        japanese.Press(VirtualKeys.Right);
+        japanese.Press(VirtualKeys.Left);
         japanese.TypeKeys((VirtualKeys.Left, true));
         Assert.True(japanese.Host.View!.Candidates.Contains("tanni") && japanese.Host.View.Candidates.Contains("ｔａｎｎｉ"), string.Join(",", japanese.Host.View.Candidates));
     }
@@ -211,40 +208,40 @@ public static class ClauseResizeTests
     [Fact]
     public static void ShiftArrowReadsTheSoundSplitByEnglishTogether()
     {
-        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。da の途中で英語と区切れていても、打ったとおりの だ に読み直す
+        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。ma の途中で英語と区切れていても (zoom|あそび)、打ったとおりの ま に読み直す
         var k = new Keyboard();
-        k.Type("pondaki ");
-        Assert.Equal("pondあき", k.Host.View!.Candidates[0]);
+        k.Type("zoomasobi ");
+        Assert.Equal("zoomあそび", k.Host.View!.Candidates[0]);
         k.Press(VirtualKeys.Right);
         k.TypeKeys((VirtualKeys.Left, true));
-        Assert.Equal("ぽん|だき", string.Join("|", k.Host.View.Clauses!), "縮める");
+        Assert.Equal("ぞお|まそび", string.Join("|", k.Host.View.Clauses!), "縮める");
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
+        Assert.Equal("ぞおま|そび", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("ぽんだき", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
+        Assert.Equal("ぞおまそ|び", string.Join("|", k.Host.View.Clauses!), "さらに伸ばす");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぞおまそび", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
 
         k = new Keyboard();
-        k.Type("pondaki ");
+        k.Type("zoomasobi ");
         k.Press(VirtualKeys.Right);
         k.TypeKeys((VirtualKeys.Right, true));
-        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
+        Assert.Equal("ぞおま|そび", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
     }
     [Fact]
     public static void EnglishClauseOfWholeSentence_OffersJapaneseCandidates()
     {
         // 報告 (issue #2679): 文全体の候補で ken の案 (今日のkenでした) を選んでから区切りを動かして文節に分けると、ken の文節に英字の候補しか出ない。
         // ken の文節の区切りを動かして読み直すまで、日本語の候補 (件) が出なかった。語だけでは最後の n が ん か決まらないが、続けて打った d で けん に決まる
-        var fake = new FakeMozc((_, reading) => reading switch
+        var converter = new SplitConverter(new()
         {
-            "きょうのけんでした" => "きょうの\x1f今日の" + '\x1e' + "けん\x1f件\x1f県" + '\x1e' + "でした\x1fでした",
-            "きょうの" => "きょうの\x1f今日の",
-            "きょう" => "きょう\x1f今日",
-            "けん" => "けん\x1f件\x1f県",
-            "でした" => "でした\x1fでした",
-            _ => reading + '\x1f' + reading,
+            ["きょうのけんでした"] = [new("きょうの", "今日の") { Candidates = ["今日の"] }, new("けん", "件") { Candidates = ["件", "県"] }, new("でした", "でした") { Candidates = ["でした"] }],
+            ["きょうの"] = [new("きょうの", "今日の") { Candidates = ["今日の"] }],
+            ["きょう"] = [new("きょう", "今日") { Candidates = ["今日"] }],
+            ["けん"] = [new("けん", "件") { Candidates = ["件", "県"] }],
+            ["でした"] = [new("でした", "でした") { Candidates = ["でした"] }],
         });
-        using var mozc = FakeMozc.Converter(fake);
-        var k = new Keyboard(converter: mozc);
+        var k = new Keyboard(converter: converter);
         k.Type("kyounokendesita ");
         Assert.Equal("今日のkenでした", k.Host.View!.Candidates[1]);
         k.Press(VirtualKeys.Down);
@@ -272,13 +269,13 @@ public static class ClauseResizeTests
         k.Key(VirtualKeys.LShift, up: true);
 
         k = new Keyboard();
-        k.Type("konohotelXyz");
+        k.Type("konohotelXYZ");
         k.Press(VirtualKeys.Convert);
-        Assert.Equal("この|hotel|Xyz", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("この|hotel|XYZ", string.Join("|", k.Host.View!.Clauses!));
         k.Press(VirtualKeys.Right);
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Right);
-        Assert.Equal("この|hotel|Xyz", string.Join("|", k.Host.View.Clauses!), "次の文節がかなに読めないので伸ばせない");
+        Assert.Equal("この|hotel|XYZ", string.Join("|", k.Host.View.Clauses!), "次の文節がかなに読めないので伸ばせない");
         k.Key(VirtualKeys.LShift, up: true);
     }
     private sealed class MutableZenzaiConverter : SyncConverter
@@ -338,17 +335,17 @@ public static class ClauseResizeTests
     {
         // 変換中に押した Shift を本体が使うと、フックが OS に届けないので、続く ← に Shift が付かず文節の選択になっていた
         var k = new Keyboard();
-        k.Type("m3e4wotukau ");
+        k.Type("m3ka4wotukau ");
         k.Press(VirtualKeys.Right);
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Left);
         k.Key(VirtualKeys.LShift, up: true);
-        Assert.Equal("m|3え4をつか|う", string.Join("|", k.Host.View!.Clauses!), "後ろの文節が縮む");
+        Assert.Equal("m|3か4をつか|う", string.Join("|", k.Host.View!.Clauses!), "後ろの文節が縮む");
         Assert.Equal("", k.Host.Document, "確定しない");
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Right);
         k.Key(VirtualKeys.LShift, up: true);
-        Assert.Equal("m|3え4をつかう", string.Join("|", k.Host.View!.Clauses!), "伸ばす");
+        Assert.Equal("m|3か4をつかう", string.Join("|", k.Host.View!.Clauses!), "伸ばす");
     }
 
     // #1737

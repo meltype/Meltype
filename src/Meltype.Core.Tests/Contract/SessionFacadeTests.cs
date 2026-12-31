@@ -1469,7 +1469,7 @@ public static class SessionFacadeTests
             ("reflectsareta", "reflectされた"), ("reflectsita", "reflectした"),
             ("reflectsaseru", "reflectさせる"), ("reflected", "reflected"), ("reflects", "reflects") })
         {
-            var session = new TestSession(() => new Settings(), detector: CompositionDetector.CreateDefault());
+            var session = new TestSession(() => new Settings(), ConverterCalls.Engine(), detector: CompositionDetector.CreateDefault());
             var results = Type(session, input + "\n");
             Assert.Equal(expected, string.Concat(results.SelectMany(r => r.Commits).Select(e => e.Text)));
         }
@@ -1518,12 +1518,12 @@ public static class SessionFacadeTests
         {
             foreach (var (steps, expected) in new (string[] Steps, string Expected)[]
             {
-                (["sore\n"], "それ"),
-                (["hello\n", "\b\b\b\b\b", "sore\n"], "それ"),
+                (["make\n"], "まけ"),
+                (["hello ", "\b\b\b\b\b\b", "make\n"], "まけ"),
                 (["tone\n"], "tone"),
                 (["suru\n", "\b\b", "tone\n"], "tone"),
                 // 続けて確定したときは、前の確定の言語を使う
-                (["hello\n", "sore\n"], "hellosore"),
+                (["hello ", "make\n"], "hello make"),
                 (["suru\n", "tone\n"], "するとね"),
             })
             {

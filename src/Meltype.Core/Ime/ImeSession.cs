@@ -36,7 +36,7 @@ internal static class ImeSession
     public static ImeSessionState Create(ImeEnv env)
     {
         env.UserDictionary?.Refresh();
-        return new ImeSessionState { UserDictionaryCheckedMs = env.NowMs, Features = NewStates() };
+        return new ImeSessionState { Features = NewStates() };
     }
 
     public static void Close(ImeSessionState state, ImeEnv env, ImeField? field = null)

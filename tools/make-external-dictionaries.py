@@ -13,8 +13,8 @@
 #   python3 tools/make-external-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/railways.generated.txt
 #   python3 tools/make-external-dictionaries.py academic mecab_thesaurus.zip | node tools/to-word-dictionary.ts > dictionaries/words/academic.generated.txt
 #
-# どの辞書も、Mozc に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。Mozc は native/engines.py が用意するもので、
-# この worktree の語の辞書の語を入れた mozc.data を読む。作り直す辞書の語も Mozc が出せる語として除かれるので、先にその辞書のファイルを空にしてから実行する。
+# どの辞書も、変換エンジンに読みを変換させ、変換エンジンが出せない語だけを入れる。
+# 作り直す辞書の語も出せる語として除かれるので、先にその辞書のファイルを空にしてから実行する。
 #
 # 入手先:
 #   JMED-DICT-mini: https://sociocom.naist.jp/jmed-dict/ (zip を展開したフォルダーを渡す)

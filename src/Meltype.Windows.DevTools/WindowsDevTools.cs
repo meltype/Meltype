@@ -38,8 +38,7 @@ internal static class WindowsDevTools
             // dotnet run --project src/Meltype.Windows.DevTools -- --type "ke-kiwotabeta "
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
             // Zenzai は使わない
-            using var mozc = new MozcZenzaiEngine.MozcConverter(new MozcZenzaiEngine.MozcServer(EngineFiles.Current.Mozc, Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")), Dictionary.EngineFixes.Contains);
-            var converter = new MozcZenzaiEngine.HybridConverter(mozc);
+            var converter = new Conversion.Engines.EngineConverter(Detection.CompositionDetector.CreateDefault().Engine);
             var translations = Dictionary.TranslationDictionary.Load();
             foreach (var text in args.Skip(1))
             {

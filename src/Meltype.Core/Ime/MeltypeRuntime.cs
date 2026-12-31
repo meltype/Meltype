@@ -8,10 +8,10 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
-using Meltype.MozcZenzaiEngine;
 using Meltype.Conversion.Utility.NowPlaying;
 
 namespace Meltype.Ime;
@@ -87,6 +87,7 @@ public sealed class MeltypeRuntime : IDisposable
         // dictionaries/ に置いた macOS の「ユーザ辞書」の .plist も読む (#40)
         UserDictionary = new UserDictionary(Path.Combine(dataDirectory, "userdict.txt"), importDirectory: _userDirectory);
         SnippetMigration.Run(Path.Combine(dataDirectory, "snippets.json"), UserDictionary);
+        ConnectUserDictionary();
         if (nowPlaying) _nowPlaying = NowPlayingSource.Create(() => Settings.Current.NowPlayingCandidates);
         _settingsCheck = _time.CreateTimer(_ =>
         {
@@ -94,6 +95,9 @@ public sealed class MeltypeRuntime : IDisposable
             Learning.Refresh();
         }, null, SettingsFile.CheckInterval, SettingsFile.CheckInterval);
     }
+
+    /// <summary>同梱の meltype.dic を置いたフォルダーを伝える (<see cref="OpenDefault"/> より前に呼ぶ)。</summary>
+    public static void SetDictionaryDirectory(string directory) => Detection.LanguageEngine.SetDictionaryDirectory(directory);
 
     /// <summary>既定の保存場所 (<see cref="AppPaths.DataDirectory"/>) で作る。旧名 (AutoIME) の保存場所があれば、先に移す。</summary>
     public static MeltypeRuntime OpenDefault(LearningSaves? saves = null)
@@ -130,21 +134,17 @@ public sealed class MeltypeRuntime : IDisposable
     internal GitHubIssueTitles GitHubTitles { get; }
 
     /// <summary>
-    /// 入力欄の本体が使う変換エンジン (Mozc と、設定で ON なら Zenzai) を用意する。<see cref="CreateHost"/> の前に 1 回呼ぶ。止めるのは <see cref="Dispose"/>。
-    /// appDirectory は、同梱の Mozc (mozc/mozc_server) と Zenzai (zenzai/) を置いたフォルダー。
-    /// mozc は、mozc_server を起動せずにアプリのプロセスの Mozc を使うとき (Android)。Mozc を使えれば true (使えなければ変換はかなのまま)。
+    /// 入力欄の本体が使う変換エンジン (同梱の辞書と、設定で ON なら Zenzai) を用意する。<see cref="CreateHost"/> の前に 1 回呼ぶ。止めるのは <see cref="Dispose"/>。
+    /// appDirectory は、同梱の Zenzai (zenzai/) を置いたフォルダー。
     /// </summary>
-    public bool StartConverter(string appDirectory, IMozcEngine? mozc = null)
+    public void StartConverter(string appDirectory)
     {
-        var converter = CreateConverter(appDirectory, mozc);
+        Detection.LanguageEngine.SetDictionaryDirectory(appDirectory);
+        var converter = CreateConverter(appDirectory);
         // 入力欄どうしで、答えの控えを共有する
         _conversion = new ConversionService(converter);
         // 変換エンジンより先に止める (答えていない要求を取り消してから変換エンジンを止める)
         _converters.Insert(0, _conversion);
-        ConnectUserDictionary();
-        converter.WarmUp();
-        ThreadPool.QueueUserWorkItem(_ => EngineFixes.Load());
-        return converter.MozcInstalled;
     }
 
     private ConversionService? _conversion;
@@ -193,70 +193,26 @@ public sealed class MeltypeRuntime : IDisposable
     }
 
     /// <summary>変換エンジン (テストでは <see cref="StartConverter"/> を通さずに作って直接使う)。</summary>
-    internal HybridConverter CreateConverter(string appDirectory, IMozcEngine? mozcEngine = null)
+    internal EngineConverter CreateConverter(string appDirectory)
     {
         // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
-        var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), EngineFixes.Contains, _time);
         var zenzai = new ZenzaiHolder((server, model) => ZenzaiHolder.CreateAndWarmUp(server, model, records, _time), _time);
-        _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
-        return new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
+        return new EngineConverter(Detector.Engine, () => Settings.Current is { UseZenzai: true } settings
             ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
-            : zenzai.Get("", ""), _time);
+            : zenzai.Get("", ""), _time,
+            // Android は操作体系が別なので、Space の変換で文全体の候補から選ばず、文節ごとに選ぶ
+            sentences: !Config.Settings.IsAndroidHost);
     }
 
-    /// <summary>同梱の mozc_server の実行ファイル。</summary>
-    internal static string MozcServerPath(string appDirectory) =>
-        Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "mozc_server.exe" : "mozc_server");
-
-    /// <summary>
-    /// データフォルダーの mozc/ をプロファイルにする mozc_server。Meltype は Mozc に学習させないので、起動のたびに学習データだけを消す。
-    /// 前の版が Mozc に覚えさせた文節の区切りと候補 (boundary.db・segment.db など) は、読みを誤った位置で区切る変換を固定するので捨てる (issue #2014)。
-    /// </summary>
-    private MozcServer MozcServer(string serverPath)
-    {
-        var profile = Path.Combine(DataDirectory, "mozc");
-        try
-        {
-            // MELTYPE_DATA_DIR がアプリの配置先と同じでも、mozc/ にある mozc_server や辞書は消さない。
-            // 変換の区切りと候補を覚えるファイルだけを捨てる (#2014)。
-            if (Directory.Exists(profile))
-                foreach (var name in new[] { "boundary.db", "segment.db" }) File.Delete(Path.Combine(profile, name));
-        }
-        catch (Exception ex) when (DataFile.IsFileError(ex))
-        {
-            // ほかのプロセスが開いている・権限が無い場合も、入力の起動は続け、次の起動時に消し直す。
-            Diagnostics.Log.Warn($"前の版の Mozc の学習データを消せませんでした: {ex.Message}");
-        }
-        return new MozcServer(serverPath, profile);
-    }
-
-    private readonly object _engineDictionaryGate = new();
-    private int _engineDictionarySent = -1;
-
-    /// <summary>
-    /// ユーザー辞書の語を、入力欄が使う変換エンジンに渡す (変換エンジンを用意したとき・語が変わったとき)。変換エンジンの応答を待つので裏のスレッドで送る。
-    /// </summary>
+    /// <summary>ユーザー辞書の語を変換エンジンに渡す (作ったとき・語が変わったとき)。日本語 / 英語の判定も、登録した読みを語として読む。</summary>
     private void ConnectUserDictionary()
     {
-        var conversion = Conversion;
-        void Send()
-        {
-            var (version, words) = UserDictionary.EngineWords();
-            ThreadPool.QueueUserWorkItem(_ =>
-            {
-                lock (_engineDictionaryGate)
-                {
-                    // 後から変わった語をもう送った
-                    if (version < _engineDictionarySent) return;
-                    _engineDictionarySent = version;
-                    conversion.SetUserDictionary([.. words.Select(w => (w.Reading, w.Word, w.Pos))]);
-                }
-            });
-        }
+        var forms = new UserWordForms(Detector.Engine.Converter.Dictionary.Pos);
+        void Send() => Detector.Engine.UserWords.Replace(forms.Of(UserDictionary.Registered), UserWordForms.UnwantedOf(UserDictionary.Registered));
         UserDictionary.WordsChanged += Send;
         Send();
     }
@@ -270,7 +226,7 @@ public sealed class MeltypeRuntime : IDisposable
         var services = _shared with
         {
             UserDictionary = UserDictionary,
-            Predictor = new Predictor(Phrases, () => UserDictionary.Words.Select(w => (w.Reading, w.Word)), History),
+            Predictor = new Predictor(Phrases, () => UserDictionary.Words.Where(w => !w.IsUnwanted).Select(w => (w.Reading, w.Word)), History),
         };
         return new SessionParts(Detector, conversion, services)
         {

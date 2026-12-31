@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Meltype.Composition;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Engines;
 using Meltype.Learning;
-using Meltype.MozcZenzaiEngine;
 
 namespace Meltype.Ime;
 
@@ -20,7 +19,7 @@ namespace Meltype.Ime;
 /// </summary>
 public static class SelfCheck
 {
-    /// <summary>確かめる名前と、確かめる処理 (結果の説明を返す。失敗は例外)。appDirectory は同梱の Mozc (mozc_server) を置いたフォルダー。</summary>
+    /// <summary>確かめる名前と、確かめる処理 (結果の説明を返す。失敗は例外)。appDirectory はプログラムのフォルダー。</summary>
     public static IReadOnlyList<(string Name, Func<string> Run)> Checks(string appDirectory) =>
     [
         ("設定", () => new Config.Settings().Clone().Normalize().Mode.ToString()),
@@ -50,30 +49,23 @@ public static class SelfCheck
         // Xiaomi は語の辞書 (computers.txt) にだけある
         ("補助辞書", () => CandidateDictionary.Load(null).LookupWords("しゃおみ") is var words && words.Contains("Xiaomi")
             ? string.Join(",", words) : throw new InvalidOperationException($"語の辞書を読めていません (しゃおみ → {string.Join(",", words)})")),
-        ("文脈の手がかり辞書", () => ContextRules.Load(null).Choose("あつい", "気温", "厚い") ?? "(なし)"),
         ("ユーザー辞書", () => new UserDictionary(null).Add("きごうとう", "記号等") ?? "登録できる"),
         // XML (System.Private.Xml) は、利用者が plist を置いたときと、壊れたファイルの例外を調べるとき (Config.DataFile.IsBrokenContent) にだけ読み込まれる。
         // ここで読み込まないと、配布用にランタイムを削るときに消え、壊れたファイルがあるだけで起動できなくなる
         ("ユーザー辞書の plist (XML)", () => UserDictionaryFile.Parse("<plist><array><dict><key>shortcut</key><string>きごうとう</string><key>phrase</key><string>記号等</string></dict></array></plist>"u8.ToArray()).Words is [var word]
             ? word.Word : throw new InvalidOperationException("plist の語を読めていません")),
-        ("変換エンジン (Mozc)", () =>
+        ("変換エンジン", () =>
         {
             var directory = TemporaryDirectory();
             try
             {
                 using var runtime = new MeltypeRuntime(directory);
                 var converter = runtime.CreateConverter(appDirectory);
-                if (!converter.MozcInstalled) return "(Mozc (mozc_server) が無い)";
                 // Zenzai (llama-server) は起動しない
-                // 同梱しているのに変換できないなら、配布物が壊れている (Mozc を起動できない・やり取りできない)
-                var clauses = LookupWaitingForMozc(converter, "きょうはいいてんき")
-                    ?? throw new InvalidOperationException("Mozc が変換しませんでした (理由はログの Mozc の行)");
-                var reading = converter.Reading("漢字") ?? throw new InvalidOperationException("Mozc が逆変換しませんでした (理由はログの Mozc の行)");
-                // 同梱の Mozc のデータ (mozc.data。MozcServer.LoadData) を読めていなければ、語の辞書の活用しない語 (Mozc のデータにだけある competitive-programming.txt の 競プロ) が出ない。
-                // competitive-programming.txt から 競プロ を消すときは、Mozc のデータにだけある別の語に替える
-                var word = string.Concat((LookupWaitingForMozc(converter, "きょうぷろ") ?? []).Select(c => c.Text));
-                if (word != "競プロ") throw new InvalidOperationException($"Mozc が Mozc のデータ (mozc.data) を読んでいません (きょうぷろ → {word}。理由はログの Mozc の行)");
-                return $"{string.Concat(clauses.Select(c => c.Text))} / 漢字 → {reading} / きょうぷろ → {word}";
+                string Convert(string reading) => string.Concat((converter.LookupAsync(reading, null, CancellationToken.None).GetAwaiter().GetResult() ?? []).Select(c => c.Text));
+                var text = Convert("きょうはいいてんき");
+                if (text != "今日はいい天気") throw new InvalidOperationException($"変換の辞書が壊れています (きょうはいいてんき → {text})");
+                return $"{text} / 漢字 → {converter.Reading("漢字")} / きょうぷろ → {Convert("きょうぷろ")}";
             }
             finally
             {
@@ -123,20 +115,6 @@ public static class SelfCheck
     {
         try { Directory.Delete(directory, recursive: true); }
         catch (IOException) { }
-    }
-
-    /// <summary>
-    /// Mozc で変換する。変換エンジンは Mozc の起動 (数秒) を待たずに null を返すので、起動するまで頼み直す (上限は、壊れて答えないときに止めるため)。
-    /// </summary>
-    private static IReadOnlyList<ConversionClause>? LookupWaitingForMozc(HybridConverter converter, string reading)
-    {
-        var started = Stopwatch.GetTimestamp();
-        while (true)
-        {
-            if (converter.LookupAsync(reading, null, CancellationToken.None).GetAwaiter().GetResult() is { } clauses) return clauses;
-            if (Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(30)) return null;
-            Thread.Sleep(100);
-        }
     }
 
     /// <summary>HTTP の要求を 1 つ受け取り (見出しと Content-Length の本文を読み切る)、llama-server のストリームの形の本文で答える。</summary>

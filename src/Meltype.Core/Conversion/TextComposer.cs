@@ -309,10 +309,9 @@ internal static class TextComposer
     public static string? Suggestion(this TypedText text)
     {
         if (text.Mode != DisplayMode.Auto || !text.EffectiveManual || text.IsNumeric) return null;
-        var env = text.Env;
-        var suggested = env.Detector.Segment(env.LearnedLanguages, TypedMarks.Read(text), text.Pending, env.Context().PrecedingEnglish, env.Context().FollowingEnglish, false, env.Context().PrecedingEnglishSentence, !env.Context().EndsWithEnglishAndSpace, text.EnglishMentions);
+        var suggested = text.Env.Detector.Segment(TypedMarks.Read(text), text.Pending, text.Conditions() with { Manual = false });
         if (!suggested.Any(s => s.IsEnglish) || suggested.SequenceEqual(text.Segments())) return null;
-        return string.Join(" ", TypedSpans(suggested, env).Where(s => s.Kind != SpanKind.Japanese).Select(s => s.Text));
+        return string.Join(" ", TypedSpans(suggested, text.Env).Where(s => s.Kind != SpanKind.Japanese).Select(s => s.Text));
     }
 
     /// <summary>

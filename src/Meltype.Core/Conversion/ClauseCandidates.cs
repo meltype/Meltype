@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Dictionary;
+using Meltype.Engines;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 using static Meltype.Libraries.Chars.TextChars;
@@ -214,7 +215,7 @@ internal static class ClauseCandidates
     }
 
     /// <summary>をとる → を取る・を撮る</summary>
-    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<Engines.ConversionClause>? answer) =>
+    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<ConversionClause>? answer) =>
         answer is [.., { Candidates: { } last }] ? [.. last.Select(c => string.Concat(answer.SkipLast(1).Select(s => s.Text)) + c)] : [];
 
     private static int IndexOf(IReadOnlyList<string> candidates, string text)

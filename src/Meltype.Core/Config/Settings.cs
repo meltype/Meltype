@@ -444,7 +444,7 @@ public sealed class Settings
     public bool ShowGuide { get; set; } = true;
 
     // Android APK の NativeAOT は Bionic 向け Linux としてビルドするため、OperatingSystem.IsAndroid() だけでは判別できない。
-    private static readonly bool IsAndroidHost = OperatingSystem.IsAndroid() ||
+    internal static readonly bool IsAndroidHost = OperatingSystem.IsAndroid() ||
         System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier is "linux-bionic-arm64" or "linux-bionic-x64";
 
     /// <summary>

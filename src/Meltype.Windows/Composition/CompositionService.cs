@@ -61,7 +61,7 @@ internal sealed class CompositionService : IDisposable
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Runtime = runtime;
         _settings = settings;
-        // Mozc (同梱の mozc\mozc_server.exe) と Zenzai (zenzai\)
+        // 同梱の辞書 (meltype.dic) と Zenzai (zenzai\)
         runtime.StartConverter(AppContext.BaseDirectory);
         runtime.ConversionReady += () => ConversionReady?.Invoke();
     }
@@ -74,7 +74,7 @@ internal sealed class CompositionService : IDisposable
     public ImeHost CreateHost(IImeEnvironment environment, Func<Config.Settings> settings) =>
         Runtime.CreateHost(environment, settings, () => true);
 
-    /// <summary>背景の変換の結果が届いた (入力欄に知らせる)。thread pool のスレッドで呼ぶ。</summary>
+    /// <summary>背景の変換の結果が届いた (入力欄に知らせる)。ワーカーのスレッドで呼ぶ。</summary>
     public event Action? ConversionReady;
 
     /// <summary>ユーザー辞書 (設定アプリの「ユーザー辞書」で編集する)。</summary>
@@ -564,7 +564,7 @@ internal sealed class CompositionService : IDisposable
             _restoreClipboard.Stop();
             RestoreClipboard(_restoreClipboard, EventArgs.Empty);
         }
-        // 変換エンジン (Mozc・Zenzai) は作った MeltypeRuntime が止める
+        // 変換エンジンは作った MeltypeRuntime が止める
         Focus.Dispose();
         _window.Dispose();
         _indicator.Dispose();
