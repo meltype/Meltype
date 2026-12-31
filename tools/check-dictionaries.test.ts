@@ -8,7 +8,11 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { type Issue, checkDictionary } from "./check-dictionaries.ts";
+import {
+  type Issue,
+  checkDictionary,
+  sortWordDictionary,
+} from "./check-dictionaries.ts";
 
 const messages = (problems: Issue[]): string[] =>
   problems.map((p) => `${p.line}: ${p.message}`);
@@ -195,4 +199,34 @@ test("chemical-compounds: カタカナだけの名前は読みと一致させる
     ),
     { errors: [], warnings: [] },
   );
+});
+
+test("sortWordDictionary: セクション単位でコメントブロック付きのエントリを表記順にソートする", () => {
+  const input = [
+    "# ファイル先頭のコメント",
+    "",
+    "# === セクション1 ===",
+    "# Beta の注記",
+    "Beta\tCLASS PROPER_NOUN\tREADING べーた",
+    "Alpha\tCLASS PROPER_NOUN\tREADING あるふぁ",
+    "",
+    "Delta\tCLASS NOUN\tREADING でるた",
+    "# Gamma の注記",
+    "Gamma\tCLASS NOUN\tREADING がんま",
+    "",
+  ].join("\n");
+  const expected = [
+    "# ファイル先頭のコメント",
+    "",
+    "# === セクション1 ===",
+    "Alpha\tCLASS PROPER_NOUN\tREADING あるふぁ",
+    "# Beta の注記",
+    "Beta\tCLASS PROPER_NOUN\tREADING べーた",
+    "",
+    "Delta\tCLASS NOUN\tREADING でるた",
+    "# Gamma の注記",
+    "Gamma\tCLASS NOUN\tREADING がんま",
+    "",
+  ].join("\n");
+  assert.equal(sortWordDictionary(input), expected);
 });

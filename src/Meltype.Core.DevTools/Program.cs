@@ -94,8 +94,35 @@ internal static class Program
                 henkan.Shutdown();
                 return 0;
             case "--build-dictionary":
-                // --build-dictionary Mozc のデータのフォルダー 辞書のフォルダー 出力ファイル [Mozc UT のフォルダー]: 変換と日英の判定に使う meltype.dic を作る
-                Engine.Lexicon.DictionaryBuilder.BuildStandard(args[1], args[2], args[3], Console.Error.WriteLine, args.ElementAtOrDefault(4));
+                // --build-dictionary Mozc のデータのフォルダー 辞書のフォルダー 出力ファイル [Mozc UT のフォルダー] [--exclude-special <ファイル名>]…
+                {
+                    var positional = new List<string>();
+                    var excludeSpecial = new HashSet<string>(StringComparer.Ordinal);
+                    for (var i = 1; i < args.Length; i++)
+                    {
+                        if (args[i] == "--exclude-special" && i + 1 < args.Length)
+                            excludeSpecial.Add(args[++i]);
+                        else
+                            positional.Add(args[i]);
+                    }
+                    Engine.Lexicon.DictionaryBuilder.BuildStandard(
+                        positional[0],
+                        positional[1],
+                        positional[2],
+                        Console.Error.WriteLine,
+                        positional.ElementAtOrDefault(3),
+                        excludeSpecial.Count > 0 ? excludeSpecial : null);
+                }
+                return 0;
+            case "--check-engine-fixes":
+                // --check-engine-fixes [--file <ファイル名>] [--json <出力.json>] [--md <出力.md>]
+                EngineFixGraduation.Run(henkan, args[1..]);
+                henkan.Shutdown();
+                return 0;
+            case "--diagnose-dict":
+                // --diagnose-dict <入力.json> <出力.json>: 辞書 PR で追加された語・読み・綴りを一括計測する
+                DictDiagnose.Run(henkan, args[1], args[2]);
+                henkan.Shutdown();
                 return 0;
             default:
                 // テストはここに無い (dotnet test src/Meltype.Core.Tests)

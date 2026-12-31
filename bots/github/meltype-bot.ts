@@ -29,6 +29,7 @@ const Issue = v.object({
   title: v.string(),
   body: v.optional(v.nullable(v.string())),
   state: v.string(),
+  user: v.optional(User),
   pull_request: v.optional(v.unknown()),
   labels: v.array(v.object({ name: v.string() })),
   assignees: v.optional(v.array(User)),
@@ -166,6 +167,7 @@ const Help = [
   "| `/release <版>` | 版 (例: `1.2.3`) のタグとリリースの下書きを作り、Windows・Mac・Linux の配布物のビルドを始める。src/Directory.Build.props・Info.plist の版が <版> でないか、docs/release-notes/<版>.md が無ければ止める | メンテナー (admin / maintain) |",
   "| `/pre-release <版>` | `/release` のプレリリース版 (版は `1.2.3-pre.1`・`1.2.3-rc.1` の形) | メンテナー (admin / maintain) |",
   "| `/self-assign` | 自分を Issue の Assignees に入れる (担当になる)。`要トリアージ` の間はメンテナーだけ | だれでも |",
+  "| `/fix-conflict` | 辞書ファイルの末尾追記コンフリクトを安全条件のもとで自動解消する | メンテナー・PR 作成者 (PR のみ) |",
   "| `/help` | この一覧 | だれでも |",
   "",
   "PR のコードを動かすコマンドの `<SHA>` は、中身を確かめた commit の SHA (40 桁)。PR の今の head と違えば動かしません。",
@@ -366,7 +368,7 @@ async function parse() {
     .map(
       (l) =>
         l.match(
-          /^\/(self-assign|repro|ca|jht|test-jht|test|pack|pre-release|release|help|learn|context)(?=\s|$)\s*(.*)$/,
+          /^\/(self-assign|fix-conflict|repro|ca|jht|test-jht|test|pack|pre-release|release|help|learn|context)(?=\s|$)\s*(.*)$/,
         ) as [string, string, string] | null,
     )
     .filter(
@@ -450,6 +452,30 @@ async function parse() {
         .replace(/^`|`$/g, "")
         .replace(/^v/, "")
         .slice(0, 40),
+    });
+  }
+  if (command === "fix-conflict") {
+    if (!isPr || event.issue.state !== "open") {
+      await upsertComment(
+        issue,
+        `error-${event.comment.id}`,
+        "`/fix-conflict` は開いている Pull Request でだけ使えます。",
+      );
+      return output({ action: "none" });
+    }
+    const isAuthor = event.issue.user?.login === event.comment.user.login;
+    if (!maintainer && !isAuthor) {
+      await upsertComment(
+        issue,
+        `error-${event.comment.id}`,
+        "`/fix-conflict` はメンテナーまたはこの PR の作成者だけが使えます。",
+      );
+      return output({ action: "none" });
+    }
+    await react("eyes");
+    return output({
+      action: "none",
+      fix_conflict_pr: issue,
     });
   }
   if (command === "self-assign") {

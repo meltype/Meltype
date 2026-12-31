@@ -10,6 +10,7 @@
 // 書き込みの権限で動くので、PR のコードは取ってくるだけで実行しない。実行すると、その権限を PR に使われるため。
 import { execFileSync } from "node:child_process";
 import * as v from "valibot";
+import { isAutoResolvableDictFile } from "./dict-conflict.ts";
 import { cell, codeCell } from "./markdown.ts";
 
 const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
@@ -216,19 +217,28 @@ function fileList(files: string[]) {
 // ---- main とのコンフリクト ----
 
 /** コンフリクトするようになったか・解消したかは、ラベルが付いているかで見分ける。 */
-async function reportConflict(pr: Pull, conflicting: boolean) {
+async function reportConflict(pr: Pull, conflicts: string[]) {
+  const conflicting = conflicts.length > 0;
   const labeled = pr.labels.some((l) => l.name === ConflictLabel);
   if (conflicting && !labeled) {
+    const canAutoFix = conflicts.every((f) => isAutoResolvableDictFile(f));
     await gh("POST", `/issues/${pr.number}/labels`, {
       labels: [ConflictLabel],
     });
-    await gh("POST", `/issues/${pr.number}/comments`, {
-      body: [
-        ConflictMarker,
-        `@${pr.user.login} この PR は、main とコンフリクトしています。`,
+    const lines = [
+      ConflictMarker,
+      `@${pr.user.login} この PR は、main とコンフリクトしています。`,
+      "",
+      "直せるときは main に追従して解消してください。直し方が分からないときや、メンテナー側の変更で起きたときは、この PR のコメントでメンテナーに直すよう頼んでください ([CONTRIBUTING.md](../blob/main/CONTRIBUTING.md))。解消されると「コンフリクト」のラベルは自動で外れます。",
+    ];
+    if (canAutoFix) {
+      lines.push(
         "",
-        "直せるときは main に追従して解消してください。直し方が分からないときや、メンテナー側の変更で起きたときは、この PR のコメントでメンテナーに直すよう頼んでください ([CONTRIBUTING.md](../blob/main/CONTRIBUTING.md))。解消されると「コンフリクト」のラベルは自動で外れます。",
-      ].join("\n"),
+        "辞書ファイルの追記コンフリクトであれば、`/fix-conflict` とコメントすると自動解消を試せます（既存行の変更や重複が無い場合のみ実行されます）。",
+      );
+    }
+    await gh("POST", `/issues/${pr.number}/comments`, {
+      body: lines.join("\n"),
     });
     console.log(`#${pr.number}: コンフリクトのラベルを付けました`);
   } else if (!conflicting && labeled) {
@@ -318,11 +328,14 @@ const prs = open.filter((p) => fetched.has(p.number));
 const changed = new Map(
   prs.map((pr) => [pr.number, changedFiles(main, ref(pr.number))]),
 ); // PR の番号 → main から変えたファイル。
-const clean = prs.filter((pr) => !conflictFiles(main, ref(pr.number)).length);
+const conflictsByPr = new Map(
+  prs.map((pr) => [pr.number, conflictFiles(main, ref(pr.number))]),
+);
+const clean = prs.filter((pr) => (conflictsByPr.get(pr.number)?.length ?? 0) === 0);
 
 for (const pr of prs) {
   try {
-    await reportConflict(pr, !clean.includes(pr));
+    await reportConflict(pr, conflictsByPr.get(pr.number) ?? []);
     await reportForecast(pr, forecast(main, pr, clean, changed));
   } catch (e) {
     console.log(`#${pr.number}: ${(e as Error).message}`);

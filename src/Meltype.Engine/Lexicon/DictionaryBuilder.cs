@@ -687,7 +687,7 @@ public sealed partial class DictionaryBuilder
     /// <summary>Builds the standard dictionary: Mozc data, the Mozc-UT dictionaries in <c>utDir</c> (when given), every file in
     /// dictionaries/words and dictionaries/special, the lists of English words in dictionaries/tables, and the weights of
     /// words.</summary>
-    public static void BuildStandard(string mozcDataDir, string dictionariesDir, string outputPath, Action<string>? log = null, string? utDir = null)
+    public static void BuildStandard(string mozcDataDir, string dictionariesDir, string outputPath, Action<string>? log = null, string? utDir = null, IReadOnlySet<string>? excludeSpecial = null)
     {
         var b = new DictionaryBuilder { Log = log };
         b.LoadMozc(mozcDataDir);
@@ -703,8 +703,10 @@ public sealed partial class DictionaryBuilder
         foreach (var name in (string[])["latin-compounds.txt", "modern.txt"])
             if (Path.Combine(engine, name) is var extra && File.Exists(extra))
                 b.AddWordDictionary(extra);
-        b.AddWordDictionary(Path.Combine(special, "cheap-zenzai-clone.txt"), cost: First);
-        b.AddWordDictionary(Path.Combine(special, "zenzai-guesses-wrong.txt"));
+        if (excludeSpecial is null || !excludeSpecial.Contains("cheap-zenzai-clone.txt"))
+            b.AddWordDictionary(Path.Combine(special, "cheap-zenzai-clone.txt"), cost: First);
+        if (excludeSpecial is null || !excludeSpecial.Contains("zenzai-guesses-wrong.txt"))
+            b.AddWordDictionary(Path.Combine(special, "zenzai-guesses-wrong.txt"));
         b.AddWordDictionary(Path.Combine(special, "emoji.txt"), WordFlags.Emoji);
         var emojiCldr = Path.Combine(special, "emoji-cldr.generated.txt");
         if (!File.Exists(emojiCldr)) emojiCldr = Path.Combine(special, "emoji-cldr.txt");

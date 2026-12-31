@@ -53,14 +53,44 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
+          fetch-depth: 0
+      # 辞書と ConversionCases のみの PR / マージキューは、必須チェック名 test を維持したまま重い手順を省く。
+      # push・タグ・手動実行・workflow_call は常にフル実行する。
+      - id: diff
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        shell: bash
+        env:
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            BASE="$QUEUE_BASE"
+          else
+            BASE="$(git rev-parse HEAD^1)"
+          fi
+          git merge-base --is-ancestor "$BASE" HEAD
+          files="$(git diff --name-only "$BASE" HEAD)"
+          if [[ -n "$files" ]] && ! grep -qvE '^(dictionaries/|src/Meltype\.Core\.Tests/Typing/ConversionCases/)' <<< "$files"; then
+            echo "dict_only=true" >> "$GITHUB_OUTPUT"
+            echo "辞書のみの変更のため、Windows 固有のビルド・インストーラー検査を省略します。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "dict_only=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
       - name: フォーマット (C#)
+        if: steps.diff.outputs.dict_only != 'true'
         run: dotnet format whitespace --folder --verify-no-changes
       # テストに使うビルドで静的解析も行う (ビルドを 2 回しない)。
       - name: Build
+        if: steps.diff.outputs.dict_only != 'true'
         run: dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true
+      - name: Build (辞書のみ)
+        if: steps.diff.outputs.dict_only == 'true'
+        run: |
+          dotnet build src/Meltype.Core.Tests -c Release
+          dotnet build src/Meltype.Core.DevTools -c Release
 
       # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も Mozc-UT の辞書も要らない。
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -77,16 +107,20 @@ jobs:
       # Meltype IME (入力欄に直接入力する TSF の DLL)。stub は C++、impl は Rust なので、dotnet build とは別にビルドする (x64・ARM64X・x86)。
       # Rust の版は native/tip/impl/rust-toolchain.toml で固定している
       - name: Rust
+        if: steps.diff.outputs.dict_only != 'true'
         working-directory: native/tip/impl
         run: rustup toolchain install
       - name: Build Meltype IME
+        if: steps.diff.outputs.dict_only != 'true'
         run: ./native/tip/build.ps1 -Configuration Release
       # 実際の TSF と打鍵を使うテスト (tests/input_events/) は、前面に出せるデスクトップが要るので流さない (#[ignore])
       - name: Test Meltype IME
+        if: steps.diff.outputs.dict_only != 'true'
         working-directory: native/tip/impl
         run: cargo test --locked
 
       - name: Test package scan failure handling
+        if: steps.diff.outputs.dict_only != 'true'
         shell: powershell
         run: .\packaging\Test-WindowsPackageScan.ps1
 
@@ -130,20 +164,27 @@ jobs:
           echo "MELTYPE_DIC=$(cygpath -w "$PWD/native/dictionary/meltype.dic")" >> "$GITHUB_ENV"
 
       - name: Test
+        if: steps.diff.outputs.dict_only != 'true'
         run: dotnet test --solution Meltype.sln -c Release --no-build
+      - name: Test (辞書のみ)
+        if: steps.diff.outputs.dict_only == 'true'
+        run: dotnet test --project src/Meltype.Core.Tests -c Release --no-build
 
       # ダミーの配布物でセットアップを作り、インストール・更新・削除を検査する。
       # 実際の IME 登録とネット経由の自動更新は対象外。必須チェック test の中で失敗を検出する。
       - name: Test setup IME registration launcher
+        if: steps.diff.outputs.dict_only != 'true'
         shell: powershell
         run: .\packaging\Test-SetupIme.ps1
       - name: Test install, update and uninstall
+        if: steps.diff.outputs.dict_only != 'true'
         shell: powershell
         run: .\packaging\Test-InstallLifecycle.ps1
 
       # トリミング・AOT アナライザーを使用し、NativeAOT と互換性のないコードを検出する。
       # 出力が Test の --no-build と食い違わないよう、テストの後に実行する。
       - name: NativeAOT
+        if: steps.diff.outputs.dict_only != 'true'
         run: |
           dotnet build src/Meltype.Core.CApi -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
           dotnet build src/Meltype.Settings -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true

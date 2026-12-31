@@ -120,6 +120,7 @@ jobs:
           files="$(git diff --name-only "$BASE" HEAD)"
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; else echo "dictionaries=false" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(native/zenzai/zenzai\.env|native/mozc/MOZC_COMMIT|native/mozc/UT_DICTIONARIES)$' <<< "$files"; then echo "engine_fixes=true" >> "$GITHUB_OUTPUT"; else echo "engine_fixes=false" >> "$GITHUB_OUTPUT"; fi
           # 比較処理 (このワークフロー、pr-checks.ts、markdown.ts、依存関係を定義する package.json) の変更時も実行し、比較処理自体の変更を検証する。 (#1842)
           if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Engine/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/build-dictionary/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then
             echo "core=true" >> "$GITHUB_OUTPUT"
@@ -191,3 +192,64 @@ jobs:
           name: accuracy
           path: ${{ runner.temp }}/accuracy
           if-no-files-found: ignore
+
+      - name: 辞書の診断
+        if: github.event_name == 'pull_request' && steps.diff.outputs.dictionaries == 'true'
+        env:
+          BASE: ${{ steps.diff.outputs.base }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dict-report"
+          CHANGED_FILES="$(git diff --name-only "$BASE" HEAD)"
+          export CHANGED_FILES
+          node bots/github/dict-review.ts extract "$BASE" HEAD "$RUNNER_TEMP/dict-entries.json"
+          count="$(node -e 'const d = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); console.log(d.length);' "$RUNNER_TEMP/dict-entries.json")"
+          if [ "$count" -gt 0 ]; then
+            dotnet build src/Meltype.Core.DevTools -c Release
+            if [ -f "$GITHUB_WORKSPACE/.base-dic/meltype.dic" ]; then
+              MELTYPE_DIC="$GITHUB_WORKSPACE/.base-dic/meltype.dic" \
+                dotnet run --project src/Meltype.Core.DevTools -c Release --no-build -- \
+                --diagnose-dict "$RUNNER_TEMP/dict-entries.json" "$RUNNER_TEMP/dict-base.json"
+            fi
+            dotnet run --project src/Meltype.Core.DevTools -c Release --no-build -- \
+              --diagnose-dict "$RUNNER_TEMP/dict-entries.json" "$RUNNER_TEMP/dict-pr.json"
+          fi
+          node bots/github/dict-review.ts build-report \
+            "$RUNNER_TEMP/dict-entries.json" \
+            "$RUNNER_TEMP/dict-base.json" \
+            "$RUNNER_TEMP/dict-pr.json" \
+            "$RUNNER_TEMP/dict-report/dict-report.json"
+
+      - if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.diff.outputs.dictionaries == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dict-report
+          path: ${{ runner.temp }}/dict-report
+          if-no-files-found: ignore
+
+      - uses: ./.github/actions/build-dictionary
+        if: steps.diff.outputs.engine_fixes == 'true'
+        with:
+          out: .tmp-dic/without-cheap.dic
+          set-env: 'false'
+          exclude-special: cheap-zenzai-clone.txt
+      - uses: ./.github/actions/build-dictionary
+        if: steps.diff.outputs.engine_fixes == 'true'
+        with:
+          out: .tmp-dic/without-zenzai.dic
+          set-env: 'false'
+          exclude-special: zenzai-guesses-wrong.txt
+      - name: EngineFixNames の卒業チェック
+        if: steps.diff.outputs.engine_fixes == 'true'
+        run: |
+          dotnet build src/Meltype.Core.DevTools -c Release
+          MELTYPE_DIC="$PWD/.tmp-dic/without-cheap.dic" \
+            dotnet run --project src/Meltype.Core.DevTools -c Release --no-build -- \
+            --check-engine-fixes --file cheap-zenzai-clone.txt --json "$RUNNER_TEMP/cheap.json" --no-summary
+          MELTYPE_DIC="$PWD/.tmp-dic/without-zenzai.dic" \
+            dotnet run --project src/Meltype.Core.DevTools -c Release --no-build -- \
+            --check-engine-fixes --file zenzai-guesses-wrong.txt --json "$RUNNER_TEMP/zenzai.json" --no-summary
+          dotnet run --project src/Meltype.Core.DevTools -c Release --no-build -- \
+            --check-engine-fixes --merge "$RUNNER_TEMP/cheap.json" "$RUNNER_TEMP/zenzai.json" \
+            --json "$RUNNER_TEMP/engine-fixes.json" --md "$RUNNER_TEMP/engine-fixes.md"

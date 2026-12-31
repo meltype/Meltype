@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# 辞書 PR の診断レポート投稿・状態ラベル更新・モデレーター承認によるマージキュー自動投入。
+# 権限分離のため、core.yml (read-only) が生成した dict-report Artifact を受け取り、
+# main のスクリプト (bots/github/dict-review.ts) のみを実行する。PR のコードは一切実行しない。
+name: dict-review
+
+on:
+  workflow_run:
+    workflows: [core, windows]
+    types: [completed]
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  review:
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name == 'pull_request_review' && github.event.review.state == 'approved')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # マージキュー自動投入 (enqueuePullRequest)
+      pull-requests: write
+      issues: write
+      actions: read          # dict-report Artifact のダウンロード
+      checks: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          sparse-checkout: |
+            bots/github
+            .github/dict-moderators.json
+          persist-credentials: false
+      - id: app
+        if: vars.BOT_APP_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+      - name: dict-report Artifact を取得する
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'core'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/dict-report"
+          gh run download "$RUN_ID" --repo "$GH_REPO" --name dict-report --dir "$RUNNER_TEMP/dict-report" || true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
+      - name: 診断コメント・ラベル・マージキューを更新する
+        run: node bots/github/dict-review.ts process "$RUNNER_TEMP/dict-report/dict-report.json"
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}

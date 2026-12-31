@@ -525,10 +525,107 @@ function isMain(): boolean {
   }
 }
 
+/**
+ * 語の辞書 (dictionaries/words/*.txt 等) の各セクション配下を表記のコードポイント順でソート整形する。
+ * 先頭のファイルヘッダーコメントと空行・セクション見出しコメントは維持し、
+ * 各エントリ直前のコメント行はそのエントリと 1 つの塊として一緒に移動する。
+ */
+export function sortWordDictionary(text: string): string {
+  const hadTrailingNewline = text.endsWith("\n");
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  if (hadTrailingNewline) lines.pop();
+
+  const isComment = (l: string) => l.startsWith("#") && !l.includes("\tCLASS ");
+
+  const out: string[] = [];
+  let i = 0;
+
+  // ファイル先頭のコメントブロック（最初の空行まで）はそのまま維持する
+  while (i < lines.length && isComment(lines[i]!)) {
+    out.push(lines[i]!);
+    i++;
+  }
+
+  // 空行で区切られたセクションごとにソートする
+  while (i < lines.length) {
+    if (lines[i] === "") {
+      out.push("");
+      i++;
+      continue;
+    }
+
+    const sectionLines: string[] = [];
+    while (i < lines.length && lines[i] !== "") {
+      sectionLines.push(lines[i]!);
+      i++;
+    }
+
+    // セクション先頭の見出しコメント（直後にエントリが無い場合は全部そのまま）
+    let s = 0;
+    const header: string[] = [];
+    // 「# === ...」のような明示的な見出し、またはコメントの後に別コメントが続いてエントリが来る場合は最初のコメントを見出し扱いする
+    if (
+      sectionLines.length > 0 &&
+      isComment(sectionLines[0]!) &&
+      (sectionLines[0]!.startsWith("# =") || sectionLines[0]!.startsWith("# -"))
+    ) {
+      header.push(sectionLines[0]!);
+      s = 1;
+    }
+
+    const entries: { key: string; block: string[] }[] = [];
+    let pendingComments: string[] = [];
+    for (; s < sectionLines.length; s++) {
+      const line = sectionLines[s]!;
+      if (isComment(line)) {
+        pendingComments.push(line);
+      } else {
+        const surface = line.split("\t")[0] ?? line;
+        entries.push({ key: surface, block: [...pendingComments, line] });
+        pendingComments = [];
+      }
+    }
+
+    entries.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    out.push(...header);
+    for (const entry of entries) out.push(...entry.block);
+    out.push(...pendingComments);
+  }
+
+  return out.join("\n") + (hadTrailingNewline ? "\n" : "");
+}
+
 if (isMain()) {
+  const args = process.argv.slice(2);
+  const fixMode = args.includes("--fix");
+  const rawFiles = args.filter((a) => a !== "--fix");
+  if (fixMode) {
+    const targets =
+      rawFiles.length > 0
+        ? rawFiles
+        : fs
+            .readdirSync(path.join(dictionariesRoot, "words"))
+            .filter((f) => f.endsWith(".txt") && !f.endsWith(".generated.txt"))
+            .map((f) => path.join(dictionariesRoot, "words", f));
+    let changed = 0;
+    for (const file of targets) {
+      if (file.endsWith(".generated.txt") || !fs.existsSync(file)) continue;
+      const before = fs.readFileSync(file, "utf8");
+      const after = sortWordDictionary(before);
+      if (before !== after) {
+        fs.writeFileSync(file, after, "utf8");
+        changed++;
+        console.log(`整形しました: ${file}`);
+      }
+    }
+    console.log(
+      `辞書のソート整形: ${targets.length} ファイル確認、${changed} ファイル更新`,
+    );
+    process.exit(0);
+  }
   const files = (
-    process.argv.slice(2).length > 0
-      ? process.argv.slice(2).map((f) => path.basename(f))
+    rawFiles.length > 0
+      ? rawFiles.map((f) => path.basename(f))
       : fs.readdirSync(root)
   ).filter((f) => f.endsWith(".txt") && !wordDictionaries.has(f));
   let errors = 0,
