@@ -55,6 +55,8 @@ internal static class ConvertingKeys
             ClauseForm = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, form.Mode),
             ClauseHalfWidth = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) &&
                 FunctionKey(state, scene, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
+            ClauseCycleKana = cycle => conversion.Clauses.Count > 1 && (cycle.Always || conversion.Edits.Resized) &&
+                FunctionKey(state, scene, NextClauseKana(conversion.SelectedClause)),
             BackToTyping = _ =>
             {
                 CompositionLifecycle.StopConverting(state, input);
@@ -77,6 +79,13 @@ internal static class ConvertingKeys
     {
         if (scene.Conversion.SelectedClause.Clause is not Clause.Rewritten && ApplyFunctionKeyToClause(scene.Conversion, mode) is { } applied) CompositionLifecycle.Update(state, scene, applied);
         return true;
+    }
+
+    /// <summary>無変換で切り替える、選んだ文節の次のかなの形。どのかなの形でもなければ (漢字・英字) ひらがなから始める。</summary>
+    private static DisplayMode NextClauseKana(ChosenClause clause)
+    {
+        DisplayMode[] cycle = [DisplayMode.Hiragana, DisplayMode.Katakana, DisplayMode.HalfWidthKatakana];
+        return cycle[(Array.FindIndex(cycle, mode => ClauseCandidates.Form(clause.Clause, mode) == clause.Text) + 1) % cycle.Length];
     }
 
     private static bool TabKey(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int step)

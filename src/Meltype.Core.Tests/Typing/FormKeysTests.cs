@@ -103,6 +103,29 @@ public static class FormKeysTests
         Assert.Equal("まで", k.Showing);
     }
     [Fact]
+    public static void NonConvertCyclesKana_OfTheSelectedClause()
+    {
+        // #2912: F6〜F10 と同じ設定で、無変換も選んだ文節だけに効かせる
+        var k = new Keyboard { NonConvertCyclesKana = true, FunctionKeysAffectSelectedClause = true };
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        string Clauses() => string.Concat(k.Host.View!.Clauses!);
+        Assert.Equal("単位を取る", Clauses());
+        foreach (var expected in new[] { "たんいを取る", "タンイヲ取る", "ﾀﾝｲｦ取る", "たんいを取る" })
+        {
+            k.Press(VirtualKeys.NonConvert);
+            Assert.Equal(expected, Clauses());
+        }
+        Assert.Equal(0, k.Host.Output.Count, "確定しない");
+
+        // 設定が OFF なら、今までどおり入力全体
+        var whole = new Keyboard { NonConvertCyclesKana = true };
+        whole.Type("tanniwotoru ");
+        whole.Press(VirtualKeys.Left);
+        whole.Press(VirtualKeys.NonConvert);
+        Assert.Equal("たんいをとる", whole.Showing);
+    }
+    [Fact]
     public static void NonConvertCyclesKana_StartsWithHiraganaWhenNotShownAsHiragana()
     {
         // 英字で見えているとき (ひらがなではないとき) は、まずひらがな。そのあとは輪の次へ
