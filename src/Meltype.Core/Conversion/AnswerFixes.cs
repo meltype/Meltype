@@ -126,11 +126,8 @@ internal static class AnswerFixes
     }
 
     /// <summary>
-    /// 小書きのかな (ぃ ぇ ゃ …) で始まる文節を前の文節につなぎ、かなでない文字の後ろに小書きのかなが残る文節は、読みをカタカナにする
-    /// (こうぃ → 光|ぃ → コウィ。wi で打っていれば こゐ も候補に出る)。
-    /// 小書きのかなから始まる語も、漢字・英字の後ろに小書きのかなが付く語も無いので、どちらも変換エンジンが知らない語を変換し損ねたもの。
-    /// 文節をつないだものだけでなく文節の並び全体を見るのは、変換エンジンが こう|ぃ に区切ることも、光ぃ と 1 文節にすることもあるため。
-    /// 変換エンジンには頼み直さない (同じ読みを同じ辞書で変換するので、区切りは変わらない)。
+    /// 学習した文節の区切り (<see cref="Learning.ClauseBoundaryLearning"/>) を当てる。続く文節をつないだ読みが、学習した読みと一致する所だけを置き換える (いちばん長く一致するもの)。
+    /// FromBoundary は、置き換えた文節か (1 つも置き換えなければ null)。
     /// </summary>
     private static (IReadOnlyList<ConversionClause> Parts, bool[]? FromBoundary) ApplyLearnedBoundaries(
         IReadOnlyList<ConversionClause> parts,
@@ -179,6 +176,13 @@ internal static class AnswerFixes
         return replaced is null ? (parts, null) : (replaced, marks!.ToArray());
     }
 
+    /// <summary>
+    /// 小書きのかな (ぃ ぇ ゃ …) で始まる文節を前の文節につなぎ、かなでない文字の後ろに小書きのかなが残る文節は、読みをカタカナにする
+    /// (こうぃ → 光|ぃ → コウィ。wi で打っていれば こゐ も候補に出る)。
+    /// 小書きのかなから始まる語も、漢字・英字の後ろに小書きのかなが付く語も無いので、どちらも変換エンジンが知らない語を変換し損ねたもの。
+    /// 文節をつないだものだけでなく文節の並び全体を見るのは、変換エンジンが こう|ぃ に区切ることも、光ぃ と 1 文節にすることもあるため。
+    /// 変換エンジンには頼み直さない (同じ読みを同じ辞書で変換するので、区切りは変わらない)。
+    /// </summary>
     private static IReadOnlyList<ConversionClause> FixSmallKana(IReadOnlyList<ConversionClause> parts)
     {
         var joined = new List<(ConversionClause Clause, bool Joined)>();
