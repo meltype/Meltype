@@ -4,6 +4,7 @@ package app.meltype.keyboard
 
 import app.meltype.keyboard.layout.FoldSplitLayout
 import app.meltype.keyboard.layout.KeyAction
+import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.view.KeyboardHeights
 import kotlin.test.Test
@@ -63,8 +64,8 @@ class AdaptiveLayoutTest {
     }
 
     @Test fun splitModesKeepPunctuationSpacesAndDoNotOverlap() {
-        for (layout in listOf(FoldSplitLayout.romaji, FoldSplitLayout.english,
-            FoldSplitLayout.romajiCompact, FoldSplitLayout.englishCompact)) {
+        for (layout in listOf(Layouts.romaji, Layouts.qwerty).flatMap { listOf(
+            FoldSplitLayout.forWindow(it, 960f, 680f, 600), FoldSplitLayout.forWindow(it, 1050f, 470f, 600)) }) {
             assertEquals(2, layout.keys.count { it.action == KeyAction.Space })
             assertTrue(layout.keys.any { it.action == KeyAction.Enter })
             assertTrue(layout.keys.any { it.action == KeyAction.Delete })
@@ -85,9 +86,29 @@ class AdaptiveLayoutTest {
         assertFalse(FoldSplitLayout.isDeadZone(8.5f, FoldSplitLayout.COLUMNS))
     }
 
+    @Test fun splitLayoutsKeepTheMarksOfAddressFields() {
+        val marks = listOf(",", "、", "。", ".", "@", "/")
+        for ((id, plain) in listOf(LayoutId.QWERTY to setOf(",", "."), LayoutId.ROMAJI to setOf("、", "。"))) for (mark in listOf(null, "@", "/")) {
+            val base = Layouts.of(id, addressMark = mark)
+            for ((width, height) in listOf(412f to 915f, 840f to 390f, 960f to 680f, 1050f to 470f)) {
+                val layout = FoldSplitLayout.forWindow(base, width, height, 600)
+                val texts = layout.keys.map { it.action }.filterIsInstance<KeyAction.Text>().map { it.text }.filter { it in marks }
+                assertEquals(if (mark == null) plain else setOf(mark, "."), texts.toSet(), "$id $mark $width")
+                assertEquals(2, texts.size)
+                assertSame(layout, FoldSplitLayout.forWindow(base, width, height, 600))
+            }
+            // 開いて閉じても、その欄の配列のまま。
+            assertSame(base, FoldSplitLayout.forWindow(base, 412f, 915f, 412))
+        }
+    }
+
     @Test fun switchingModesNeverReplacesNumbersAndSymbolsScreens() {
         for (width in listOf(410f, 840f, 1100f)) {
             assertSame(Layouts.symbols, FoldSplitLayout.forWindow(Layouts.symbols, width, 650f, 600))
+            for (id in LayoutId.entries - setOf(LayoutId.ROMAJI, LayoutId.QWERTY)) {
+                val layout = Layouts.of(id, keypad = true)
+                assertSame(layout, FoldSplitLayout.forWindow(layout, width, 650f, 600), "$id")
+            }
             assertSame(Layouts.emojiBar(app.meltype.keyboard.layout.LayoutId.ROMAJI),
                 FoldSplitLayout.forWindow(
                     Layouts.emojiBar(app.meltype.keyboard.layout.LayoutId.ROMAJI),

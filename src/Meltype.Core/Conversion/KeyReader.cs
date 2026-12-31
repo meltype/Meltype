@@ -28,6 +28,7 @@ internal sealed class TextReading(CompositionTextState state)
 
     public DisplayMode Mode => State.Mode;
     public bool SlashAtStart => State.Options.SlashAtStart;
+    public bool Address => State.Options.Address;
 
     public TextReading Clone(CompositionTextState state)
     {
@@ -67,7 +68,7 @@ internal static class KeyReader
 
     public static void ReadLetter(TextReading state, TextEnv env, char c)
     {
-        if (c == '/' && ReadEllipsis(state)) return;
+        if (c == '/' && !state.Address && ReadEllipsis(state)) return;
         if (char.IsAsciiLetter(c)) ReadAsciiLetter(state, env, c);
         else ReadSymbolOrDigit(state, env, c);
     }
@@ -152,7 +153,8 @@ internal static class KeyReader
             ReadKept(state, env, c, mapped);
             return;
         }
-        if (state.Pending.Length > 0 && state.Pending[^1] == 'z' &&
+        // アドレスでは、z で終わる語の後ろの . / も区切り (example.biz/)
+        if (!(state.Address && c is '.' or '/') && state.Pending.Length > 0 && state.Pending[^1] == 'z' &&
             (env.Detector.Romaji.CustomSymbol("z" + c) ?? (env.Settings.ZSymbols ? ZSymbol(c)?.ToString() : null)) is { } z)
         {
             var raw = state.Pending[^1].ToString() + c;

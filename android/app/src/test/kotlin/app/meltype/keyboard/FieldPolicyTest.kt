@@ -11,16 +11,15 @@ import app.meltype.keyboard.input.enterKind
 import app.meltype.keyboard.input.fieldPolicy
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class FieldPolicyTest {
     private fun text(variation: Int) = InputType.TYPE_CLASS_TEXT or variation
     private fun traits(inputType: Int, imeOptions: Int = 0) = fieldPolicy(inputType, imeOptions).traits
 
     @Test fun normal_text_has_no_traits() {
-        assertEquals(FieldPolicy(emptyList(), symbols = false), fieldPolicy(text(InputType.TYPE_TEXT_VARIATION_NORMAL), 0))
-        assertEquals(FieldPolicy(emptyList(), symbols = false), fieldPolicy(0, 0))
-        // URL 欄は検索にも使うので、ふつうの欄と同じ。
-        assertEquals(emptyList(), traits(text(InputType.TYPE_TEXT_VARIATION_URI) or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS))
+        assertEquals(FieldPolicy(emptyList()), fieldPolicy(text(InputType.TYPE_TEXT_VARIATION_NORMAL), 0))
+        assertEquals(FieldPolicy(emptyList()), fieldPolicy(0, 0))
     }
     @Test fun passwords() {
         for (v in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))
@@ -29,12 +28,40 @@ class FieldPolicyTest {
     }
     @Test fun email() {
         for (v in listOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
-            assertEquals(FieldPolicy(listOf("Email"), symbols = false), fieldPolicy(text(v), 0))
+            assertEquals(FieldPolicy(listOf("Email"), addressMark = "@"), fieldPolicy(text(v), 0))
     }
-    @Test fun numbers_start_with_symbols() {
-        for (c in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME,
-            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED))
-            assertEquals(FieldPolicy(listOf("Numeric"), symbols = true), fieldPolicy(c, 0))
+    @Test fun only_email_and_url_fields_replace_the_punctuation() {
+        val url = InputType.TYPE_TEXT_VARIATION_URI
+        for (flags in listOf(0, InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, InputType.TYPE_TEXT_FLAG_MULTI_LINE))
+            assertEquals(FieldPolicy(listOf("Url"), addressMark = "/"), fieldPolicy(text(url) or flags, EditorInfo.IME_ACTION_GO))
+        val email = setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        for (variation in 0..InputType.TYPE_MASK_VARIATION step 0x10)
+            if (variation != url && variation !in email) assertNull(fieldPolicy(text(variation), 0).addressMark, "$variation")
+        // 0x10・0x20 は、文字の欄でだけ URL・メールアドレス。
+        for (cls in listOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME))
+            for (variation in listOf(0x10, 0x20)) assertNull(fieldPolicy(cls or variation, 0).addressMark)
+    }
+    @Test fun numeric_fields_are_told_by_their_class_alone() {
+        val number = InputType.TYPE_CLASS_NUMBER
+        val signed = InputType.TYPE_NUMBER_FLAG_SIGNED
+        val decimal = InputType.TYPE_NUMBER_FLAG_DECIMAL
+        val datetime = InputType.TYPE_CLASS_DATETIME
+        for (inputType in listOf(
+            number, number or signed, number or decimal, number or signed or decimal, InputType.TYPE_CLASS_PHONE,
+            datetime, datetime or InputType.TYPE_DATETIME_VARIATION_DATE, datetime or InputType.TYPE_DATETIME_VARIATION_TIME,
+            // 決まっていない値
+            number or 0x20, datetime or 0x30, InputType.TYPE_CLASS_PHONE or 0x3000,
+        )) {
+            val policy = fieldPolicy(inputType, EditorInfo.IME_ACTION_NEXT)
+            assertEquals(listOf("Numeric"), policy.traits, "$inputType")
+            assertEquals(true, policy.isNumeric, "$inputType")
+        }
+        val pin = number or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        for (inputType in listOf(pin, pin or signed, pin or decimal, pin or signed or decimal))
+            assertEquals(true, fieldPolicy(inputType, 0).run { isNumeric && isPassword }, "$inputType")
+        // 0x1000・0x2000 は数字の欄でだけ「符号」「小数点」。5 から上の種類は決まっていない。
+        for (inputType in listOf(InputType.TYPE_CLASS_TEXT, InputType.TYPE_CLASS_TEXT or 0x3000) + (5..InputType.TYPE_MASK_CLASS))
+            assertEquals(FieldPolicy(emptyList()), fieldPolicy(inputType, 0), "$inputType")
     }
     @Test fun phone_and_datetime_variations_are_not_mistaken_for_passwords() {
         // 種類ごとに同じ数値が別の意味になる（数字のパスワード 0x10 は、日付と時刻では「日付」）。
@@ -43,8 +70,9 @@ class FieldPolicyTest {
     }
     @Test fun no_learning_flag() {
         val privateFlag = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_NORMAL, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT, InputType.TYPE_TEXT_VARIATION_URI))
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_NORMAL, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT))
             assertEquals(listOf("Private"), traits(text(variation), privateFlag))
+        assertEquals(listOf("Url", "Private"), traits(text(InputType.TYPE_TEXT_VARIATION_URI), privateFlag))
         assertEquals(listOf("Password", "Private"), traits(text(InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD), privateFlag))
     }
 

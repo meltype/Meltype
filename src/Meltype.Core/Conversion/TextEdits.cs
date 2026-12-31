@@ -184,7 +184,7 @@ internal static class TextEdits
 
     /// <summary>打った文字の保護区間。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(this CompositionTextState state) =>
-        TextSegments.ProtectedSpans(state.TypedRaw, state.Options.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..], state.Options.EnglishMentions);
+        TextSegments.ProtectedSpans(state.TypedRaw, state.Options.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..], state.Options);
 
     /// <summary>打った文字の末尾が保護区間で終わっているか。</summary>
     public static bool HasProtectedTail(this CompositionTextState state) => state.ProtectedSpans() is [.., var last] && last.End == state.TypedRaw.Length;

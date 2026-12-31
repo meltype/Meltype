@@ -100,7 +100,7 @@ internal static class TextSegments
         key.Append('\u0003').Append(text.Pending).Append('\u0003').Append(context.PrecedingText).Append('\u0003')
             .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
             .Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key)
-            .Append(text.EffectiveManual ? 'M' : '-')
+            .Append(text.EffectiveManual ? 'M' : '-').Append(text.Address ? 'A' : '-')
             .Append(env.LearnedLanguages?.Version ?? -1).Append(':').Append(env.Detector.Engine.UserWords.Version);
         return key.ToString();
     }
@@ -257,14 +257,14 @@ internal static class TextSegments
 
     /// <summary>今の原文の保護区間 (原文が変わったら再計算する)。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(this TypedText text) =>
-        ProtectedSpans(text.Raw, text.Units is [{ Kana: "・", Raw: "/" }, ..], text.EnglishMentions);
+        ProtectedSpans(text.Raw, text.Units is [{ Kana: "・", Raw: "/" }, ..], text.State.Options);
 
     /// <summary>打った文字 raw の保護区間。slashAtStart なら、先頭の / は打ち始めの / を ・ にしたもの。</summary>
-    public static IReadOnlyList<ProtectedSpan> ProtectedSpans(string raw, bool slashAtStart, bool englishMentions)
+    public static IReadOnlyList<ProtectedSpan> ProtectedSpans(string raw, bool slashAtStart, InputOptions options)
     {
         // 打ち始めの / を ・ にしたときは、続けて打った文字と合わせて / から始まるパス (/kyou) にしない。
-        var spans = slashAtStart ? ProtectedSpanScanner.Scan(raw[1..]).Select(s => s with { Start = s.Start + 1 }).ToList() : ProtectedSpanScanner.Scan(raw);
-        return englishMentions ? spans : spans.Where(s => s.Kind != ProtectedKind.Mention).ToList();
+        var spans = slashAtStart ? ProtectedSpanScanner.Scan(raw[1..]).Select(s => s with { Start = s.Start + 1 }).ToList() : ProtectedSpanScanner.Scan(raw, options.Address);
+        return options.EnglishMentions ? spans : spans.Where(s => s.Kind != ProtectedKind.Mention).ToList();
     }
 
     /// <summary>原文全体が 1 つの保護区間か (自動変換・幅変換・誤字補正の対象外)。</summary>

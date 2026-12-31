@@ -19,6 +19,7 @@ import android.graphics.Color
 import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
+import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.math.abs
@@ -87,6 +88,7 @@ import app.meltype.keyboard.input.extractAnchorFromCursorInfo
 import app.meltype.keyboard.input.fieldPolicy
 import app.meltype.keyboard.input.stableCompositionAnchor
 import app.meltype.keyboard.layout.KeyAction
+import app.meltype.keyboard.layout.KeyboardLayout
 import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.LayoutNavigator
 import app.meltype.keyboard.layout.Layouts
@@ -441,11 +443,11 @@ class KeyboardService : InputMethodService(), KeyListener {
     private data class CursorUpdates(val connection: InputConnection, val report: CursorReport? = null)
     private var cursorUpdates: CursorUpdates? = null
 
-    private var policy = FieldPolicy(emptyList(), symbols = false)
+    private var policy = FieldPolicy(emptyList())
     private var imeOptions = 0
     /** いまのページと、?123・絵文字・戻るキーの行き先。文字のページの言語は Core の言語モード。 */
     private val nav = LayoutNavigator()
-    private val noEmojiLayouts = mutableMapOf<LayoutId, app.meltype.keyboard.layout.KeyboardLayout>()
+    private val noEmojiLayouts = mutableMapOf<KeyboardLayout, KeyboardLayout>()
 
     /** 配列の切り替えと、絵文字の画面の開け閉め。どの順で確定して何を出すかは [ScreenCoordinator] が決める。 */
     private val screens = ScreenCoordinator(nav, object : ScreenCoordinator.Screen {
@@ -866,7 +868,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             FloatingMenuAction.TOGGLE_MODE -> coreMode(ImeJson::modeToggleRequested)
             FloatingMenuAction.SHOW_SOFT_KEYBOARD -> {
                 hardwareSession.onSoftKeyboardRequested()
-                nav.back()
+                nav.openFirstPage()
                 showLayout()
                 syncPresentation()
             }
@@ -1200,7 +1202,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             lastUiMode = currentUiMode
             applyPaletteToViews(Palette.of(resources.configuration))
         }
-        screens.fieldStarted(policy.symbols)
+        screens.fieldStarted(policy.isNumeric)
         syncPresentation(forceWindowUpdate = nightModeChanged)
         applyCurrentInsets()
         if (clipboardViewField() != null) {
@@ -1481,6 +1483,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             is KeyAction.Switch -> screens.switchTo(action.to)
             KeyAction.Emoji -> if (Settings(this).emojiEnabled) screens.openEmoji(timeMs)
             KeyAction.Back -> screens.back()
+            KeyAction.Keypad -> screens.openKeypad()
         }
     }
 
@@ -2022,9 +2025,9 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun renderKeys() {
         val view = keyboardView ?: return
         view.hapticEnabled = Settings(this).hapticEnabled
-        val baseLayout = Layouts.of(nav.current)
+        val baseLayout = Layouts.of(nav.current, keypad = nav.keypad, addressMark = policy.addressMark)
         val layout = if (Settings(this).emojiEnabled) baseLayout else
-            noEmojiLayouts.getOrPut(nav.current) { baseLayout.withoutEmoji() }
+            noEmojiLayouts.getOrPut(baseLayout) { baseLayout.withoutEmoji() }
         if (view.layout !== layout) view.layout = layout
         if (view.shift != shift) view.shift = shift
         val kind = enterKind(imeOptions)

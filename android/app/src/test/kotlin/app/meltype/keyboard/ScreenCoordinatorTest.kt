@@ -19,17 +19,22 @@ class ScreenCoordinatorTest {
         }
     })
     private fun run(action: () -> Unit) = history.clear().let { action(); history.toList() }
-    @Test fun fieldChoosesLettersOrSymbols() {
-        assertEquals(listOf("shift","keyboard:ROMAJI"), run { screens.fieldStarted(symbols = false) })
-        assertEquals(listOf("shift","keyboard:SYMBOLS"), run { screens.fieldStarted(symbols = true) })
+    @Test fun fieldChoosesLettersOrKeypad() {
+        assertEquals(listOf("shift","keyboard:ROMAJI"), run { screens.fieldStarted(keypad = false) })
+        assertEquals(listOf("shift","keyboard:KEYPAD"), run { screens.fieldStarted(keypad = true) })
     }
     @Test fun pageNavigationShowsTheKeyboard() {
-        screens.fieldStarted(symbols = false)
+        screens.fieldStarted(keypad = false)
         assertEquals(listOf("shift","keyboard:SYMBOLS"), run { screens.switchTo(LayoutId.SYMBOLS) })
         assertEquals(listOf("shift","keyboard:ROMAJI"), run { screens.back() })
     }
+    @Test fun symbolsReturnToTheKeypad() {
+        screens.fieldStarted(keypad = true)
+        assertEquals(listOf("shift","keyboard:SYMBOLS"), run { screens.switchTo(LayoutId.SYMBOLS) })
+        assertEquals(listOf("shift","keyboard:KEYPAD"), run { screens.openKeypad() })
+    }
     @Test fun emojiPanelCanReturn() {
-        screens.fieldStarted(symbols = false)
+        screens.fieldStarted(keypad = false)
         assertEquals(listOf("emoji:ROMAJI"), run { screens.openEmoji(10) })
         assertTrue(nav.emojiOpen)
         assertEquals(listOf("shift","keyboard:ROMAJI"), run { screens.switchTo(LayoutId.ROMAJI) })
@@ -37,7 +42,7 @@ class ScreenCoordinatorTest {
     }
     @Test fun missingEmojiPanelDoesNotChangeNavigation() {
         hasEmoji = false
-        screens.fieldStarted(symbols = false)
+        screens.fieldStarted(keypad = false)
         assertEquals(emptyList(), run { screens.openEmoji(10) })
         assertFalse(nav.emojiOpen)
     }

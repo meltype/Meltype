@@ -13,8 +13,8 @@ class PerfKindTest {
         assertEquals(setOf("text"), "aZ1@「".map { perfKind(KeyAction.Text(it.toString())) }.toSet())
     }
     @Test fun supportedKeysLogOnlyTheirKindNotUserContent() {
-        val kinds = LayoutId.entries.flatMap { Layouts.of(it).keys }.map { perfKind(it.action) }.toSet()
-        assertEquals(setOf("romaji","text","delete","space","enter","shift","switch","back"), kinds)
+        val kinds = LayoutId.entries.flatMap { Layouts.of(it, keypad = true).keys }.map { perfKind(it.action) }.toSet()
+        assertEquals(setOf("romaji","text","delete","space","enter","shift","switch","back","keypad"), kinds)
         assertTrue(kinds.all { name -> name.all { it in 'a'..'z' } })
     }
 }

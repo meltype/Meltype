@@ -52,14 +52,15 @@ internal static class CompositionLifecycle
     /// <summary>変換ボックスの入力を始める。</summary>
     internal static CompositionInput Begin(CompositionState state, CompositionEnv env, bool privateInput = false, ReconversionSelection? reconversion = null)
     {
-        var symbols = SymbolStyle.Of(env.Settings.Symbols);
+        // 設定で / を ・ ／ にしていても、アドレスを打つ欄では半角のまま入れる
+        var symbols = SymbolStyle.Of(env.AddressField ? env.Settings.Symbols.Where(p => p.Key != "/").ToDictionary() : env.Settings.Symbols);
         var input = new CompositionInput
         {
             Text = new CompositionTextState
             {
                 // 設定「英字を主に入力」: 判定せず、打った英字のまま見せる (issue #839)
                 Mode = env.Settings.EnglishFirstInput ? DisplayMode.HalfWidthAlphanumeric : DisplayMode.Auto,
-                Options = new InputOptions(env.Settings.EnglishMentions, env.SlashAtStart, symbols, OpenQuotes.Before(env.Context().PrecedingText, symbols)),
+                Options = new InputOptions(env.Settings.EnglishMentions, env.SlashAtStart, symbols, OpenQuotes.Before(env.Context().PrecedingText, symbols), env.AddressField),
             },
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,

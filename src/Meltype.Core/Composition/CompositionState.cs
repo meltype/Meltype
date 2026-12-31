@@ -34,6 +34,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     /// <summary>入力を覚えないように求める入力欄か。その欄で扱った未確定入力は、欄を離れて確定しても学習しない (<see cref="CompositionInput.Private"/>)。</summary>
     public bool PrivateField { get; init; }
 
+    /// <summary>アドレスを打つ入力欄か。その欄で始めた入力の読み方 (<see cref="InputOptions.Address"/>) を決める。</summary>
+    public bool AddressField { get; init; }
+
     /// <summary>Space・確定では、答えを後から受け取れるフロントでも変換エンジンの答えを待つ (待つ上限は変換エンジンが決める)。</summary>
     internal CompositionEnv WaitingForInput() => this with { WaitsForAnswers = true };
 

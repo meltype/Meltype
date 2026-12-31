@@ -107,8 +107,9 @@ internal sealed record CompositionTextState
 /// EnglishMentions はメンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」。false なら @ の後ろのローマ字も日本語にする)。
 /// SlashAtStart は打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた。入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
 /// Symbols は設定「記号の形」。OpenQuotes は入力を始めたときにキャレットの前で開いたままの引用符。
+/// Address はアドレスを打つ欄 (メールアドレス・URL) か。. / を打った半角のまま読み、ドメイン名から後ろを英字のまま守る。
 /// </summary>
-internal sealed record InputOptions(bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols, OpenQuotes OpenQuotes)
+internal sealed record InputOptions(bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols, OpenQuotes OpenQuotes, bool Address = false)
 {
     public static readonly InputOptions Default = new(true, false, SymbolStyle.Auto, OpenQuotes.None);
 }

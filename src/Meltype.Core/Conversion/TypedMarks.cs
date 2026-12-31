@@ -14,7 +14,7 @@ internal enum MarkRole
     /// <summary>3 つ以上続けて打った (... ,,,,)。打ったまま入り、句読点 (。。。 、、、、) は変換の候補に出す (RepeatedPeriodsConversion)。</summary>
     Ellipsis,
 
-    /// <summary>英数字の名前の中の . (tetr.io)。</summary>
+    /// <summary>英数字の名前の中の . (tetr.io) と、アドレスを打つ欄の . (example. まで打ったところ)。</summary>
     Name,
 
     /// <summary>句読点。</summary>
@@ -50,6 +50,7 @@ internal static class TypedMarks
     private static MarkRole RoleOf(TypedText state, TextEnv env, int i)
     {
         var units = state.Units;
+        if (state.Address && units[i].Raw == ".") return MarkRole.Name;
         var (start, end) = (i, i + 1);
         while (start > 0 && IsMark(units[start - 1])) start--;
         while (end < units.Count && IsMark(units[end])) end++;

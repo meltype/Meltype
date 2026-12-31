@@ -71,7 +71,7 @@ class KeyboardView(context: Context) : View(context) {
     var enterKind: EnterKind = EnterKind.NEWLINE
         set(value) { field = value; rebuildFaces(); invalidate() }
 
-    /** 数字・記号の配列の戻るキーの行き先。キーに書く文字を決める。 */
+    /** 数字・記号の配列とテンキーの戻るキーの行き先。キーに書く文字を決める。 */
     var backTarget: LayoutId = LayoutId.ROMAJI
         set(value) { field = value; rebuildFaces(); invalidate() }
     var listener: KeyListener? = null
@@ -249,7 +249,7 @@ class KeyboardView(context: Context) : View(context) {
             val foreground = if (isPill) palette.onPill else palette.text
             val stroke = strokes[i]
             val fillPath = fills[i]
-            if (action == KeyAction.Space && (layout.id == LayoutId.ROMAJI || layout.id == LayoutId.QWERTY || layout.id == LayoutId.SYMBOLS || layout.id == LayoutId.SYMBOLS2)) {
+            if (action == KeyAction.Space) {
                 if (layout.id == LayoutId.ROMAJI) {
                     textPaint.color = palette.subText
                     textPaint.textAlign = Paint.Align.RIGHT

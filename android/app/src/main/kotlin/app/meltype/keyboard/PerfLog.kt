@@ -44,6 +44,7 @@ internal fun perfKind(action: KeyAction): String = when (action) {
     KeyAction.Language -> "language"
     is KeyAction.Switch -> "switch"
     KeyAction.Back -> "back"
+    KeyAction.Keypad -> "keypad"
     KeyAction.Emoji -> "emoji"
 }
 

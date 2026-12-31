@@ -6,13 +6,18 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
 /**
- * 入力欄の種類から分かる事実。[traits] は Core に送る ImeTrait の名前 (変換するか・英数で始めるか・覚えるかは Core が決める)、
- * [symbols] は数字・記号のページで始めるか。
+ * 入力欄の種類から分かる事実。[traits] は Core に送る ImeTrait の名前 (変換するか・英数で始めるか・覚えるかは Core が決める)。
+ * [addressMark] は、アドレスを打つ欄で、文字の配列の「,」「、」の場所に置く記号。メールアドレスの欄は「@」、URL の欄は「/」で、ほかの欄は null。
+ * この欄では「。」も「.」にする。アドレスでは「,」「、」「。」を打たないので、キーを足さずに置き換える。
+ * URL の欄にはブラウザーのアドレスバーも含まれ、日本語で検索もするので、かなのキーと入力モードは変えない。
  */
-data class FieldPolicy(val traits: List<String>, val symbols: Boolean) {
+data class FieldPolicy(val traits: List<String>, val addressMark: String? = null) {
     /** パスワードの欄（数字だけのパスワードを含む）。 */
     val isPassword: Boolean get() = PASSWORD in traits
     val isPrivate: Boolean get() = PRIVATE in traits
+
+    /** 数字・電話番号・日付と時刻の欄（数字だけのパスワードを含む）。テンキーで始める。 */
+    val isNumeric: Boolean get() = NUMERIC in traits
 
     /**
      * 絵文字の画面で選んだ絵文字を「最近使ったもの」に足すか。パスワードの欄と、覚えないように求める欄では足さない（spec 04・09）。
@@ -26,6 +31,7 @@ data class FieldPolicy(val traits: List<String>, val symbols: Boolean) {
         const val PASSWORD = "Password"
         const val PRIVATE = "Private"
         const val EMAIL = "Email"
+        const val URL = "Url"
         const val NUMERIC = "Numeric"
     }
 }
@@ -34,17 +40,21 @@ data class FieldPolicy(val traits: List<String>, val symbols: Boolean) {
 fun fieldPolicy(inputType: Int, imeOptions: Int): FieldPolicy {
     val cls = inputType and InputType.TYPE_MASK_CLASS
     val variation = inputType and InputType.TYPE_MASK_VARIATION
-    val numeric = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
+    val email = cls == InputType.TYPE_CLASS_TEXT && variation in emailVariations
+    val url = cls == InputType.TYPE_CLASS_TEXT && variation == InputType.TYPE_TEXT_VARIATION_URI
     val traits = buildList {
         // 種類ごとに同じ数値が別の意味になる（数字のパスワード 0x10 は、日付と時刻では「日付」）ので、種類と組で見る。
         if (cls == InputType.TYPE_CLASS_TEXT && variation in passwordVariations ||
             cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD) add(FieldPolicy.PASSWORD)
-        if (cls == InputType.TYPE_CLASS_TEXT && variation in emailVariations) add(FieldPolicy.EMAIL)
-        if (numeric) add(FieldPolicy.NUMERIC)
+        if (email) add(FieldPolicy.EMAIL)
+        if (url) add(FieldPolicy.URL)
+        if (cls in numericClasses) add(FieldPolicy.NUMERIC)
         if (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) add(FieldPolicy.PRIVATE)
     }
-    return FieldPolicy(traits, symbols = numeric)
+    return FieldPolicy(traits, addressMark = if (email) "@" else if (url) "/" else null)
 }
+
+private val numericClasses = setOf(InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_DATETIME)
 
 private val passwordVariations = setOf(
     InputType.TYPE_TEXT_VARIATION_PASSWORD,

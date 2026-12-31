@@ -33,8 +33,8 @@ internal readonly record struct ProtectedSpan(int Start, int Length, ProtectedKi
 /// </summary>
 internal static class ProtectedSpanScanner
 {
-    /// <summary>この位置から始まる保護区間を、優先順 (URL → WindowsPath → Email → Mention → PosixPath → EmojiShortcode) で返す。</summary>
-    public static IReadOnlyList<ProtectedSpan> Scan(string raw)
+    /// <summary>この位置から始まる保護区間を、優先順 (URL → WindowsPath → Email → Mention → PosixPath → EmojiShortcode) で返す。address は、アドレスを打つ欄の原文か。</summary>
+    public static IReadOnlyList<ProtectedSpan> Scan(string raw, bool address = false)
     {
         var spans = new List<ProtectedSpan>();
         if (string.IsNullOrEmpty(raw)) return spans;
@@ -42,7 +42,7 @@ internal static class ProtectedSpanScanner
         var schemeEnd = 0;
         while (index < raw.Length)
         {
-            var span = MatchAt(raw, index, spans.Count > 0 ? spans[^1].End : 0, ref schemeEnd);
+            var span = MatchAt(raw, index, spans.Count > 0 ? spans[^1].End : 0, address, ref schemeEnd);
             if (span is { } found)
             {
                 spans.Add(found);
@@ -60,13 +60,14 @@ internal static class ProtectedSpanScanner
     public static bool CoversWhole(string raw) =>
         Scan(raw) is { Count: 1 } spans && spans[0].Start == 0 && spans[0].End == raw.Length;
 
-    private static ProtectedSpan? MatchAt(string raw, int start, int previousEnd, ref int schemeEnd)
+    private static ProtectedSpan? MatchAt(string raw, int start, int previousEnd, bool address, ref int schemeEnd)
     {
         // 長い構造 (URL / パス / メール) を優先し、メンションは最後に回す。
         if (TryUrl(raw, start, ref schemeEnd) is { } url) return url;
         if (TryWindowsPath(raw, start) is { } windowsPath) return windowsPath;
         // メールのローカル部は @ から左へ探す。先に保護したメンション等の文字を再利用しない。
         if (TryEmail(raw, start) is { } email && email.Start >= previousEnd) return email;
+        if (address && TryDomain(raw, start) is { } domain) return domain;
         return TryMention(raw, start) ?? TryPosixPath(raw, start) ?? TryEmojiShortcode(raw, start) ?? TryLatexCommand(raw, start);
     }
 
@@ -85,6 +86,23 @@ internal static class ProtectedSpanScanner
         while (end < raw.Length && IsUrlChar(raw[end])) end++;
         return new ProtectedSpan(start, end - start, ProtectedKind.Url);
     }
+
+    /// <summary>
+    /// アドレスを打つ欄で、scheme の無い URL (note.com/kana) と、@ を打つ前のローカル部 (yamada.taro)。英数字と、英字で始まる語が . でつながる所から後ろを守る。
+    /// ほかの欄では、文の区切りの . (kyou.ashita) と見分けられないので守らない。
+    /// </summary>
+    private static ProtectedSpan? TryDomain(string raw, int start)
+    {
+        if (!char.IsAsciiLetterOrDigit(raw[start]) || start > 0 && !IsTokenBoundary(raw[start - 1]) && raw[start - 1] != '/') return null;
+        var dot = start;
+        while (dot < raw.Length && IsDomainChar(raw[dot]) && !(raw[dot] == '.' && dot + 1 < raw.Length && char.IsAsciiLetter(raw[dot + 1]))) dot++;
+        if (dot == raw.Length || raw[dot] != '.' || !char.IsAsciiLetterOrDigit(raw[dot - 1])) return null;
+        var end = dot + 1;
+        while (end < raw.Length && IsUrlChar(raw[end])) end++;
+        return new ProtectedSpan(start, end - start, ProtectedKind.Url);
+    }
+
+    private static bool IsDomainChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_';
 
     private static bool IsUrlChar(char c) =>
         char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~' or ':' or '/' or '?' or '#' or '[' or ']'

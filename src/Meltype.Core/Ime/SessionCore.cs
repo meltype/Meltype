@@ -290,6 +290,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         {
             Keymap = env.Keymap,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
+            AddressField = ImeFields.IsAddress(state.Field),
             Selection = state.Field?.Selection,
             Clipboard = () => env.Environment.ClipboardText,
             OtherTipVersion = () => env.Environment.OtherTipVersion,

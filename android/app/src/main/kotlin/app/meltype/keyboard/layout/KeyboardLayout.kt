@@ -4,9 +4,10 @@ package app.meltype.keyboard.layout
 
 /**
  * 入力配列。日本語は ROMAJI QWERTY、英語は QWERTY。
+ * KEYPAD は、数字・電話番号・日付と時刻の欄に出すテンキー。
  */
 enum class LayoutId {
-    ROMAJI, QWERTY, SYMBOLS, SYMBOLS2;
+    ROMAJI, QWERTY, SYMBOLS, SYMBOLS2, KEYPAD;
 
     val isJapanese: Boolean get() = this == ROMAJI
     val isEnglish: Boolean get() = this == QWERTY
@@ -28,8 +29,10 @@ sealed interface KeyAction {
     data object Language : KeyAction
     /** 数字・記号の配列へ。絵文字の画面では、開く前の配列 [to] へ戻る。 */
     data class Switch(val to: LayoutId) : KeyAction
-    /** 数字・記号から直前の配列へ。 */
+    /** 数字・記号のページ、テンキーから文字の配列へ。 */
     data object Back : KeyAction
+    /** 数字・記号のページから、テンキーへ。 */
+    data object Keypad : KeyAction
     /** 絵文字の画面へ。 */
     data object Emoji : KeyAction
 }
@@ -48,7 +51,8 @@ data class Key(
     val rowSpan: Int = 1,
 )
 
-data class KeyboardLayout(val id: LayoutId, val columns: Float, val rows: Int, val keys: List<Key>) {
+/** [addressMark] は [app.meltype.keyboard.input.FieldPolicy.addressMark]。文字の配列だけで使う。 */
+data class KeyboardLayout(val id: LayoutId, val columns: Float, val rows: Int, val keys: List<Key>, val addressMark: String? = null) {
     /** x は 0..columns、y は 0..rows の座標。キーの範囲は左・上を含み、右・下を含まない。 */
     fun keyAt(x: Float, y: Float): Key? = keys.firstOrNull {
         x >= it.col && x < it.col + it.width && y >= it.row && y < it.row + it.rowSpan

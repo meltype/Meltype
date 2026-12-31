@@ -19,13 +19,16 @@ class ScreenCoordinator(private val nav: LayoutNavigator, private val screen: Sc
     }
 
     /** 入力欄に入った。絵文字の画面は閉じて、その欄の最初のページを出す。 */
-    fun fieldStarted(symbols: Boolean) = navigate { nav.start(symbols) }
+    fun fieldStarted(keypad: Boolean) = navigate { nav.start(keypad) }
 
     /** ?123、または絵文字の画面の戻るキー（[target] は開く前の配列）。 */
     fun switchTo(target: LayoutId) = navigate { nav.switchTo(target) }
 
-    /** 数字・記号の配列の戻るキー。 */
+    /** 数字・記号の配列とテンキーの戻るキー。 */
     fun back() = navigate { nav.back() }
+
+    /** 数字・記号の配列のテンキーのキー。 */
+    fun openKeypad() = navigate { nav.openFirstPage() }
 
     /** 絵文字キー。絵文字の画面を出す。出せなかったときは、開いたことにしない。 */
     fun openEmoji(pressedAtMs: Long) {

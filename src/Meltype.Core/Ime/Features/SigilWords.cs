@@ -26,13 +26,13 @@ internal sealed class SigilWords : StatelessMiddleware<Turn>
     /// <summary>
     /// 打ち始めの / を中黒 (・) にするか。先頭か空白の直後の /command・$skill・@ファイル名 は、変換せずにそのままアプリへ渡す (#193) が、
     /// 文章の入力欄の / は、変換ボックスに ・ として入れる。Space で / にすると、続く名前はそのまま渡す。
-    /// コードの中とターミナルの AI の入力行では /command を使うので、打ち始めの / を ・ にしない。
+    /// コードの中とターミナルの AI の入力行では /command を使うので、アドレスを打つ欄では URL の区切りなので、打ち始めの / を ・ にしない。
     /// </summary>
     private static bool SlashAtStart(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, Settings settings)
     {
         var comment = lineKind == LineKind.Comment;
         var passesSlash = state.Code is not { JapaneseLine: true } && lineKind is LineKind.Code or LineKind.Prompt;
-        return !modifier && !CompositionController.IsComposing(state.Composition) && ch is '/' && !passesSlash && !SigilWord.InNameAfter(before, comment, settings.EnglishMentions) && settings.SigilWordsDirect &&
+        return !modifier && !CompositionController.IsComposing(state.Composition) && ch is '/' && !passesSlash && !ImeFields.IsAddress(state.Field) && !SigilWord.InNameAfter(before, comment, settings.EnglishMentions) && settings.SigilWordsDirect &&
             SigilWord.PassesAfter(before, '/', comment, settings.EnglishMentions);
     }
 
