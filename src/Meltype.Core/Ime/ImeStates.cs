@@ -20,14 +20,15 @@ internal static class ImeStates
         // ゲームのチャット欄は、OS の IME が閉じていても日本語で始める (GameChat と同じ)
         open = ImeFields.IsGameChat(field) || open && !game;
         // 最初のキーを打つ前でも、コードの行では IME を開いたまま英数を表示する (#1674)。
-        var japanese = active && open && (field is null || !CodeLines.StartsInCode(field, settings));
+        var code = field is not null && CodeLines.StartsInCode(field, settings);
+        var japanese = active && open && (!code || CodeLines.EndsInJapanese(field?.Before, settings));
         return new()
         {
             HandlesInput = active,
             ImeOpen = open,
             LanguageMode = japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && entered && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus ? ModeIndicatorMs : 0,
-            Capture = Capture(active, !open, japanese, settings, []),
+            Capture = Capture(active, !open, japanese && !code, settings, []),
             Revision = rev,
         };
     }

@@ -28,6 +28,7 @@ internal sealed class CodeLineKeys : StatelessMiddleware<Turn>
 
     /// <summary>
     /// コードの行のキーを、変換せずにアプリに通すか。lineKind はキャレットの位置の種類 (コードの入力欄で入力していないときだけ。ほかは null)。
+    /// コードの行でも、日本語の直後に打った英字は判定する (<see cref="CodeLines.ContinuesJapanese"/>)。
     /// ドキュメントコメントの /// や //! の記号は本文ではないので、日本語の記号 (・ ！) にしない。
     /// 行頭の # の次の !・[ はシバン・属性の記号なので、元のキーをアプリへ渡す (括弧補完もアプリが行う)。
     /// ターミナルの裸の # は既にコードなので例外は不要。コメント本文の # に同じ例外を使うと、本文の記号まで通してしまう。
@@ -36,7 +37,8 @@ internal sealed class CodeLineKeys : StatelessMiddleware<Turn>
     {
         if (lineKind == LineKind.Comment && !modifier && before is { } commentLine && ch is { } mark &&
             CodeText.ContinuesSlashCommentMarker(commentLine, mark)) return true;
-        return state.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code ||
+        var judged = !modifier && ch is { } letter && char.IsAsciiLetter(letter) && CodeLines.ContinuesJapanese(state, before, settings);
+        return state.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code && !judged ||
             lineKind == LineKind.Comment && !CodeLines.CodeTerminal(state) && !modifier && ch is { } hashMark &&
             before is { } hashLine && CodeText.ContinuesHashDirectiveMarker(hashLine, hashMark, settings));
     }
