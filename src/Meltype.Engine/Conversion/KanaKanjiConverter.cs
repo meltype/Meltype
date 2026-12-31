@@ -517,27 +517,6 @@ public sealed partial class KanaKanjiConverter
         return false;
     }
 
-    /// <summary>True when <paramref name="other"/> differs from <paramref name="best"/> inside a user-dictionary or Meltype-dictionary word.</summary>
-    internal static bool DiffersInProtectedWord(List<Node> best, List<Node> other)
-    {
-        int i = 0, j = 0;
-        while (NextPlace(best, i, other, j) is var (a, b))
-        {
-            var mine = best[i..a];
-            var theirs = other[j..b];
-            bool same = mine.Count == theirs.Count;
-            if (same)
-            {
-                for (int k = 0; k < mine.Count; k++)
-                    if (mine[k].Surface != theirs[k].Surface) { same = false; break; }
-            }
-            if (!same && mine.Exists(w => w.Source == WordSource.UserDictionary || (w.Flags & WordFlags.Meltype) != 0))
-                return true;
-            (i, j) = (a, b);
-        }
-        return false;
-    }
-
     /// <summary>Converts the whole reading. <paramref name="written"/> is what a model wrote for the reading or its beginning.</summary>
     internal List<Segment> Convert(string reading, IUserWords? user, int candidateLimit, TextBefore before, WrittenSentence? written = null)
     {
