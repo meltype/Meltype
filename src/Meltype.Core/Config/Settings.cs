@@ -249,6 +249,10 @@ public sealed class Settings
      Description("Meltype キーボードのみ。")]
     public bool LiveConversion { get; set; } = true;
 
+    [Category("変換"), DisplayName("絵文字・顔文字の候補"),
+     Description("OFF でも、ユーザー辞書に登録した絵文字と、→・★ などの記号は候補に出ます。")]
+    public bool EmojiCandidates { get; set; } = true;
+
     [Category("変換"), DisplayName("予測変換の候補"),
      Description("確定した語句をデータフォルダー" + AppPaths.DataDirectoryMark + "の phrases.txt に保存します。")]
     public bool PredictiveCandidates { get; set; } = true;

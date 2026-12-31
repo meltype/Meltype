@@ -64,6 +64,56 @@ public static class ConvertingKeysTests
         Assert.Equal("😄", k.Showing);
     }
     [Fact]
+    public static void EmojiCandidatesOff_KeepsSymbolsAndUserWords()
+    {
+        // #3708: 絵文字・顔文字を候補に出さない設定。記号とユーザー辞書の語は残す
+        static IReadOnlyList<string> Candidates(string typed, bool emoji, ConversionHistory? history = null, UserDictionary? words = null)
+        {
+            // 変換エンジンの一覧に絵文字があっても出さない
+            var k = new Keyboard(history: history, userDictionary: words, moreCandidates: reading => reading switch { "ふく" => ["服", "👔", "👗"], "えがお" => ["笑顔", "☺", "川^▽^)"], _ => [] }) { EmojiCandidates = emoji };
+            k.Type(typed + " ");
+            k.Press(VirtualKeys.Space);
+            return k.Host.View!.Candidates;
+        }
+        static bool IsHidden(string text) => EmojiChars.IsEmoji(text) || text is "(^^)" or "川^▽^)";
+
+        Assert.True(new Settings().EmojiCandidates, "既定で ON");
+        Assert.Contains("👔", Candidates("huku", emoji: true));
+        var clothes = Candidates("huku", emoji: false);
+        Assert.True(clothes.Contains("服") && !clothes.Any(IsHidden), string.Join(" ", clothes));
+        var smile = Candidates("egao", emoji: false);
+        Assert.True(!smile.Any(IsHidden), string.Join(" ", smile));
+        var mark = Candidates("!", emoji: false);
+        Assert.True(!mark.Any(IsHidden), string.Join(" ", mark));
+        var brackets = Candidates("kakko", emoji: false);
+        Assert.True(brackets.Contains("【") && brackets.Contains("】"), "記号は残す: " + string.Join(" ", brackets));
+
+        Assert.Contains("><", Candidates("><", emoji: false));
+
+        var history = new ConversionHistory(null);
+        history.Remember("えがお", "😊");
+        Assert.Equal("😊", Candidates("egao", emoji: true, history)[0]);
+        Assert.True(!Candidates("egao", emoji: false, history).Any(IsHidden), "前に選んだ絵文字も出さない");
+
+        var words = new UserDictionary(null);
+        words.Add("えがお", "😊");
+        Assert.True(Candidates("egao", emoji: false, words: words).Contains("😊"), "ユーザー辞書に登録した絵文字は出す");
+    }
+
+    [Theory]
+    [InlineData("😊", true)]
+    [InlineData("☀️", true)]
+    [InlineData("🙇‍♂️", true)]
+    [InlineData("⭐", true)]
+    [InlineData("☺", true)]
+    [InlineData("★", false)]
+    [InlineData("→", false)]
+    [InlineData("☀", false)]
+    [InlineData("服", false)]
+    [InlineData("👔服", false)]
+    public static void EmojiAreToldFromSymbols(string text, bool emoji) => Assert.Equal(emoji, EmojiChars.IsEmoji(text));
+
+    [Fact]
     public static void ShiftSpace_DuringConversion_GoesBack()
     {
         // #140: 変換中の Shift+Space は前の候補へ (Space と同じに進んでいた)

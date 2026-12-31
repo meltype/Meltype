@@ -12,7 +12,15 @@ namespace Meltype.Conversion;
 internal static class ClauseCandidates
 {
     internal static Clause WithTypedCandidates(CompositionTextState text, ConversionEnv env, Clause clause) =>
-        MoveEmojiLast(env, AddRawCandidates(text, env, AddTranslations(env, AddOldKana(clause))));
+        MoveEmojiLast(env, WithoutHiddenEmoji(env, AddRawCandidates(text, env, AddTranslations(env, AddOldKana(clause)))));
+
+    /// <summary>変換エンジンの答えが絵文字でも、出さない設定なら除く。ほかに候補が無ければそのまま。</summary>
+    private static Clause WithoutHiddenEmoji(ConversionEnv env, Clause clause)
+    {
+        if (env.Settings.EmojiCandidates) return clause;
+        var built = clause.Built.Where(c => !env.HidesEmoji(clause.Reading, c)).ToList();
+        return built.Count == 0 || built.Count == clause.Built.Count ? clause : clause with { Built = built };
+    }
 
     private static Clause AddTranslations(ConversionEnv env, Clause clause)
     {
@@ -121,7 +129,7 @@ internal static class ClauseCandidates
 
     /// <summary>いちばんよく使う絵文字を一覧の最後に置き、変換してすぐ ↑ を押すと選べるようにする (えがお → 😊: issue #133)。</summary>
     private static IEnumerable<string> EmojiBlock(ConversionEnv env, string reading) =>
-        (env.Sources.Candidates?.LookupEmoji(reading) ?? []).Reverse();
+        (env.Sources.Candidates?.LookupEmoji(reading) ?? []).Where(e => !env.HidesEmoji(reading, e)).Reverse();
 
     private static Clause MoveEmojiLast(ConversionEnv env, Clause clause)
     {
@@ -211,7 +219,7 @@ internal static class ClauseCandidates
             : new[] { DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1, clause.Engine is { } answer ? IndexOf(candidates, answer) : -1 }.Max();
         if (anchor < 0) return candidates;
         var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.WaitsForAnswers));
-        return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
+        return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Where(c => !env.HidesEmoji(reading, c)).Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
     }
 
     /// <summary>をとる → を取る・を撮る</summary>
