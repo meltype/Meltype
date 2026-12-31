@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Buffers;
+using Meltype.Conversion;
 using Meltype.Engine.Detection;
 
 namespace Meltype.Detection;
@@ -66,12 +67,7 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
                 AddJapanese(segments, Kana(start, end, loneNs), _text[start..end]);
                 continue;
             }
-            // 記号は、打鍵で 1 つの単位にしたもの (/// → …) ごとに見る
-            for (int at = start, unit; at < end; at = unit)
-            {
-                unit = UnitEnd(at) is var stop and >= 0 && stop <= end ? stop : at + 1;
-                AddLiteral(segments, at, unit, keepsSymbols: !japanese);
-            }
+            for (var at = start; at < end; at++) AddLiteral(segments, at, keepsSymbols: !japanese);
         }
         return segments.Count > 0 ? segments : [new CompositionSegment(false, "", _text)];
     }
@@ -86,9 +82,6 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
 
     private static bool HasLetters(ReadOnlySpan<char> text) => text.IndexOfAny(Letters) >= 0;
 
-    /// <summary>at から始まる単位の終わり。at が単位の境目でなければ -1。</summary>
-    private int UnitEnd(int at) => Array.BinarySearch(units.RawOffsets, at) is var unit and >= 0 && unit + 1 < units.RawOffsets.Length ? units.RawOffsets[unit + 1] : -1;
-
     private static void AddJapanese(List<CompositionSegment> segments, string kana, string raw)
     {
         if (segments is [.., { IsEnglish: false } last]) segments[^1] = last with { Kana = last.Kana + kana, Raw = last.Raw + raw };
@@ -96,20 +89,25 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
     }
 
     /// <summary>数字・記号。英文の中の記号 (Hello!) は半角の英語の区間にする。</summary>
-    private void AddLiteral(List<CompositionSegment> segments, int start, int end, bool keepsSymbols)
+    private void AddLiteral(List<CompositionSegment> segments, int at, bool keepsSymbols)
     {
         var afterEnglish = segments.Count > 0 ? segments[^1].IsEnglish : conditions.AfterEnglish;
-        if (keepsSymbols && afterEnglish && end == start + 1 && IsAsciiSymbol(_text[start]) && KeepsPunctuation(start))
-            segments.Add(new CompositionSegment(true, "", _text[start..end]));
-        else AddJapanese(segments, Kana(start, end, []), _text[start..end]);
+        var raw = _text[at..(at + 1)];
+        if (keepsSymbols && afterEnglish && IsAsciiSymbol(_text[at]) && KeepsHalfWidth(at)) segments.Add(new CompositionSegment(true, "", raw));
+        else AddJapanese(segments, Kana(at, at + 1, []), raw);
     }
 
     /// <summary>英文の中では半角のままにする記号。[ ] は日本語の入力では「」なので含めない (英単語の後ろでも「」: bot「Thinking」)。</summary>
     private static bool IsAsciiSymbol(char c) => c is >= '!' and <= '~' && !char.IsAsciiLetterOrDigit(c) && c is not ('[' or ']');
 
-    /// <summary>英単語のすぐ後ろの , . を半角のままにするか。すぐ後ろに英数字が続く . は、語の中の区切り。</summary>
-    private bool KeepsPunctuation(int at) =>
-        _text[at] is not (',' or '.') || !conditions.PunctuateAfterEnglish || _text[at] == '.' && at + 1 < _text.Length && char.IsAsciiLetterOrDigit(_text[at + 1]);
+    /// <summary>英単語のすぐ後ろの記号を半角のままにするか。すぐ後ろに英数字が続く . は、語の中の区切り。/// は、変換で … にする (<see cref="RepeatedMarks"/>)。</summary>
+    private bool KeepsHalfWidth(int at) => _text[at] switch
+    {
+        ',' => !conditions.PunctuateAfterEnglish,
+        '.' => !conditions.PunctuateAfterEnglish || at + 1 < _text.Length && char.IsAsciiLetterOrDigit(_text[at + 1]),
+        '/' => !_text.AsSpan(at).StartsWith("///"),
+        _ => true,
+    };
 
     /// <summary>
     /// [start, end) の読み。単位の境目どうしなら単位の読み。単位の途中 (commit|suru の つ) で分けたときと、単位と違う n を ん と読むとき

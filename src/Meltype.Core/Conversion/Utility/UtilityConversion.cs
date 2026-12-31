@@ -111,7 +111,6 @@ internal static class UtilityConversions
         // 登録した語は、ほかの変換の候補より前
         new RegisteredReadingConversion(),
         new BracketConversion(),
-        new RepeatedPeriodsConversion(),
         new CalculatorConversion(),
         new TimeRangeConversion(),
         new SlashDateConversion(),
