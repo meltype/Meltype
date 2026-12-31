@@ -457,7 +457,8 @@ public sealed partial class KanaKanjiConverter
 
     /// <summary>
     /// The best sentences for the whole reading, one for each text, each as its bunsetsu (reading and text). The first is what
-    /// <see cref="Convert"/> finds without a model's answer.
+    /// <see cref="Convert"/> finds without a model's answer. They are at most <see cref="BeamWidth"/>, the hypotheses the search keeps
+    /// at the end of the reading.
     /// </summary>
     internal List<List<(string Reading, string Text)>> Sentences(string reading, IUserWords? user, int max, TextBefore before)
     {
