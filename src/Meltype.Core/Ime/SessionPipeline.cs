@@ -28,9 +28,9 @@ internal sealed record SessionKey(ImeKey Key, int Vk)
 }
 
 /// <summary>
-/// 出来事を処理した結果。SwitchedFromJapanese は、入力モードを明示的に切り替えたときの切り替える前の表示するモード (日本語なら true。切り替えていなければ null)。
+/// 出来事を処理した結果。ModeRequested は、入力モードを明示的に選んだか切り替えたか (選んだモードがもう今のモードでも true)。
 /// </summary>
-internal sealed record TurnOutput(SessionResult Result, bool? SwitchedFromJapanese = null)
+internal sealed record TurnOutput(SessionResult Result, bool ModeRequested = false)
 {
     public static implicit operator TurnOutput(SessionResult result) => new(result);
 }

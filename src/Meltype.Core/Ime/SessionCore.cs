@@ -64,7 +64,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// </summary>
     public TurnOutput Switch(bool japanese, bool toggle)
     {
-        var wasJapanese = ShowsJapanese();
         var result = IsComposing ? CommitPending() : Consumed;
         if (japanese)
         {
@@ -76,7 +75,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             var codeLineReset = CodeLines.SetCodeLine(State, false, Before, Settings);
             if (!toggle || !codeLineReset) SetDirect(true);
         }
-        return new(result, SwitchedFromJapanese: wasJapanese);
+        return new(result, ModeRequested: true);
     }
 
     // ==== 出来事の始めと終わり ====
@@ -147,9 +146,8 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         var result = output.Result;
         // キーでアプリの文字が変わったあとの位置は、フロントが次の出来事 (caret) で知らせる
         var japanese = ShowsJapanese();
-        // 入力モードを明示的に切り替えて、表示するモードが変わったか
-        var switched = output.SwitchedFromJapanese is { } wasJapanese && japanese != wasJapanese;
-        var indicate = switched && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
+        // 変換・無変換・英数・かな などモードを選ぶキーは、もうそのモードでも、押せたことと今のモードが分かるように表示する (#1943)
+        var indicate = output.ModeRequested && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
             ImeFields.AnnouncesFocus(e) && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus;
         return new ImeState
         {
