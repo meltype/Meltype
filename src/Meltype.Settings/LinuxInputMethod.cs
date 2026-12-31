@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Net.Sockets;
 using Tmds.DBus.Protocol;
 
 namespace Meltype.SettingsApp;
@@ -50,7 +49,7 @@ internal static class LinuxInputMethod
                 foreach (var name in names)
                     if (NameHasOwner(connection, name)) return module;
         }
-        catch (Exception e) when (e is IOException or SocketException or DBusExceptionBase or ArgumentException or InvalidOperationException)
+        catch (Exception)
         {
             // DBus が使えない環境でも設定アプリは起動させる (IME に接続できないだけで、今までと同じ動作になる)。
         }
