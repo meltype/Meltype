@@ -197,8 +197,6 @@ jobs:
         if: github.event_name == 'pull_request' && steps.diff.outputs.dictionaries == 'true'
         env:
           BASE: ${{ steps.diff.outputs.base }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/dict-report"
           CHANGED_FILES="$(git diff --name-only "$BASE" HEAD)"

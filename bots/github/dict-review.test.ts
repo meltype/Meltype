@@ -5,10 +5,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   buildDictReport,
+  findPrByHead,
   hasConversionCaseTsv,
   hasValidModeratorApproval,
   hiraganaToRomaji,
   isDictOnlyFiles,
+  parseDictReport,
   parseWordEntryLine,
   renderDictReviewComment,
 } from "./dict-review.ts";
@@ -172,8 +174,6 @@ test("buildDictReport: RARE要確認・置き場所提案・TSV ひな形を生�
   ];
 
   const report = buildDictReport({
-    prNumber: 123,
-    headSha: "abc",
     changedFiles: ["dictionaries/words/general.txt"],
     entries,
     baseMeasurements,
@@ -199,6 +199,42 @@ test("buildDictReport: RARE要確認・置き場所提案・TSV ひな形を生�
     md.includes(codeCell("dictionaries/special/zenzai-guesses-wrong.txt")),
   );
   assert.match(md, /kyoupuro\t競プロ/);
+});
+
+const emptyReport = {
+  dictOnly: true,
+  hasTsv: false,
+  beforeAfter: [],
+  rareWarnings: [],
+  placementSuggestions: [],
+  tsvTemplate: [],
+};
+
+test("parseDictReport: 形の違う Artifact は使わない", () => {
+  assert.deepEqual(parseDictReport(JSON.stringify(emptyReport)), emptyReport);
+  assert.throws(() => parseDictReport("{}"));
+  assert.throws(() =>
+    parseDictReport(JSON.stringify({ ...emptyReport, tsvTemplate: [1] })),
+  );
+  // Artifact に PR の番号を書いても受け取らない
+  assert.ok(
+    !(
+      "prNumber" in
+      parseDictReport(JSON.stringify({ ...emptyReport, prNumber: 1 }))
+    ),
+  );
+});
+
+test("findPrByHead: 計測したコミットが今の HEAD の、main 向けの PR だけを選ぶ", () => {
+  const pr = (number: number, sha: string, ref = "main") => ({
+    number,
+    head: { sha },
+    base: { ref },
+  });
+  assert.equal(findPrByHead([pr(1, "a"), pr(2, "b")], "b"), 2);
+  assert.equal(findPrByHead([pr(1, "a")], "old"), null);
+  assert.equal(findPrByHead([pr(1, "a", "other"), pr(2, "a")], "a"), 2);
+  assert.equal(findPrByHead([pr(1, "a"), pr(2, "a")], "a"), null);
 });
 
 test("hasValidModeratorApproval: 最新 SHA へのモデレーターまたはメンテナー承認を検証する", () => {

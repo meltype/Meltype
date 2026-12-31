@@ -114,8 +114,6 @@ export interface PlacementSuggestion {
 }
 
 export interface DictReport {
-  prNumber: number | null;
-  headSha: string | null;
   dictOnly: boolean;
   hasTsv: boolean;
   beforeAfter: BeforeAfterRow[];
@@ -123,6 +121,46 @@ export interface DictReport {
   placementSuggestions: PlacementSuggestion[];
   tsvTemplate: string[];
 }
+
+// 報告する側が受け取る Artifact は、PR のコードが動く core.yml が作る。形を確かめてから使い、対象の PR を決めるのには使わない。
+const DictReportSchema: v.GenericSchema<unknown, DictReport> = v.object({
+  dictOnly: v.boolean(),
+  hasTsv: v.boolean(),
+  beforeAfter: v.array(
+    v.object({
+      file: v.string(),
+      surface: v.string(),
+      reading: v.string(),
+      baseEngine: v.string(),
+      prEngine: v.string(),
+      prZenzai: v.string(),
+    }),
+  ),
+  rareWarnings: v.array(
+    v.object({
+      file: v.string(),
+      surface: v.string(),
+      kind: v.picklist(["reading", "spelling"]),
+      input: v.string(),
+      baseOutput: v.string(),
+      reason: v.string(),
+    }),
+  ),
+  placementSuggestions: v.array(
+    v.object({
+      file: v.string(),
+      surface: v.string(),
+      reading: v.string(),
+      baseEngine: v.string(),
+      baseZenzai: v.string(),
+      target: v.string(),
+    }),
+  ),
+  tsvTemplate: v.array(v.string()),
+});
+
+export const parseDictReport = (json: string): DictReport =>
+  v.parse(DictReportSchema, JSON.parse(json));
 
 // ---- 純粋関数: 辞書判定・パース・診断・整形 ----
 
@@ -358,8 +396,6 @@ export function hiraganaToRomaji(kana: string): string {
 
 /** ベース側・PR 側の計測結果から診断レポートを生成する。 */
 export function buildDictReport(params: {
-  prNumber: number | null;
-  headSha: string | null;
   changedFiles: readonly string[];
   entries: readonly DictEntryInput[];
   baseMeasurements: readonly EntryMeasurement[];
@@ -467,8 +503,6 @@ export function buildDictReport(params: {
 
   const hasTsv = hasConversionCaseTsv(params.changedFiles);
   return {
-    prNumber: params.prNumber,
-    headSha: params.headSha,
     dictOnly: isDictOnlyFiles(params.changedFiles),
     hasTsv,
     beforeAfter,
@@ -541,6 +575,24 @@ export function renderDictReviewComment(report: DictReport): string {
   }
 
   return lines.join("\n").trimEnd();
+}
+
+/**
+ * 計測したコミット headSha が今の HEAD の、main 向けの PR の番号。無い (計測の後に push された) か、1 つに決まらなければ null。
+ * fork の PR では workflow_run.pull_requests が空なので、HEAD だけで探す。
+ */
+export function findPrByHead(
+  openPrs: readonly {
+    number: number;
+    head: { sha: string };
+    base: { ref: string };
+  }[],
+  headSha: string,
+): number | null {
+  const found = openPrs.filter(
+    (p) => p.head.sha === headSha && p.base.ref === "main",
+  );
+  return found.length === 1 ? found[0]!.number : null;
 }
 
 /** Phase 2 自動マージキュー投入の承認判定（純粋関数）。 */
@@ -804,33 +856,25 @@ async function processEvent(reportPath?: string) {
       event: string;
       conclusion: string | null;
       head_sha: string;
-      pull_requests: { number: number }[];
     };
   };
 
   let report: DictReport | null = null;
   if (reportPath && fs.existsSync(reportPath)) {
-    report = JSON.parse(fs.readFileSync(reportPath, "utf8")) as DictReport;
+    report = parseDictReport(fs.readFileSync(reportPath, "utf8"));
   }
 
-  let prNumber =
-    event.pull_request?.number ??
-    report?.prNumber ??
-    event.workflow_run?.pull_requests?.[0]?.number ??
-    null;
-
-  // fork PR では workflow_run.pull_requests が空になることがあるため、head_sha から開いている PR を引く
-  if (!prNumber && event.workflow_run?.head_sha) {
+  let prNumber = event.pull_request?.number ?? null;
+  if (!prNumber && event.workflow_run) {
     const openPrs = await paged(
       "/pulls?state=open",
       v.object({
         number: v.number(),
         head: v.object({ sha: v.string() }),
+        base: v.object({ ref: v.string() }),
       }),
     );
-    prNumber =
-      openPrs.find((p) => p.head.sha === event.workflow_run!.head_sha)
-        ?.number ?? null;
+    prNumber = findPrByHead(openPrs, event.workflow_run.head_sha);
   }
 
   if (!prNumber) {
@@ -1039,13 +1083,7 @@ if (isMain()) {
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean);
-    const prNumber = process.env.PR_NUMBER
-      ? Number(process.env.PR_NUMBER)
-      : null;
-    const headSha = process.env.PR_HEAD_SHA || null;
     const report = buildDictReport({
-      prNumber,
-      headSha,
       changedFiles,
       entries,
       baseMeasurements: baseData,
