@@ -65,6 +65,9 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     private int? SurfaceCost(string word) => Detector.Engine.Converter.Dictionary.MinSurfaceCost(word);
 
     /// <inheritdoc/>
+    public override bool IsTypedRight(string raw) => Sources.History?.Get(raw) == raw;
+
+    /// <inheritdoc/>
     protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
 }
 

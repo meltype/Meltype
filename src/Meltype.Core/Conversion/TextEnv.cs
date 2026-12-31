@@ -30,6 +30,9 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
     /// <summary>小文字の語 word を固有名詞の一覧の表記にする (一覧に無ければ null)。学習を持つ <see cref="ConversionEnv"/> は、ユーザーが小文字で確定した語を null にする。</summary>
     protected virtual string? ProperNounCanonical(string word) => Detector.ProperNouns.Canonical(word);
 
+    /// <summary>打った文字 raw は、打ち間違いに見えても打ったとおりか。学習を持つ <see cref="ConversionEnv"/> は、ユーザーが直さない方を選んだ打ち方を true にする。</summary>
+    public virtual bool IsTypedRight(string raw) => false;
+
     /// <summary>
     /// <see cref="Conversion.TypedEnglish"/> に渡す文脈。引用符・コードの中かは、入力欄の種類によらず、キャレットの前の確定済みの文字と打った文字だけで決める
     /// (チャット・Markdown に書くコードも同じ)。決まりはコードの入力欄の文字列の判定と共通。

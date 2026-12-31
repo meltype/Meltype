@@ -76,6 +76,9 @@ internal static class CompositionCommit
         // 案が 1 つだけで文全体の文節にならなかったときと、同じ候補を選んで学習が変わらないようにするため
         if (scene is CompositionScene.Converting converting)
         {
+            // 直さなかった方を選んだら、同じ打ち方は次から直さない
+            if (converting.Conversion.ChosenClauses is [{ Clause: Clause.Whole { AsTyped: { } asTyped } } sentence] && sentence.Text == asTyped && CompositionLifecycle.Learning(input, env))
+                env.Output.Learned.Add(new LearningEffect.TypedRight(input.Text.TypedRaw));
             conversion = ConversionStart.SplitWholeSentence(converting.Conversion);
             scene = CompositionLifecycle.Update(state, converting, conversion);
         }

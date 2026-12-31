@@ -32,6 +32,7 @@ internal sealed class CompositionDetector
         Words = new WordJudge(parts.Romaji, parts.English, parts.Proper, userJapaneseWords);
         Lattice = new ReadingLattice(Words, weights) { LatticeTrace = latticeTrace };
         Engine = new LanguageEngine(parts.Lexicon, parts.Keys);
+        Typos = new TypoCorrector(Engine.Detector);
     }
 
     /// <summary>語の判定。</summary>
@@ -42,6 +43,8 @@ internal sealed class CompositionDetector
 
     /// <summary>日英の区切りとかな漢字変換のエンジン。</summary>
     internal LanguageEngine Engine { get; }
+
+    private TypoCorrector Typos { get; }
 
     public static CompositionDetector CreateDefault(string? userDictionaryDirectory = null, Config.RomajiTable romajiTable = Config.RomajiTable.Standard) =>
         CreateDefault(userDictionaryDirectory, LinkWeights.Default, romajiTable);
@@ -119,6 +122,14 @@ internal sealed class CompositionDetector
     internal IReadOnlyList<int> LoneNs(string raw, SegmentConditions conditions, bool allJapanese) =>
         raw.Contains('n', StringComparison.OrdinalIgnoreCase)
             ? [.. Read(raw, conditions, allJapanese: allJapanese).Words.Where(w => w.Kind == SpanKind.Japanese).SelectMany(w => w.LoneNs)] : [];
+
+    /// <summary>打った文字 raw の打ち間違い。英語だけになる直しはしない (名前・コマンドは、辞書に無い綴りでも打ったとおり)。</summary>
+    internal TypoFix? FindTypo(string raw, SegmentConditions conditions)
+    {
+        if (raw.Length == 0 || IsOpaqueToken(raw, conditions.EnglishMentions)) return null;
+        if (Typos.Find(raw, Read(raw, conditions), conditions.Learned) is not { } fix) return null;
+        return Read(raw[..fix.Start] + fix.Right + raw[fix.End..], conditions).Words.Any(w => w.Kind == SpanKind.Japanese) ? fix : null;
+    }
 
     /// <summary>読んだ結果を決めるもの。</summary>
     private sealed record ReadKey(string Raw, SegmentConditions Conditions, int LearnedVersion, int UserWordsVersion, Lean Lean, bool AllJapanese);

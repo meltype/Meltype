@@ -17,14 +17,17 @@ internal static class TextReadings
 {
     // 最近読んだ打ったものの並びだけ持つ。取りこぼしても読み直すだけで結果は同じ。
     // ConditionalWeakTable は値ごとに GC の dependent handle を作り、1 キーごとに値を作るので GC の停止が倍近くになった
-    private const int RecentCount = 8;
+    private const int RecentCount = 12;
+
+    /// <summary>1 つの入力で直す打ち間違いの数。</summary>
+    private const int MaxTypos = 3;
 
     // テストは並列に読むので、スレッドごとに持つ
     private static readonly ThreadLocal<Recent<ImmutableList<TypedKey>, KeysReading>> Caches = new(() => new(RecentCount, KeysComparer.Instance));
 
     /// <summary>
     /// 打ったものの並び (Keys) ごとの読んだ結果。表示の形だけが違う打ったものも、同じ並びの読みと区間分けを使う。
-    /// Replayed は、打ったものを読んで英数字の間の - を決める前。Typed は決めた後。Reads は、表示の形・提案の受け入れごとの、仕上げた読み (<see cref="KeyReader.Finish"/>)。
+    /// Replayed は、打ったものを読んで英数字の間の - を決める前。Typed は決めた後。Reads は、表示の形・提案の受け入れ・打ち間違いを直すかごとの、仕上げた読み (<see cref="TypoFixes"/>・<see cref="KeyReader.Finish"/>)。
     /// Segments は、その並びを読んだ単位の区間分け (<see cref="TextSegments"/>)。
     /// </summary>
     public sealed class KeysReading(ReadingKey key, CompositionTextState template, TextReading replayed, TextReading typed)
@@ -33,20 +36,32 @@ internal static class TextReadings
         public CompositionTextState Template { get; } = template;
         public TextReading Replayed { get; } = replayed;
         public TextReading Typed { get; } = typed;
-        public Recent<(DisplayMode Mode, bool SuggestionAccepted), TextReading> Reads { get; } = new(2, EqualityComparer<(DisplayMode, bool)>.Default);
+        public Recent<(DisplayMode Mode, bool SuggestionAccepted, bool FixTypos), TextReading> Reads { get; } = new(3, EqualityComparer<(DisplayMode, bool, bool)>.Default);
         // 打ったものを読んだだけの単位・仕上げた単位・確定・変換に進んだ範囲を含む単位で、区切り方が 3 つ以上になることがある
         public Recent<string, SegmentsReading> Segments { get; } = new(4, StringComparer.Ordinal);
     }
 
     /// <summary>カーソルの無い打ったもの state を、読んだだけの読みと仕上げた読みにしたもの。</summary>
-    public static (TextReading Typed, TextReading Read, KeysReading Keys) Read(CompositionTextState state, TextEnv env)
+    public static (TextReading Typed, TextReading Read, KeysReading Keys) Read(CompositionTextState state, TextEnv env) => Read(state, env, fixTypos: !state.TyposKept && !env.IsTypedRight(state.TypedRaw));
+
+    private static (TextReading Typed, TextReading Read, KeysReading Keys) Read(CompositionTextState state, TextEnv env, bool fixTypos)
     {
         var keys = KeysReadingOf(state, env, ReadingKeyOf(env));
-        var mode = (state.Mode, state.SuggestionAccepted);
+        var mode = (state.Mode, state.SuggestionAccepted, fixTypos);
         if (!keys.Reads.TryGetValue(mode, out var read))
         {
-            read = keys.Typed.Clone(state);
-            KeyReader.Finish(read, env);
+            var typos = 0;
+            var meant = state;
+            for (var typed = keys.Typed; fixTypos && TypoFixes.FixOne(meant, typed, env) is { } next && ++typos <= MaxTypos; typed = KeysReadingOf(meant, env, keys.Key).Typed) meant = next;
+            if (typos > 0)
+            {
+                read = Read(meant, env, fixTypos: false).Read;
+            }
+            else
+            {
+                read = keys.Typed.Clone(state);
+                KeyReader.Finish(read, env);
+            }
             keys.Reads.Set(mode, read);
         }
         return (keys.Typed, read, keys);
@@ -95,7 +110,7 @@ internal static class TextReadings
     /// <summary>打ったものを読んだ単位が同じになる値か (入力の始めに決まる flag が同じ)。</summary>
     private static bool SameInput(CompositionTextState a, CompositionTextState b) =>
         (a.Options.SlashAtStart, a.Options.Symbols, a.SuggestionAccepted) == (b.Options.SlashAtStart, b.Options.Symbols, b.SuggestionAccepted) &&
-        a.Settled == b.Settled;
+        a.Settled == b.Settled && (a.Settled is null || a.TyposKept == b.TyposKept);
 
     /// <summary>打ったものの並びを値で比べる。同じ参照なら並びを見ない。</summary>
     private sealed class KeysComparer : IEqualityComparer<ImmutableList<TypedKey>>

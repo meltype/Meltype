@@ -134,6 +134,9 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         }
     }
 
+    /// <summary>打ち間違いとして直した打ち方 raw が、打ち間違いでなかった (<see cref="ConversionEnv.IsTypedRight"/>)。</summary>
+    public void LearnTypedRight(string raw) => services.History?.Remember(raw, raw);
+
     /// <summary>漢字を含む日本語の語句を確定したら、予測変換のために読みと一緒に覚える (英字だけ・かなのままは覚えない)。</summary>
     public void RememberPhrase(string reading, string text)
     {
@@ -176,6 +179,12 @@ internal abstract record LearningEffect
     public sealed record Language(TypedText Text, IReadOnlyList<CompositionSegment> Automatic) : LearningEffect
     {
         public override void Apply(CompositionLearning learning) => learning.LearnLanguage(Text, Automatic);
+    }
+
+    /// <summary>打ち間違いとして直したものから、打ったままの方を選んだ (<see cref="CompositionLearning.LearnTypedRight"/>)。</summary>
+    public sealed record TypedRight(string Raw) : LearningEffect
+    {
+        public override void Apply(CompositionLearning learning) => learning.LearnTypedRight(Raw);
     }
 
     /// <summary>予測変換のための語句 (<see cref="CompositionLearning.RememberPhrase"/>)。</summary>
