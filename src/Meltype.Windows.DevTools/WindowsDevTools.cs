@@ -4,7 +4,7 @@
 namespace Meltype.DevTools;
 
 /// <summary>
-/// Windows 版の調査・パッケージ作成の CLI。OS に依存しない調査 (--repro・--explain・--eval など) は Meltype.Core.DevTools。
+/// Windows 版の調査・パッケージ作成の CLI。OS に依存しない調査 (--repro・--eval など) は Meltype.Core.DevTools。
 /// </summary>
 internal static class WindowsDevTools
 {
@@ -38,8 +38,7 @@ internal static class WindowsDevTools
             // dotnet run --project src/Meltype.Windows.DevTools -- --type "ke-kiwotabeta "
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
             // Zenzai は使わない
-            using var mozc = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
-            var converter = new Conversion.Engines.HybridConverter(mozc);
+            var converter = new Conversion.Engines.EngineConverter(Detection.CompositionDetector.CreateDefault().Engine);
             var translations = Dictionary.TranslationDictionary.Load();
             foreach (var text in args.Skip(1))
             {
@@ -67,7 +66,7 @@ internal static class WindowsDevTools
         if (args.FirstOrDefault() == "--winmd") { WinMdProbe.Run(args[1], args.Skip(2)); return 0; }
         if (args.FirstOrDefault() == "--gen-emoji") { EmojiGenerator.Run(args[1], args[2], args[3]); return 0; }
         if (args.FirstOrDefault() == "--tip-server") return TipHarness.Server(int.TryParse(args.ElementAtOrDefault(1), out var seconds) ? seconds : 600);
-        if (args.FirstOrDefault() == "--focus-e2e") return FocusEndToEnd.Run();
+        if (args.FirstOrDefault() == "--focus-e2e") return FocusEndToEnd.Run(args.ElementAtOrDefault(1) == "--pending-only");
         if (args.FirstOrDefault() == "--tip-e2e")
         {
             TipEndToEnd.ShotDirectory = args.ElementAtOrDefault(1);

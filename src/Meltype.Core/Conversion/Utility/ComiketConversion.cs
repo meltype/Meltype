@@ -8,23 +8,21 @@ namespace Meltype.Conversion.Utility;
 
 /// <summary>
 /// 「こみけ」に、開催中か次のコミックマーケットの回・初日までの日数・会期を出す。
-/// 会期はリリースのときに tools/make-comiket.ts で dictionaries/special/comiket.txt に書いて同梱する。使うときにネットにはつながない。
+/// 会期はリリースのときに tools/make-comiket.ts で dictionaries/special/comiket.generated.txt に書いて同梱する。使うときにネットにはつながない。
 /// </summary>
 internal sealed class ComiketConversion : IUtilityConversion
 {
     internal sealed record Comiket(int Number, DateOnly Start, DateOnly End);
 
-    private static readonly Lazy<ImmutableArray<Comiket>> Bundled = new(() => Parse(Libraries.Lexicon.DictionarySource.ReadEmbedded("comiket.txt")));
+    private static readonly Lazy<ImmutableArray<Comiket>> Bundled = new(() => Parse(Libraries.Lexicon.DictionarySource.ReadEmbedded("comiket.generated.txt")));
 
-    /// <summary>comiket.txt (「回&lt;Tab&gt;初日&lt;Tab&gt;最終日」の行。開催順) を読む。</summary>
+    /// <summary>comiket.generated.txt (「回&lt;Tab&gt;初日&lt;Tab&gt;最終日」の行。開催順) を読む。</summary>
     internal static ImmutableArray<Comiket> Parse(string text) =>
     [
-        .. text.Split('\n')
-            .Select(line => line.Trim())
-            .Where(line => line.Length > 0 && line[0] != '#')
+        .. Libraries.Lexicon.DictionarySource.DataLines(text)
             .Select(line => line.Split('\t') is [var number, var start, var end]
                 ? new Comiket(int.Parse(number, CultureInfo.InvariantCulture), Day(start), Day(end))
-                : throw new FormatException($"comiket.txt の行の形式が違います: {line}")),
+                : throw new FormatException($"comiket.generated.txt の行の形式が違います: {line}")),
     ];
 
     private static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);

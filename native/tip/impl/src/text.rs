@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-//! TSF の文字列 (UTF-16)。本体の文字数 (removeBefore の長さ・caretBack) も UTF-16 の単位なので、応答の文字列は読んだ時点で UTF-16 にする。
+//! TSF の文字列 (UTF-16)。本体の文字数 (caretBack) も UTF-16 の単位なので、応答の文字列は読んだ時点で UTF-16 にする。
 
 use serde::{Deserialize, Deserializer};
 
@@ -21,7 +21,7 @@ impl Wide {
         &self.0
     }
 
-    /// JSON に載せる文字列。対になっていないサロゲートは U+FFFD にする (本体の照合に失敗して、確定し直さないだけ)
+    /// JSON に載せる文字列。対になっていないサロゲートは U+FFFD にする
     pub fn to_string_lossy(&self) -> String {
         String::from_utf16_lossy(&self.0)
     }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// git が追跡しているソースファイルの、ライセンス・著作権の表記を確かめる (.github/workflows/lint.yml の license-header で使う)。
+// git が追跡しているソースファイルの、ライセンス・著作権の表記を確かめる (.github/workflows/core.yml の「ライセンス表記」で使う)。
 //   node tools/check-license-headers.ts
 //   ファイルの先頭の 2 行が、そのファイルのコメントで書いた次の 2 行か
 //     SPDX-License-Identifier: GPL-3.0-or-later

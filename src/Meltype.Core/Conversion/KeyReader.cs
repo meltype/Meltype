@@ -27,7 +27,6 @@ internal sealed class TextReading(CompositionTextState state)
     public int KeptUnits { get; set; }
 
     public DisplayMode Mode => State.Mode;
-    public bool KanaInput => State.Options.KanaInput;
     public bool SlashAtStart => State.Options.SlashAtStart;
 
     public TextReading Clone(CompositionTextState state)
@@ -42,6 +41,7 @@ internal sealed class TextReading(CompositionTextState state)
 /// <summary>
 /// 打ったもの (<see cref="TypedKey"/>) を 1 要素ずつ読みに足す処理と、確定・変換に使う読みの仕上げ (数字の後ろの単位・笑いの w)。
 /// 作っている途中の読み (<see cref="TextReading"/>) を書き換えるだけで、キャッシュは持たない。
+/// キーの位置による配列 (SKY 配列・かなの配列) は <see cref="Input.KeyLayer"/> が受け持つ。
 /// </summary>
 internal static class KeyReader
 {
@@ -54,21 +54,8 @@ internal static class KeyReader
         return reading;
     }
 
-    /// <summary>
-    /// かな入力の 1 キー。raw はそのキーの英字 (英単語の判定と、英語として見せるときに使う)。
-    /// 濁点・半濁点は直前のかなに付ける (か + ゛ → が)。
-    /// </summary>
-    public static void ReadKana(TextReading state, char raw, char kana)
-    {
-        if (kana is '゛' or '゜' && state.Units.Count > 0 && state.Units[^1].Kana.Length == 1 &&
-            KanaChars.Combine(state.Units[^1].Kana[0], kana) is { } combined)
-        {
-            var last = state.Units[^1];
-            state.Units[^1] = new CompositionUnit(combined.ToString(), last.Raw + raw);
-            return;
-        }
-        state.Units.Add(new CompositionUnit(kana.ToString(), raw.ToString()));
-    }
+    /// <summary>キー以外から入った読みの 1 文字。</summary>
+    public static void ReadReading(TextReading state, char kana) => state.Units.Add(new CompositionUnit(kana.ToString(), kana.ToString()));
 
     public static void ReadKept(TextReading state, TextEnv env, char raw, string kana)
     {
@@ -102,6 +89,24 @@ internal static class KeyReader
         state.Units.RemoveRange(state.Units.Count - 2, 2);
         state.Units.Add(new CompositionUnit("…", "///"));
         return true;
+    }
+
+    /// <summary>
+    /// 続けて打った / の三点リーダー (<see cref="ReadEllipsis"/> の … ……) を、/ を 1 つずつ読んだ中点 (・) に戻した text。打った / の数だけ中点にする (//// → ・・・・)。
+    /// 中点を並べたい文のために変換の候補に出す。raw の / の並びと text の … の並びの数が合わなければ、どれを戻すか決まらないので null。
+    /// </summary>
+    public static string? SlashesAsDots(string text, string raw)
+    {
+        // ReadEllipsis と同じく、: の後ろの / (file:///) は … にしていない
+        var slashes = System.Text.RegularExpressions.Regex.Matches(raw, "(?<!:)/{3,}");
+        var ellipses = System.Text.RegularExpressions.Regex.Matches(text, "…+");
+        if (slashes.Count == 0 || slashes.Count != ellipses.Count) return null;
+        var dots = new StringBuilder(text);
+        for (var i = ellipses.Count - 1; i >= 0; i--)
+        {
+            dots.Remove(ellipses[i].Index, ellipses[i].Length).Insert(ellipses[i].Index, new string('・', slashes[i].Length));
+        }
+        return dots.ToString();
     }
 
     private static void ReadAsciiLetter(TextReading state, TextEnv env, char c)
@@ -142,7 +147,7 @@ internal static class KeyReader
 
     private static void ReadSymbolOrDigit(TextReading state, TextEnv env, char c)
     {
-        if (!state.KanaInput && c is ';' or ':' && env.Detector.Romaji.CustomSymbol(c.ToString()) is { } mapped)
+        if (c is ';' or ':' && env.Detector.Romaji.CustomSymbol(c.ToString()) is { } mapped)
         {
             ReadKept(state, env, c, mapped);
             return;
@@ -194,9 +199,9 @@ internal static class KeyReader
         for (var i = 0; i < state.Units.Count; i++)
         {
             if (state.Units[i] is not { Raw: "-", Kana: "ー" or "-" } hyphen) continue;
-            // すぐ後ろに打ったのが英数字 (かな入力のかなのキーは除く)
+            // すぐ後ろに打ったのが英数字
             var next = i + 1 < state.Units.Count
-                ? state.Units[i + 1] is { Raw: [var c, ..] } unit && (!state.KanaInput || unit.Kana == unit.Raw) ? c : (char?)null
+                ? state.Units[i + 1] is { Raw: [var c, ..] } ? c : (char?)null
                 : state.Pending.Length > 0 ? state.Pending[0] : null;
             var joins = i > 0 && state.Units[i - 1].Raw is [.., var before] && char.IsAsciiLetterOrDigit(before) &&
                 next is { } after && char.IsAsciiLetterOrDigit(after) && TypedMarks.JoinsName(state.Units, i, env);
@@ -210,13 +215,47 @@ internal static class KeyReader
 
     /// <summary>
     /// 打ったものを読んだだけの単位に、確定・変換に使う読みの仕上げをかける: 数字の後ろの単位を英字のままにし (5min を 5みん にしない)、
-    /// 音として確定した入力途中の子音を単位に移し、英字の並びの最後の w の連続 (笑い) を w のまま残す。打ったものは書き換えない。
+    /// 音として確定した入力途中の子音を単位に移し、英字の並びの最後の w の連続 (笑い) を w のまま残し、n 1 つで打った ん を分ける。打ったものは書き換えない。
     /// </summary>
     public static void Finish(TextReading state, TextEnv env)
     {
         SplitUnitAfterNumber(state, env, final: true);
         Normalize(state, env, final: false);
         KeepLaughter(state, env);
+        SplitLoneNs(state, env);
+    }
+
+    /// <summary>
+    /// ん を n 1 つで打って、後ろのかなと合わせて読まれた所を分ける: ん(nn)|お(o) → ん(n)|の(no) (nihonno: 日本の)、にゅ(nyu) → ん(n)|ゆ(yu) (kinyuu: 金融)。
+    /// 分けるかは綴りだけでは決まらない (kinen は きねん、kinnen は きんえん・きんねん) ので、語の並びから決める (<see cref="CompositionDetector.LoneNs"/>)。
+    /// </summary>
+    private static void SplitLoneNs(TextReading state, TextEnv env)
+    {
+        // SKY 配列は ん のキーがあるので、打ったとおりに読む (うんあ を うんな にしない)
+        if (env.Settings.InputLayout == Input.InputLayout.Sky) return;
+        var typed = TypedText.Of(state, env);
+        var loneNs = env.Detector.LoneNs(typed.Raw, typed.Conditions(), allJapanese: state.Mode != DisplayMode.Auto);
+        if (loneNs.Count == 0) return;
+        // 後ろの単位から見る (分けると後ろの番号がずれるので)
+        var at = state.Units.Sum(u => u.Raw.Length);
+        for (var i = state.Units.Count - 1; i >= Math.Max(state.SettledUnits, state.KeptUnits); i--)
+        {
+            at -= state.Units[i].Raw.Length;
+            if (!loneNs.Contains(at) || state.Units[i].Raw is not [_, _, ..] raw) continue;
+            // nn の 2 つ目の n は、次の単位の頭になる
+            var joined = raw.Length == 2 && i + 1 < state.Units.Count ? 2 : 1;
+            var rest = raw[1..] + (joined == 2 ? state.Units[i + 1].Raw : "");
+            if (env.Detector.Romaji.AnalyzeFragment(rest.ToLowerInvariant()) is not { IsValid: true, Partial: "" } read) continue;
+            state.Units.RemoveRange(i, joined);
+            state.Units.Insert(i, new CompositionUnit("ん", raw[..1]));
+            var position = 0;
+            foreach (var token in read.Tokens)
+            {
+                state.Units.Insert(++i, new CompositionUnit(token.Kana, rest.Substring(position, token.Romaji.Length)));
+                position += token.Romaji.Length;
+            }
+            i -= read.Tokens.Count;
+        }
     }
 
     /// <summary>
@@ -225,7 +264,7 @@ internal static class KeyReader
     /// </summary>
     private static void KeepLaughter(TextReading state, TextEnv env)
     {
-        if (state.KanaInput || state.Mode != DisplayMode.Auto) return;
+        if (state.Mode != DisplayMode.Auto) return;
         // 後ろの英字の並びから順に見る (前を入れ替えると後ろの位置がずれるので)
         var end = state.Units.Count;
         var withPending = state.Pending.Length > 0;
@@ -256,7 +295,7 @@ internal static class KeyReader
         // 1 つだけの w は、日本語のかなの後ろ (きた + w) のときだけ笑いとみなす
         if (count == 1 && !(start > 0 && state.Units[start - 1].Kana is [var kana, ..] && kana is >= 'ぁ' and <= 'ヺ')) return end;
         // 前から続く英単語の終わり (aww・new・show) なら笑いではない。英単語とみなすのは、英字の並びの頭から始まる語か、同梱の辞書の語だけ
-        // (english-words.txt の短い語が音の途中から見つかる kiyagat|taw の taw で、笑いの w を英字にしていた)
+        // (english-words.generated.txt の短い語が音の途中から見つかる kiyagat|taw の taw で、笑いの w を英字にしていた)
         var letters = string.Concat(state.Units.Skip(start).Take(end - start).Select(u => u.Raw)) + pending;
         var laugh = letters;
         for (var i = start - 1; i >= 0 && IsLetters(state.Units[i]); i--)

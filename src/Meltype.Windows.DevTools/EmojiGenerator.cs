@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 
@@ -8,10 +9,10 @@ namespace Meltype.DevTools;
 
 /// <summary>
 /// Unicode CLDR の絵文字の日本語の名前・キーワード (common/annotations/ja.xml, annotationsDerived/ja.xml) から、
-/// 絵文字の辞書 dictionaries/special/emoji-cldr.txt を作る道具。読みは Mozc の逆変換で求める (<see cref="MozcServerPath"/>)。
+/// 絵文字の辞書 dictionaries/special/emoji-cldr.generated.txt を作る道具。読みは同梱の辞書の逆変換で求める。
 ///
 ///   dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji ja.xml ja-derived.xml emoji-cldr.tsv
-///   node tools/to-word-dictionary.ts &lt; emoji-cldr.tsv &gt; dictionaries/special/emoji-cldr.txt
+///   node tools/to-word-dictionary.ts &lt; emoji-cldr.tsv &gt; dictionaries/special/emoji-cldr.generated.txt
 /// 出力は「読み&lt;Tab&gt;絵文字&lt;Tab&gt;CLASS」の行で、tools/to-word-dictionary.ts で語の辞書にする。
 /// </summary>
 internal static class EmojiGenerator
@@ -21,7 +22,7 @@ internal static class EmojiGenerator
 
     public static void Run(string annotations, string derived, string output)
     {
-        using var converter = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+        var converter = new Conversion.Engines.EngineConverter(Detection.CompositionDetector.CreateDefault().Engine);
         var readingCache = new Dictionary<string, string?>();
         string? ReadingOf(string term)
         {
@@ -75,7 +76,10 @@ internal static class EmojiGenerator
         builder.AppendLine("# 読みは Mozc の逆変換で求めた。作り直し: dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji … の後に node tools/to-word-dictionary.ts");
         foreach (var (reading, list) in entries.OrderBy(e => e.Key, StringComparer.Ordinal))
         {
-            foreach (var emoji in list.Take(MaxPerReading)) builder.Append(reading).Append('\t').Append(emoji).Append("\tSYMBOL\n");
+            // 上限で括弧の片側だけが残らないようにする (「かっこ」の 【 と 】、#1591)。
+            foreach (var emoji in list.Where((e, i) => i < MaxPerReading ||
+                char.GetUnicodeCategory(e, 0) is UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation))
+                builder.Append(reading).Append('\t').Append(emoji).Append("\tSYMBOL\n");
         }
         File.WriteAllText(output, builder.ToString(), new UTF8Encoding(false));
         Console.WriteLine($"絵文字 {count} 個、読み {entries.Count} 個を {output} に書きました。");

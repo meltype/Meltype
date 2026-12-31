@@ -70,6 +70,25 @@ public static class UserDictionaryFileTests
     }
 
     [Fact]
+    public static void Import_Userdict_KeepsCategory()
+    {
+        // 別の PC の userdict.txt を取り込んでも、語ごとの分類が残る
+        using var directory = new TempDirectory();
+        var source = new UserDictionary(directory.File("source.txt"), builtIn: false);
+        source.Add("ほしの", "星野", "配信者");
+        source.Add("きごうとう", "記号等", "記号");
+        source.Add("ゆきしろ", "雪代");
+        var result = UserDictionaryFile.Parse(File.ReadAllBytes(directory.File("source.txt")));
+        Assert.Equal(new UserWord("ほしの", "星野", UserWord.Noun, "配信者"), result.Words[0], "userdict.txt の 4 列目は分類");
+        Assert.Equal("記号", result.Words[1].Category);
+        Assert.Equal("", result.Words[2].Category, "分類の無い語は分類なし");
+
+        // Google 日本語入力のエクスポートの 4 列目はコメントなので、分類にしない
+        var google = UserDictionaryFile.Parse(Encoding.UTF8.GetBytes("# Google 日本語入力\nかおもじ\t(^^)\t顔文字\tコメント\n"));
+        Assert.Equal("", google.Words.Single().Category, "Meltype の userdict.txt でないファイルの 4 列目は分類にしない");
+    }
+
+    [Fact]
     public static void PartOfSpeech_IsKeptInUserdictAndExport()
     {
         using var directory = new TempDirectory();

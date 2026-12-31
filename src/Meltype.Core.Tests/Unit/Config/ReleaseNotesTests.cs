@@ -40,7 +40,7 @@ public static class ReleaseNotesTests
 
             - **項目** です (#1749)。
               - 入れ子です。
-            - <img src="https://example.com/linux.svg" alt="Linux:" height="24"> **タグ** です。
+            - <img src="https://example.com/docs/images/tags/linux.svg" alt="Linux:" height="24"> **タグ** です。
             - [報告フォーム](https://example.com/report) から送れます。
 
             **Full Changelog**: https://example.com/compare
@@ -72,7 +72,10 @@ public static class ReleaseNotesTests
         Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, nested.Kind);
         Assert.Equal(2, nested.Indent, "入れ子の字下げは残す");
 
-        Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, Find(lines, "Linux: タグ です。").Kind);
+        var tagged = Find(lines, "Linux タグ です。");
+        Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, tagged.Kind);
+        Assert.Equal(new ReleaseNotesMarkdown.Span("Linux", Tag: ReleaseNotesMarkdown.OsTag.Linux), tagged.Spans[0], "OS のタグの画像は、: を外した名前のタグにする");
+        Assert.True(tagged.Spans.Skip(1).All(span => span.Tag is null), "タグの後ろの文字はタグにしない");
 
         var link = Find(lines, "報告フォーム から送れます。");
         Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, link.Kind);
@@ -83,6 +86,26 @@ public static class ReleaseNotesTests
         static ReleaseNotesMarkdown.Line Find(IReadOnlyList<ReleaseNotesMarkdown.Line> lines, string text) =>
             lines.Single(line => Plain(line) == text);
         static string Plain(ReleaseNotesMarkdown.Line line) => string.Concat(line.Spans.Select(s => s.Text));
+    }
+
+    /// <summary>タグの画像を足して <see cref="ReleaseNotesMarkdown.OsTag"/> に足し忘れると、設定アプリではタグにならず文字のまま出る。</summary>
+    [Fact]
+    public static void EveryTagImage_IsAnOsTag()
+    {
+        var images = Directory.GetFiles(Path.Combine(RepositoryRoot(), "docs", "images", "tags"), "*.svg");
+        Assert.NotEmpty(images);
+        foreach (var name in images.Select(Path.GetFileName))
+        {
+            var line = ReleaseNotesMarkdown.Parse($"""- <img src="https://example.com/docs/images/tags/{name}" alt="OS:" height="24"> 項目""").Single();
+            Assert.True(line.Spans[0].Tag is not null, $"{name} に合う OsTag が無い");
+        }
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Meltype.sln"))) return directory.FullName;
+        throw new InvalidOperationException("Meltype.sln のあるフォルダーが見つからない");
     }
 
     [Fact]

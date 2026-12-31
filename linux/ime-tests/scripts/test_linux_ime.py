@@ -54,12 +54,9 @@ class LinuxImeRunnerTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "libMeltypeNative.so"):
                 runner.package_files(root)
             (root / "libMeltypeNative.so").write_bytes(b"native")
-            (root / "mozc").mkdir()
-            helper = root / "mozc/mozc_server"
-            helper.write_bytes(b"mozc")
-            with self.assertRaisesRegex(RuntimeError, "not executable"):
+            with self.assertRaisesRegex(RuntimeError, "meltype.dic"):
                 runner.package_files(root)
-            helper.chmod(0o700)
+            (root / "meltype.dic").write_bytes(b"dic")
             self.assertEqual(root.resolve(), runner.package_files(root)[0])
 
     def test_timeout_is_a_failure(self):

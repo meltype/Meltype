@@ -18,6 +18,7 @@ internal enum Platform
     Windows = 1,
     Mac = 2,
     Linux = 4,
+    Android = 8,
 }
 
 /// <summary>
@@ -35,26 +36,6 @@ public enum RomajiTable
 {
     [Description("標準")] Standard,
     [Description("AZIK")] Azik,
-}
-
-public enum InputStyle
-{
-    /// <summary>ローマ字入力。</summary>
-    [Description("ローマ字入力")] Romaji,
-    /// <summary>JIS かな入力。</summary>
-    [Description("かな入力 (JIS、α版)")] Kana,
-}
-
-/// <summary>変換ボックスの文字の大きさ。</summary>
-public enum CompositionSize
-{
-    /// <summary>入力欄の文字の高さ (キャレットの高さ) に合わせる。分からなければ「中」。</summary>
-    [Description("自動 (入力欄に合わせる)")] Auto,
-    [Description("小")] Small,
-    [Description("中")] Medium,
-    [Description("大")] Large,
-    [Description("特大")] ExtraLarge,
-    [Description("最大")] Huge,
 }
 
 /// <summary>変換ボックスを出す位置。</summary>
@@ -123,7 +104,7 @@ public enum ControlKeyLayout
     /// <summary>標準に加えて、変換中の Ctrl + K / L で文節を縮める / 伸ばす。</summary>
     [Description("ATOK 風 (標準 + Ctrl + K / L で文節の長さ)")] Atok,
     /// <summary>macOS 標準の日本語入力と同じ。</summary>
-    [Description("macOS 風")] Mac,
+    [Description("macOS 風 (Ctrl + J/K/L/; で F6/F7/F9/F10)")] Mac,
 }
 
 /// <summary>Meltype キーボードで、入力モード (あ / A) をカーソルの近くに出すとき。</summary>
@@ -214,25 +195,20 @@ public sealed class Settings
     [Category("Meltype"), DisplayName("有効にする")]
     public bool Enabled { get; set; } = true;
 
+    [Browsable(false), Platforms(Platform.Android), Description("Android でコピーしたものをクリップボード履歴に記録する。")]
+    public bool ClipboardHistoryEnabled { get; set; }
+
     [Category("Meltype"), DisplayName("動作モード"), Platforms(Platform.Windows)]
     [JsonConverter(typeof(InputModeJsonConverter))]
     public InputMode Mode { get; set; } = InputMode.Tsf;
 
-    [Category("入力方式"), DisplayName("入力方式")]
-    [JsonConverter(typeof(InputStyleJsonConverter))]
-    public InputStyle InputStyle { get; set; } = InputStyle.Romaji;
-
-    [Category("入力方式"), DisplayName("ローマ字の配列"), Platforms(Platform.Windows),
-     Description("Meltype キーボードのみ。")]
-    public RomajiLayout RomajiLayout { get; set; } = RomajiLayout.Qwerty;
+    [Category("入力方式"), DisplayName("配列"),
+     Description("かなの配列 (JIS かな・月配列・花配列・NICOLA など) では、英語の自動判定を使いません (打ったかなをそのまま読みにします)。")]
+    public InputLayout InputLayout { get; set; } = InputLayout.Qwerty;
 
     [Category("入力方式"), DisplayName("ローマ字の表"),
      Description("変更は再起動後に反映します。")]
     public RomajiTable RomajiTable { get; set; } = RomajiTable.Standard;
-
-    [Category("入力方式"), DisplayName("かな配列"), Platforms(Platform.Windows),
-     Description("Meltype キーボードのみ。")]
-    public KanaLayout KanaLayout { get; set; } = KanaLayout.Jis;
 
     [Category("英語 / 日本語の判定"), DisplayName("自動で判定する")]
     public bool AutoDetection { get; set; } = true;
@@ -240,9 +216,6 @@ public sealed class Settings
     [Category("英語 / 日本語の判定"), DisplayName("英字を主に入力 (変換キー / ↓ で日本語に)"),
      Description("Microsoft IME の「主に英語を入力する」と同じです。")]
     public bool EnglishFirstInput { get; set; }
-
-    [Category("英語 / 日本語の判定"), DisplayName("英数状態でもローマ字を検知"), Platforms(Platform.Windows | Platform.Linux)]
-    public bool DirectModeAutoDetect { get; set; }
 
     [Category("英語 / 日本語の判定"), DisplayName("/ $ @ で始まる語はそのまま入力"),
      Description("例: /command・$skill・@ファイル名")]
@@ -300,6 +273,10 @@ public sealed class Settings
      Description("例: りょうかい → 承知いたしました")]
     public bool KeigoMode { get; set; }
 
+    [Category("便利変換"), DisplayName("英語の短縮語を自動でひらく"),
+     Description("例: idk → I don't know")]
+    public bool ExpandEnglishAbbreviations { get; set; }
+
     [Category("便利変換"), DisplayName("計算式"),
      Description("例: 1+2*3 → 7")]
     public bool CalculatorCandidates { get; set; }
@@ -341,19 +318,6 @@ public sealed class Settings
      Description("例: z. → …、zh → ←")]
     public bool ZSymbols { get; set; } = true;
 
-    [Category("キー操作"), DisplayName("一時停止 / 再開"), Platforms(Platform.Windows),
-     Description("空なら Ctrl+Alt+F12。変更は再起動後に反映します。")]
-    public string PauseHotkey { get; set; } = "";
-
-    [Category("キー操作"), DisplayName("ユーザー辞書に単語を登録"), Platforms(Platform.Windows),
-     Description("Ctrl・Alt・Win のどれかと組み合わせます。空にすると無効になります。既定の Ctrl+F7 が使用中なら Ctrl+Alt+F7 を試します。")]
-    public string RegisterWordHotkey { get; set; } = "Ctrl+F7";
-
-    // 文字キーだけで登録すると、どのアプリでもその文字を打てなくなる。
-    public KeyShortcut? GetRegisterWordShortcut() =>
-        !string.IsNullOrWhiteSpace(RegisterWordHotkey) && KeyShortcut.TryParse(RegisterWordHotkey, out var key) &&
-        (key.Ctrl || key.Alt || key.Win) ? key : null;
-
     [Category("キー操作"), DisplayName("入力モード切り替えキー")]
     public List<ToggleShortcut>? ToggleShortcuts { get; set; }
 
@@ -389,7 +353,8 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("変換中の Esc は選んだ文節だけをかなに戻す")]
     public bool EscRevertsSelectedClause { get; set; }
 
-    [Category("キー操作"), DisplayName("変換中の F6〜F10 は選んだ文節だけに効かせる")]
+    [Category("キー操作"), DisplayName("変換中の F6〜F10 は選んだ文節だけに効かせる"),
+     Description("OFF でも、文節の区切りを変えた後は選んだ文節だけに効きます。")]
     public bool FunctionKeysAffectSelectedClause { get; set; }
 
     [Category("キー操作"), DisplayName("変換中の矢印キーを ATOK と同じにする"),
@@ -418,9 +383,6 @@ public sealed class Settings
 
     [Category("表示"), DisplayName("変換ボックスの位置"), Platforms(Platform.Windows)]
     public CompositionPlacement CompositionPlacement { get; set; } = CompositionPlacement.Overlay;
-
-    [Category("表示"), DisplayName("変換ボックスの文字の大きさ"), Platforms(Platform.Windows)]
-    public CompositionSize CompositionSize { get; set; } = CompositionSize.Auto;
 
     [Category("表示"), DisplayName("変換ボックスのフォント"), Platforms(Platform.Windows)]
     public string CompositionFont { get; set; } = "";
@@ -463,7 +425,7 @@ public sealed class Settings
     [Category("更新"), DisplayName("自動更新"), Platforms(Platform.Windows)]
     public bool AutoUpdate { get; set; } = true;
 
-    [Category("更新"), DisplayName("プレリリース版も含める"), Platforms(Platform.Windows)]
+    [Category("更新"), DisplayName("プレリリース版も含める")]
     public bool UpdatePrerelease { get; set; }
 
     [Category("更新"), DisplayName("更新後にリリースノートを表示する")]
@@ -538,6 +500,8 @@ public sealed class Settings
     [
         nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
+        // 履歴の許可は、この端末で選んだものを使う。
+        nameof(ClipboardHistoryEnabled),
     ];
 
     /// <summary>旧文字列を共通のキー一覧へ追加し、既存の登録と重なるものは一つにまとめる。</summary>
@@ -569,7 +533,7 @@ public sealed class Settings
         LegacyToggleKeyboardShortcuts = null;
     }
 
-    public const int CurrentVersion = 19;
+    public const int CurrentVersion = 20;
 
     /// <summary>このアプリの確定した文字の入れ方 (<see cref="AppRule.Commit"/>)。アプリ別設定に無ければ自動。</summary>
     public CommitMethod CommitMethodFor(string? processName) => FindRule(processName)?.Commit ?? CommitMethod.Auto;
@@ -721,11 +685,9 @@ public sealed class Settings
             ToggleShortcuts = valid;
         }
         ShortcutExclusions = excluded;
-        // 数値で書いた config.json の、今は無い番号 (消した IME 自動切替・両方を判定) は初期値にする
+        // 数値で書いた config.json の、今は無い番号 (消した IME 自動切替) は初期値にする
         if (!Enum.IsDefined(Mode)) Mode = InputMode.Tsf;
-        if (!Enum.IsDefined(InputStyle)) InputStyle = InputStyle.Romaji;
-        if (!Enum.IsDefined(KanaLayout)) KanaLayout = KanaLayout.Jis;
-        if (!Enum.IsDefined(RomajiLayout)) RomajiLayout = RomajiLayout.Qwerty;
+        if (!Enum.IsDefined(InputLayout)) InputLayout = InputLayout.Qwerty;
         if (!Enum.IsDefined(RomajiTable)) RomajiTable = RomajiTable.Standard;
         if (!Enum.IsDefined(KeyCount)) KeyCount = KeyCountMode.Off;
         AppRules ??= [];
@@ -772,6 +734,7 @@ public sealed class Settings
         // v17: アプリ別設定に既定のルールを保存しないようにした。読み込む前の JSON で移す (MigrateToV17)。
         // v18: 「ゲームでは止める」とアプリの種類「ゲーム」を消し、ゲームは Meltype が判定するようにした。読み込む前の JSON で移す (MigrateToV18)。
         // v19: プロファイルと独自の種類を消した。読み込む前の JSON で移す (MigrateToV19)。
+        // v20: ローマ字の配列・入力方式・かな配列を「配列」にまとめた。読み込む前の JSON で移す (MigrateToV20)。
         SettingsVersion = CurrentVersion;
         return true;
     }
@@ -953,6 +916,25 @@ public sealed class Settings
         }
     }
 
+    /// <summary>
+    /// v20: ローマ字の配列 (RomajiLayout)・入力方式 (InputStyle)・かな配列 (KanaLayout) を「配列」(InputLayout) にまとめた。
+    /// かな入力を消していた版 (v19 まで) は InputStyle・KanaLayout を読まずに残していたので、前のかな入力の利用者のために読み直す。
+    /// 値は名前でも、前の enum の番号でも書いてある (InputStyle: Romaji・Kana。消した Both はローマ字入力。KanaLayout: 番号は前の enum の並び)。
+    /// </summary>
+    internal static void MigrateToV20(JsonObject values)
+    {
+        string[] kanaLayouts = ["Jis", "Tsuki", "Hana", "Nicola", "NakayubiNicola", "Tron", "Tsuki2263"];
+        static string? Name(JsonNode? node, string[] names) => node is not JsonValue value ? null
+            : value.TryGetValue<string>(out var name) ? name
+            : value.TryGetValue<int>(out var number) && number >= 0 && number < names.Length ? names[number]
+            : null;
+        values.Remove("RomajiLayout", out var romaji);
+        values.Remove("InputStyle", out var style);
+        values.Remove("KanaLayout", out var kana);
+        var layout = Name(style, ["Romaji", "Kana"]) == "Kana" ? Name(kana, kanaLayouts) ?? "Jis" : Name(romaji, ["Qwerty", "Sky"]);
+        if (layout is not null && Enum.TryParse<InputLayout>(layout, out var parsed)) values[nameof(InputLayout)] = parsed.ToString();
+    }
+
     private static void MigrateAppListsToV8(JsonObject values)
     {
         string[] lists = ["PasteApps", "NoPasteApps", "TextInputApps"];
@@ -1044,6 +1026,7 @@ public sealed class Settings
         if (version < 18) MigrateToV18(values);
         if (version < 19) MigrateToV19(values);
         if (version < 17) MigrateToV17(values);
+        if (version < 20) MigrateToV20(values);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
         var settings = values.Deserialize(JsonType) ?? new Settings();

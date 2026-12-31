@@ -12,7 +12,7 @@ namespace Meltype.DevTools;
 
 /// <summary>
 /// 変更の影響を見るための、よく使う語の判定 (issue #1196。--accuracy の word の例)。
-/// よく使う語の読み (readings.txt) をローマ字にしたものと、よく使う英単語 (english-words.txt) と、日本語の文の中に英単語を入れた入力を 1 つずつ打って確定した見え方。
+/// よく使う語の読み (readings.generated.txt) をローマ字にしたものと、よく使う英単語 (english-words.generated.txt) と、日本語の文の中に英単語を入れた入力を 1 つずつ打って確定した見え方。
 /// 変わった語は必ずしも間違いではない (直したい語が変わるのは当然) ので、期待は持たず、意図しない変化に気づくための参考にする。
 /// </summary>
 internal static class Impact
@@ -34,9 +34,9 @@ internal static class Impact
         return TypedText.Of(text, env).Display(final: true);
     }
 
-    private static IEnumerable<string> Readings() => Lines("readings.txt").Select(line => line.Split('\t')[0]);
+    private static IEnumerable<string> Readings() => Lines("readings.generated.txt").Select(line => line.Split('\t')[0]);
 
-    private static IEnumerable<string> EnglishWords() => Lines("english-words.txt").Where(w => w.All(char.IsAsciiLetterLower));
+    private static IEnumerable<string> EnglishWords() => Lines("english-words.generated.txt").Where(w => w.All(char.IsAsciiLetterLower));
 
     /// <summary>
     /// 日本語の文の中に英単語を入れた入力 (sorede + alcoholic + wotsukau)。1 語ずつ打つだけでは、前後の日本語との区切りの変化に気づけない。

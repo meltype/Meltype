@@ -1,28 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// Pull Request のチェック (.github/workflows/core.yml・pr-expectations.yml) の補助。結果は GitHub の「Summary」に表で出す。
-//   node pr-checks.ts cases <出力ファイル>        … Pull Request の「期待する打鍵と変換」から、確かめる例を集める
-//   node pr-checks.ts expect <結果の JSON>        … 例の結果を表にし、外れがあれば失敗
+// Pull Request のチェック (.github/workflows/core.yml) の補助。結果は GitHub の「Summary」に表で出す。
 //   node pr-checks.ts compare <main の JSON> <Pull Request の JSON> [変わった例の出力]  … 精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。
 //                                                                                     結果が変わった例も出す (期待の無い例が変わっても失敗にはしない)
 import fs from "node:fs";
 import * as v from "valibot";
 import { cell, codeCell as code } from "./markdown.ts";
 
-const PullRequestEvent = v.object({
-  pull_request: v.optional(
-    v.object({ body: v.optional(v.nullable(v.string())) }),
-  ),
-});
-/** --expect の結果の JSON の 1 件。 */
-const ExpectResult = v.object({
-  ok: v.boolean(),
-  typed: v.string(),
-  expected: v.string(),
-  actual: v.string(),
-  kind: v.string(),
-});
 /** --accuracy の結果の JSON の 1 件。ok は期待のある例だけが持つ (期待の無い例は null)。 */
 const AccuracyCase = v.object({
   key: v.string(),
@@ -46,78 +31,6 @@ const summary = (text: string) =>
     process.env.GITHUB_STEP_SUMMARY ?? "/dev/stdout",
     text + "\n",
   );
-
-function cases(output: string) {
-  // GITHUB_EVENT_PATH は Actions が必ず設定する。無ければ readFileSync が例外を投げる
-  const event = v.parse(
-    PullRequestEvent,
-    JSON.parse(
-      fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, "utf8"),
-    ),
-  );
-  const body = event.pull_request?.body ?? "";
-  const list: { typed: string; expected: string }[] = [];
-
-  // 「## 期待する打鍵と変換」の下の「入力 → 期待」の行
-  // 「## 確かめること」は改名前の見出し (#2165)。改名前に開いた PR の本文がこの見出しのままなので、
-  // 読まないと例が 0 個になり、確かめずに成功する。開いている PR の本文を書き換え終えたら消す
-  const section =
-    body
-      .split(/^##\s*(?:期待する打鍵と変換|確かめること)\s*$/m)[1]
-      ?.split(/^##\s/m)[0] ?? "";
-  for (const line of section.split("\n")) {
-    const match = line
-      .replace(/^\s*[-*]\s*/, "")
-      .match(/^(.+?)\s*(?:→|->)\s*(.+)$/);
-    if (!match || line.trim().startsWith("<!--")) continue;
-    // 正規表現の 2 つのグループは、一致したときは必ず値がある
-    list.push({
-      typed: match[1]!.replace(/`/g, "").trim(),
-      expected: match[2]!.replace(/`/g, "").trim(),
-    });
-  }
-
-  fs.writeFileSync(
-    output,
-    list.map((c) => `${c.typed}\t${c.expected}`).join("\n") + "\n",
-  );
-  fs.appendFileSync(
-    process.env.GITHUB_OUTPUT ?? "/dev/null",
-    `count=${list.length}\n`,
-  );
-  console.log(`確かめる例: ${list.length} 個`);
-}
-
-function expect(resultFile: string) {
-  const results = v.parse(
-    v.array(ExpectResult),
-    JSON.parse(fs.readFileSync(resultFile, "utf8")),
-  );
-  const failed = results.filter((r) => !r.ok).length;
-  summary(`## 期待する打鍵と変換の再現 ${failed === 0 ? "✅" : "❌"}\n`);
-  summary(
-    "| | 入力 | 期待 | Pull Request の結果 | 比べ方 |\n|---|---|---|---|---|",
-  );
-  results.forEach((r) =>
-    summary(
-      `| ${r.ok ? "✅" : "❌"} | ${code(r.typed)} | ${cell(r.expected)} | ${cell(r.actual)} | ${cell(r.kind)} |`,
-    ),
-  );
-  if (failed > 0) {
-    // 本文由来の値を含むので、行頭を ❌ にして改行を消し、ワークフローコマンド (::…) として読まれないようにする
-    const line = (text: unknown) =>
-      String(text ?? "").replace(/\r\n|[\r\n]/g, " ");
-    for (const r of results.filter((r) => !r.ok)) {
-      console.error(
-        line(
-          `❌ ${r.typed} → 期待: ${r.expected} / 結果: ${r.actual} (${r.kind})`,
-        ),
-      );
-    }
-    console.error(`${failed} 個の例が期待どおりになりませんでした`);
-    process.exitCode = 1;
-  }
-}
 
 function compare(
   baseFile: string,
@@ -235,8 +148,6 @@ const [mode, a, b, c] = process.argv.slice(2) as [
   string,
   string | undefined,
 ];
-if (mode === "cases") cases(a);
-else if (mode === "expect") expect(a);
-else if (mode === "compare") compare(a, b, c);
+if (mode === "compare") compare(a, b, c);
 // 知らないモードを何もせずに成功にしない (#1842)
 else throw new Error(`知らないモードです: ${mode}`);

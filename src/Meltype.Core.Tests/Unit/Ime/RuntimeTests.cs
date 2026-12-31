@@ -15,13 +15,13 @@ namespace Meltype.Tests;
 public static class RuntimeTests
 {
     [Fact]
-    public static void MissingZenzai_ConvertsWithInProcessMozc()
+    public static void MissingZenzai_ConvertsWithTheDictionary()
     {
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
         Assert.True(runtime.Settings.Current.UseZenzai);
-        var converter = runtime.CreateConverter(directory.Path, new FakeMozc(FakeMozc.Answer));
-        Assert.True(converter.ConvertClauses("きょう", null) is [{ Text: "今日", Zenzai: false }]);
+        var converter = runtime.CreateConverter(directory.Path);
+        Assert.True(converter.Convert("きょう", null) is [{ Text: "今日", Zenzai: false }]);
         Assert.Equal("llama-server かモデルが見つかりません", runtime.ZenzaiStatus());
     }
 
@@ -37,7 +37,7 @@ public static class RuntimeTests
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
         // 変換すると Zenzai (偽の llama-server) を起動する
-        runtime.CreateConverter(app.Path).ConvertClauses("きょう", null);
+        runtime.CreateConverter(app.Path).Convert("きょう", null);
         var records = ZenzaiConverter.ServerRecords(directory.Path);
         string? record = null;
         for (var i = 0; i < 100 && record is null; i++)
@@ -55,62 +55,6 @@ public static class RuntimeTests
     }
 
     [Fact]
-    public static void Issue2014_MozcLearningOfOlderVersions_IsDiscarded()
-    {
-        // 前の版が Mozc に覚えさせた区切り (boundary.db・segment.db) は、読みを誤った位置で区切る変換 (しょうひ → ショウ日) を固定する。変換エンジンを作るときに捨てる
-        using var directory = new TempDirectory();
-        using var runtime = new MeltypeRuntime(directory.Path);
-        var profile = Path.Combine(directory.Path, "mozc");
-        Directory.CreateDirectory(profile);
-        File.WriteAllText(Path.Combine(profile, "boundary.db"), "");
-        File.WriteAllText(Path.Combine(profile, "segment.db"), "");
-        var server = MeltypeRuntime.MozcServerPath(directory.Path);
-        File.WriteAllText(server, "installed server");
-        runtime.CreateConverter(directory.Path);
-        Assert.True(!File.Exists(Path.Combine(profile, "boundary.db")), "前の版の区切りの学習を捨てる");
-        Assert.True(!File.Exists(Path.Combine(profile, "segment.db")), "前の版の候補の学習を捨てる");
-        Assert.Equal("installed server", File.ReadAllText(server), "アプリの配置先と同じデータフォルダーでも、mozc_server を残す");
-    }
-
-    [Fact]
-    public static void Issue2014_UnremovableMozcLearningDoesNotPreventStartup()
-    {
-        using var directory = new TempDirectory();
-        using var runtime = new MeltypeRuntime(directory.Path);
-        // 学習ファイルの名前にフォルダーがある場合も、消せないユーザーデータとして扱って起動を続ける。
-        // File.Delete は Windows・Linux とも UnauthorizedAccessException を投げる。
-        var blocked = Path.Combine(directory.Path, "mozc", "boundary.db");
-        Directory.CreateDirectory(blocked);
-        runtime.CreateConverter(directory.Path);
-        Assert.True(Directory.Exists(blocked), "消せなくても変換エンジンを作れる");
-    }
-
-    [Fact]
-    public static void DirectModeDetection_ReturnsRomajiToJapanese()
-    {
-        // 英数状態で打ち始めた語がローマ字なら日本語に戻す (設定「英数状態で自動判定」)。Mac・Linux ではまだ判定しない (#1724)
-        using var directory = new TempDirectory();
-        using var runtime = new MeltypeRuntime(directory.Path);
-        Assert.True(!runtime.Settings.Current.DirectModeAutoDetect, "既定では英数状態を維持する");
-        if (!OperatingSystem.IsWindows()) return;
-        runtime.Settings.Edit(current =>
-        {
-            var settings = current.Clone();
-            settings.DirectModeAutoDetect = true;
-            return settings;
-        });
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
-        var session = new TestSession(parts, () => runtime.Settings.Current);
-        session.Direct = true;
-        foreach (var c in "konnnichiha") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
-        Assert.True(!session.Direct && session.IsComposing, "ローマ字だと分かったら日本語入力に戻る");
-        var english = new TestSession(parts, () => runtime.Settings.Current);
-        english.Direct = true;
-        foreach (var c in "hello ") english.HandleKey(c == ' ' ? 0x20 : char.ToUpperInvariant(c), c, false, false, false, false);
-        Assert.True(english.Direct, "英語なら英数のまま");
-    }
-
-    [Fact]
     public static void UserDictionary_PlistIsReadForTheNextSession()
     {
         // dictionaries/ に置いた macOS の「ユーザ辞書」の .plist は、次に作る入力欄から使う (#40)。Windows でも同じ
@@ -121,7 +65,7 @@ public static class RuntimeTests
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><array><dict><key>phrase</key><string>雪代</string><key>shortcut</key><string>ゆきしろ</string></dict></array></plist>
             """);
-        new TestSession(runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null), () => runtime.Settings.Current)
+        new TestSession(runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter())), () => runtime.Settings.Current)
             .HandleKey('A', 'a', false, false, false, false);
         Assert.Equal("雪代", runtime.UserDictionary.Lookup("ゆきしろ") is [var word, ..] ? word : "(なし)");
     }

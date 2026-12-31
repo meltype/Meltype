@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -18,15 +19,14 @@ namespace Meltype.SettingsApp;
 /// </summary>
 internal static class Pages
 {
-    /// <param name="newWord">ユーザー辞書の登録欄に入れておく語 (MainWindow の --add-word)。</param>
     /// <param name="settings">ページと同じ名前の分類の設定のカード。ページの上に並べる。</param>
-    public static IEnumerable<Page> All(Window owner, SettingsStore store, Func<Dictionary.UserWord?> newWord, Func<string, Control> settings) =>
+    public static IEnumerable<Page> All(Window owner, SettingsStore store, Func<string, Control> settings) =>
     [
-        new(UserDictionaryPage.Title, () => UserDictionaryPage.Build(owner, newWord())),
+        new(UserDictionaryPage.Title, () => UserDictionaryPage.Build(owner)),
         new(LearningPage.Title, () => LearningPage.Build(owner, settings(LearningPage.Title))),
         new(KeyCountPage.Title, () => KeyCountPage.Build(owner, settings(KeyCountPage.Title)), ShowsSettings: true),
         new("バックアップ", () => BackupPage.Build(owner)),
-        // 有効 / 一時停止と動作モードは、トレイ・ホットキーでも変わるので、config.json が書き換わったら作り直す
+        // 動作モードは Meltype.exe (Meltype IME を登録したとき) でも変わるので、config.json が書き換わったら作り直す
         new(AboutPage.Title, () => AboutPage.Build(owner, store, settings(AboutPage.Title)), ShowsSettings: true),
     ];
 
@@ -132,7 +132,7 @@ internal static class Pages
     /// <summary>キーの名前 1 つを、キーキャップの形で出す。</summary>
     public static Border Keycap(string key) => new() { Classes = { "keycap" }, Child = new TextBlock { Text = key } };
 
-    /// <summary>「Ctrl + Alt + F12」のようなキー操作を、キーキャップを + でつないで出す。読み上げには元の文字を読ませる。</summary>
+    /// <summary>「Shift + Space」のようなキー操作を、キーキャップを + でつないで出す。読み上げには元の文字を読ませる。</summary>
     public static Control Keys(string description)
     {
         var row = new WrapPanel { ItemSpacing = 4, LineSpacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -143,6 +143,44 @@ internal static class Pages
         }
         AutomationProperties.SetName(row, description);
         return row;
+    }
+
+    /// <summary>
+    /// 選んで操作する一覧 (学習した語・ユーザー辞書)。行は <see cref="ListRow"/> で列に分け、列の幅を一覧の中でそろえる
+    /// (1 つの文字列にすると、語の長さで後ろの列の位置がずれ、縦に比べられない)。
+    /// </summary>
+    public static ListBox List<T>(double maxHeight, Func<T, Control> row)
+    {
+        var list = new ListBox
+        {
+            SelectionMode = SelectionMode.Multiple,
+            MaxHeight = maxHeight,
+            ItemTemplate = new FuncDataTemplate<T>((item, _) => item is null ? null : row(item)),
+        };
+        Grid.SetIsSharedSizeScope(list, true);
+        return list;
+    }
+
+    /// <summary>
+    /// <see cref="List"/> の 1 行。列の幅は、見えている行の中でいちばん広いものにそろえる。
+    /// 長い語で後ろの列が窓の外に出ないように、文字の列は折り返さず、幅 240 で切って「…」にする。
+    /// </summary>
+    public static Grid ListRow(params Control[] cells)
+    {
+        var grid = new Grid { ColumnSpacing = 12 };
+        for (var i = 0; i < cells.Length; i++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto) { SharedSizeGroup = $"column{i}" });
+            if (cells[i] is TextBlock text)
+            {
+                text.MaxWidth = 240;
+                text.TextWrapping = TextWrapping.NoWrap;
+                text.TextTrimming = TextTrimming.CharacterEllipsis;
+            }
+            Grid.SetColumn(cells[i], i);
+            grid.Children.Add(cells[i]);
+        }
+        return grid;
     }
 
     /// <summary>

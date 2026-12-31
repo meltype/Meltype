@@ -8,7 +8,7 @@ namespace Meltype.Conversion.Utility;
 
 /// <summary>
 /// 通貨の換算に使う為替レート (issue #342)。欧州中央銀行 (ECB) の参照レートを、
-/// リリースのときに tools/make-exchange-rates.ts で dictionaries/special/exchange-rates.txt に書いて同梱する。使うときにネットにはつながない。
+/// リリースのときに tools/make-exchange-rates.ts で dictionaries/special/exchange-rates.generated.txt に書いて同梱する。使うときにネットにはつながない。
 /// </summary>
 internal static class ExchangeRates
 {
@@ -20,12 +20,12 @@ internal static class ExchangeRates
             Rates.TryGetValue(from, out var f) && Rates.TryGetValue(to, out var t) && f > 0 ? amount / f * t : null;
     }
 
-    private static readonly Lazy<Snapshot?> SharedBundled = new(() => Parse(Libraries.Lexicon.DictionarySource.ReadEmbedded("exchange-rates.txt")));
+    private static readonly Lazy<Snapshot?> SharedBundled = new(() => Parse(Libraries.Lexicon.DictionarySource.ReadEmbedded("exchange-rates.generated.txt")));
 
     /// <summary>同梱したレート。読めなければ null。</summary>
     public static Snapshot? Bundled => SharedBundled.Value;
 
-    /// <summary>exchange-rates.txt (「# 日付: yyyy-MM-dd」の行と、「通貨コード&lt;Tab&gt;レート」の行) を読む。読めなければ null。</summary>
+    /// <summary>exchange-rates.generated.txt (「# 日付: yyyy-MM-dd」の行と、「通貨コード&lt;Tab&gt;レート」の行) を読む。読めなければ null。</summary>
     public static Snapshot? Parse(string text)
     {
         DateOnly? date = null;

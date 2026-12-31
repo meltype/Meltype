@@ -307,21 +307,18 @@ impl Ime {
         };
         let caret_window = caret.as_ref().map(|result| result.as_ref().map(|c| (c.window, c.client_rect)).map_err(|e| e.code()));
         log!("候補の位置: {source} {anchor:?}。GetTextExt: {extent:?}。キャレットの窓と矩形: {caret_window:?}");
-        self.candidates.show(data, anchor);
+        let window = tsf::window_of(context).or_else(|| Some(unsafe { GetFocus() }).filter(|w| !w.is_invalid()));
+        self.candidates.show(data, Place { anchor, window });
     }
 }
 
-/// 確定の応答から、旧欄に入れる文字を取り出す。入れるものが無い・決められなければ None。
-/// 旧欄への反映では確定し直し (removeBefore) をしないので、確定し直しを含む応答は None。キャレットも動かさない
+/// 確定の応答から、旧欄に入れる文字を取り出す。入れるものが無ければ None。旧欄への反映ではキャレットを動かさない
 pub(super) fn commit_text(result: &Outcome) -> Option<Wide> {
     if result.commits.is_empty() {
         return None;
     }
     let mut text = Wide::default();
     for commit in &result.commits {
-        if commit.remove_before.is_some() {
-            return None;
-        }
         text = Wide::concat(&[&text, &commit.text]);
     }
     Some(text)
@@ -367,7 +364,6 @@ fn candidate_view(view: &View) -> CandidateView {
         selected: list.and_then(|l| l.selected),
         suggestion: view.spelling_suggestion.clone().unwrap_or_default(),
         meaning: list.and_then(|l| l.selected_meaning.clone()).unwrap_or_default(),
-        meaning_delay_ms: list.map_or(0, |l| l.meaning_delay_ms),
         font_scale: view.candidate_scale_percent.map_or(1.0, |p| p as f32 / 100.0),
         font_family: view.candidate_font.clone().filter(|f| !f.is_empty()),
         numbered: list.is_some_and(|l| l.numbered),

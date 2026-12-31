@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// コミックマーケット準備会のトップページに載っている開催回と会期から、「こみけ」の候補に使う表 dictionaries/special/comiket.txt を作る。
+// コミックマーケット準備会のトップページに載っている開催回と会期から、「こみけ」の候補に使う表 dictionaries/special/comiket.generated.txt を作る。
 // Meltype は使うときにネットにつながず、リリースのときに作った表を同梱する。
 // リリースの前に実行してコミットする (docs/dev/RELEASE.md)。
 //   node tools/make-comiket.ts
@@ -36,13 +36,13 @@ const pad = (n: string) => n.padStart(2, "0");
 const editions = new Map<number, [string, string]>();
 // 「コミックマーケット109は、東京ビッグサイトにて2026年12月29日～31日の３日間開催です」
 for (const m of text.matchAll(
-  /コミックマーケット(\d+)は、[^。\n]*?(\d{4})年(\d{1,2})月(\d{1,2})日(?:[～〜~](?:(\d{1,2})月)?(\d{1,2})日)?/g,
+  /コミックマーケット(\d+)は、[^。\n]*?(\d{4})年(\d{1,2})月(\d{1,2})日(?:[～〜~](?:(\d{4})年)?(?:(\d{1,2})月)?(\d{1,2})日)?/g,
 )) {
   const [number, year, month, day] = [m[1]!, m[2]!, m[3]!, m[4]!];
-  const [endMonth = month, endDay = day] = [m[5], m[6]];
+  const [endYear = year, endMonth = month, endDay = day] = [m[5], m[6], m[7]];
   editions.set(Number(number), [
     `${year}-${pad(month)}-${pad(day)}`,
-    `${year}-${pad(endMonth)}-${pad(endDay)}`,
+    `${endYear}-${pad(endMonth)}-${pad(endDay)}`,
   ]);
 }
 if (editions.size === 0)
@@ -63,9 +63,9 @@ const out = join(
   "..",
   "dictionaries",
   "special",
-  "comiket.txt",
+  "comiket.generated.txt",
 );
 writeFileSync(out, lines.join("\n") + "\n");
 console.log(
-  `dictionaries/special/comiket.txt を作りました (${[...editions.keys()].map((n) => `C${n}`).join("・")})`,
+  `dictionaries/special/comiket.generated.txt を作りました (${[...editions.keys()].map((n) => `C${n}`).join("・")})`,
 );

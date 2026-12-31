@@ -15,10 +15,16 @@ internal static class DictionarySource
     /// <summary>ファイルごとに使い道と形式の違う辞書 (dictionaries/special/) の埋め込みリソースの名前の頭。</summary>
     public const string Special = "Meltype.dictionaries.special.";
 
-    // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。english-words.txt に、語の辞書の英字の綴り (kubernetes) を足す
-    private static readonly Lazy<PackedWordSet> EnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.txt") + WordDictionary.JudgingTexts.Spellings));
+    // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。english-words.generated.txt に、語の辞書の英字の綴り (kubernetes) を足す
+    private static readonly Lazy<PackedWordSet> EnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.generated.txt") + WordDictionary.JudgingTexts.Spellings));
 
     internal static PackedWordSet EnglishWords => EnglishWordList.Value;
+
+    // 語の辞書の綴りを足す前の english-words.generated.txt だけ。綴りには固有名詞 (github) が入っている
+    private static readonly Lazy<PackedWordSet> CommonEnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.generated.txt")));
+
+    /// <summary>普通の英単語の一覧 (固有名詞の綴りを足す前)。固有名詞の表記を自動で直さない語 (apple・zoom) に使う。</summary>
+    internal static PackedWordSet CommonEnglishWords => CommonEnglishWordList.Value;
 
     /// <summary>空白区切りの辞書で欄を分ける空白文字 (半角空白・タブ・\r・全角空白)。</summary>
     public static bool IsSpaceSeparator(char c) => c is ' ' or '\t' or '\r' or '　';

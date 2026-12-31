@@ -6,7 +6,6 @@ using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
@@ -15,11 +14,10 @@ internal static class TextComposer
 {
     /// <summary>
     /// 変換用の区間分け segments (<see cref="ConversionSegmentAlternatives"/> の 1 案) の segmentIndex 番目 (日本語の区間) の読みのうち [start, start + length) に対応する、打った英字
-    /// (あぴ → api)。変換の候補に「打ったままの英字」を出すのに使う。読みの区切りが 1 音の区切りと合わないときや、かな入力では null。
+    /// (あぴ → api)。変換の候補に「打ったままの英字」を出すのに使う。読みの区切りが 1 音の区切りと合わないときは null。
     /// </summary>
     public static string? RawForReading(this TypedText text, IReadOnlyList<CompositionSegment> segments, int segmentIndex, int start, int length)
     {
-        if (text.KanaInput) return null;
         if (segmentIndex < 0 || segmentIndex >= segments.Count) return null;
         var from = segments.Take(segmentIndex).Sum(s => s.Raw.Length);
         return RawInPieces(Pieces(text, from, from + segments[segmentIndex].Raw.Length), start, length);
@@ -55,13 +53,12 @@ internal static class TextComposer
 
     /// <summary>
     /// 文全体のかなを kanas の順に区切ったときの、各区切りに対応する打った英字。区切りは <see cref="RawForReading"/> と同じく 1 音の途中に入ると null。
-    /// かな入力のときと、kanas をつないだものが文全体のかな (<see cref="KanaForSegment"/> を全区間つないだもの) と一致しないときは、すべて null を返す。
+    /// kanas をつないだものが文全体のかな (<see cref="KanaForSegment"/> を全区間つないだもの) と一致しないときは、すべて null を返す。
     /// 変換中に文節の区切りを動かしたあとで、文節ごとの打った英字を取り直すのに使う。
     /// </summary>
     public static IReadOnlyList<string?> RawForKanas(this TypedText text, IReadOnlyList<string> kanas)
     {
         var none = new string?[kanas.Count];
-        if (text.KanaInput) return none;
         var pieces = Pieces(text, 0, text.Raw.Length);
         if (string.Concat(pieces.Select(piece => piece.Kana)) != string.Concat(kanas)) return none;
 
@@ -77,7 +74,7 @@ internal static class TextComposer
 
     /// <summary>
     /// 変換用の区間分け segments の segmentIndex 番目の区間を、打った英字をローマ字として読んだかな (thin → てぃん)。
-    /// 英語の区間を日本語の文節として読み直すのに使う。ローマ字として読めない英字はそのまま残る。かな入力では打ったかな。
+    /// 英語の区間を日本語の文節として読み直すのに使う。ローマ字として読めない英字はそのまま残る。
     /// </summary>
     public static string? KanaForSegment(this TypedText text, IReadOnlyList<CompositionSegment> segments, int segmentIndex)
     {
@@ -148,7 +145,7 @@ internal static class TextComposer
     /// 変換中の文節の読みを、打っている間の表示と同じ形の記号にしたもの (設定「打ったキーを表示」)。readings は文節ごとの、英語か・読み。
     /// </summary>
     public static string ShownReadings(this TypedText text, IEnumerable<(bool English, string Reading)> readings) =>
-        NotationRules.Show(ComposedText.Concat(readings.Select(r => r.English ? ComposedText.English(r.Reading) : ComposedText.Reading(r.Reading))), text.TypedForNotation, text.Symbols, text.OpenQuotes).Text;
+        NotationRules.Show(ComposedText.Concat(readings.Select(r => r.English ? ComposedText.English(r.Reading) : ComposedText.Reading(r.Reading))), text.Raw, text.Symbols, text.OpenQuotes).Text;
 
     /// <summary>数字だけの入力 (<see cref="TypedText.IsNumeric"/>) の表示。読点のほかは打った半角のまま (10:00、-)。英文の続きと、, から始まる入力 (1 を確定した後の ,000) は、すべて打ったまま。</summary>
     private static ComposedText Numeric(TypedText text) =>
@@ -176,27 +173,10 @@ internal static class TextComposer
 
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(this TypedText text, string candidate, string? clauseRaw) =>
-        text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.TypedForNotation, text.Symbols, text.OpenQuotes).Text;
+        text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.Raw, text.Symbols, text.OpenQuotes).Text;
 
-    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は書き換えてある。</summary>
     public static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
-        [.. Rewritten(segments, env).Select(r => new TextSpan(r.Kind switch
-        {
-            RewriteClauseKind.Japanese => SpanKind.Japanese,
-            RewriteClauseKind.English => SpanKind.English,
-            RewriteClauseKind.Protected => SpanKind.Protected,
-            var kind => throw new InvalidOperationException($"不明な RewriteClauseKind: {kind}"),
-        }, r.Text))];
-
-    /// <summary>区間ごとの打った文字を書き換えた文節 (区間と同じ数・順)。区間を 1 つの文節として書き換えの規則に渡す (<see cref="RewriteClause"/>)。</summary>
-    public static IReadOnlyList<Rewritten> Rewritten(IReadOnlyList<CompositionSegment> segments, TextEnv env)
-    {
-        var rewritten = RewriteRules.Typed([.. segments.Select(s => new RewriteClause(s.IsProtected ? RewriteClauseKind.Protected : s.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, s.Raw))],
-            env.Rewriting);
-        // 区間と同じ数・順で返すので、文節をまとめる書き換えは当てられない
-        if (rewritten.Count != segments.Count) throw new InvalidOperationException("書き換えが区間の数を変えた");
-        return rewritten;
-    }
+        TypedEnglish.Apply([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.English : SpanKind.Japanese, s.Raw))], env.TypedEnglish);
 
     /// <summary>
     /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。
@@ -231,19 +211,21 @@ internal static class TextComposer
             if (segment.IsEnglish)
             {
                 result.Add([new TypingClause.Typed(segment.Kana, typed[i]) { Raw = segment.Raw }]);
-                before.Append(typed[i].Text);
+                // 英語の区間は打った文字 (github) を変換エンジンに渡す。書き換えた表記 (GitHub) は見せる文字にだけ使う
+                before.Append(segment.Raw);
                 continue;
             }
             var isLast = i == segments.Count - 1;
             var kana = segment.Kana;
             var pending = isLast ? PendingText(text, segment, final) : "";
-            if (final && isLast && pending == "ん")
+            // 確定するときは、入力途中の子音 (…n の ん・mitoujr の r) も読みに入れて変換する (Space の変換の読みと同じ)
+            if (final && isLast)
             {
                 kana += pending;
                 pending = "";
             }
             // 打っている途中の w の連続 (くさ + www) は、確定のときと同じく笑いの w で見せる (ww を っw にしない。wwa = っわ は続きで読む)
-            if (!final && isLast && text.Mode == DisplayMode.Auto && !text.KanaInput && pending is "w" or "W")
+            if (!final && isLast && text.Mode == DisplayMode.Auto && pending is "w" or "W")
             {
                 var laughter = 0;
                 while (laughter < units.Count && units[^(laughter + 1)] is { Raw: "w" or "W", Kana: "っ" }) laughter++;
@@ -270,7 +252,7 @@ internal static class TextComposer
     {
         [TypingClause.Literal literal] => literal.Text,
         [TypingClause.Formed formed] => formed.Text,
-        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), text.TypedForNotation, text.Symbols, text.OpenQuotes),
+        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), text.Raw, text.Symbols, text.OpenQuotes),
     };
 
     /// <summary>英語判定を無視してすべてかなにしたもの (F6)。</summary>
@@ -327,10 +309,9 @@ internal static class TextComposer
     public static string? Suggestion(this TypedText text)
     {
         if (text.Mode != DisplayMode.Auto || !text.EffectiveManual || text.IsNumeric) return null;
-        var env = text.Env;
-        var suggested = env.Detector.Segment(env.LearnedLanguages, TypedMarks.Read(text), text.Pending, env.Context().PrecedingEnglish, env.Context().FollowingEnglish, false, env.Context().PrecedingEnglishSentence, text.KanaInput, !env.Context().EndsWithEnglishAndSpace, text.EnglishMentions);
+        var suggested = text.Env.Detector.Segment(TypedMarks.Read(text), text.Pending, text.Conditions() with { Manual = false });
         if (!suggested.Any(s => s.IsEnglish) || suggested.SequenceEqual(text.Segments())) return null;
-        return string.Join(" ", TypedSpans(suggested, env).Where(s => s.Kind != SpanKind.Japanese).Select(s => s.Text));
+        return string.Join(" ", TypedSpans(suggested, text.Env).Where(s => s.Kind != SpanKind.Japanese).Select(s => s.Text));
     }
 
     /// <summary>

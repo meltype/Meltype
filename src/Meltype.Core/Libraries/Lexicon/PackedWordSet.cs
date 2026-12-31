@@ -35,7 +35,7 @@ internal sealed class PackedWordSet
 
     /// <summary>
     /// 1 行に 1 語の辞書の本文から作る。空行と # で始まる行は飛ばす。語ごとの文字列は作らない。
-    /// firstField なら、行のタブより前 (readings.txt の「読み [TAB] 活用の種類」の読み) を語にする。
+    /// firstField なら、行のタブより前 (readings.generated.txt の「読み [TAB] 活用の種類」の読み) を語にする。
     /// </summary>
     public static PackedWordSet FromLines(string text, bool firstField = false)
     {
@@ -126,6 +126,14 @@ internal sealed class PackedWordSet
     {
         var first = LowerBound(prefix);
         return first < Count && Word(first).StartsWith(prefix);
+    }
+
+    /// <summary>prefix で始まる、prefix より長い語があるか。</summary>
+    public bool HasLonger(ReadOnlySpan<char> prefix)
+    {
+        var next = LowerBound(prefix);
+        if (next < Count && Word(next).SequenceEqual(prefix)) next++;
+        return next < Count && Word(next).StartsWith(prefix);
     }
 
     /// <summary>語が prefix 以上になる最初の位置。予測はここから一致する語を順に読む。</summary>

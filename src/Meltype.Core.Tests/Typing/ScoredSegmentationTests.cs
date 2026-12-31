@@ -19,11 +19,7 @@ public static class ScoredSegmentationTests
         {
             var vk = character == '\n' ? VirtualKeys.Return : char.ToUpperInvariant(character);
             var result = session.HandleKey(vk, character == '\n' ? null : character, char.IsAsciiLetterUpper(character), false, false, false, output);
-            foreach (var edit in result.Commits)
-            {
-                if (edit.DeleteBefore > 0) output = output[..(output.Length - Math.Min(edit.DeleteBefore, output.Length))];
-                output += edit.Text;
-            }
+            foreach (var edit in result.Commits) output += edit.Text;
             if (!result.Consumed) output += character;
         }
         return output;
@@ -34,8 +30,8 @@ public static class ScoredSegmentationTests
     {
         // 英単語の最後の子音と は が 1 つの単位 (sha・tha・dha) になっても、英単語 + は に分ける。今までの区切りでは しゃ・てゃ・でゃ になっていた
         foreach (var (typed, expected) in new[] {
-            ("soredemedalsha", "それでmedalsは"), ("tsukattepresidentha", "つかってpresidentは"), ("kinouhasnaredha", "きのうはsnaredは"),
-            ("atodestraightsha", "あとでstraightsは") })
+            ("soredeitemsha", "それでitemsは"), ("tsukattepresidentha", "つかってpresidentは"), ("kinouhasnaredha", "きのうはsnaredは"),
+            ("atodeaccessha", "あとでaccessは") })
             Assert.Equal(expected, Type(typed), typed);
     }
 

@@ -6,18 +6,20 @@
 // Meltype.Core.Tests の WordDictionaryTests が検査する。
 //   node tools/check-dictionaries.ts [ファイル …]   … 省略すると dictionaries/special/ のすべての辞書
 // 読み込めない行 (エラー) があれば終了コード 1。直した方がよい行 (警告) は表示だけ。
+// あわせて、dictionaries/ のすべての辞書の名前を確かめる: 先頭のコメントに生成元 (tools/make-*・DevTools の --gen-*) が書いてある辞書だけを *.generated.txt にする。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const self = fileURLToPath(import.meta.url);
-const root = path.join(path.dirname(self), "..", "dictionaries", "special");
+const dictionariesRoot = path.join(path.dirname(self), "..", "dictionaries");
+const root = path.join(dictionariesRoot, "special");
 // dictionaries/special/ のうち語の辞書の形式のファイル (Core の WordDictionary.SpecialNames)
 const wordDictionaries = new Set([
   "cheap-zenzai-clone.txt",
   "zenzai-guesses-wrong.txt",
   "emoji.txt",
-  "emoji-cldr.txt",
+  "emoji-cldr.generated.txt",
 ]);
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
 const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
@@ -42,9 +44,7 @@ function kanaReadingOf(name: string): string | null {
 interface Config {
   format: Format;
   commentAt?: (line: string) => number;
-  untrimmed?: boolean;
   keysOf?: (line: string) => [string, string][];
-  allowRepeats?: boolean;
   sections?: () => (line: string) => string[];
 }
 /** 問題の場所と内容。line は無いこともある */
@@ -64,15 +64,13 @@ const englishWords: Config = {
  * 辞書ごとの扱い。各辞書には既定 (checkDictionary) と違う項目だけを書く。
  *   format    … # 以降を除いた行を渡すと、エラーの並び (null は問題なし) を返す。必須
  *   commentAt … コメントの始まり (無ければ -1)。Core の読み方に合わせる。既定は # から行末まで
- *   untrimmed … 前後の空白を除かずに format に渡すか。既定は除く
  *   keysOf    … 重複を見る単位 ([キー, 中身] の並び)。既定は行全体。
  *               キーが同じで中身が違えば、後の行が前の行を上書きするか、どちらが効くか決まらないのでエラー。中身まで同じなら警告
- *   allowRepeats … 中身まで同じ重複を警告しないか。既定は警告する
  *   sections  … 節で決まりが変わる辞書の検査を作る関数。作った検査に 1 行ずつ (\r を除いた行全体) 渡すとエラーの並びを返す。既定は無し
  */
 const dictionaries: Record<string, Config> = {
   // 英単語 カタカナ カタカナ …。Core は打った英字を小文字にして引く
-  "katakana-spellings.txt": {
+  "katakana-spellings.generated.txt": {
     format: spaced((word, rest) => [
       /^[a-z]+$/.test(word) ? null : `「${word}」が小文字の英単語でない`,
       rest.length === 0 ? "候補が無い" : null,
@@ -81,27 +79,12 @@ const dictionaries: Record<string, Config> = {
         .map((w) => `「${w}」がカタカナでない`),
     ]),
   },
-  "propernouns-even-if-romaji.txt": {
-    // Core (ProperNouns) は空白・タブ・, で区切った語のうち、ASCII の図形文字だけの語を登録し、それ以外は黙って捨てる。
-    // 英字を含まない語は、判定で固有名詞として区切らない
-    format: words((w) =>
-      /^[!-~]*[A-Za-z][!-~]*$/.test(w)
-        ? null
-        : `「${w}」が英字を含む ASCII の図形文字だけの語でない (Core は登録しない)`,
-    ),
-    // Core は行を trim せず半角空白・タブ・, で区切るので、行頭・行末の全角空白は隣の語に付いたまま残り、その語は登録されない
-    untrimmed: true,
-    // Core は小文字で引き、先に出た綴りを正規形として表示する。小文字で同じ語に違う綴りがあると、後の綴りは使われない
-    keysOf: (line) => coreTokens(line).map((w) => [w.toLowerCase(), w]),
-    // 分類ごとに同じ語を置いてよい (同じ綴りなら正規形は変わらない)
-    allowRepeats: true,
-  },
   // Core は小文字にして読むので、大文字を含んでも同じ語
   "treat-as-english.txt": englishWords,
   "english-before-suru.txt": englishWords,
   "math-functions.txt": englishWords,
   "romanized-japanese.txt": englishWords,
-  "english-words.txt": {
+  "english-words.generated.txt": {
     format: words((w) =>
       /^[a-z]{2,}$/.test(w) ? null : `「${w}」が小文字の英字の語でない`,
     ),
@@ -124,14 +107,16 @@ const dictionaries: Record<string, Config> = {
     keysOf: (line) =>
       coreTokens(line).map((w) => [w.toLowerCase(), w.toLowerCase()]),
   },
-  "treat-as-japanese.txt": {
-    format: words((w) =>
-      /^[a-z]+$/.test(w) ? null : `「${w}」が小文字のローマ字でない`,
-    ),
-  },
   "keigo-words.txt": {
     format: tabbed(2, 9, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
+  // 短縮語<Tab>ひらいた形 …。Core は打った語を小文字にして引く
+  "english-abbreviations.txt": {
+    format: tabbed(2, 5, ([word]) => [
+      /^[a-z]+$/.test(word) ? null : `短縮語「${word}」が小文字の英字でない`,
     ]),
     keysOf: (line) => [[line.split("\t")[0]!, line]],
   },
@@ -150,6 +135,17 @@ const dictionaries: Record<string, Config> = {
         [fields[1]!, line],
       ];
     },
+  },
+  // 読み<Tab>記号<Tab>値<Tab>単位
+  "constants.txt": {
+    format: tabbed(4, 4, ([reading, symbol, value]) => [
+      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+      symbol.length > 0 ? null : "記号が無い",
+      /^-?[0-9]+(?:\.[0-9]+)?(?:e-?[0-9]+)?$/.test(value!)
+        ? null
+        : `値「${value}」が数でない`,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
   },
   // 読み 候補 : 手がかり …。Core (ConversionPreferences) は最初の : で分け、前後を空白・タブ・全角空白で区切る (: の前後の空白は問わない)
   "contexts.txt": {
@@ -175,7 +171,7 @@ const dictionaries: Record<string, Config> = {
     },
   },
   // 綴り<Tab>かな (組み込みのローマ字の表)。綴りは英小文字だけ (RomajiDetector.ParseCustomTable と同じ決まり)
-  "romaji-azik.txt": {
+  "romaji-azik.generated.txt": {
     format: tabbed(2, 2, ([spelling, kana]) => [
       /^[a-z]+$/.test(spelling)
         ? null
@@ -184,18 +180,21 @@ const dictionaries: Record<string, Config> = {
     ]),
     keysOf: (line) => [[line.split("\t")[0]!, line]],
   },
-  // 配列<Tab>打つキー<Tab>かな (かな配列の表)。打つキーは刻印の 1 文字・L・R を空白 (並び) か + (同時) でつなぐ。S+ は Shift を押しながら打つ 1 キー
-  "kana-layouts.txt": {
-    format: tabbed(3, 3, ([layout, keys, kana]) => [
+  // 配列<Tab>打つキー<Tab>値 (配列の表)。打つキーは刻印の 1 文字・L・R の 2 つまでを空白 (並び) か + (同時) でつなぐ。S+ は Shift を押しながら打つ 1 キー。
+  // 値はかなか、英字キーの列 (a〜z , . だけ。SKY 配列)。Core の InputLayouts.ValueOf と同じ決まり
+  "input-layouts.txt": {
+    format: tabbed(3, 3, ([layout, keys, value]) => [
       /^[A-Z][A-Za-z0-9]+$/.test(layout)
         ? null
-        : `配列「${layout}」が KanaLayout の名前でない`,
-      /^(S\+[1-90\-^\\a-z@[;:\],./_]|([1-90\-^\\a-z@[;:\],./_LR])([ +][1-90\-^\\a-z@[;:\],./_LR])*)$/.test(
+        : `配列「${layout}」が InputLayout の名前でない`,
+      /^(S\+[1-90\-^\\a-z@[;:\],./_]|([1-90\-^\\a-z@[;:\],./_LR])([ +][1-90\-^\\a-z@[;:\],./_LR])?)$/.test(
         keys,
       )
         ? null
         : `打つキー「${keys}」の書き方が違う`,
-      kana.length > 0 ? null : "かなが空",
+      /^[a-z,.]+$/.test(value) || /^[^\x00-\x7f]+$/.test(value)
+        ? null
+        : `値「${value}」がかなでも英字キーの列でもない`,
     ]),
     keysOf: (line) => {
       const [layout, keys] = line.split("\t");
@@ -212,37 +211,37 @@ const dictionaries: Record<string, Config> = {
     ]),
   },
   "did-you-mean.txt": {
-    format: tabbed(1, 2, (fields) =>
+    format: tabbed(2, 2, (fields) =>
       fields.map((f) => (kana.test(f) ? null : `「${f}」がかなでない`)),
     ),
   },
-  "translations.txt": {
+  "translations.generated.txt": {
     format: tabbed(3, 3, ([, kind]) => [
       ["n", "na", "i", "v", "adv"].includes(kind)
         ? null
         : `品詞「${kind}」が n / na / i / v / adv でない`,
     ]),
   },
-  "meanings.txt": {
+  "meanings.generated.txt": {
     format: tabbed(3, 3, ([, reading]) => [
       reading === "" || hiragana.test(reading)
         ? null
         : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "readings.txt": {
+  "readings.generated.txt": {
     format: tabbed(1, 2, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "readings-rare.txt": {
+  "readings-rare.generated.txt": {
     format: tabbed(1, 2, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
       [...reading].length >= 3 ? null : `読み「${reading}」が 3 文字より短い`,
     ]),
   },
   // 通貨コード<Tab>1 ユーロあたりのレート (tools/make-exchange-rates.ts で作る。日付は「# 日付:」の行)
-  "exchange-rates.txt": {
+  "exchange-rates.generated.txt": {
     format: tabbed(2, 2, ([code, rate]) => [
       /^[A-Z]{3}$/.test(code)
         ? null
@@ -253,7 +252,7 @@ const dictionaries: Record<string, Config> = {
     ]),
   },
   // 回<Tab>初日<Tab>最終日 (tools/make-comiket.ts で作る)
-  "comiket.txt": {
+  "comiket.generated.txt": {
     format: tabbed(3, 3, ([number, start, end]) => [
       /^[0-9]+$/.test(number) ? null : `回「${number}」が数でない`,
       /^\d{4}-\d{2}-\d{2}$/.test(start) && start <= end
@@ -262,22 +261,22 @@ const dictionaries: Record<string, Config> = {
     ]),
   },
   // 証券コード<Tab>社名 (tools/make-stock-codes.ts で作る)。Core は打った数字 4 桁で引く
-  "stock-codes.txt": {
+  "stock-codes.generated.txt": {
     format: tabbed(2, 2, ([code]) => [
       /^[0-9]{4}$/.test(code) ? null : `証券コード「${code}」が数字 4 桁でない`,
     ]),
   },
-  "katakana.txt": {
+  "katakana.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "counters.txt": {
+  "counters.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
   },
-  "names.txt": {
+  "names.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ]),
@@ -312,7 +311,7 @@ const dictionaries: Record<string, Config> = {
     },
   },
   // 漢字<Tab>要素 要素 … (tools/make-kanji-parts.ts で作る)
-  "kanji-parts.txt": {
+  "kanji-parts.generated.txt": {
     format: tabbed(2, 2, ([kanji, parts]) => [
       [...kanji].length === 1 ? null : `「${kanji}」が 1 文字でない`,
       parts.split(" ").every((p) => [...p].length === 1)
@@ -476,9 +475,7 @@ export function checkDictionary(
   const {
     format,
     commentAt = (line) => line.indexOf("#"),
-    untrimmed = false,
     keysOf = (line) => [[line.trim(), line.trim()]],
-    allowRepeats = false,
     sections,
   } = config;
   const sectionCheck = sections?.();
@@ -496,9 +493,7 @@ export function checkDictionary(
     if (line.trim() === "") return;
     if (/[ \t]$/.test(raw.replace(/\r$/, "")) && hash < 0)
       warnings.push({ line: lineNo, message: "行の終わりに空白がある" });
-    const problems = format(untrimmed ? line : line.trim()).filter(
-      (p): p is string => Boolean(p),
-    );
+    const problems = format(line.trim()).filter((p): p is string => Boolean(p));
     for (const problem of problems)
       errors.push({ line: lineNo, message: problem });
     if (problems.length > 0) return; // 読めない行は重複を見ない
@@ -510,7 +505,7 @@ export function checkDictionary(
           line: lineNo,
           message: `「${key}」が ${first.lineNo} 行目と食い違う (「${first.value}」と「${value}」)`,
         });
-      else if (!allowRepeats)
+      else
         warnings.push({
           line: lineNo,
           message:
@@ -560,6 +555,23 @@ if (isMain()) {
       report.push(`::warning ${where(p)}::${p.message}`);
     errors += result.errors.length;
     warnings += result.warnings.length;
+  }
+  for (const file of fs.readdirSync(dictionariesRoot, {
+    recursive: true,
+    encoding: "utf8",
+  })) {
+    if (!file.endsWith(".txt")) continue;
+    const lines = fs
+      .readFileSync(path.join(dictionariesRoot, file), "utf8")
+      .split("\n");
+    const end = lines.findIndex((l) => !l.startsWith("#"));
+    const comments = end < 0 ? lines : lines.slice(0, end);
+    const generated = comments.some((l) => /tools\/make-|--gen-/.test(l));
+    if (generated === file.endsWith(".generated.txt")) continue;
+    report.push(
+      `::error file=dictionaries/${file}::${generated ? "生成元が先頭のコメントにある辞書は *.generated.txt にする" : "*.generated.txt は先頭のコメントに生成元 (tools/make-*・--gen-*) を書く"}`,
+    );
+    errors++;
   }
   console.log(report.join("\n"));
   console.log(

@@ -63,9 +63,14 @@ internal sealed class CompositionWindow : PopupForm
         }
     }
     private const string DefaultFamily = "Yu Gothic UI";
-    private Font _textFont = new(DefaultFamily, 13F);
-    private Font _candidateFont = new(DefaultFamily, 11F);
-    private Font _hintFont = new(DefaultFamily, 8.5F);
+    private const float TextPoints = 13F;
+    // 候補と案内の文字は、Meltype IME の候補ウィンドウ (native/tip/impl/src/tip/candidates/mod.rs の CANDIDATE_FONT_SIZE・SMALL_FONT_SIZE) と同じ大きさ。
+    // あちらは 96 dpi のピクセルなので、pt に直す (1px = 0.75pt)
+    private const float CandidatePoints = 15F * 0.75F;
+    private const float HintPoints = 12F * 0.75F;
+    private Font _textFont = new(DefaultFamily, TextPoints);
+    private Font _candidateFont = new(DefaultFamily, CandidatePoints);
+    private Font _hintFont = new(DefaultFamily, HintPoints);
     private float _scale = 1F;
     private float _monitorScale = 1F;
     private string _family = DefaultFamily;
@@ -74,7 +79,7 @@ internal sealed class CompositionWindow : PopupForm
     /// <summary>文字の大きさの倍率 (1 = 打った文字が 13pt)。変わったときだけ作り直す。</summary>
     public void SetScale(float scale)
     {
-        scale = Math.Clamp(scale, 0.6F, 2F);
+        scale = Math.Clamp(scale, 1F, 2.25F);
         if (Math.Abs(scale - _scale) < 0.01F) return;
         _scale = scale;
         RebuildFonts();
@@ -116,20 +121,11 @@ internal sealed class CompositionWindow : PopupForm
         _textFont.Dispose();
         _candidateFont.Dispose();
         _hintFont.Dispose();
-        _textFont = new Font(_family, 13F * _scale * _monitorScale);
-        _candidateFont = new Font(_family, 11F * _scale * _monitorScale);
-        // 案内の文字は小さくしすぎると読めないので、縮めるのは少しだけ
-        _hintFont = new Font(_family, 8.5F * Math.Max(_scale, 0.9F) * _monitorScale);
+        _textFont = new Font(_family, TextPoints * _scale * _monitorScale);
+        _candidateFont = new Font(_family, CandidatePoints * _scale * _monitorScale);
+        _hintFont = new Font(_family, HintPoints * _scale * _monitorScale);
     }
 
-    /// <summary>倍率 1 のときの、打った文字の行の高さ (システムの DPI のピクセル)。</summary>
-    public int BaseTextHeight { get; } = MeasureBaseHeight();
-
-    private static int MeasureBaseHeight()
-    {
-        using var font = new Font(DefaultFamily, 13F);
-        return font.Height;
-    }
     private CompositionView? _view;
     private readonly ColorTextRenderer _color = new();
 
@@ -137,7 +133,6 @@ internal sealed class CompositionWindow : PopupForm
     {
         BackColor = Background;
         Size = new Size(200, 40);
-        _meaningTimer.Tick += (_, _) => ShowMeaning();
     }
 
     /// <summary>表示内容を更新する。anchor は表示位置 (キャレットの左下)。null なら今の位置のまま。</summary>
@@ -180,32 +175,29 @@ internal sealed class CompositionWindow : PopupForm
     /// <summary>「もしかして」の行の高さ。</summary>
     private int SuggestionHeight => _candidateFont.Height + 10;
 
+    /// <summary>打ったキーの行の高さ (無ければ 0)。</summary>
+    private int TypedHeight(CompositionView view) => view.Typed is { Length: > 0 } ? _hintFont.Height + 2 : 0;
+
+    /// <summary>
+    /// 変換ボックスの上の端から候補の一覧の上の端まで (入力行・打ったキー・もしかして)。
+    /// 描くとき・大きさを測るとき・意味の枠を置くときで同じ値を使う (意味の枠だけ打ったキーの行を足し忘れて 1 行上にずれた: #2351)。
+    /// </summary>
+    private int ListTop(CompositionView view) =>
+        8 + _textFont.Height + 8 + TypedHeight(view) + (view.Suggestion is null ? 0 : SuggestionHeight);
+
     /// <summary>候補の一覧に一度に出す数 (Microsoft IME と同じく 9 個)。</summary>
     private const int PageSize = 9;
 
-    private readonly System.Windows.Forms.Timer _meaningTimer = new() { Interval = SessionResult.MeaningDelayMs };
     private MeaningPopup? _meaningPopup;
-    private string? _meaningKey;
 
-    /// <summary>選んでいる候補が変わったら意味を消し、同じ候補のまましばらく止まったら意味を出す。</summary>
+    /// <summary>選んでいる候補に意味があれば、その横に出す。</summary>
     private void UpdateMeaning(CompositionView view)
     {
-        var key = view.Meaning is not null && view.SelectedIndex >= 0 ? $"{view.SelectedIndex}\n{view.Candidates[view.SelectedIndex]}\n{view.Meaning}" : null;
-        if (key == _meaningKey)
+        if (view is not { Meaning: { } meaning, SelectedIndex: >= 0 } || !Visible)
         {
-            if (_meaningPopup is { Visible: true }) PlaceMeaning(view);
+            _meaningPopup?.Hide();
             return;
         }
-        _meaningKey = key;
-        _meaningTimer.Stop();
-        _meaningPopup?.Hide();
-        if (key is not null) _meaningTimer.Start();
-    }
-
-    private void ShowMeaning()
-    {
-        _meaningTimer.Stop();
-        if (_view is not { Meaning: { } meaning } view || !Visible) return;
         _meaningPopup ??= new MeaningPopup(_palette, Opacity);
         _meaningPopup.SetText(meaning, _candidateFont);
         PlaceMeaning(view);
@@ -217,7 +209,7 @@ internal sealed class CompositionWindow : PopupForm
     {
         if (_meaningPopup is null) return;
         var row = Math.Max(0, view.SelectedIndex) % PageSize;
-        var y = Top + 8 + _textFont.Height + 8 + (view.Suggestion is null ? 0 : SuggestionHeight) + row * (_candidateFont.Height + 4) - 4;
+        var y = Top + ListTop(view) + row * (_candidateFont.Height + 4) - 4;
         var size = _meaningPopup.Size;
         var screen = Screen.FromControl(this).WorkingArea;
         var x = Right + 4;
@@ -230,8 +222,6 @@ internal sealed class CompositionWindow : PopupForm
     {
         base.OnVisibleChanged(e);
         if (Visible) return;
-        _meaningTimer.Stop();
-        _meaningKey = null;
         _meaningPopup?.Hide();
     }
 
@@ -290,17 +280,9 @@ internal sealed class CompositionWindow : PopupForm
             var clausesWidth = clauses.Sum(c => TextRenderer.MeasureText(g, c, _textFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width + 4);
             width = Math.Max(width, clausesWidth + 20);
         }
-        var height = _textFont.Height + 16;
-        if (view.Typed is { Length: > 0 } typed)
-        {
-            width = Math.Max(width, TextRenderer.MeasureText(g, typed, _hintFont).Width + 20);
-            height += _hintFont.Height + 2;
-        }
-        if (view.Suggestion is { } suggestion)
-        {
-            width = Math.Max(width, TextRenderer.MeasureText(g, suggestion, _candidateFont).Width + 32);
-            height += SuggestionHeight;
-        }
+        var height = ListTop(view);
+        if (view.Typed is { Length: > 0 } typed) width = Math.Max(width, TextRenderer.MeasureText(g, typed, _hintFont).Width + 20);
+        if (view.Suggestion is { } suggestion) width = Math.Max(width, TextRenderer.MeasureText(g, suggestion, _candidateFont).Width + 32);
         var (items, _, _) = List(view);
         if (items.Count > 0)
         {
@@ -317,8 +299,10 @@ internal sealed class CompositionWindow : PopupForm
         }
         width = Math.Max(width, TextRenderer.MeasureText(g, view.Hint, _hintFont).Width + 16);
         height += _hintFont.Height + 6;
-        // 幅の上限も文字と同じくモニターの拡大率に合わせる (どのモニターでも入る字数を同じにする)
-        return new Size(Math.Min(width, (int)(900 * _monitorScale)), height);
+        // 幅の上限 (96 dpi で 900px) にも文字と同じ倍率を掛ける (どの拡大率・テキストのサイズでも入る字数を同じにする)。
+        // _monitorScale はシステムの DPI との比なので、システムの DPI の分も掛ける
+        var maxWidth = 900 * _scale * _monitorScale * Native.GetDpiForSystem() / 96;
+        return new Size(Math.Min(width, (int)maxWidth), height);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -380,7 +364,7 @@ internal sealed class CompositionWindow : PopupForm
         {
             // 打ったキー (設定「打ったキーを表示」): 打ち間違いに気づけるように、文字の下に小さく出す
             TextRenderer.DrawText(g, typed, _hintFont, new Point(10, y - 2), _palette.Hint, TextFormatFlags.NoPrefix);
-            y += _hintFont.Height + 2;
+            y += TypedHeight(view);
         }
 
         if (view.Suggestion is { } suggestion)
@@ -390,9 +374,9 @@ internal sealed class CompositionWindow : PopupForm
             using (var fill = new SolidBrush(Color.FromArgb(70, _palette.SuggestionEdge))) g.FillRectangle(fill, box);
             using (var edge = new Pen(_palette.SuggestionEdge)) g.DrawRectangle(edge, box);
             TextRenderer.DrawText(g, suggestion, _candidateFont, new Point(12, y + 1), _palette.SuggestionText, TextFormatFlags.NoPrefix);
-            y += SuggestionHeight;
         }
 
+        y = ListTop(view);
         var (items, selectedItem, numbered) = List(view);
         if (items.Count > 0)
         {
@@ -525,7 +509,6 @@ internal sealed class CompositionWindow : PopupForm
             _candidateFont.Dispose();
             _hintFont.Dispose();
             _color.Dispose();
-            _meaningTimer.Dispose();
             _meaningPopup?.Dispose();
         }
         base.Dispose(disposing);

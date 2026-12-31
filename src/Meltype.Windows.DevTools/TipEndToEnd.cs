@@ -141,7 +141,7 @@ internal static class TipEndToEnd
                 await Case("かな", "kyouha\n", "きょうは");
                 await Case("漢字", "kyouhaiitenkidesune \n", "今日はいい天気ですね");
                 await Case("英単語", "hello world", "hello world");
-                await Case("混在", "kyouhagoogledekensaku \n", "今日はgoogleで検索");
+                await Case("混在", "kyouhagoogledekensaku \n", "今日はGoogleで検索");
                 await Case("BackSpace", "kyouhaa\b\n", "きょうは");
                 await Case("Esc", "kyouha\u001b", "");
                 // 半角/全角 (§ で送る) で英数にすると、そのまま英字。もう一度押すと日本語に戻る

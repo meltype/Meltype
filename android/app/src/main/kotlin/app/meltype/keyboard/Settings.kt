@@ -40,11 +40,6 @@ class Settings(private val context: Context) {
         get() = core.boolean(CoreConfig.AUTO_DETECTION) ?: AUTO_DETECTION_DEFAULT
         set(value) { core.set(CoreConfig.AUTO_DETECTION, value) }
 
-    /** 英数状態でもローマ字を検知するか（Core の設定 DirectModeAutoDetect。config.json に書く）。 */
-    var directModeAutoDetectEnabled: Boolean
-        get() = core.boolean(CoreConfig.DIRECT_MODE_AUTO_DETECT) ?: DIRECT_MODE_AUTO_DETECT_DEFAULT
-        set(value) { core.set(CoreConfig.DIRECT_MODE_AUTO_DETECT, value) }
-
     /** / $ @ で始まる語をそのまま入力するか（Core の設定 SigilWordsDirect。config.json に書く）。 */
     var sigilWordsDirectEnabled: Boolean
         get() = core.boolean(CoreConfig.SIGIL_WORDS_DIRECT) ?: SIGIL_WORDS_DIRECT_DEFAULT
@@ -194,7 +189,6 @@ class Settings(private val context: Context) {
         /** config.json に LiveConversion が無いときの値（Core の Settings.LiveConversion の既定）。 */
         private const val LIVE_CONVERSION_DEFAULT = true
         private const val AUTO_DETECTION_DEFAULT = true
-        private const val DIRECT_MODE_AUTO_DETECT_DEFAULT = true
         private const val SIGIL_WORDS_DIRECT_DEFAULT = true
         private const val LAUGHTER_AFTER_KANA_DEFAULT = false
         private const val ENGLISH_FIRST_INPUT_DEFAULT = false

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Conversion;
-using Meltype.Input;
 using Meltype.Libraries.Chars;
 
 namespace Meltype.Composition;
@@ -10,39 +9,39 @@ namespace Meltype.Composition;
 /// <summary>入力全体の表示の形を選ぶキー (F6〜F10・無変換・ひらがなキー・半角/全角) と、Esc の一段戻し (TypingKeys の Esc から呼ぶ) の表示の形。</summary>
 internal static class FormKeys
 {
-    /// <summary>入力全体の表示の形を選ぶキーなら、形を選んで true。変換中なら変換を抜ける。</summary>
-    internal static bool Handle(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, int vk)
+    /// <summary>入力全体の表示の形を選ぶ。キーを使わなかったら false。</summary>
+    internal static bool Handle(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, FormAction action)
     {
         var input = scene.Input;
-        switch (vk)
+        bool Select(CompositionInput selected)
         {
-            case VirtualKeys.NonConvert when CompositionLifecycle.NonConvertCyclesKana(scene, env.Settings):
-                // ひらがな → 全角カタカナ → 半角カタカナ → ひらがな の順に循環する。自動判定中は、表示中の文字列にひらがな (長音を含む) があれば全角カタカナにし、なければひらがなにする。
-                CompositionLifecycle.StopConverting(state, WithMode(scene, env, NextKanaCycleMode(scene, env)) with { ModeByKey = true });
-                return true;
-            case VirtualKeys.NonConvert when env.Settings.SeparateKeyRoles:
-                // 無変換: 今までの入力を英字にする (F10 と同じ。続けて押すと大文字・小文字も切り替わる)
-                CompositionLifecycle.StopConverting(state, AlphanumericMode(scene, env, DisplayMode.HalfWidthAlphanumeric) with { ModeByKey = true });
-                return true;
-            case VirtualKeys.Kana when env.Settings.SeparateKeyRoles:
-                // ひらがな / カタカナ キー: 押すたびに ひらがな ⇔ カタカナ (漢字・英字の状態からは、まずひらがな)
-                CompositionLifecycle.StopConverting(state, WithMode(scene, env, input.Text.Mode == DisplayMode.Hiragana && scene is CompositionScene.Typing ? DisplayMode.Katakana : DisplayMode.Hiragana) with { ModeByKey = true });
-                return true;
-            case VirtualKeys.F6: CompositionLifecycle.StopConverting(state, WithMode(scene, env, DisplayMode.Hiragana) with { ModeByKey = true }); return true;
-            case VirtualKeys.F7: CompositionLifecycle.StopConverting(state, WithMode(scene, env, DisplayMode.Katakana) with { ModeByKey = true }); return true;
-            case VirtualKeys.F8: CompositionLifecycle.StopConverting(state, WithMode(scene, env, DisplayMode.HalfWidthKatakana) with { ModeByKey = true }); return true;
-            case VirtualKeys.F9: CompositionLifecycle.StopConverting(state, AlphanumericMode(scene, env, DisplayMode.FullWidthAlphanumeric) with { ModeByKey = true }); return true;
-            case VirtualKeys.F10: CompositionLifecycle.StopConverting(state, AlphanumericMode(scene, env, DisplayMode.HalfWidthAlphanumeric) with { ModeByKey = true }); return true;
-        }
-
-        if (VirtualKeys.IsHankakuZenkaku(vk))
-        {
-            // 確定せずに日本語／英字へ切り替える
-            CompositionLifecycle.StopConverting(state, WithMode(scene, env, TypedText.Of(input.Text, env).IsAlphanumeric() ? DisplayMode.Hiragana : DisplayMode.HalfWidthAlphanumeric));
+            CompositionLifecycle.StopConverting(state, selected with { ModeByKey = true });
             return true;
         }
-        return false;
+        return action.Match(new FormAction.Cases<bool>
+        {
+            Form = form => Select(WithMode(scene, env, form.Mode)),
+            Alphanumeric = alphanumeric => Select(AlphanumericMode(scene, env, alphanumeric.Width, alphanumeric.FirstAsTyped)),
+            HalfWidth = halfWidth => HalfWidthMode(scene is CompositionScene.Converting { Conversion.SelectedClause: var selected } ? selected.Text : LiveConversion.CurrentDisplay(input.Text, env, final: false)) is var mode &&
+                Select(mode == DisplayMode.HalfWidthKatakana ? WithMode(scene, env, mode) : AlphanumericMode(scene, env, mode, halfWidth.FirstAsTyped)),
+            ToggleJapaneseForm = _ =>
+            {
+                // 確定せずに日本語／英字へ切り替える
+                CompositionLifecycle.StopConverting(state, WithMode(scene, env, TypedText.Of(input.Text, env).IsAlphanumeric() ? DisplayMode.Hiragana : DisplayMode.HalfWidthAlphanumeric));
+                return true;
+            },
+            CycleKana = cycle => !CompositionLifecycle.IsProtectedInput(scene) ? Select(WithMode(scene, env, NextKanaCycleMode(scene, env)))
+                : cycle.WhenProtected is { } protectedAction && Handle(state, scene, env, protectedAction),
+            // 押すたびに ひらがな ⇔ カタカナ (漢字・英字の状態からは、まずひらがな)
+            ToggleHiraganaKatakana = _ => Select(WithMode(scene, env, input.Text.Mode == DisplayMode.Hiragana && scene is CompositionScene.Typing ? DisplayMode.Katakana : DisplayMode.Hiragana)),
+        });
     }
+
+    /// <summary>表示 shown がかなだけなら半角カタカナ、それ以外は半角英数。</summary>
+    internal static DisplayMode HalfWidthMode(string shown) =>
+        // 半角カタカナにある記号 (。「」、・) もかなとして見る。見ないと、句読点を含むかな (そうですね。) が半角英数 (soudesune.) になる
+        shown.Length > 0 && shown.All(c => KanaChars.IsHiraganaOrLongMark(c) || KanaChars.IsKatakana(c) || c is '。' or '「' or '」' or '、' or '・' or >= '｡' and <= 'ﾟ')
+            ? DisplayMode.HalfWidthKatakana : DisplayMode.HalfWidthAlphanumeric;
 
     /// <summary>
     /// 設定「Esc で一段ずつ戻す」: 見えている内容を 漢字 → ひらがな → 打ったローマ字 の順に一段戻す。見た目が変わらない段は飛ばす。
@@ -110,7 +109,7 @@ internal static class FormKeys
     /// F9 / F10: 英字にする。もう英字で見せているときに押すと、大文字・小文字を 打ったまま → すべて大文字 → 先頭だけ大文字 → … と切り替える
     /// (ai → AI → Ai → ai。Microsoft IME と同じ)。見た目の変わらない段 (打ったままが既にすべて大文字など) は飛ばす。
     /// </summary>
-    private static CompositionInput AlphanumericMode(CompositionScene.WithInput scene, CompositionEnv env, DisplayMode mode)
+    private static CompositionInput AlphanumericMode(CompositionScene.WithInput scene, CompositionEnv env, DisplayMode mode, bool firstAsTyped)
     {
         var before = scene is CompositionScene.Converting ? null : LiveConversion.CurrentDisplay(scene.Input.Text, env, final: false);
         var sameMode = scene is CompositionScene.Typing && scene.Input.Text.Mode == mode;
@@ -118,8 +117,8 @@ internal static class FormKeys
         if (!sameMode)
         {
             input = input with { Text = input.Text with { Mode = mode, Case = LetterCase.AsTyped } };
-            // 設定「F9 / F10 の 1 回目は打ったまま」: 見えている内容にかかわらず、1 回目は打ったままにする (issue #515)
-            if (env.Settings.AlphanumericKeyStartsAsTyped) return input;
+            // 設定「F9 / F10 の 1 回目は打ったまま」 (issue #515)
+            if (firstAsTyped) return input;
             // 英単語と判定して英字で見せていた (Auto) ときは、F10 を押した時点で見た目が変わるように次の段へ進める。
             if (LiveConversion.CurrentDisplay(input.Text, env, final: false) != before) return input;
         }

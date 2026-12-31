@@ -12,13 +12,19 @@ import java.io.File
  *
  * All text crosses JNI as UTF-8 byte arrays rather than Java Modified UTF-8.
  */
+internal class CoreConversionCallback(private val conversionReady: () -> Unit) {
+    /** Core の変換の結果が届いた (Core の変換のスレッドから呼ばれる)。 */
+    @Suppress("unused")
+    fun ready() = conversionReady()
+}
+
 internal object NativeApi {
     init {
         System.loadLibrary("MeltypeNative")
         System.loadLibrary("meltype_jni")
     }
 
-    external fun init(directoryUtf8: ByteArray, callbacks: CoreMozcCallbacks): Boolean
+    external fun init(directoryUtf8: ByteArray, dictionaryUtf8: ByteArray, callbacks: CoreConversionCallback): Boolean
     /** meltype_ime_create */
     external fun create(): Long
     /** meltype_ime_destroy */
@@ -29,16 +35,19 @@ internal object NativeApi {
     external fun typedReading(directoryUtf8: ByteArray, inputUtf8: ByteArray): ByteArray?
     /** meltype_user_dictionary: one user dictionary request JSON in, the words and an error JSON out, or null. */
     external fun userDictionary(directoryUtf8: ByteArray, requestUtf8: ByteArray): ByteArray?
+    /** IME の初期化前から、履歴への要求を UTF-8 の JSON で受け渡す。 */
+    external fun clipboard(directoryUtf8: ByteArray, requestUtf8: ByteArray): ByteArray?
 }
 
 /** One ImeHost for the whole keyboard. All Android editors share its single instance ("android"). */
 internal class MeltypeCoreHost private constructor(private var host: Long) : AutoCloseable {
     companion object {
         /** Use an app-private directory (e.g. File(context.noBackupFilesDir, "meltype")). */
-        fun open(directory: File, callbacks: CoreMozcCallbacks): MeltypeCoreHost {
+        fun open(directory: File, dictionaryFile: File, callbacks: CoreConversionCallback): MeltypeCoreHost {
             require(directory.isAbsolute) { "Expected a private absolute path" }
+            require(dictionaryFile.isAbsolute) { "Expected an absolute dictionary path" }
             check(directory.isDirectory || directory.mkdirs()) { "Cannot create Core data directory" }
-            check(NativeApi.init(directory.absolutePath.encodeToByteArray(), callbacks)) {
+            check(NativeApi.init(directory.absolutePath.encodeToByteArray(), dictionaryFile.absolutePath.encodeToByteArray(), callbacks)) {
                 "Native Core initialization failed (or conflicting data directory)"
             }
             val ptr = NativeApi.create()
