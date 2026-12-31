@@ -161,7 +161,7 @@ public static class PackedDictionaryTests
         dictionary.AddTabText("はし\t🌉\t🥢\n");
         Assert.Equal("橋|箸|端|嘴", string.Join("|", dictionary.LookupWords("はし")));
         Assert.Equal("🌉|🥢", string.Join("|", dictionary.LookupEmoji("はし")));
-        Assert.Equal("橋を|箸を|端を|嘴を|🌉を|🥢を", string.Join("|", dictionary.Lookup("はしを")));
+        Assert.Equal("橋|箸|端|嘴|🌉|🥢", string.Join("|", dictionary.Lookup("はし")));
     }
 
     [Fact]

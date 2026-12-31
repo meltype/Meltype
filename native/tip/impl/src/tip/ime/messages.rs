@@ -15,7 +15,8 @@ enum Message {
     AltKey,
     /// 設定が変わった (TipServer.SettingsChangedMessage)
     SettingsChanged,
-    /// 切り替えキーに登録した CapsLock の押下 (TipServer.CapsLockMessage)。wParam は押していた修飾キー (Shift=1, Ctrl=2, Alt=4, Win=8)
+    /// 切り替えキーに登録した CapsLock の押下・解放 (TipServer.CapsLockMessage)。押下の wParam は押していた修飾キー (Shift=1, Ctrl=2, Alt=4, Win=8)。
+    /// lParam は解放なら 1
     CapsLock,
 }
 
@@ -118,13 +119,15 @@ impl Ime {
         match message {
             Message::ConversionDone => self.finish_conversion_wait(),
             Message::AltKey => self.handle_alt_key(AltKey::from_message(wparam, lparam)),
+            Message::CapsLock if lparam.0 == 1 => self.handle_caps_lock_release(),
             Message::CapsLock => match u8::try_from(wparam.0).map_err(|_| "修飾キーは 1 バイト").and_then(Modifiers::try_from) {
                 Ok(held) => self.handle_caps_lock(held),
                 Err(e) => log!("CapsLock の知らせを読めません: {e}"),
             },
-            // 受け持たない間はキーを Meltype.exe に送らないので、一時停止が解けたことをキーの応答では知れない (#2675)
+            // 受け持たない間はキーを Meltype.exe に送らないので、一時停止が解けたことをキーの応答では知れない (#2675)。
+            // ショートカットキーで一時停止するとフォーカスが動かないので、受け持っている間も受け取り直してタスクバーの表示を変える
             Message::SettingsChanged => {
-                if !self.secure && !self.active() {
+                if !self.secure {
                     self.sync(Sync::FocusEntered);
                 }
             }

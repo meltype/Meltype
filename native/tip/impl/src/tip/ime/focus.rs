@@ -126,8 +126,8 @@ impl Ime {
             self.commit_on_focus_loss();
         }
         // キーを受け取らなくなった: 受け取ったキーを離したことは届かないかもしれないので忘れる
-        // (このスレッドで次に押したキーの、離したことまで受け取らないように)
-        *self.eaten.borrow_mut() = [false; 256];
+        // (このスレッドで次に押したキーの、離したことまで受け取らないように)。本体には、押下を送ったキーの解放が届かないままになる
+        self.down.borrow_mut().clear();
     }
 
     pub fn on_pop_context(&self, context: &ITfContext) {

@@ -16,7 +16,8 @@ pub(crate) struct Fake {
     pub(crate) pending_text: String,
     pub(crate) committed_text: Vec<String>,
     pub(crate) composing_keys: Vec<bool>,
-    /// 空でなければ、CommitRequested は表示中の文字ではなくこの文字を確定する (変換すると表示と確定が変わる場合)
+    /// 空でなければ、CommitRequested は表示中の文字ではなくこの文字を確定する (変換すると表示と確定が変わる場合)。
+    /// Enter は、この文字を確定して、キャレットを 1 文字戻す
     pub(crate) commit_result: String,
     pub(crate) app_commits: usize,
     /// CommitRequested が欄の事実を送ったか
@@ -40,7 +41,10 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
     let mut commits = json!([]);
     let mut view = Value::Null;
     if fake.composing_test {
-        if kind == "KeyPressed" && vk != 0xF3 {
+        if kind == "KeyPressed" && vk == i64::from(VK_RETURN.0) {
+            commits = json!([{"text": fake.commit_result, "moveCaretBack": 1, "insertByPaste": false}]);
+            fake.pending_text.clear();
+        } else if kind == "KeyPressed" && vk != 0xF3 {
             fake.composing_keys.push(event["field"]["composing"].as_bool().unwrap_or(false));
             if let Some(ch) = event["key"]["ch"].as_u64().and_then(|c| char::from_u32(c as u32)) {
                 fake.pending_text.push(ch);
@@ -68,9 +72,9 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
     fake.revision += 1;
     json!({
         "version": 1,
-        "state": {"handlesInput": fake.handles_input, "imeOpen": open, "languageMode": if open { "Japanese" } else { "Alphanumeric" },
+        "state": {"handlesInput": fake.handles_input, "imeOpen": open, "languageMode": if fake.handles_input && open { "Japanese" } else { "Alphanumeric" },
             "modeIndicatorMs": if toggle { 1200 } else { 0 },
-            "capture": {"printableAscii": true, "shortcuts": [{"vk": 32, "modifiers": 0}],
+            "capture": {"printableAscii": true, "layoutKeys": [], "shortcuts": [{"vk": 32, "modifiers": 0}],
                 "ctrlKeysWhileComposing": [], "altKeys": false},
             "revision": fake.revision},
         "result": {"consumed": true, "commits": commits, "view": view},

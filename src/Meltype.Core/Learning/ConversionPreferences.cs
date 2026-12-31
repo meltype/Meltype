@@ -8,9 +8,11 @@ using Meltype.Config;
 namespace Meltype.Learning;
 
 /// <summary>
-/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/special/contexts.txt)。
+/// ユーザーが contexts.txt に書いた、文脈の手がかりで変換を選ぶ規則。
 /// 形式は 1 行に「読み 候補 : 手がかり 手がかり …」。前後の文字列に手がかりが含まれていれば、その候補を最初にする
-/// (気温 が近くにあれば あつい → 暑い、財布 なら かわ → 革)。変換エンジンだけでは文脈を読み切れない語を補う。
+/// (気温 が近くにあれば あつい → 暑い、財布 なら かわ → 革)。
+/// 同梱の手がかり (dictionaries/special/contexts.txt) は、変換の辞書の重みにしてあるので、ここでは読まない。ここの規則は
+/// 変換エンジンの答えを必ず置き換えるので、同梱の分まで当てると、1 つの手がかりだけで正しい答えを変えてしまう (一 があれば あと → 後 で、あと一人 が 後一人 になる)。
 /// </summary>
 internal sealed class ContextRules
 {
@@ -25,7 +27,6 @@ internal sealed class ContextRules
     public static ContextRules Load(string? userDirectory)
     {
         var rules = new ContextRules();
-        rules.AddText(Libraries.Lexicon.DictionarySource.ReadEmbedded("contexts.txt"));
         Config.DataFile.LoadUserText(userDirectory, "contexts.txt", "ユーザーの文脈辞書", rules.AddText);
         return rules;
     }
@@ -47,12 +48,11 @@ internal sealed class ContextRules
     /// <summary>
     /// 文節の読み (はしを) と変換エンジンの結果 (engineText: 橋を) に対して、前後の文字列 (surrounding) の手がかりに合う候補 (箸を) を返す。無ければ null。
     /// 辞書にある最長の先頭部分で探し、残り (を) はそのまま付ける。手がかりが多く当たった規則を優先する。
-    /// 残りがあるときは、語の境界と活用を Meltype では判定せず、変換エンジンに確かめる (issue #348)。
-    /// 変換エンジンの結果が「先頭部分の語 + 残りのかな」になっていて、その語が先頭部分の読みの変換 (同じ規則の候補か、
-    /// convertStem で先頭部分だけを変換した結果) であるときだけ置き換える。
-    /// 隠して は かく の変換ではないので 書くして に、変わった は かわ の変換ではないので 川った に、確認 は にん で終わらないので 書くにん にしない。
+    /// 残りがあるときは、語の境界と活用を Meltype では判定せず、変換エンジンの結果で確かめる (issue #348)。
+    /// 変換エンジンの結果が「先頭部分の語 + 残りのかな」になっていて、その語が先頭部分の読みそのものか同じ規則の候補であるときだけ置き換える。
+    /// 隠して は かく の規則の候補ではないので 書くして に、変わった は かわ の規則の候補ではないので 川った に、確認 は にん で終わらないので 書くにん にしない。
     /// </summary>
-    public string? Choose(string reading, string surrounding, string engineText, Func<string, string?> convertStem)
+    public string? Choose(string reading, string surrounding, string engineText)
     {
         if (surrounding.Length == 0) return null;
         for (var length = reading.Length; length >= 1; length--)
@@ -64,7 +64,7 @@ internal sealed class ContextRules
             {
                 if (!EndingHeads.Contains(ending[0]) || !engineText.EndsWith(ending, StringComparison.Ordinal)) return null;
                 var stem = engineText[..^ending.Length];
-                if (stem != head && !list.Any(rule => rule.Candidate == stem) && convertStem(head) != stem) return null;
+                if (stem != head && !list.Any(rule => rule.Candidate == stem)) return null;
             }
             var best = list
                 .Select(rule => (rule.Candidate, Hits: rule.Cues.Count(cue => HasCue(surrounding, cue))))
@@ -114,7 +114,11 @@ internal sealed class ConversionHistory
     private readonly object _fileGate = new();
     private readonly DeferredSaver _saver;
     private readonly FileStamp _stamp;
+    private bool _forceWrite;
     private (int Version, (string Reading, string Text, DateTime Used, int Order)[] Items)? _index;
+
+    /// <summary>文脈の手がかり (語 + 助詞) と語のレア度に基づく共起学習テーブル。</summary>
+    internal ContextualLearning Contextual { get; }
 
     internal sealed record Entry(string Text, DateTime Used);
 
@@ -131,22 +135,28 @@ internal sealed class ConversionHistory
             new Learned(Alone is { } alone && keep(alone) ? alone : null, InSentence is { } inSentence && keep(inSentence) ? inSentence : null) is var left and not (null, null) ? left : null;
     }
 
-    /// <summary>conversions.json の 1 つの読み。Text・Used は、選んだ所を分けずに覚えていた前のバージョンの形で、読むだけ。</summary>
+    /// <summary>conversions.json の 1 つの読み。</summary>
     internal sealed class SavedReading
     {
         public Entry? Alone { get; set; }
         public Entry? InSentence { get; set; }
 
-        // null も書き出す。前のバージョンは Text が null の読みを捨てるが、Text が無い読みは空の語として候補に出す
+        /// <summary>
+        /// 選んだ所を分けずに覚えるバージョンの形。Alone・InSentence の新しいほうを書き、そのバージョンに戻しても学習を使えるようにする。
+        /// 読むのは Alone・InSentence の無い読み (そのバージョンが書いたもの) だけ。
+        /// </summary>
         public string? Text { get; set; }
-
-        // 前のバージョンは null の日時を読めない
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public DateTime? Used { get; set; }
+        public DateTime Used { get; set; }
     }
 
     /// <summary>読み reading の文節が、入力全体の読み input のどこにあるか。覚える側と使う側の条件がずれないように、どちらもここで決める。</summary>
     internal static ConversionPlace PlaceOf(string reading, string input) => reading == input ? ConversionPlace.Alone : ConversionPlace.InSentence;
+
+    /// <summary>
+    /// 選んだ所を問わずに使える読みか。1 文字の読みと数字だけの読みは、別の語の一部にも当たる (1 → ① が 第①位: issue #3005) ので、選んだ所の分かる学習だけを使う。
+    /// 選んだ所を持たない学習 (選んだ所を分けないバージョンの学習・<see cref="ContextualLearning"/>) が見る。
+    /// </summary>
+    internal static bool IsSharedAcrossPlaces(string reading) => reading.Length >= 2 && !reading.All(char.IsAsciiDigit);
 
     /// <summary>
     /// 前の版が覚えた記号だけの読み (？ ＊ ’ ” ￥) を、打った半角の読み (? * ' " \) にする。今の版は、記号を打った半角のまま読みにする。
@@ -157,14 +167,18 @@ internal sealed class ConversionHistory
             ? string.Concat(reading.Select(c => c switch { '’' => '\'', '”' => '"', '￥' => '\\', _ => (char)(c - 0xFEE0) }))
             : reading;
 
-    public ConversionHistory(string? path, LearningSaves? saves = null)
+    public ConversionHistory(string? path, LearningSaves? saves = null, TimeProvider? time = null)
     {
         _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _entries = new(StringComparer.Ordinal);
+        Contextual = new ContextualLearning(ContextualPath(path), saves, time);
         Reload();
     }
+
+    private static string? ContextualPath(string? path) =>
+        path is null ? null : Path.Combine(Path.GetDirectoryName(path) ?? "", "contextual-conversions.json");
 
     private static Dictionary<string, Learned>? Load(string? path, Config.FileStamp stamp)
     {
@@ -181,20 +195,24 @@ internal sealed class ConversionHistory
         return read == Config.DataFileRead.Loaded ? entries : null;
     }
 
-    /// <summary>
-    /// 前のバージョンが覚えた語は、選んだ所が分からないので、どちらの所でも使う。
-    /// 1 文字の読みと数字だけの読みは、文の中で使うと別の語に当たる (1 → ① が 第①位: issue #3005) ので、単独で選んだものとして読む。
-    /// </summary>
+    /// <summary>選んだ所を分けないバージョンが覚えた語は、選んだ所が分からないので、どちらの所でも使う (<see cref="IsSharedAcrossPlaces"/> でない読みは単独だけ)。</summary>
     private static Learned Parse(string reading, SavedReading saved)
     {
-        if (saved.Text is null) return new(saved.Alone, saved.InSentence);
-        var entry = new Entry(saved.Text, saved.Used ?? default);
-        return new(entry, reading.Length == 1 || reading.All(char.IsAsciiDigit) ? null : entry);
+        if (saved is not { Alone: null, InSentence: null, Text: { } text }) return new(saved.Alone, saved.InSentence);
+        var entry = new Entry(text, saved.Used);
+        return new(entry, IsSharedAcrossPlaces(reading) ? entry : null);
+    }
+
+    private static SavedReading Save(Learned learned)
+    {
+        var latest = learned.Listed.MaxBy(e => e.Used)!;
+        return new() { Alone = learned.Alone, InSentence = learned.InSentence, Text = latest.Text, Used = latest.Used };
     }
 
     /// <summary>ほかのプロセス (設定アプリ) が conversions.json を書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>
     internal void Refresh()
     {
+        Contextual.Refresh();
         lock (_fileGate)
         {
             if (_stamp.Changed) Reload();
@@ -217,8 +235,10 @@ internal sealed class ConversionHistory
     /// <summary>学習した内容が変わるたびに増える (変換結果のキャッシュを捨てるため)。</summary>
     public int Version { get; private set; }
 
-    /// <summary><see cref="Entries"/> の件数。</summary>
-    public int Count => Entries().Count;
+    public int Count
+    {
+        get { lock (_gate) return Listed().Count() + Contextual.Count; }
+    }
 
     public string? Get(string reading, ConversionPlace place)
     {
@@ -227,6 +247,19 @@ internal sealed class ConversionHistory
             if (!_entries.TryGetValue(reading, out var learned)) return null;
             return (place == ConversionPlace.Alone ? learned.Alone : learned.InSentence)?.Text;
         }
+    }
+
+    public string? GetContextual(string reading, string preceding, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null) =>
+        Contextual.Choose(preceding, reading, engineText, following, surfaceCost);
+
+    public IReadOnlyList<(string Text, double Score)> RankContextual(string reading, string preceding, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null) =>
+        Contextual.Rank(preceding, reading, engineText, following, surfaceCost);
+
+    /// <summary>確定した変換を覚える。changed は選び直したか (選び直していない確定は、文脈の学習を強めるだけ)。</summary>
+    public void Remember(string reading, string text, ConversionPlace place, string preceding, bool changed, string following, Func<string, int?>? surfaceCost = null)
+    {
+        if (Contextual.Remember(preceding, reading, text, changed, following, surfaceCost)) lock (_gate) Version++;
+        if (changed) Remember(reading, text, place);
     }
 
     /// <summary>place で選んだ変換を覚える。</summary>
@@ -254,19 +287,35 @@ internal sealed class ConversionHistory
         _saver.Request();
     }
 
-    /// <summary>読み reading で text を選んだ学習を、どちらの所からも忘れる (<see cref="Entries"/> の 1 件)。</summary>
-    public void Forget(string reading, string text) => Forget((r, e) => r == reading && e.Text == text);
+    /// <summary>読み reading の学習を、文脈の学習も含めてすべて忘れる。</summary>
+    public void Forget(string reading)
+    {
+        if (Contextual.Forget(reading)) lock (_gate) Version++;
+        Forget((r, _) => r == reading);
+    }
 
-    /// <summary>forgotten に合う学習を忘れる。忘れた数を、<see cref="Entries"/> の件数で返す。</summary>
+    /// <summary>一覧の 1 行 (文脈学習の "表記 (文脈)"、または通常の変換学習の表記) だけを削除する。</summary>
+    public void Forget(string reading, string text)
+    {
+        if (Contextual.ForgetEntry(reading, text)) lock (_gate) Version++;
+        else Forget((r, e) => r == reading && e.Text == text);
+    }
+
+    /// <summary>forgotten に合う変換を忘れる (文脈の学習は除く)。忘れた数を、一覧の件数で返す。</summary>
     private int Forget(Func<string, Entry, bool> forgotten)
     {
         int count;
-        lock (_gate)
+        lock (_fileGate)
         {
-            count = Listed().Count(e => forgotten(e.Reading, e.Entry));
-            if (count == 0) return 0;
-            _entries = _entries.Select(e => (e.Key, Left: e.Value.Where(entry => !forgotten(e.Key, entry)))).Where(e => e.Left is not null).ToDictionary(e => e.Key, e => e.Left!, StringComparer.Ordinal);
-            Version++;
+            if (_path is not null && _stamp.Changed) Reload();
+            lock (_gate)
+            {
+                count = Listed().Count(e => forgotten(e.Reading, e.Entry));
+                if (count == 0) return 0;
+                _entries = _entries.Select(e => (e.Key, Left: e.Value.Where(entry => !forgotten(e.Key, entry)))).Where(e => e.Left is not null).ToDictionary(e => e.Key, e => e.Left!, StringComparer.Ordinal);
+                Version++;
+            }
+            _forceWrite = true;
         }
         _saver.WriteNow();
         return count;
@@ -313,24 +362,41 @@ internal sealed class ConversionHistory
     /// <summary>学習した変換 (読み → 選んだ語) の一覧 (新しく使ったものから)。設定の「学習した語」に出す。</summary>
     public IReadOnlyList<(string Reading, string Text, DateTime Used)> Entries()
     {
-        lock (_gate) return Listed().OrderByDescending(e => e.Entry.Used).Select(e => (e.Reading, e.Entry.Text, e.Entry.Used)).ToList();
+        List<(string Reading, string Text, DateTime Used)> items;
+        lock (_gate) items = Listed().Select(e => (e.Reading, e.Entry.Text, e.Entry.Used)).ToList();
+        items.AddRange(Contextual.Entries());
+        return items.OrderByDescending(e => e.Used).ToList();
     }
 
     public void Clear()
     {
-        lock (_gate)
+        Contextual.Clear();
+        lock (_fileGate)
         {
-            _entries.Clear();
-            Version++;
+            if (_path is not null && _stamp.Changed) Reload();
+            lock (_gate)
+            {
+                _entries.Clear();
+                Version++;
+            }
+            _forceWrite = true;
         }
         _saver.WriteNow();
     }
 
     /// <summary>sinceUtc 以後に覚えた (使った) 変換の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
-    public int CountSince(DateTime sinceUtc) => Entries().Count(e => e.Used >= sinceUtc);
+    public int CountSince(DateTime sinceUtc)
+    {
+        lock (_gate) return Listed().Count(e => e.Entry.Used >= sinceUtc) + Contextual.CountSince(sinceUtc);
+    }
 
     /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
-    public int ForgetSince(DateTime sinceUtc) => Forget((_, e) => e.Used >= sinceUtc);
+    public int ForgetSince(DateTime sinceUtc)
+    {
+        var contextualRemoved = Contextual.ForgetSince(sinceUtc);
+        if (contextualRemoved > 0) lock (_gate) Version++;
+        return contextualRemoved + Forget((_, e) => e.Used >= sinceUtc);
+    }
 
     private bool Write()
     {
@@ -339,15 +405,15 @@ internal sealed class ConversionHistory
         {
             lock (_fileGate)
             {
-                if (_stamp.Changed)
+                if (!_forceWrite && _stamp.Changed)
                 {
                     Reload();
                     return true;
                 }
                 string json;
-                lock (_gate)
-                    json = JsonSerializer.Serialize(_entries.ToDictionary(e => e.Key, e => new SavedReading { Alone = e.Value.Alone, InSentence = e.Value.InSentence }), LearningJsonContext.Default.Conversions);
+                lock (_gate) json = JsonSerializer.Serialize(_entries.ToDictionary(e => e.Key, e => Save(e.Value)), LearningJsonContext.Default.Conversions);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
+                _forceWrite = false;
                 _stamp.Synced();
             }
             return true;

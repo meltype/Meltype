@@ -5,6 +5,7 @@ using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Learning;
+using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
@@ -21,13 +22,13 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// </summary>
     public bool LateResults { get; init; }
 
-    /// <summary>変換エンジンの答えを待ってよい時刻。</summary>
-    public Engines.Deadline Deadline { get; init; } = Engines.Deadline.Unbounded;
+    /// <summary>変換した文を書き換える規則。null なら書き換えない。</summary>
+    public IRewriter? Rewriter => Settings.KeigoMode ? KeigoRewriter.Instance : null;
 
-    /// <summary>変換エンジンの答えを待つ時間を測る時計 (<see cref="Deadline"/> を作る)。</summary>
-    public TimeProvider Time { get; init; } = TimeProvider.System;
+    /// <summary>変換エンジンの答えを待つか (待つ上限は変換エンジンが決める)。待たないなら、答えていない読みはかなのまま。</summary>
+    public bool WaitsForAnswers { get; init; } = true;
 
-    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
+    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="WaitsForAnswers"/> に従う。</summary>
     public ConversionService.LiveQuery? LiveQuery { get; init; }
 
     /// <summary>
@@ -48,6 +49,16 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// </summary>
     public string? LearnedConversion(string reading, CompositionTextState text) =>
         Sources.History?.Get(reading, ConversionHistory.PlaceOf(reading, TypedText.Of(text, this).AllKana(final: true)));
+
+    /// <summary>直前の文脈 (preceding) と直後の文脈 (following) に合う文脈学習の変換。無ければ null。</summary>
+    public string? ContextualLearnedConversion(string reading, string preceding, string? engineText = null, string? following = null) =>
+        Sources.History?.GetContextual(reading, preceding, engineText, following, SurfaceCost);
+
+    /// <summary>直前の文脈 (preceding) と直後の文脈 (following) に合う文脈学習の候補とスコア一覧 (スコア降順)。</summary>
+    public IReadOnlyList<(string Text, double Score)> ContextualRankedConversions(string reading, string preceding, string? engineText = null, string? following = null) =>
+        Sources.History?.RankContextual(reading, preceding, engineText, following, SurfaceCost) ?? [];
+
+    private int? SurfaceCost(string word) => Detector.Engine.Converter.Dictionary.MinSurfaceCost(word);
 
     /// <inheritdoc/>
     // 固有名詞の表記はどちらの所にも覚える (ConversionHistory.Remember) ので、文の中のほうだけを見る

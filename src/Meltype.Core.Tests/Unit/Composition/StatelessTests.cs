@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Meltype.Composition;
 using Meltype.Ime;
+using Meltype.Input;
 
 namespace Meltype.Tests;
 
@@ -54,7 +55,7 @@ public static class StatelessTests
     [Fact]
     public static void States_AreDataOnly()
     {
-        foreach (var type in new[] { typeof(CompositionState), typeof(CompositionInput), typeof(CompositionTextState), typeof(ImeSessionState) }.Concat(MiddlewareStates()))
+        foreach (var type in new[] { typeof(CompositionState), typeof(CompositionInput), typeof(CompositionTextState), typeof(ImeSessionState), typeof(SessionStates), typeof(KeyLayerState) }.Concat(MiddlewareStates()))
         {
             var methods = type.GetMethods(Declared).Where(m => !m.IsSpecialName && m.GetCustomAttribute<CompilerGeneratedAttribute>() is null).Select(m => m.Name).ToList();
             Assert.True(methods.Count == 0, $"{type.Name} の関数 (処理は CompositionController・TextEdits・TextComposer・TextSegments・CompositionOutput・ImeSession に置く): {string.Join(", ", methods)}");

@@ -1469,7 +1469,7 @@ public static class SessionFacadeTests
             ("reflectsareta", "reflectされた"), ("reflectsita", "reflectした"),
             ("reflectsaseru", "reflectさせる"), ("reflected", "reflected"), ("reflects", "reflects") })
         {
-            var session = new TestSession(() => new Settings(), detector: CompositionDetector.CreateDefault());
+            var session = new TestSession(() => new Settings(), ConverterCalls.Engine(), detector: CompositionDetector.CreateDefault());
             var results = Type(session, input + "\n");
             Assert.Equal(expected, string.Concat(results.SelectMany(r => r.Commits).Select(e => e.Text)));
         }
@@ -1518,12 +1518,12 @@ public static class SessionFacadeTests
         {
             foreach (var (steps, expected) in new (string[] Steps, string Expected)[]
             {
-                (["sore\n"], "それ"),
-                (["hello\n", "\b\b\b\b\b", "sore\n"], "それ"),
+                (["make\n"], "まけ"),
+                (["hello ", "\b\b\b\b\b\b", "make\n"], "まけ"),
                 (["tone\n"], "tone"),
                 (["suru\n", "\b\b", "tone\n"], "tone"),
                 // 続けて確定したときは、前の確定の言語を使う
-                (["hello\n", "sore\n"], "hellosore"),
+                (["hello ", "make\n"], "hello make"),
                 (["suru\n", "tone\n"], "するとね"),
             })
             {
@@ -1654,22 +1654,22 @@ public static class SessionFacadeTests
             services: new CompositionServices { History = history, Candidates = CandidateDictionary.Load(null) });
         void ChooseTouten(TestSession session)
         {
-            var view = Type(session, "toutennwo ")[^1].View!;
-            var index = view.Candidates.ToList().IndexOf("、を");
+            var view = Type(session, "toutenn ")[^1].View!;
+            var index = view.Candidates.ToList().IndexOf("、");
             Assert.True(index > 0, string.Join(",", view.Candidates));
             for (var i = 0; i < index; i++) Type(session, " ");
-            Assert.Equal("、を", Type(session, "\n")[^1].Commits.Single().Text);
+            Assert.Equal("、", Type(session, "\n")[^1].Commits.Single().Text);
         }
 
         var session = Session();
         session.Private = true;
         ChooseTouten(session);
-        Assert.True(history.Get("とうてんを") is null, "プライベートの入力欄では覚えない");
+        Assert.True(history.Get("とうてん") is null, "プライベートの入力欄では覚えない");
 
         // ふつうの入力欄に戻れば覚える
         session.Private = false;
         ChooseTouten(session);
-        Assert.Equal("、を", history.Get("とうてんを"));
+        Assert.Equal("、", history.Get("とうてん"));
     }
     [Fact]
     public static void Runtime_ReloadsChangedConfigInOpenSession()
@@ -1678,7 +1678,7 @@ public static class SessionFacadeTests
         using var directory = new TempDirectory();
         var time = new FakeTimeProvider();
         using var runtime = new MeltypeRuntime(directory.Path, time: time);
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
+        var parts = runtime.SessionParts(new ConversionService(new TypingHarness.FakeConverter()));
         var session = new TestSession(parts, () => runtime.Settings.Current);
         Assert.Equal("ね、", Type(session, "ne,\n")[^1].Commits.Single().Text, "既定の句読点");
         var config = directory.Write("config.json", $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Punctuation\": \"FullWidthCommaPeriod\" }}");
@@ -1703,7 +1703,7 @@ public static class SessionFacadeTests
             _ => [],
         };
         using var runtime = new MeltypeRuntime(directory.Path);
-        var parts = runtime.SessionParts(new MoreCandidatesConverter(new TypingHarness.FakeConverter(), More), _ => null);
+        var parts = runtime.SessionParts(new ConversionService(new MoreCandidatesConverter(new TypingHarness.FakeConverter(), More)));
         var a = new TestSession(parts, () => runtime.Settings.Current);
         var b = new TestSession(parts, () => runtime.Settings.Current);
         void Choose(TestSession session, string typed, string word)

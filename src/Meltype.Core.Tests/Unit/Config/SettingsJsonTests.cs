@@ -102,6 +102,39 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_LayoutSettingsMoveToTheLayout()
+    {
+        // v20: ローマ字の配列 (RomajiLayout)・入力方式 (InputStyle)・かな配列 (KanaLayout) を「配列」(InputLayout) にまとめた。
+        // かな入力を消していた版 (v19) は InputStyle・KanaLayout を無視していたが、前のかな入力の利用者のために読み直す。数値で書いた値も読む
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        foreach (var (json, expected) in new[]
+        {
+            ("{\"SettingsVersion\":19,\"RomajiLayout\":\"Sky\"}", Meltype.Input.InputLayout.Sky),
+            ("{\"SettingsVersion\":19,\"RomajiLayout\":1}", Meltype.Input.InputLayout.Sky),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Kana\"}", Meltype.Input.InputLayout.Jis),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Kana\",\"KanaLayout\":\"Nicola\",\"RomajiLayout\":\"Sky\"}", Meltype.Input.InputLayout.Nicola),
+            ("{\"SettingsVersion\":18,\"InputStyle\":1,\"KanaLayout\":6}", Meltype.Input.InputLayout.Tsuki2263),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Romaji\",\"KanaLayout\":\"Tron\"}", Meltype.Input.InputLayout.Qwerty),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Both\",\"KanaLayout\":\"Tron\"}", Meltype.Input.InputLayout.Qwerty),
+            // 入力方式とかな配列は、名前と番号のどちらで書いてあっても読む (InputStyle: Romaji 0・Kana 1・Both 2。KanaLayout: Jis 0〜Tron 5・Tsuki2263 6)
+            ("{\"SettingsVersion\":19,\"InputStyle\":1,\"KanaLayout\":\"Hana\"}", Meltype.Input.InputLayout.Hana),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Kana\",\"KanaLayout\":4}", Meltype.Input.InputLayout.NakayubiNicola),
+            // 「両方を判定」(Both) はローマ字入力にする (ローマ字の配列は残す)
+            ("{\"SettingsVersion\":19,\"InputStyle\":2,\"KanaLayout\":3}", Meltype.Input.InputLayout.Qwerty),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Both\",\"RomajiLayout\":\"Sky\"}", Meltype.Input.InputLayout.Sky),
+            ("{\"SettingsVersion\":19}", Meltype.Input.InputLayout.Qwerty),
+        })
+        {
+            File.WriteAllText(path, json);
+            Assert.Equal(expected, Settings.Load(path).InputLayout, json);
+            var saved = File.ReadAllText(path);
+            Assert.False(saved.Contains("\"InputStyle\"", StringComparison.Ordinal) || saved.Contains("\"KanaLayout\"", StringComparison.Ordinal) ||
+                saved.Contains("\"RomajiLayout\"", StringComparison.Ordinal), saved);
+        }
+    }
+
+    [Fact]
     public static void SettingsJson_ShowTypedKeysMovesToTheChoice()
     {
         // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした

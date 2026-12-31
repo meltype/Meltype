@@ -87,16 +87,17 @@ public static class MemoryPersistenceTests
     }
 
     [Fact]
-    public static void SavedConversions_HaveNullText_ForVersionsWithoutPlace()
+    public static void ConversionsOfEachPlace_CanBeReadByVersionsWithoutPlace()
     {
-        // 選んだ所を分けないバージョンは、Text が null の読みを捨て、Text の無い読みを空の語として候補に出し、Used が null のファイルを読めない
+        // 選んだ所を分けないバージョンに戻したときは、新しく選んだほうの語を使う
         using var directory = new TempDirectory();
-        var path = directory.File("conversions.json");
-        new ConversionHistory(path).Remember("き", "器", ConversionPlace.Alone);
+        var path = directory.Write("conversions.json", "{\"はし\":{\"Alone\":{\"Text\":\"箸\",\"Used\":\"2026-10-07T00:00:00Z\"}}}");
+        new ConversionHistory(path).Remember("はし", "橋", ConversionPlace.InSentence);
         using var saved = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
-        var reading = saved.RootElement.GetProperty("き");
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, reading.GetProperty("Text").ValueKind);
-        Assert.False(reading.TryGetProperty("Used", out _));
+        var reading = saved.RootElement.GetProperty("はし");
+        Assert.Equal("橋", reading.GetProperty("Text").GetString());
+        Assert.True(reading.GetProperty("Used").GetDateTime() > new DateTime(2026, 10, 8, 0, 0, 0, DateTimeKind.Utc));
+        Assert.Equal("箸", new ConversionHistory(path).Get("はし", ConversionPlace.Alone), "選んだ所があれば、そちらを読む");
     }
 
     [Fact]

@@ -1,14 +1,21 @@
-# Linux の変換エンジン (Mozc (mozc_server) と Zenzai の llama-server・zenz のモデル) を linux-mozc・linux-zenzai で用意し、
+# Linux の変換辞書 (meltype.dic) と Zenzai の llama-server・zenz のモデルを用意し、
 # NativeAOT のリンクに使う sysroot を MELTYPE_SYSROOT に設定する。
 # linux.yml (IBus・fcitx5) と tui.yml (端末版) が使う。
 name: linux-native
-description: Build mozc_server and llama-server for Linux, and prepare the NativeAOT sysroot
+description: Build meltype.dic and llama-server for Linux, and prepare the NativeAOT sysroot
 
 runs:
   using: composite
   steps:
-    # NATIVE_ASSET・NATIVE_MANYLINUX_IMAGE も設定する
-    - uses: ./.github/actions/linux-mozc
+    - name: Select architecture
+      shell: bash
+      run: |
+        case "$RUNNER_ARCH" in
+          X64) echo "NATIVE_ASSET=linux NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_x86_64:2026.11.01-2@sha256:e0b7a1bdb4a0b7d519b29b301e2d3c626a33ea78e9bb5bb1590ce2d99d0ae62f" ;;
+          ARM64) echo "NATIVE_ASSET=linux-arm64 NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_aarch64:2026.11.01-2@sha256:453a065b44f8dc9fe9da95e132f9cddc4ec850804f3f3f47d744a96c5db61622" ;;
+          *) echo "対応していない CPU です: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac | tr ' ' '\n' >> "$GITHUB_ENV"
+    - uses: ./.github/actions/build-dictionary
     - uses: ./.github/actions/linux-zenzai
     # NativeAOT (本体・設定アプリ) は、同じ manylinux のコンテナの中身を sysroot にしてリンクする (MELTYPE_SYSROOT は src/Directory.Build.props が読む)。
     # ランナーの glibc (Ubuntu 24.04 は 2.39) に対してリンクすると、RHEL 9 系で動かない (設定アプリが fmod@GLIBC_2.38 を要求した)。

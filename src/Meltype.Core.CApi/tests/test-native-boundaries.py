@@ -27,7 +27,7 @@ class NativeBoundaryTests(unittest.TestCase):
         os.environ["MELTYPE_DATA_DIR"] = cls.data.name
         data = Path(cls.data.name)
         (data / "config.json").write_text(
-            json.dumps({"SpaceAroundEnglish": True}), encoding="utf-8")
+            json.dumps({"SpaceAroundEnglish": True, "LiveConversion": False}), encoding="utf-8")
         # 学習データはプロセスで初回だけ読む（#558）。meltype_ime_create より前に置く。
         (data / "languages.json").write_text(
             json.dumps({
@@ -53,8 +53,8 @@ class NativeBoundaryTests(unittest.TestCase):
         cls.lib.meltype_typed_reading.restype = ctypes.c_void_p
         cls.lib.meltype_user_dictionary.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
         cls.lib.meltype_user_dictionary.restype = ctypes.c_void_p
-        # Mozc (mozc_server) を置かないフォルダー (変換はかなのまま)
-        assert cls.lib.meltype_init(cls.data.name.encode()) == 0
+        # 変換辞書 (MELTYPE_DIC) で変換エンジンを初期化する
+        assert cls.lib.meltype_init(cls.data.name.encode()) == 1
         # 終了するときの解放は、2 回呼ばれても 1 回だけ止める (一時フォルダーを消す前に)
         cls.addClassCleanup(cls.lib.meltype_shutdown)
         cls.addClassCleanup(cls.lib.meltype_shutdown)
@@ -200,7 +200,10 @@ class NativeBoundaryTests(unittest.TestCase):
                     result = self.key(0, vk=action)
                     if action == 0x20:
                         result = self.key(0, vk=0x0D)
-                    self.assertEqual([self.commit("きょうは「" + token + "」あした")], result["commits"])
+                        expected = "今日は「" + token + "」明日"
+                    else:
+                        expected = "きょうは「" + token + "」あした"
+                    self.assertEqual([self.commit(expected)], result["commits"])
                     self.assertIsNone(result["view"])
 
     def test_backspace_keeps_protected_char_of_crossing_unit(self):

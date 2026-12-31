@@ -69,7 +69,7 @@ internal static class LearningPage
         {
             var selected = conversions.SelectedItems?.OfType<Conversion>().ToList() ?? [];
             if (selected.Count == 0) return;
-            foreach (var conversion in selected) data.ForgetConversion(conversion.Reading, conversion.Text);
+            foreach (var item in selected) data.ForgetConversion(item.Reading, item.Text);
             Pages.Show(message, $"{selected.Count} 語を忘れました。");
             Reload();
         }

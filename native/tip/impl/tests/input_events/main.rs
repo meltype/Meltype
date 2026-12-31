@@ -34,7 +34,7 @@ use windows::Win32::System::Pipes::{
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    ACTIVATE_KEYBOARD_LAYOUT_FLAGS, LoadKeyboardLayoutW, SetFocus as SetWindowFocus, VK_NUMPAD5, VK_SPACE,
+    ACTIVATE_KEYBOARD_LAYOUT_FLAGS, LoadKeyboardLayoutW, SetFocus as SetWindowFocus, VK_NUMPAD5, VK_RETURN, VK_SPACE,
 };
 use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -126,6 +126,9 @@ fn input_events() {
     unsafe {
         let _ = SetWindowFocus(Some(password));
     }
+    set_compartment(&compartments, &GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, client, 1);
+    pump();
+    checks.check(!japanese(&button), "the taskbar shows A in a password field even while the IME is open");
     automatic(&mut checks, false);
     checks.check(f().toggle_requests == 0, "password-field entry and automatic close are not explicit toggles");
     unsafe {

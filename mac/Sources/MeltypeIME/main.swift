@@ -118,9 +118,9 @@ func runChecks(inputPath: String?) -> Int32 {
             return 1
         }
     }
-    for (input, expected) in [("kyouhagoogledekensaku \n", "今日はgoogleで検索"),
+    for (input, expected) in [("kyouhagoogledekensaku \n", "今日はGoogleで検索"),
                                ("I want to go to the park\n", "I want to go to the park"),
-                               ("google github hello\n", "google GitHub hello"),
+                               ("google github hello\n", "Google GitHub hello"),
                                ("seeyouagain\n", "seeyouagain")] {
         let document = Document()
         _ = type(input, into: document)

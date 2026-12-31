@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Conversion.Engines;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
@@ -18,7 +17,7 @@ internal static class LiveConversion
 
     /// <summary>
     /// ライブ変換: Space を押したときと同じく、文脈・手がかり辞書・学習を使って、変換していない入力の日本語の区間を文節ごとに変換する。
-    /// wait なら変換エンジンの答えを env.Deadline まで待つ (答えを後から受け取れるフロントの確定)。待たないときは、打つたびに呼ばれるので、見せる答え (<see cref="Shown"/>) にする。
+    /// wait なら変換エンジンの答えを待つ (答えを後から受け取れるフロントの確定)。待たないときは、打つたびに呼ばれるので、見せる答え (<see cref="Shown"/>) にする。
     /// </summary>
     internal static IReadOnlyList<TypingClause.Japanese> LiveAnswer(CompositionTextState text, ConversionEnv env, string kana, string before, bool wait)
     {
@@ -31,14 +30,14 @@ internal static class LiveConversion
     private static List<TypingClause.Converted> ConvertLive(CompositionTextState text, ConversionEnv env, string kana, string before)
     {
         var clauses = EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(text, env, kana, before, ConversionUse.Sentence), env, before);
-        return [.. clauses.Select(clause => LiveClause(clause, env))];
+        return [.. clauses.Select(LiveClause)];
     }
 
     /// <summary>
     /// 答えを後から受け取れるフロント (env.LateResults) で、答えを待たずに見せる文節。変換エンジンが答えていれば (変換エンジンのキャッシュにあれば) その答え。
     /// 見せる文字が答えの届く順で揺れないように次のようにする。
     /// <list type="bullet">
-    /// <item>Zenzai が答えられるなら、Mozc と Zenzai の答えが揃うまで読み全体の答えを使わない (<see cref="ConversionService.Live"/>)。</item>
+    /// <item>Zenzai が答えられるなら、その答えが届くまで読み全体の答えを使わない (<see cref="ConversionService.Live"/>)。</item>
     /// <item>読み全体の答えがまだ届いていなければ、変換エンジンのキャッシュに答えがある最長の前の部分の答えに、残りの読みをかなのまま続ける。読み全体をかなに戻すと、
     /// 1 文字打つたびに前の打鍵で漢字にして見せた所がかなに戻り、答えが届くと漢字に戻る (#2797)。前の部分の答えは、前の打鍵が頼んだもの。</item>
     /// </list>
@@ -46,14 +45,15 @@ internal static class LiveConversion
     /// </summary>
     private static List<TypingClause.Japanese> Shown(CompositionTextState text, ConversionEnv env, string kana, string before)
     {
-        var live = env.Conversion.Live(EngineClauses.EngineRequest(kana, before).Reading, cachedOnly: false);
+        var live = env.Conversion.Live(kana, cachedOnly: false);
         var clauses = ConvertLive(text, env with { LiveQuery = live }, kana, before);
         // 読みの終わりの英字 (確定するときの読みに入れた入力途中の子音: きょうのt) は 1 つの文節になり、その前の読みだけを変換エンジンに頼んでいる。
         // 前の読みの答えが届いていないときに、漢字にして見せた所をかなに戻さない
         if (live.Outcome == LiveOutcome.NotAsked && clauses is [_, .., var last] && last.Reading.All(char.IsAsciiLetter))
             return [.. Shown(text, env, kana[..^last.Reading.Length], before), last];
         if (live.Outcome != LiveOutcome.Missed) return [.. clauses];
-        return AnsweredHead(text, env, kana, before) is var (head, end) ? [.. head, new TypingClause.Kana(kana[end..])] : [.. clauses];
+        return AnsweredHead(text, env, kana, before) is var (head, end)
+            ? [.. head, .. end < kana.Length ? [new TypingClause.Kana(kana[end..])] : Array.Empty<TypingClause.Japanese>()] : [.. clauses];
     }
 
     /// <summary>
@@ -65,17 +65,19 @@ internal static class LiveConversion
         for (var end = kana.Length - 1; end > 0 && CountsAsLive(kana[..end]); end--)
         {
             if (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー') continue;
-            var live = env.Conversion.Live(EngineClauses.EngineRequest(kana[..end], before).Reading, cachedOnly: true);
-            var head = ConvertLive(text, env with { LiveQuery = live }, kana[..end], before);
+            var prefix = kana[..end];
+            if (!env.Conversion.HasCachedSentence(prefix, before)) continue;
+            var live = env.Conversion.Live(prefix, cachedOnly: true);
+            var head = ConvertLive(text, env with { LiveQuery = live }, prefix, before);
             if (live.Outcome == LiveOutcome.Answered) return (head, end);
         }
         return null;
     }
 
-    private static TypingClause.Converted LiveClause(Clause clause, ConversionEnv env)
+    private static TypingClause.Converted LiveClause(Clause clause)
     {
         // ライブ変換は、かなで打った部分を英字にしない (#2604)。英字表記にするかは変換エンジンの辞書でなく打ち方で決まり、
-        // 英字は Space の候補で選ぶ。英字になるのは、打った英字と、Mozc がユーザー辞書の語 (登録した語・同梱の語の辞書の活用する語) にした変換だけ。
+        // 英字は Space の候補で選ぶ。英字になるのは、打った英字と、変換エンジンが登録した語にした変換だけ。
         var text = clause.First;
         if (clause.Reading.Any(KanaChars.IsKana) && !clause.Reading.Any(IsLatinLetter) && text.Any(IsLatinLetter) &&
             clause is not Clause.Japanese { UserWord: true })
@@ -125,7 +127,7 @@ internal static class LiveConversion
     internal static string CurrentDisplay(CompositionTextState text, ConversionEnv env, bool final) => CurrentComposed(text, env, final).Text;
 
     /// <summary>
-    /// 変換していないときに確定する文字。答えを後から受け取れるフロントでは、ライブ変換の答えが間に合っていなくても env.Deadline までは答えを待つ
+    /// 変換していないときに確定する文字。答えを後から受け取れるフロントでは、ライブ変換の答えが間に合っていなくても答えを待つ
     /// (受け取れないフロントは、表示のときから待っている)。
     /// </summary>
     internal static ComposedText CommittedDisplay(CompositionTextState text, ConversionEnv env) =>

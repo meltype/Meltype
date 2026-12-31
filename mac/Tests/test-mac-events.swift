@@ -68,6 +68,8 @@ struct EventTests {
     // アプリが元イベントを受ける部分を 1 回だけ模擬する。
     client.insertText(chars,replacementRange:NSRange(location:NSNotFound,length:0))
    }
+   let up=NSEvent.keyEvent(with:.keyUp,location:.zero,modifierFlags:flags,timestamp:0,windowNumber:0,context:nil,characters:chars,charactersIgnoringModifiers:chars,isARepeat:false,keyCode:code)!
+   precondition(controller.handle(up,client:client)==consumed,"key-up must be passed iff its key-down was passed")
    return consumed
   }
   func type(_ controller:MeltypeInputController,_ client:EventClient,_ raw:String) {
@@ -168,7 +170,7 @@ struct EventTests {
     case "Tab": _=key(controller,client,"\t",code:UInt16(kVK_Tab))
     default: controller.commitComposition(client)
     }
-    equal(client.document,"きょうは「@kuraido」あした")
+    equal(client.document, action == "Space" ? "今日は「@kuraido」明日" : "きょうは「@kuraido」あした")
     equal(client.marked,"")
    }
   }

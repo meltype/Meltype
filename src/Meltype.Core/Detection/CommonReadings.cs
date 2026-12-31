@@ -77,10 +77,22 @@ internal static class CommonReadings
     private static readonly Lazy<ImmutableArray<string>> SharedAsciiKana = new(() => [.. WordDictionary.AsciiKanaReadings().SelectMany(WordDictionary.MozcReadings).Distinct()]);
 
     /// <summary>
-    /// 語の辞書の、英数字とかなが混ざる読み (IgGそがいやく・みとうjr) と、英字を小文字にした読み (iggそがいやく)。Mozc のデータにある読みと同じ。
+    /// 語の辞書の、ASCII とかなが混ざる読み (IgGそがいやく・みとうjr・み=ご) と、英字を小文字にした読み (iggそがいやく)。Mozc のデータにある読みと同じ。
     /// 日英の区切りで、打った英字とかなにまたがる日本語の語にする。
     /// </summary>
     public static ImmutableArray<string> AsciiKana => SharedAsciiKana.Value;
+
+    /// <summary>text の文字ごとの、<see cref="AsciiKana"/> の読み (み=ご) の中の文字か。</summary>
+    public static bool[] InAsciiKana(string text)
+    {
+        var inside = new bool[text.Length];
+        foreach (var reading in AsciiKana)
+        {
+            for (var at = text.IndexOf(reading, StringComparison.Ordinal); at >= 0; at = text.IndexOf(reading, at + reading.Length, StringComparison.Ordinal))
+                Array.Fill(inside, true, at, reading.Length);
+        }
+        return inside;
+    }
 
     private static readonly Lazy<PackedWordSet> SharedRare = new(() => PackedWordSet.FromLines(RareText(), firstField: true));
 

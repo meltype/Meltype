@@ -47,9 +47,10 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 /// 語の辞書 (1 行に 1 語。<c>表記&lt;TAB&gt;CLASS 品詞&lt;TAB&gt;SPELLING 綴り [RARE]&lt;TAB&gt;VARIANT&lt;TAB&gt;READING 読み [SHORTENED] [MISSPELLED] [RARE] …</c>)。
 /// READING と SPELLING のどちらかは要る。読みの無い語 (英語の固有名詞 Heroku) は、打った綴りだけで引く。
 /// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
-/// RARE はよく使う語でない読み (分野の辞書の語)。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
-/// 読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
-/// SPELLING の RARE はよく打つ英語でない綴り (日本語のローマ字と同じ綴りの DeNA・Oman)。日英の判定では重い英語の語にする (<see cref="SpelledWords"/>)。
+/// RARE は同じ読みの別の語に譲る読み。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
+/// Zenzai の答えで置き換えてよく (Conversion.Engines.EngineFixes)、読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
+/// SPELLING の RARE は、小文字で打ったら日本語と読む綴り (zenzai = ぜんざい、wakatte = わかって)。日英の判定では、小文字で打ったときだけ重い英語の語にする。
+/// 大文字で打った Zenzai は、ほかの英単語と同じ重さにする (<see cref="SpelledWords"/>)。
 /// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
 /// その読みは合わせて使う。1 つのファイルの中では、同じ語は 1 行にまとめる。
 /// RARE でない読みの語は、読み全体の候補で Mozc の候補より前に、辞書の名前の順・行の順で出る (候補辞書)。
@@ -61,11 +62,11 @@ internal static class WordDictionary
     public static ImmutableArray<string> EmbeddedNames { get; } = [.. DictionarySource.EmbeddedNames(DictionarySource.Words)];
 
     /// <summary>
-    /// Mozc・Zenzai が誤変換する語の辞書 (dictionaries/special/ のファイル)。変換では Mozc のユーザー辞書に渡し (UserDictionary)、
-    /// 日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
+    /// Mozc・Zenzai が誤変換する語句の辞書 (dictionaries/special/ のファイル)。変換では Mozc の辞書に入れて、Mozc がこの語句にした文節を
+    /// Zenzai の答えで置き換えず (Dictionary.EngineFixes)、日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
     /// 扱いはどのファイルも同じで、ファイルは語の意味で分けてある
     /// (cheap-zenzai-clone.txt: Mozc が知っているけど、スコアリングを間違える語。zenzai-guesses-wrong.txt: Mozc は正しく、Zenz が間違える語)。
-    /// zenzai-guesses-wrong.txt は、Mozc のユーザー辞書の語の文節を Zenzai の答えで置き換えない (HybridConverter) ことで効く。
+    /// native/mozc/make-meltype-dictionary.py の FIX_NAMES も同じファイル。
     /// </summary>
     public static ImmutableArray<string> EngineFixNames { get; } = ["cheap-zenzai-clone.txt", "zenzai-guesses-wrong.txt"];
 
@@ -198,31 +199,52 @@ internal static class WordDictionary
             {
                 var text = line[reading.Text];
                 if (!reading.Rare) wholeReadings.Add(text.ToString());
-                else if (ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled)) continue;
+                else if (ReachesMozcData(facts.Class, facts.Variant, text)) continue;
                 table.Append(text).Append('\t').Append(surface).Append('\n');
             }
         });
     }
 
     /// <summary>
-    /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。
-    /// 入れるのは、活用しない日本語の語の読み。英字の語・VARIANT と SHORTENED と MISSPELLED の読み・記号は、
-    /// かなで打っても最初の候補にしないので入れない。英数字とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字の語も入れる。
+    /// 語の辞書の、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) のうち、make-meltype-dictionary.py が COST で入れるものと、その表記。
+    /// RARE・SHORTENED・MISSPELLED の読みと、記号・英字の語は、別の語に譲るコストなので除く。
     /// </summary>
-    internal static bool ReachesMozcData(WordClass wordClass, ReadOnlySpan<char> surface, bool variant, ReadOnlySpan<char> reading, bool shortened, bool misspelled) =>
-        wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection &&
-        !variant && !shortened && !misspelled && !reading.IsEmpty &&
-        (IsAsciiKana(reading) || !surface.ContainsAny(AsciiLetters) && !reading.ContainsAnyExcept(MozcHiragana));
+    public static List<(string Text, string Surface)> CommonMozcDataReadings()
+    {
+        var words = new List<(string, string)>();
+        foreach (var name in EmbeddedNames)
+        {
+            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+            {
+                if (facts.Class == WordClass.Symbol || line[facts.Surface].ContainsAny(AsciiLetters)) return;
+                foreach (var reading in readings)
+                {
+                    if (reading.Rare || reading.Shortened || reading.Misspelled || !ReachesMozcData(facts.Class, facts.Variant, line[reading.Text])) continue;
+                    foreach (var text in MozcReadings(line[reading.Text].ToString())) words.Add((text, line[facts.Surface].ToString()));
+                }
+            });
+        }
+        return words;
+    }
 
     /// <summary>
-    /// 英数字とかなが混ざる読み (IgGそがいやく・みとうjr・ぎんろう999)。ASCII の部分は打った文字と照らす (Detection の ReadingLattice)。
+    /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。
+    /// 入れるのは、活用しない語の読み。VARIANT の読みは、かなで打っても最初の候補にしないので入れない。ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>) も入れる。
+    /// </summary>
+    internal static bool ReachesMozcData(WordClass wordClass, bool variant, ReadOnlySpan<char> reading) =>
+        wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection or WordClass.Symbol &&
+        !variant && !reading.IsEmpty &&
+        (IsAsciiKana(reading) || !reading.ContainsAnyExcept(MozcHiragana));
+
+    /// <summary>
+    /// ASCII とかなが混ざる読み (IgGそがいやく・みとうjr・ぎんろう999・み=ご)。ASCII の部分は打った文字と照らす (Detection の ReadingLattice)。
     /// 読みのとおりの大文字・小文字か、英字をすべて小文字で打てば当たる (IgGsogaiyaku・iggsogaiyaku。IGGsogaiyaku は当たらない)。
     /// </summary>
     internal static bool IsAsciiKana(ReadOnlySpan<char> reading) =>
-        reading.ContainsAny(AsciiLettersOrDigits) && reading.ContainsAny(Hiragana) && !reading.ContainsAnyExcept(MozcHiraganaOrAscii);
+        reading.ContainsAnyInRange('!', '~') && reading.ContainsAny(Hiragana) && !reading.ContainsAnyExcept(MozcHiraganaOrAscii);
 
     /// <summary>
-    /// Mozc のデータに入れる読み。英数字とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字を小文字にした読みも入れる
+    /// Mozc のデータに入れる読み。ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>) は、英字を小文字にした読みも入れる
     /// (Meltype は打った大文字・小文字のまま Mozc に頼み、Mozc は大文字・小文字を区別して引く)。
     /// </summary>
     internal static IEnumerable<string> MozcReadings(string reading) =>
@@ -230,7 +252,6 @@ internal static class WordDictionary
 
     private static readonly System.Buffers.SearchValues<char> LowerLetters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> AsciiLetters = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
-    private static readonly System.Buffers.SearchValues<char> AsciiLettersOrDigits = System.Buffers.SearchValues.Create("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> Hiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖー");
     // make-meltype-dictionary.py の HIRAGANA ([ぁ-ゖゝゞー])
     private static readonly System.Buffers.SearchValues<char> MozcHiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー");
@@ -239,27 +260,21 @@ internal static class WordDictionary
         "ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー" +
         string.Concat(Enumerable.Range('!', '~' - '!' + 1).Select(c => (char)c)));
 
-    /// <summary>語の辞書の、英数字とかなが混ざる読み (<see cref="IsAsciiKana"/>)。日本語の語の読み (<see cref="JudgingTexts"/>) には入らない。</summary>
-    public static ImmutableArray<string> AsciiKanaReadings() => ReadingsWhere(IsAsciiKana);
+    /// <summary>語の辞書の、記号の語 (CLASS SYMBOL) でない語の ASCII とかなが混ざる読み (<see cref="IsAsciiKana"/>)。日本語の語の読み (<see cref="JudgingTexts"/>) には入らない。</summary>
+    public static ImmutableArray<string> AsciiKanaReadings() => ReadingsWhere((reading, wordClass) => wordClass != WordClass.Symbol && IsAsciiKana(reading));
 
-    /// <summary>
-    /// 語の辞書の、記号とかなが混ざり英数字の無い読み (→ の ー>)。記号の語は Mozc に渡さないので、変換では Meltype がこの読みを 1 つの文節にして候補を引く (Conversion の EngineClauses)。
-    /// </summary>
-    public static ImmutableArray<string> SymbolKanaReadings() => ReadingsWhere(reading =>
-        reading.ContainsAny(Hiragana) && reading.ContainsAnyExcept(MozcHiragana) && !reading.ContainsAnyExcept(MozcHiraganaOrAscii) && !reading.ContainsAny(AsciiLettersOrDigits));
-
-    private delegate bool ReadingFilter(ReadOnlySpan<char> reading);
+    private delegate bool ReadingFilter(ReadOnlySpan<char> reading, WordClass wordClass);
 
     private static ImmutableArray<string> ReadingsWhere(ReadingFilter filter)
     {
         var readings = ImmutableArray.CreateBuilder<string>();
         foreach (var name in EmbeddedNames)
         {
-            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, _, found) =>
+            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, found) =>
             {
                 foreach (var reading in found)
                 {
-                    if (filter(line[reading.Text])) readings.Add(line[reading.Text].ToString());
+                    if (filter(line[reading.Text], facts.Class)) readings.Add(line[reading.Text].ToString());
                 }
             });
         }

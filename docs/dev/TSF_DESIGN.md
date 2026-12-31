@@ -107,7 +107,7 @@ stub が impl をロードし、Meltype の更新後は、アプリを再起動�
 | ITfCompositionSink | アプリの側が変換中の文字を確定したとき (打っている途中で、キャレットがその後ろのままなら、次のキーで変換中に戻して続ける。空のノートに最初の文字を入れたときに、アプリが入力欄を作り直して確定することがあるため) |
 | ITfDisplayAttributeProvider | 下線の種類 (打っている途中は点線、変換した文節は細線、選んでいる文節は太線) |
 | ITfCompartmentEventSink | 日本語 ⇔ 英数 (IME の ON/OFF)。半角/全角 と、タスクバーの「あ / A」のボタン (ITfLangBarItemButton) のクリックで切り替える。右クリックでは切り替えず、`{"openSettings":true}` で Meltype.exe に「Meltype」を開かせる |
-| ITfCandidateListUIElement | 候補の一覧を UI Element として `ITfUIElementMgr` に知らせる (`impl/src/tip/candidates/`)。アプリが自分で描くと答えたら (`BeginUIElement` の show が FALSE) 窓は出さない |
+| ITfCandidateListUIElement | 候補の一覧を UI Element として `ITfUIElementMgr` に知らせる (`impl/src/tip/candidates/`)。アプリが自分で描くと答えたら (`BeginUIElement` の show が FALSE) 窓は出さない。窓は入力欄の窓 (`ITfContextView::GetWnd`、取れなければ `GetFocus`) が所有する。所有者が無いと、上の層に出る Windows の検索・スタートメニューの裏に隠れる |
 
 ゲームなど、候補を自分で描くアプリ (UILess) は、スレッドを `TF_TMAE_UIELEMENTENABLEDONLY` で始め、`GUID_TFCAT_TIPCAP_UIELEMENTENABLED` に登録した IME だけを有効にする。
 登録していないと、そのアプリでは IME が動かず、打ったキーがそのまま入る。そのため、このカテゴリに登録し、候補の一覧は必ず `ITfUIElementMgr` を通して出す。
@@ -139,7 +139,7 @@ Excel はセルを選択した状態から文字を打ち始めると、同じ `
 ### キーの流れ
 
 1. `OnTestKeyDown`: 変換中ならキーを使う。変換していないときは、最後の応答の `state.capture` が受け取ると言ったキーだけを使う
-   (`printableAscii` の文字、`shortcuts` の入力モードのキー・切り替えキー・Space・Shift+Space)。Ctrl・Alt・Windows キー付き・ほかのソフトが送り込んだ文字 (VK_PACKET) は使わない。
+   (`printableAscii` の文字、`layoutKeys` の位置 (スキャンコード) のキー (文字によらない。Shift 付きも)、`shortcuts` の入力モードのキー・切り替えキー・Space・Shift+Space)。Ctrl・Alt・Windows キー付き・ほかのソフトが送り込んだ文字 (VK_PACKET) は使わない。
    IME を使わない文書 (ブラウザーの入力欄でない要素など) では、`shortcuts` のキーも使わない (使っても本体に送らずに送り直すだけで、送り直したキーは押したままの扱いになる)
    (変換中なら、その場で確定してからアプリに通す。その場で確定できないアプリでは受け取り、2. で確定してから送り直す)。
    フォーカスが入ったときに受け取れなかった `state` は、その入力欄の最初のキーの前に `StateRequested` で受け取り直す (待つのは 1 回だけ)。
@@ -154,7 +154,7 @@ Excel はセルを選択した状態から文字を打ち始めると、同じ `
 3. `commits` を確定し、`view` を未確定の文字として置く。1 つの応答の中の確定は、前の確定の後ろに続けて入れる
    (クリックで確定したとき、クリックした所に入らないように)。クリック・別の入力欄で確定するときの `CommitRequested` には `caret.moved` を付ける。
    アプリが変換中の文字を確定したときは `CommittedByApp` を送る (本体は確定を返さない)
-   通常のコンテキストでは、`moveCaretBack` のある確定と同じ編集セッションで選択位置を移し、続きも反映する。
+   通常のコンテキストでは、`moveCaretBack` のある確定と同じ編集セッションで、変換 (composition) を終えてから選択位置を移し、続きも反映する。
    一時コンテキストでは、入力を消費して括弧だけを確定した場合に、非同期の編集セッションで入力先・確定文字・選択位置を確かめ、アプリに左キーを送る。
    修飾キーが押されている場合は、左キーによる選択範囲の変更やショートカットの実行を避けるため送らない。
    後続の確定または未確定文字がある場合は、閉じ括弧を保持するため括弧の末尾に続ける。
@@ -166,6 +166,10 @@ Excel はセルを選択した状態から文字を打ち始めると、同じ `
    前もって分かるキー (Ctrl・Alt 付き、パスワード欄、IME を使わない文書、本体が受け持たない入力欄) は受け取らずに通す。送り直したキーは、そのあいだに打ったキーより後に届く (まれに順番が入れ替わる)。
    指がキーを押したまま送り直すので、アプリには押したままの繰り返し (repeat) として届き、離したことは本物と送り直しの 2 回届く
 6. 時間内に応答が無ければ、変換中の文字を確定し、打った文字はその場で入れる (送り直すと、その間に打った次のキーより後に届いて順番が入れ替わる)
+7. 本体が答えた押下は、離したことも `KeyReleased` で送る (押したときと同じ `physical` と、離すまでにほかのキーを押していたか `interrupted`)。
+   解放をアプリに通すかは押下に合わせ (受け取って送り直していない押下の解放は通さない)、本体の答えを待たない。通す解放は `OnTestKeyUp` で、通さない解放は `OnKeyUp` で送り、
+   応答の `commits`・`view` は押下と同じく反映する (かなの配列は離したことで文字を決める)。送り直した解放 (送り直した押下の次に届く、同じキーの解放) は送らない。
+   キーを受け取るスレッドが前面でなくなったら、解放は届かないので忘れる
 
 ### 何もしない場面
 
@@ -213,7 +217,7 @@ sequenceDiagram
   要求は `{"impl":impl の SHA-256,"thread":入力スレッド,"x":…,"y":…,"event":{ImeEvent}}` (`TipRequest`)。`thread`・`x`・`y` は Meltype.exe が入力モードの表示と、自分の UI スレッドからの要求を見分けるのに使い、本体には渡さない。
   応答は `ImeOutput` (`{"version":…,"state":{…},"result":{…}}`)。別ビルドの impl には `{"stale":true}` (上の「stub と impl」)、パースできない要求には `{"active":false,…}` を返し、DLL はどちらもキーを消費しない
 - キャレットの通知 (`CaretMoved`) には、直前にアプリへ通したキー (`caret.passedKey`) を含める。
-- 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・受け持たない間に設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
+- 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
 - `{"openSettings":true}` (タスクバーの「あ / A」の右クリックと、ほかのアプリが IME を起動せずに設定を開くときの `ITfFnConfigure::Show`) には、「Meltype」を開くのを待たずに `{}` を返す。アプリのプロセスからは設定アプリを起動できない (ストアアプリ) ので、Meltype.exe が起動する。DLL は前面のアプリのプロセスから、パイプの相手の Meltype.exe にだけ `AllowSetForegroundWindow` で前に出す権利を渡す。
   DLL は、応答が `{}` (空のオブジェクト) のときだけ受け付けたとみなし (`parse_accepted`)、`{"stale":true}`・`{"active":false,…}`・応答なしでは `Show` から失敗を返す (呼んだ側が代わりの画面を出せる)。この応答に項目を足すと、設定画面が開いても `Show` は失敗を返すので、変えるときは両方を直す
 - impl は、TSF・Windows から呼ばれる入口 (COM のメソッドとウィンドウプロシージャ。`impl/src/tip/guard.rs`) で panic を止め、その呼び出しだけを失敗にして動き続ける (入力先のアプリを落とさない)。panic の場所と内容は、tip-log の設定にかかわらず `tip.log` に書き、`{"panic":"…"}` で Meltype.exe に送る。Meltype.exe はログに書き、アプリごとに 1 回通知を出す
@@ -253,6 +257,7 @@ DLL の中で、Direct2D + DirectWrite で描く (絵文字もカラーで出る
   DLL の入力スレッドのメッセージ用のウィンドウに知らせる。フォーカスのあるウィンドウのスレッドの最後の応答の `capture.shortcuts` に、押していた修飾キーとの組み合わせがあるときだけ止める。
   フックは本体の答えを待てないので最後の応答で決める。フォーカスが入ったときの応答より先に押すと、その 1 回はロックが切り替わる
   DLL は `KeyPressed` で送り、Core が使わなければ送り直す (送り直した CapsLock でロックが切り替わる)。押したままの繰り返しと解放は、押下を止めたなら止める。
+  止めた解放も DLL に知らせ、DLL は押下を本体に送っていれば `KeyReleased` で送る。
   DLL のキーのシンクと PreserveKey は CapsLock を受け取らない。管理者として動くアプリには知らせを送れない (UIPI) ので、止めずにふつうの CapsLock として通す
 - Meltype IME が登録されていて、このユーザーのキーボードの一覧にも入っていれば、一度だけ自動で Tsf にする。
   そのとき (と動作モードを Meltype IME に変えたとき) は、いま使う入力方式も Meltype IME にする (ITfInputProcessorProfileMgr::ActivateProfile の TF_IPPMF_FORSESSION)

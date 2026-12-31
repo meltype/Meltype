@@ -242,7 +242,8 @@ internal static class CompositionCommit
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
-        if (CompositionLifecycle.Learning(input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], TypedText.Of(input.Text, env).AllKana(final: true)));
+        if (CompositionLifecycle.Learning(input, env))
+            env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], TypedText.Of(input.Text, env).AllKana(final: true), env.Context().PrecedingText ?? "", env.Context().FollowingText ?? ""));
     }
 
     /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>
@@ -283,8 +284,4 @@ internal static class CompositionCommit
 
     private static bool HasEnglishSegment(CompositionTextState text, CompositionEnv env) =>
         text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments().Any(s => s.IsEnglish);
-
-    /// <summary>変換ボックスの最後が英語の区間か (Space を空白として扱うか)。</summary>
-    internal static bool EndsWithEnglish(CompositionTextState text, CompositionEnv env) =>
-        text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments() is { Count: > 0 } segments && segments[^1].IsEnglish;
 }

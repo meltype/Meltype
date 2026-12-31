@@ -63,9 +63,14 @@ internal sealed class CompositionWindow : PopupForm
         }
     }
     private const string DefaultFamily = "Yu Gothic UI";
-    private Font _textFont = new(DefaultFamily, 13F);
-    private Font _candidateFont = new(DefaultFamily, 11F);
-    private Font _hintFont = new(DefaultFamily, 8.5F);
+    private const float TextPoints = 13F;
+    // 候補と案内の文字は、Meltype IME の候補ウィンドウ (native/tip/impl/src/tip/candidates/mod.rs の CANDIDATE_FONT_SIZE・SMALL_FONT_SIZE) と同じ大きさ。
+    // あちらは 96 dpi のピクセルなので、pt に直す (1px = 0.75pt)
+    private const float CandidatePoints = 15F * 0.75F;
+    private const float HintPoints = 12F * 0.75F;
+    private Font _textFont = new(DefaultFamily, TextPoints);
+    private Font _candidateFont = new(DefaultFamily, CandidatePoints);
+    private Font _hintFont = new(DefaultFamily, HintPoints);
     private float _scale = 1F;
     private float _monitorScale = 1F;
     private string _family = DefaultFamily;
@@ -74,7 +79,7 @@ internal sealed class CompositionWindow : PopupForm
     /// <summary>文字の大きさの倍率 (1 = 打った文字が 13pt)。変わったときだけ作り直す。</summary>
     public void SetScale(float scale)
     {
-        scale = Math.Clamp(scale, 0.6F, 2F);
+        scale = Math.Clamp(scale, 1F, 2.25F);
         if (Math.Abs(scale - _scale) < 0.01F) return;
         _scale = scale;
         RebuildFonts();
@@ -116,20 +121,11 @@ internal sealed class CompositionWindow : PopupForm
         _textFont.Dispose();
         _candidateFont.Dispose();
         _hintFont.Dispose();
-        _textFont = new Font(_family, 13F * _scale * _monitorScale);
-        _candidateFont = new Font(_family, 11F * _scale * _monitorScale);
-        // 案内の文字は小さくしすぎると読めないので、縮めるのは少しだけ
-        _hintFont = new Font(_family, 8.5F * Math.Max(_scale, 0.9F) * _monitorScale);
+        _textFont = new Font(_family, TextPoints * _scale * _monitorScale);
+        _candidateFont = new Font(_family, CandidatePoints * _scale * _monitorScale);
+        _hintFont = new Font(_family, HintPoints * _scale * _monitorScale);
     }
 
-    /// <summary>倍率 1 のときの、打った文字の行の高さ (システムの DPI のピクセル)。</summary>
-    public int BaseTextHeight { get; } = MeasureBaseHeight();
-
-    private static int MeasureBaseHeight()
-    {
-        using var font = new Font(DefaultFamily, 13F);
-        return font.Height;
-    }
     private CompositionView? _view;
     private readonly ColorTextRenderer _color = new();
 
@@ -303,8 +299,10 @@ internal sealed class CompositionWindow : PopupForm
         }
         width = Math.Max(width, TextRenderer.MeasureText(g, view.Hint, _hintFont).Width + 16);
         height += _hintFont.Height + 6;
-        // 幅の上限も文字と同じくモニターの拡大率に合わせる (どのモニターでも入る字数を同じにする)
-        return new Size(Math.Min(width, (int)(900 * _monitorScale)), height);
+        // 幅の上限 (96 dpi で 900px) にも文字と同じ倍率を掛ける (どの拡大率・テキストのサイズでも入る字数を同じにする)。
+        // _monitorScale はシステムの DPI との比なので、システムの DPI の分も掛ける
+        var maxWidth = 900 * _scale * _monitorScale * Native.GetDpiForSystem() / 96;
+        return new Size(Math.Min(width, (int)maxWidth), height);
     }
 
     protected override void OnPaint(PaintEventArgs e)

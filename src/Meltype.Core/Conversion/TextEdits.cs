@@ -19,6 +19,19 @@ internal static class TextEdits
     /// <summary>キー以外から入った読み (選んだ候補の読みなど) を足す。</summary>
     public static CompositionTextState AppendReading(this CompositionTextState state, string kana) => kana.Aggregate(state, (s, c) => s.Add(new TypedKey.Reading(c)));
 
+    /// <summary>
+    /// カーソルの前の最後の打ったものが読み (<see cref="TypedKey.Reading"/>) なら、その 1 文字を rewrite に渡し、戻り値の読みに置き換える。
+    /// 打った文字 (<see cref="TypedKey.Letter"/> など)・空・確定や変換に進んだ範囲 (<see cref="CompositionTextState.Settled"/>) なら、
+    /// rewrite に null を渡し、戻り値の読みを足す。
+    /// </summary>
+    public static CompositionTextState RewriteLastReading(this CompositionTextState state, Func<char?, string> rewrite)
+    {
+        var before = state.BeforeCaret();
+        if (before.Keys.Count <= (state.Settled?.Count ?? 0) || before.Keys[^1] is not TypedKey.Reading last) return state.AppendReading(rewrite(null));
+        var replaced = (before with { Keys = before.Keys.RemoveAt(before.Keys.Count - 1) }).AppendReading(rewrite(last.Value));
+        return state.Caret is null ? replaced : state.WithBeforeCaret(replaced);
+    }
+
     private static CompositionTextState Add(this CompositionTextState state, TypedKey key) =>
         state.Caret is null ? state with { Keys = state.Keys.Add(key) } : state.WithBeforeCaret(state.BeforeCaret().Add(key));
 

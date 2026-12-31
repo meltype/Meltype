@@ -37,6 +37,7 @@ stdenv.mkDerivation (finalAttrs: {
     export HOME=$TMPDIR MELTYPE_DIR=$TMPDIR/native-only
     mkdir -p $MELTYPE_DIR
     ln -s ${meltype}/lib/meltype/libMeltypeNative.so $MELTYPE_DIR/
+    ln -s ${meltype}/lib/meltype/meltype.dic $MELTYPE_DIR/
   '';
 
   meta = {

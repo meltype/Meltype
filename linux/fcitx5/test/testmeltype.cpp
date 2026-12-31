@@ -75,11 +75,21 @@ void scheduleEvent(EventDispatcher *dispatcher, Instance *instance) {
         frontend->call<ITestFrontend::pushCommitExpectation>("hello ");
         typeKeys(frontend, uuid, "hello ");
         // 日本語の中の英単語
-        frontend->call<ITestFrontend::pushCommitExpectation>("きょうはgoogleでけんさく");
+        frontend->call<ITestFrontend::pushCommitExpectation>("きょうはGoogleでけんさく");
         typeKeys(frontend, uuid, "kyouhagoogledekensaku\n");
         // Enter で、変換せずにかなのまま確定
         frontend->call<ITestFrontend::pushCommitExpectation>("かわ");
         typeKeys(frontend, uuid, "kawa\n");
+        // キーの解放は、押下をアプリに通したキーだけをアプリに通す (キーコードは XKB。evdev + 8)
+        FCITX_ASSERT(!frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_Left, {}, 113), false));
+        FCITX_ASSERT(!frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_Left, {}, 113), true));
+        FCITX_ASSERT(frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_k, {}, 45), false));
+        FCITX_ASSERT(frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_k, {}, 45), true));
+        // 押下を受け取ったあとで Shift を押して離しても、解放はアプリに通さない (解放の keysym は押下と違う)
+        FCITX_ASSERT(frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_a, {}, 38), false));
+        FCITX_ASSERT(frontend->call<ITestFrontend::sendKeyEvent>(uuid, Key(FcitxKey_A, KeyState::Shift, 38), true));
+        frontend->call<ITestFrontend::pushCommitExpectation>("か");
+        typeKeys(frontend, uuid, "\n");
         // Space で変換すると、候補の一覧が出る (確定する候補は Mozc の有無で変わるので、一覧が出ることだけを見る)
         typeKeys(frontend, uuid, "kawa ");
         auto list = ic->inputPanel().candidateList();
@@ -165,7 +175,7 @@ int main() {
     // 入力欄に入ったときの入力モードの表示を確かめる (Linux の既定は切り替えたときだけ)
     char data[] = "/tmp/meltype-test-XXXXXX";
     FCITX_ASSERT(mkdtemp(data));
-    std::ofstream(std::string(data) + "/config.json") << R"({"ModeIndicator":"OnSwitchAndFocus","SettingsVersion":10})";
+    std::ofstream(std::string(data) + "/config.json") << R"({"LiveConversion":false,"ModeIndicator":"OnSwitchAndFocus","SettingsVersion":10})";
     FCITX_ASSERT(setenv("MELTYPE_DATA_DIR", data, 1) == 0);
     char arg0[] = "testmeltype";
     char arg1[] = "--disable=all";

@@ -150,6 +150,21 @@ public static class FeedbackTests
     }
 
     [Fact]
+    public static void Hint_SpaceMatchesWhatSpaceDoes()
+    {
+        foreach (var typed in new[] { "MP3", "Web2.0", "kyouhagoogle", "kyouhaMP3", "kyouha", "kyouha3", "sample3ko", "MP3." })
+            foreach (var separateKeyRoles in new[] { false, true })
+            {
+                var k = new TypingHarness.Keyboard { SeparateKeyRoles = separateKeyRoles };
+                k.Type(typed);
+                var hint = k.Host.View!.Hint;
+                k.Press(VirtualKeys.Space);
+                // 固定の操作ガイドを出さない OS・入力方式 (Settings.ShowsGuide) では、案内が無い
+                if (k.Settings.ShowsGuide) Assert.Equal(k.Host.View?.Converting != true, hint.Contains("Space 確定+空白"), $"{typed} (役割を分ける: {separateKeyRoles}): {hint}");
+            }
+    }
+
+    [Fact]
     public static void Manual_OnlySuggests_TabAccepts()
     {
         var k = new TypingHarness.Keyboard { Manual = true };
