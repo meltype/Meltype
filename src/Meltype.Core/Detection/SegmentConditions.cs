@@ -18,7 +18,7 @@ internal sealed record SegmentConditions
     /// <summary>@ の後ろの名前を英字のまま守る (設定「@ の後ろを英語にする」)。false なら @ の後ろのローマ字も日本語と比べる。</summary>
     public bool EnglishMentions { get; init; } = true;
 
-    /// <summary>打ち始めの / を ・ にした。/ から始まる語をコマンド (/repro) とみなさない。</summary>
+    /// <summary>打ち始めの / が中黒か語の区切り。/ から始まる語をコマンド (/repro) とみなさない。</summary>
     public bool SlashAsDot { get; init; }
 
     /// <summary>キャレットの前が英語。打ち始めの記号 (hello の後ろの !) を半角のままにする。</summary>

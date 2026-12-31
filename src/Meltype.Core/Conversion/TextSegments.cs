@@ -39,7 +39,7 @@ internal static class TextSegments
 
     /// <summary>
     /// 区間分けに、設定「記号の形」の区間の直しをかける: 形を決めた対になる記号だけの英語の区間 (GitHub(ぎっと) の ( ) を日本語にし、英単語のすぐ後ろでもその形にする。
-    /// 対にならない記号 (Hello! の !・and/or の /) は、英語の中の記号として打ったままにする。直したら理由を reasons に足す。
+    /// 対にならない記号 (Hello! の !) は、英語の中の記号として打ったままにする。・ にした / だけは、語の区切りなので英語の中でも ・ にする (and/or → and・or)。直したら理由を reasons に足す。
     /// </summary>
     private static IReadOnlyList<CompositionSegment> Adjusted(TypedText text, IReadOnlyList<CompositionSegment> result, List<Func<bool, string>> reasons)
     {
@@ -52,8 +52,13 @@ internal static class TextSegments
         }
         if (LigatureSpans(text) is { Count: > 0 } ligatures)
         {
-            result = WithLigatures(result, ligatures);
+            result = WithSymbols(result, ligatures, typed => typed);
             reasons.Add(_ => "設定「記号の合成」で字が変わる記号を日本語に");
+        }
+        if (MiddleDotSpans(text) is { Count: > 0 } dots)
+        {
+            result = WithSymbols(result, dots, _ => "・");
+            reasons.Add(_ => "設定「記号の形」で ・ にした / を日本語に");
         }
         return result;
     }
@@ -115,7 +120,7 @@ internal static class TextSegments
         foreach (var unit in text.Units) key.Append(unit.Kana).Append('\u0001').Append(unit.Raw).Append('\u0002');
         key.Append('\u0003').Append(text.Pending).Append('\u0003').Append(context.PrecedingText).Append('\u0003')
             .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
-            .Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key).Append(text.Ligatures)
+            .Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key).Append(text.Ligatures).Append(text.StartingSlash)
             .Append(text.EffectiveManual ? 'M' : '-')
             .Append(env.LearnedLanguages?.Version ?? -1).Append(':').Append(env.Detector.Engine.UserWords.Version);
         return key.ToString();
@@ -131,7 +136,7 @@ internal static class TextSegments
             BeforeEnglish = (to is null || to == text.Raw.Length) && context.FollowingEnglish == true,
             Manual = text.EffectiveManual,
             EnglishMentions = text.EnglishMentions,
-            SlashAsDot = from == 0 && text.Units is [{ Kana: "・", Raw: "/" }, ..],
+            SlashAsDot = from == 0 && text.SlashIsNotCommand(),
             AfterEnglish = from == 0 && context.PrecedingEnglish == true,
             // キャレットの前が空白で終わる英語なら英文の続きなので、英単語のすぐ後ろの , . も半角のまま
             PunctuateAfterEnglish = !context.EndsWithEnglishAndSpace,
@@ -222,11 +227,23 @@ internal static class TextSegments
         return spans;
     }
 
+    /// <summary>設定「記号の形」で ・ にした / の、打った英字の中の範囲。保護区間の中 (URL・パス) と、数字の間 (3/4) は除く。</summary>
+    private static List<(int Start, int End)> MiddleDotSpans(TypedText text)
+    {
+        if (!text.Symbols.SlashIsMiddleDot) return [];
+        var raw = text.Raw;
+        // 入力欄の先頭のコマンド・パス (/help・/usr/bin) は、中黒から始まる読みでも打ったまま
+        var spans = ProtectedSpans(raw, text.StartingSlash == StartingSlash.WordSeparator && raw is ['/', ..], text.EnglishMentions);
+        return [.. Enumerable.Range(0, raw.Length)
+            .Where(i => raw[i] == '/' && !(i > 0 && i + 1 < raw.Length && char.IsAsciiDigit(raw[i - 1]) && char.IsAsciiDigit(raw[i + 1])) && !spans.Any(span => span.Start <= i && i < span.End))
+            .Select(i => (i, i + 1))];
+    }
+
     /// <summary>
-    /// 区間分け segments の、英語の区間に入っている記号 ligatures (wow--great の --、a_|_b の _|_) を、変換を通す日本語の区間にする。日本語の区間の中の記号は、変換するときに分ける (<see cref="RepeatedMarks"/>)。
+    /// 区間分け segments の、英語の区間に入っている記号 symbols (wow--great の --、a_|_b の _|_) を、変換を通す日本語の区間にする。reading は打った記号の読み。日本語の区間の中の記号は、変換するときに分ける (<see cref="RepeatedMarks"/>)。
     /// 先に記号で区切ると、記号の前後の英字がそれぞれを英語とみる手がかりにならない (one->two が おね→two になる) ので、区間分けの後で分ける。
     /// </summary>
-    private static List<CompositionSegment> WithLigatures(IReadOnlyList<CompositionSegment> segments, List<(int Start, int End)> ligatures)
+    private static List<CompositionSegment> WithSymbols(IReadOnlyList<CompositionSegment> segments, List<(int Start, int End)> symbols, Func<string, string> reading)
     {
         var result = new List<CompositionSegment>();
         var start = 0;
@@ -234,11 +251,11 @@ internal static class TextSegments
         {
             var end = start + segment.Raw.Length;
             var from = start;
-            foreach (var ligature in ligatures.Where(l => l.Start < end && l.End > start && (segment.IsEnglish || l.Start < start || l.End > end)))
+            foreach (var symbol in symbols.Where(l => l.Start < end && l.End > start && (segment.IsEnglish || l.Start < start || l.End > end)))
             {
-                Add(from, ligature.Start);
-                if (ligature.Start >= start) result.Add(LigatureSegment(ligature));
-                from = Math.Min(ligature.End, end);
+                Add(from, symbol.Start);
+                if (symbol.Start >= start) result.Add(SymbolSegment(symbol));
+                from = Math.Min(symbol.End, end);
             }
             Add(from, end);
             start = end;
@@ -253,10 +270,10 @@ internal static class TextSegments
         }
         return result;
 
-        CompositionSegment LigatureSegment((int Start, int End) span)
+        CompositionSegment SymbolSegment((int Start, int End) span)
         {
             var typed = string.Concat(segments.Select(s => s.Raw))[span.Start..span.End];
-            return new CompositionSegment(false, typed, typed);
+            return new CompositionSegment(false, reading(typed), typed);
         }
     }
 
@@ -323,11 +340,15 @@ internal static class TextSegments
 
     private static bool IsSlashAsDot(CompositionUnit unit) => unit is { Raw: "/", Kana: not "/" };
 
+    /// <summary>先頭の / が中黒か語の区切り (<see cref="StartingSlash"/>) で、続く字と合わせてコマンド・パスにしないか。</summary>
+    private static bool SlashIsNotCommand(this TypedText text) =>
+        text.Units is [{ Kana: "・", Raw: "/" }, ..] || text.StartingSlash == StartingSlash.WordSeparator && text.Raw is ['/', ..];
+
     /// <summary>今の原文の保護区間 (原文が変わったら再計算する)。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(this TypedText text) =>
-        ProtectedSpans(text.Raw, text.Units is [{ Kana: "・", Raw: "/" }, ..], text.EnglishMentions);
+        ProtectedSpans(text.Raw, text.SlashIsNotCommand(), text.EnglishMentions);
 
-    /// <summary>打った文字 raw の保護区間。slashAtStart なら、先頭の / は打ち始めの / を ・ にしたもの。</summary>
+    /// <summary>打った文字 raw の保護区間。slashAtStart なら、先頭の / は中黒か語の区切り (StartingSlash)。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(string raw, bool slashAtStart, bool englishMentions)
     {
         // 打ち始めの / を ・ にしたときは、続けて打った文字と合わせて / から始まるパス (/kyou) にしない。

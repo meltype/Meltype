@@ -8,7 +8,7 @@ namespace Meltype.Notation;
 
 /// <summary>
 /// 日本語の区間に打った記号 (<see cref="SpanKind.Symbol"/> の区間) の形を決める。記号 1 つずつの形は <see cref="SymbolForms.Japanese"/>。
-/// / は、かな・漢字のすぐ後ろだけ日本語の中の形にする (いろん/ますく → いろん・ますく: issue #502)。英字・数字の後ろ (and/or、3/4、URL) と入力の始め (/help) は / のまま (issue #122)。
+/// / は、かな・漢字のすぐ後ろだけ日本語の中の形にする (いろん/ますく → いろん・ますく: issue #502)。英字・数字の後ろ (and/or、3/4、URL) と入力の始め (/help) は / のまま (issue #122)。設定「記号の形」で ・ にした / は、数字の間と保護区間のほかはすべて ・。
 /// 対になる記号 ([ ] ( ) { } ' ") は並び全体で幅を決める。設定「記号の形」で形を決めた記号は、英語のそばでもその形にする。ここから下は、Meltype が決める記号の規則。
 /// 開きと閉じの記号は同じ幅にする。すぐ後ろが英語 ((Ooh) か、開きか閉じの記号の片方が半角 ("…Go Through!"・printf("にほんご")) なら、両方を半角にする。
 /// 閉じの記号が英語の語のすぐ後ろ (間の記号 ! . は飛ばす: …Through!") なら、閉じも、間の記号も半角にする。
@@ -40,7 +40,7 @@ internal static class TypedSymbols
         var closing = Closing(marks, openQuotes);
         if (typed.Length > 0) Decide(chars, marks, forms, half, style);
         var result = new List<ComposedText>();
-        // 続けて打った / は、並びの最初の / と同じ形にする (それ/// → それ・・・)
+        // 続けて打った / は、並びの最初の / と同じ形にする (それ/// → それ／／／)
         var slashAfterKana = false;
         for (var i = 0; i < chars.Count; i++)
         {
@@ -49,7 +49,7 @@ internal static class TypedSymbols
             result.Add(kind switch
             {
                 SpanKind.Symbol when forms[i] is { } form => ComposedText.Of(form < 0x80 ? SpanKind.English : SpanKind.Japanese, form.ToString()),
-                SpanKind.Symbol when half[i] || c == '/' && !slashAfterKana => ComposedText.English(c.ToString()),
+                SpanKind.Symbol when half[i] || c == '/' && !(style.SlashIsMiddleDot ? !BetweenDigits(chars, i) && !StartsCommand(chars, i) : slashAfterKana) => ComposedText.English(c.ToString()),
                 SpanKind.Symbol => ComposedText.Of(SpanKind.Japanese, SymbolForms.Japanese(c, style, closing[i]).ToString()),
                 // 半角にした記号の間の句読点 ("Go Through, ok") は、打った , . のまま。ほかの記号 (Go！) も打った半角にする
                 SpanKind.Punctuation when half[i] => ComposedText.English(c == '、' ? "," : "."),
@@ -59,6 +59,17 @@ internal static class TypedSymbols
         }
         return Merge(ComposedText.Concat(result));
     }
+
+    /// <summary>i 番目の / が、入力の始めで英語の前か (/help)。確定した語の後ろの区切り (Steve を確定して /Jobs) は、区間分けで読みが ・ になっている。</summary>
+    private static bool StartsCommand(List<(char C, SpanKind Kind)> chars, int i)
+    {
+        var next = chars.FindIndex(c => c.C != '/');
+        return next > i && IsEnglishLetter(chars, next);
+    }
+
+    /// <summary>i 番目の字が数字に挟まれているか。3/4・12/25 の / は、語の区切りでなく分数・日付。</summary>
+    private static bool BetweenDigits(List<(char C, SpanKind Kind)> chars, int i) =>
+        i > 0 && i < chars.Count - 1 && char.IsAsciiDigit(chars[i - 1].C) && char.IsAsciiDigit(chars[i + 1].C);
 
     /// <summary>
     /// 文字ごとの打った記号 (記号でなければ \0)。英字に挟まれた ' (it's・don't) はアポストロフィなので記号にしない (引用符の組に数えない)。

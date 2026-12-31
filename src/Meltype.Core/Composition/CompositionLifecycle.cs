@@ -59,7 +59,7 @@ internal static class CompositionLifecycle
             {
                 // 設定「英字を主に入力」: 判定せず、打った英字のまま見せる (issue #839)
                 Mode = env.Settings.EnglishFirstInput ? DisplayMode.HalfWidthAlphanumeric : DisplayMode.Auto,
-                Options = new InputOptions(env.Settings.EnglishMentions, env.SlashAtStart, symbols, env.Settings.Ligatures, OpenQuotes.Before(env.Context().PrecedingText, symbols)),
+                Options = new InputOptions(env.Settings.EnglishMentions, StartingSlashOf(env, symbols), symbols, env.Settings.Ligatures, OpenQuotes.Before(env.Context().PrecedingText, symbols)),
             },
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,
@@ -68,6 +68,11 @@ internal static class CompositionLifecycle
         state.Scene = new CompositionScene.Typing(input);
         return input;
     }
+
+    private static StartingSlash StartingSlashOf(CompositionEnv env, SymbolStyle symbols) =>
+        env.SlashAtStart ? StartingSlash.MiddleDot
+        : symbols.SlashIsMiddleDot && env.Context().PrecedingText is [.., var last] && char.IsLetter(last) ? StartingSlash.WordSeparator
+        : StartingSlash.AsTyped;
 
     /// <summary>変換して候補を選ぶ場面にする。conversion が null (変換する文節が無い) なら、打っている場面。</summary>
     internal static CompositionScene.Converting? Convert(CompositionState state, CompositionInput input, Conversion? conversion)

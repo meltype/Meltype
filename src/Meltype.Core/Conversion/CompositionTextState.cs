@@ -103,15 +103,26 @@ internal sealed record CompositionTextState
         (TypedRaw is "-" or ">" or "*" or "+" || (TypedRaw.Length <= 6 && TypedRaw.All(c => c == '#')));  // 見出しは 6 段まで
 }
 
+/// <summary>打ち始めの / の読み方。</summary>
+internal enum StartingSlash
+{
+    /// <summary>打ったまま。続く字と合わせてパス (/usr) になる。</summary>
+    AsTyped,
+    /// <summary>文章の入力欄の先頭か空白の後ろ: 中黒 (・)。Space で / にすると、続く名前 (/help) をアプリに渡す。</summary>
+    MiddleDot,
+    /// <summary>確定した語のすぐ後ろで、設定「記号の形」で / を ・ にしている: 語の区切り (クロ を確定して /do)。続く字と合わせてパスにしない。</summary>
+    WordSeparator,
+}
+
 /// <summary>
 /// 入力を始めたときに設定・入力欄から決める、打ったものの読み方。入力の間は変えない。
 /// EnglishMentions はメンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」。false なら @ の後ろのローマ字も日本語にする)。
-/// SlashAtStart は打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた。入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
+/// StartingSlash は打ち始めの / の読み方 (入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
 /// Symbols は設定「記号の形」。Ligatures は設定「記号の合成」。OpenQuotes は入力を始めたときにキャレットの前で開いたままの引用符。
 /// </summary>
-internal sealed record InputOptions(bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols, LigatureStyle Ligatures, OpenQuotes OpenQuotes)
+internal sealed record InputOptions(bool EnglishMentions, StartingSlash StartingSlash, SymbolStyle Symbols, LigatureStyle Ligatures, OpenQuotes OpenQuotes)
 {
-    public static readonly InputOptions Default = new(true, false, SymbolStyle.Auto, LigatureStyle.Off, OpenQuotes.None);
+    public static readonly InputOptions Default = new(true, StartingSlash.AsTyped, SymbolStyle.Auto, LigatureStyle.Off, OpenQuotes.None);
 }
 
 /// <summary>

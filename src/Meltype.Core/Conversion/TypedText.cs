@@ -71,7 +71,7 @@ internal sealed class TypedText
     public LetterCase Case => State.Case;
     public bool SuggestionAccepted => State.SuggestionAccepted;
     public bool EnglishMentions => State.Options.EnglishMentions;
-    public bool SlashAtStart => State.Options.SlashAtStart;
+    public StartingSlash StartingSlash => State.Options.StartingSlash;
     public SymbolStyle Symbols => State.Options.Symbols;
     public LigatureStyle Ligatures => State.Options.Ligatures;
     public OpenQuotes OpenQuotes => State.Options.OpenQuotes;

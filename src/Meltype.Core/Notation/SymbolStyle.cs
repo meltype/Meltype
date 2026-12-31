@@ -46,6 +46,9 @@ internal sealed class SymbolStyle : IEquatable<SymbolStyle>
     /// <summary>打った記号 c の形を設定で決めたか。</summary>
     public bool IsFixed(char c) => _fixed.ContainsKey(c);
 
+    /// <summary>/ を中黒 (・) にするか。中黒は語の区切りなので、ほかの記号と違い、英単語の間でも中黒にする (Steve/Jobs → Steve・Jobs)。</summary>
+    public bool SlashIsMiddleDot => Fixed('/', closing: false) == '・';
+
     public bool Equals(SymbolStyle? other) => other is not null && Key == other.Key;
 
     public override bool Equals(object? obj) => Equals(obj as SymbolStyle);
