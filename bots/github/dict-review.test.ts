@@ -40,10 +40,7 @@ test("hasConversionCaseTsv: ConversionCases 配下の TSV の有無を判定す�
     ]),
     true,
   );
-  assert.equal(
-    hasConversionCaseTsv(["dictionaries/words/general.txt"]),
-    false,
-  );
+  assert.equal(hasConversionCaseTsv(["dictionaries/words/general.txt"]), false);
 });
 
 test("parseWordEntryLine: 語辞書の行から表記・読み・綴りとフラグを抽出する", () => {
@@ -60,7 +57,10 @@ test("parseWordEntryLine: 語辞書の行から表記・読み・綴りとフラ
       { text: "めるた", rare: false, shortened: true, misspelled: false },
     ],
   });
-  assert.equal(parseWordEntryLine("dictionaries/words/general.txt", "# コメント"), null);
+  assert.equal(
+    parseWordEntryLine("dictionaries/words/general.txt", "# コメント"),
+    null,
+  );
 });
 
 test("hiraganaToRomaji: 促音・撥音・拗音を含む読みをローマ字に変換する", () => {
@@ -76,7 +76,12 @@ test("buildDictReport: RARE要確認・置き場所提案・TSV ひな形を生�
       file: "dictionaries/words/general.txt",
       surface: "競プロ",
       readings: [
-        { text: "きょうぷろ", rare: false, shortened: false, misspelled: false },
+        {
+          text: "きょうぷろ",
+          rare: false,
+          shortened: false,
+          misspelled: false,
+        },
       ],
       spellings: [{ text: "doha", rare: false }],
     },
@@ -185,10 +190,7 @@ test("buildDictReport: RARE要確認・置き場所提案・TSV ひな形を生�
     report.placementSuggestions[0]?.target,
     "dictionaries/special/zenzai-guesses-wrong.txt",
   );
-  assert.deepEqual(report.tsvTemplate, [
-    "kyoupuro\t競プロ",
-    "sabanusi\t鯖主",
-  ]);
+  assert.deepEqual(report.tsvTemplate, ["kyoupuro\t競プロ", "sabanusi\t鯖主"]);
 
   const md = renderDictReviewComment(report);
   assert.match(md, /<!-- meltype-bot --><!-- dict-review -->/);

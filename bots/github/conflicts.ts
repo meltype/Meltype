@@ -331,7 +331,9 @@ const changed = new Map(
 const conflictsByPr = new Map(
   prs.map((pr) => [pr.number, conflictFiles(main, ref(pr.number))]),
 );
-const clean = prs.filter((pr) => (conflictsByPr.get(pr.number)?.length ?? 0) === 0);
+const clean = prs.filter(
+  (pr) => (conflictsByPr.get(pr.number)?.length ?? 0) === 0,
+);
 
 for (const pr of prs) {
   try {

@@ -17,7 +17,8 @@ import * as v from "valibot";
 import { cell, codeCell } from "./markdown.ts";
 
 const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
-const graphqlUrl = process.env.GITHUB_GRAPHQL_URL ?? "https://api.github.com/graphql";
+const graphqlUrl =
+  process.env.GITHUB_GRAPHQL_URL ?? "https://api.github.com/graphql";
 const repo = process.env.GITHUB_REPOSITORY;
 const self = fileURLToPath(import.meta.url);
 
@@ -150,7 +151,8 @@ export function parseWordEntryLine(
   rawLine: string,
 ): DictEntryInput | null {
   const line = rawLine.replace(/\r$/, "").trim();
-  if (!line || (line.startsWith("#") && !line.includes("\tCLASS "))) return null;
+  if (!line || (line.startsWith("#") && !line.includes("\tCLASS ")))
+    return null;
   const fields = line.split("\t");
   if (fields.length < 2 || !fields[0]) return null;
   const surface = fields[0];
@@ -185,42 +187,142 @@ export function parseWordEntryLine(
 /** ひらがなを TSV ひな形用の標準的なローマ字キー列に変換する。 */
 export function hiraganaToRomaji(kana: string): string {
   const digraphs: Record<string, string> = {
-    きゃ: "kya", きゅ: "kyu", きょ: "kyo",
-    しゃ: "sha", しゅ: "shu", しょ: "sho",
-    ちゃ: "cha", ちゅ: "chu", ちょ: "cho",
-    にゃ: "nya", にゅ: "nyu", にょ: "nyo",
-    ひゃ: "hya", ひゅ: "hyu", ひょ: "hyo",
-    みゃ: "mya", みゅ: "myu", みょ: "myo",
-    りゃ: "rya", りゅ: "ryu", りょ: "ryo",
-    ぎゃ: "gya", ぎゅ: "gyu", ぎょ: "gyo",
-    じゃ: "ja", じゅ: "ju", じょ: "jo",
-    びゃ: "bya", びゅ: "byu", びょ: "byo",
-    ぴゃ: "pya", ぴゅ: "pyu", ぴょ: "pyo",
-    ふぁ: "fa", ふぃ: "fi", ふぇ: "fe", ふぉ: "fo",
-    てぃ: "thi", でぃ: "dhi", ちぇ: "che", しぇ: "she", じぇ: "je",
-    うぃ: "wi", うぇ: "we", うぉ: "who",
-    ヴぁ: "va", ヴぃ: "vi", ヴぇ: "ve", ヴぉ: "vo",
-    ゔぁ: "va", ゔぃ: "vi", ゔぇ: "ve", ゔぉ: "vo",
+    きゃ: "kya",
+    きゅ: "kyu",
+    きょ: "kyo",
+    しゃ: "sha",
+    しゅ: "shu",
+    しょ: "sho",
+    ちゃ: "cha",
+    ちゅ: "chu",
+    ちょ: "cho",
+    にゃ: "nya",
+    にゅ: "nyu",
+    にょ: "nyo",
+    ひゃ: "hya",
+    ひゅ: "hyu",
+    ひょ: "hyo",
+    みゃ: "mya",
+    みゅ: "myu",
+    みょ: "myo",
+    りゃ: "rya",
+    りゅ: "ryu",
+    りょ: "ryo",
+    ぎゃ: "gya",
+    ぎゅ: "gyu",
+    ぎょ: "gyo",
+    じゃ: "ja",
+    じゅ: "ju",
+    じょ: "jo",
+    びゃ: "bya",
+    びゅ: "byu",
+    びょ: "byo",
+    ぴゃ: "pya",
+    ぴゅ: "pyu",
+    ぴょ: "pyo",
+    ふぁ: "fa",
+    ふぃ: "fi",
+    ふぇ: "fe",
+    ふぉ: "fo",
+    てぃ: "thi",
+    でぃ: "dhi",
+    ちぇ: "che",
+    しぇ: "she",
+    じぇ: "je",
+    うぃ: "wi",
+    うぇ: "we",
+    うぉ: "who",
+    ヴぁ: "va",
+    ヴぃ: "vi",
+    ヴぇ: "ve",
+    ヴぉ: "vo",
+    ゔぁ: "va",
+    ゔぃ: "vi",
+    ゔぇ: "ve",
+    ゔぉ: "vo",
   };
   const singles: Record<string, string> = {
-    あ: "a", い: "i", う: "u", え: "e", お: "o",
-    か: "ka", き: "ki", く: "ku", け: "ke", こ: "ko",
-    さ: "sa", し: "si", す: "su", せ: "se", そ: "so",
-    た: "ta", ち: "ti", つ: "tu", て: "te", と: "to",
-    な: "na", に: "ni", ぬ: "nu", ね: "ne", の: "no",
-    は: "ha", ひ: "hi", ふ: "hu", へ: "he", ほ: "ho",
-    ま: "ma", み: "mi", む: "mu", め: "me", も: "mo",
-    や: "ya", ゆ: "yu", よ: "yo",
-    ら: "ra", り: "ri", る: "ru", れ: "re", ろ: "ro",
-    わ: "wa", を: "wo",
-    が: "ga", ぎ: "gi", ぐ: "gu", げ: "ge", ご: "go",
-    ざ: "za", じ: "zi", ず: "zu", ぜ: "ze", ぞ: "zo",
-    だ: "da", ぢ: "di", づ: "du", で: "de", ど: "do",
-    ば: "ba", び: "bi", ぶ: "bu", べ: "be", ぼ: "bo",
-    ぱ: "pa", ぴ: "pi", ぷ: "pu", ぺ: "pe", ぽ: "po",
-    ぁ: "la", ぃ: "li", ぅ: "lu", ぇ: "le", ぉ: "lo",
-    ゃ: "lya", ゅ: "lyu", ょ: "lyo", っ: "ltu",
-    ゔ: "vu", ー: "-",
+    あ: "a",
+    い: "i",
+    う: "u",
+    え: "e",
+    お: "o",
+    か: "ka",
+    き: "ki",
+    く: "ku",
+    け: "ke",
+    こ: "ko",
+    さ: "sa",
+    し: "si",
+    す: "su",
+    せ: "se",
+    そ: "so",
+    た: "ta",
+    ち: "ti",
+    つ: "tu",
+    て: "te",
+    と: "to",
+    な: "na",
+    に: "ni",
+    ぬ: "nu",
+    ね: "ne",
+    の: "no",
+    は: "ha",
+    ひ: "hi",
+    ふ: "hu",
+    へ: "he",
+    ほ: "ho",
+    ま: "ma",
+    み: "mi",
+    む: "mu",
+    め: "me",
+    も: "mo",
+    や: "ya",
+    ゆ: "yu",
+    よ: "yo",
+    ら: "ra",
+    り: "ri",
+    る: "ru",
+    れ: "re",
+    ろ: "ro",
+    わ: "wa",
+    を: "wo",
+    が: "ga",
+    ぎ: "gi",
+    ぐ: "gu",
+    げ: "ge",
+    ご: "go",
+    ざ: "za",
+    じ: "zi",
+    ず: "zu",
+    ぜ: "ze",
+    ぞ: "zo",
+    だ: "da",
+    ぢ: "di",
+    づ: "du",
+    で: "de",
+    ど: "do",
+    ば: "ba",
+    び: "bi",
+    ぶ: "bu",
+    べ: "be",
+    ぼ: "bo",
+    ぱ: "pa",
+    ぴ: "pi",
+    ぷ: "pu",
+    ぺ: "pe",
+    ぽ: "po",
+    ぁ: "la",
+    ぃ: "li",
+    ぅ: "lu",
+    ぇ: "le",
+    ぉ: "lo",
+    ゃ: "lya",
+    ゅ: "lyu",
+    ょ: "lyo",
+    っ: "ltu",
+    ゔ: "vu",
+    ー: "-",
   };
 
   let out = "";
@@ -237,8 +339,7 @@ export function hiraganaToRomaji(kana: string): string {
     }
     if (ch === "ん") {
       // 次が母音・な行・や行、または末尾なら nn にして曖昧さを防ぐ
-      const needsDouble =
-        !next || /^[あいうえおなにぬねのやゆよん]/.test(next);
+      const needsDouble = !next || /^[あいうえおなにぬねのやゆよん]/.test(next);
       out += needsDouble ? "nn" : "n";
       continue;
     }
@@ -281,7 +382,9 @@ export function buildDictReport(params: {
 
       const baseEngine = baseR?.engineFirst ?? "(計測なし)";
       const prEngine = prR?.engineFirst ?? "(計測なし)";
-      const prZenzai = prR?.zenzaiFirst ?? (prR?.zenzaiError ? `(エラー: ${prR.zenzaiError})` : "(Zenzai なし)");
+      const prZenzai =
+        prR?.zenzaiFirst ??
+        (prR?.zenzaiError ? `(エラー: ${prR.zenzaiError})` : "(Zenzai なし)");
 
       beforeAfter.push({
         file: entry.file,
@@ -352,9 +455,13 @@ export function buildDictReport(params: {
       entry.readings.find((r) => !r.rare && !r.shortened && !r.misspelled) ??
       entry.readings[0];
     if (primaryReading) {
-      tsvTemplate.push(`${hiraganaToRomaji(primaryReading.text)}\t${entry.surface}`);
+      tsvTemplate.push(
+        `${hiraganaToRomaji(primaryReading.text)}\t${entry.surface}`,
+      );
     } else if (entry.spellings[0]) {
-      tsvTemplate.push(`${entry.spellings[0].text.toLowerCase()}\t${entry.surface}`);
+      tsvTemplate.push(
+        `${entry.spellings[0].text.toLowerCase()}\t${entry.surface}`,
+      );
     }
   }
 
@@ -373,11 +480,7 @@ export function buildDictReport(params: {
 
 /** 診断レポートから PR コメント用の Markdown を生成する。 */
 export function renderDictReviewComment(report: DictReport): string {
-  const lines: string[] = [
-    DictReviewMarker,
-    "## 辞書 PR 自動診断レポート",
-    "",
-  ];
+  const lines: string[] = [DictReviewMarker, "## 辞書 PR 自動診断レポート", ""];
 
   if (report.beforeAfter.length > 0) {
     lines.push(
@@ -459,7 +562,11 @@ export function hasValidModeratorApproval(
   for (const r of reviews) {
     const login = r.user?.login;
     if (!login) continue;
-    if (r.state !== "APPROVED" && r.state !== "CHANGES_REQUESTED" && r.state !== "DISMISSED")
+    if (
+      r.state !== "APPROVED" &&
+      r.state !== "CHANGES_REQUESTED" &&
+      r.state !== "DISMISSED"
+    )
       continue;
     const trusted =
       MaintainerAssociations.has(r.author_association) ||
@@ -490,7 +597,15 @@ function extractEntriesFromDiff(
 ): DictEntryInput[] {
   const files = execFileSync(
     "git",
-    ["diff", "--name-only", baseSha, headSha, "--", "dictionaries/words", "dictionaries/special"],
+    [
+      "diff",
+      "--name-only",
+      baseSha,
+      headSha,
+      "--",
+      "dictionaries/words",
+      "dictionaries/special",
+    ],
     { encoding: "utf8", maxBuffer: 64 << 20 },
   )
     .split("\n")
@@ -568,7 +683,10 @@ async function graphql(query: string, variables: Record<string, unknown>) {
   return json.data;
 }
 
-async function paged<T>(url: string, schema: v.GenericSchema<unknown, T>): Promise<T[]> {
+async function paged<T>(
+  url: string,
+  schema: v.GenericSchema<unknown, T>,
+): Promise<T[]> {
   const out: T[] = [];
   for (let page = 1; page <= 10; page++) {
     const raw = await gh(
@@ -625,7 +743,11 @@ async function upsertDictComment(prNumber: number, body: string) {
 }
 
 function loadModerators(): Set<string> {
-  const configPath = path.join(process.cwd(), ".github", "dict-moderators.json");
+  const configPath = path.join(
+    process.cwd(),
+    ".github",
+    "dict-moderators.json",
+  );
   if (!fs.existsSync(configPath)) return new Set();
   const parsed = v.parse(
     v.object({ moderators: v.array(v.string()) }),
@@ -637,9 +759,7 @@ function loadModerators(): Set<string> {
 async function getRequiredChecksStatus(headSha: string) {
   const statusRes = v.parse(
     v.object({
-      statuses: v.array(
-        v.object({ context: v.string(), state: v.string() }),
-      ),
+      statuses: v.array(v.object({ context: v.string(), state: v.string() })),
     }),
     await gh("GET", `/commits/${headSha}/status`),
   );
@@ -709,8 +829,8 @@ async function processEvent(reportPath?: string) {
       }),
     );
     prNumber =
-      openPrs.find((p) => p.head.sha === event.workflow_run!.head_sha)?.number ??
-      null;
+      openPrs.find((p) => p.head.sha === event.workflow_run!.head_sha)
+        ?.number ?? null;
   }
 
   if (!prNumber) {
@@ -732,7 +852,9 @@ async function processEvent(reportPath?: string) {
   );
 
   if (pr.state !== "open" || pr.base.ref !== "main") {
-    console.log(`#${prNumber}: open 状態の main 向け PR ではないためスキップします。`);
+    console.log(
+      `#${prNumber}: open 状態の main 向け PR ではないためスキップします。`,
+    );
     return;
   }
 
@@ -740,17 +862,20 @@ async function processEvent(reportPath?: string) {
 
   // API から実際の変更ファイル一覧を再検証する（ラベル改ざん対策）
   const prFiles = (
-    await paged(
-      `/pulls/${prNumber}/files`,
-      v.object({ filename: v.string() }),
-    )
+    await paged(`/pulls/${prNumber}/files`, v.object({ filename: v.string() }))
   ).map((f) => f.filename);
 
   const dictOnly = isDictOnlyFiles(prFiles);
   const hasTsv = hasConversionCaseTsv(prFiles);
 
   // 1. 辞書診断コメントの投稿 + RARE要確認ラベルの同期
-  if (report && report.beforeAfter.length + report.rareWarnings.length + report.placementSuggestions.length > 0) {
+  if (
+    report &&
+    report.beforeAfter.length +
+      report.rareWarnings.length +
+      report.placementSuggestions.length >
+      0
+  ) {
     await upsertDictComment(prNumber, renderDictReviewComment(report));
     await syncLabel(
       prNumber,
@@ -793,8 +918,18 @@ async function processEvent(reportPath?: string) {
       (s) => s.name === "精度を比較する" && s.conclusion === "failure",
     );
 
-    await syncLabel(prNumber, currentLabels, Labels.dictFormatError, dictFormatFailed);
-    await syncLabel(prNumber, currentLabels, Labels.accuracyRegression, accuracyFailed);
+    await syncLabel(
+      prNumber,
+      currentLabels,
+      Labels.dictFormatError,
+      dictFormatFailed,
+    );
+    await syncLabel(
+      prNumber,
+      currentLabels,
+      Labels.accuracyRegression,
+      accuracyFailed,
+    );
     if (dictFormatFailed || accuracyFailed) {
       await syncLabel(prNumber, currentLabels, Labels.prActionRequired, true);
     } else if (event.workflow_run.conclusion === "success") {
@@ -889,16 +1024,24 @@ if (isMain()) {
       fs.readFileSync(entriesPath, "utf8"),
     ) as DictEntryInput[];
     const baseData = fs.existsSync(basePath)
-      ? v.parse(MeasurementFileSchema, JSON.parse(fs.readFileSync(basePath, "utf8"))).entries
+      ? v.parse(
+          MeasurementFileSchema,
+          JSON.parse(fs.readFileSync(basePath, "utf8")),
+        ).entries
       : [];
     const prData = fs.existsSync(prPath)
-      ? v.parse(MeasurementFileSchema, JSON.parse(fs.readFileSync(prPath, "utf8"))).entries
+      ? v.parse(
+          MeasurementFileSchema,
+          JSON.parse(fs.readFileSync(prPath, "utf8")),
+        ).entries
       : [];
     const changedFiles = (process.env.CHANGED_FILES ?? "")
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean);
-    const prNumber = process.env.PR_NUMBER ? Number(process.env.PR_NUMBER) : null;
+    const prNumber = process.env.PR_NUMBER
+      ? Number(process.env.PR_NUMBER)
+      : null;
     const headSha = process.env.PR_HEAD_SHA || null;
     const report = buildDictReport({
       prNumber,

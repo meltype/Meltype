@@ -76,7 +76,11 @@ const PullDetail = v.object({
   }),
 });
 
-type ExecError = { stdout?: string | Buffer; stderr?: string | Buffer; status: number | null };
+type ExecError = {
+  stdout?: string | Buffer;
+  stderr?: string | Buffer;
+  status: number | null;
+};
 
 /** 自動解消の対象となる辞書ファイルか（*.generated.txt は除外）。 */
 export function isAutoResolvableDictFile(file: string): boolean {
@@ -256,7 +260,10 @@ export function resolveConflictMarkers(content: string): ResolveResult {
     }
 
     if (!closed) {
-      return { ok: false, reason: "閉じられていないコンフリクトマーカーがあります" };
+      return {
+        ok: false,
+        reason: "閉じられていないコンフリクトマーカーがあります",
+      };
     }
     if (base.some((l) => l.trim().length > 0)) {
       return {
@@ -302,7 +309,8 @@ export function validateWordDictionaryLine(raw: string): string | null {
       if (!HiraganaReading.test(value))
         return `読み「${value}」がひらがなではありません`;
       for (const f of flags) {
-        if (!ValidReadingFlags.has(f)) return `未知の READING フラグ「${f}」です`;
+        if (!ValidReadingFlags.has(f))
+          return `未知の READING フラグ「${f}」です`;
       }
     } else {
       return `未知の項目「${kind}」です`;
@@ -409,7 +417,9 @@ export async function resolvePrDictConflict(prNumber: number): Promise<void> {
   };
 
   if (pr.state !== "open" || pr.base.ref !== "main") {
-    await comment("この PR は open 状態の main 向け PR ではないため、自動解消を行いません。");
+    await comment(
+      "この PR は open 状態の main 向け PR ではないため、自動解消を行いません。",
+    );
     return;
   }
 
@@ -421,7 +431,9 @@ export async function resolvePrDictConflict(prNumber: number): Promise<void> {
     return;
   }
   if (!pr.head.repo) {
-    await comment("自動解消できませんでした: PR のヘッドリポジトリが見つかりません。");
+    await comment(
+      "自動解消できませんでした: PR のヘッドリポジトリが見つかりません。",
+    );
     return;
   }
 
@@ -457,14 +469,26 @@ export async function resolvePrDictConflict(prNumber: number): Promise<void> {
   const mergeBase = git(["merge-base", mainSha, prSha]).out.trim();
 
   for (const file of conflicts) {
-    const prDiff = git(["diff", "-U0", `${mergeBase}..${prSha}`, "--", file]).out;
+    const prDiff = git([
+      "diff",
+      "-U0",
+      `${mergeBase}..${prSha}`,
+      "--",
+      file,
+    ]).out;
     if (!isAdditionsOnlyDiff(prDiff)) {
       await comment(
         `自動解消できませんでした: ${codeCell(file)} に既存行の削除または変更が含まれています（行の追加のみ自動解消の対象です）。`,
       );
       return;
     }
-    const mainDiff = git(["diff", "-U0", `${mergeBase}..${mainSha}`, "--", file]).out;
+    const mainDiff = git([
+      "diff",
+      "-U0",
+      `${mergeBase}..${mainSha}`,
+      "--",
+      file,
+    ]).out;
     const dupes = findDuplicateKeys(
       file,
       extractAddedLines(mainDiff),
@@ -482,11 +506,16 @@ export async function resolvePrDictConflict(prNumber: number): Promise<void> {
   }
 
   // 一時 worktree 内でマージを実行（PR のコードは一切実行しない）
-  const worktreeDir = fs.mkdtempSync(path.join(os.tmpdir(), "meltype-fix-conflict-"));
+  const worktreeDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), "meltype-fix-conflict-"),
+  );
   try {
     git(["worktree", "add", "--detach", worktreeDir, prSha]);
     git(["config", "user.name", "meltype-bot"], worktreeDir);
-    git(["config", "user.email", "meltype-bot@users.noreply.github.com"], worktreeDir);
+    git(
+      ["config", "user.email", "meltype-bot@users.noreply.github.com"],
+      worktreeDir,
+    );
 
     const mergeRes = git(
       ["merge", "--no-commit", "--no-ff", mainSha],
@@ -522,7 +551,10 @@ export async function resolvePrDictConflict(prNumber: number): Promise<void> {
       git(["add", "--", file], worktreeDir);
     }
 
-    const unmerged = git(["diff", "--name-only", "--diff-filter=U"], worktreeDir).out.trim();
+    const unmerged = git(
+      ["diff", "--name-only", "--diff-filter=U"],
+      worktreeDir,
+    ).out.trim();
     if (unmerged.length > 0) {
       await comment(
         `未解消のコンフリクトが残ったため、push を中止しました: ${codeCell(unmerged)}`,
@@ -531,7 +563,11 @@ export async function resolvePrDictConflict(prNumber: number): Promise<void> {
     }
 
     git(
-      ["commit", "-m", "Merge branch 'main' (auto-resolve dictionary conflicts)"],
+      [
+        "commit",
+        "-m",
+        "Merge branch 'main' (auto-resolve dictionary conflicts)",
+      ],
       worktreeDir,
     );
 
@@ -584,6 +620,8 @@ if (isMain()) {
   if (mode === "resolve" && prArg && /^\d+$/.test(prArg)) {
     await resolvePrDictConflict(Number(prArg));
   } else {
-    throw new Error("使い方: node bots/github/dict-conflict.ts resolve <PR番号>");
+    throw new Error(
+      "使い方: node bots/github/dict-conflict.ts resolve <PR番号>",
+    );
   }
 }

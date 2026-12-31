@@ -13,7 +13,10 @@ import {
 } from "./dict-conflict.ts";
 
 test("isAutoResolvableDictFile: words と special の手編集辞書のみ許可し *.generated.txt を除外する", () => {
-  assert.equal(isAutoResolvableDictFile("dictionaries/words/general.txt"), true);
+  assert.equal(
+    isAutoResolvableDictFile("dictionaries/words/general.txt"),
+    true,
+  );
   assert.equal(
     isAutoResolvableDictFile("dictionaries/special/zenzai-guesses-wrong.txt"),
     true,
@@ -26,7 +29,10 @@ test("isAutoResolvableDictFile: words と special の手編集辞書のみ許可
     isAutoResolvableDictFile("dictionaries/special/emoji-cldr.generated.txt"),
     false,
   );
-  assert.equal(isAutoResolvableDictFile("dictionaries/engine/modern.txt"), false);
+  assert.equal(
+    isAutoResolvableDictFile("dictionaries/engine/modern.txt"),
+    false,
+  );
   assert.equal(isAutoResolvableDictFile("src/Meltype.Core/Foo.cs"), false);
 });
 
@@ -67,11 +73,19 @@ test("findDuplicateKeys: main 側と PR 側で追加された表記または読�
     [],
   );
   assert.deepEqual(
-    findDuplicateKeys("dictionaries/words/general.txt", mainAdded, prSameSurface),
+    findDuplicateKeys(
+      "dictionaries/words/general.txt",
+      mainAdded,
+      prSameSurface,
+    ),
     ["surface:語A"],
   );
   assert.deepEqual(
-    findDuplicateKeys("dictionaries/words/general.txt", mainAdded, prSameReading),
+    findDuplicateKeys(
+      "dictionaries/words/general.txt",
+      mainAdded,
+      prSameReading,
+    ),
     ["reading:ごえー"],
   );
 });
