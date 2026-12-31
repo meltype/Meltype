@@ -22,12 +22,14 @@ android {
             path = file("src/main/cpp/CMakeLists.txt")
         }
     }
+    androidResources {
+        noCompress += "dic"
+    }
     buildTypes {
         getByName("debug") {
             applicationIdSuffix = ".debug"
         }
         release {
-            // 使わないコードを落として小さくする。残すものは mozc/consumer-rules.pro に書いてある。
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // 配布用の署名は、ビルド後に android-release.yml の apksigner で行う。
@@ -39,22 +41,33 @@ android {
     }
 }
 
-// ライセンスの全文（リポジトリ直下の LICENSE）と android/THIRD-PARTY-NOTICES.md を、ビルドのたびにアセットへ写す（複製はコミットしない）。
+// ライセンスの全文（リポジトリ直下の LICENSE）・android/THIRD-PARTY-NOTICES.md・Mozc 辞書のライセンス通知 (MOZC_NOTICES.txt) を、ビルドのたびにアセットへ写す（複製はコミットしない）。
 abstract class CopyNotices : DefaultTask() {
     @get:InputFiles abstract val sources: ConfigurableFileCollection
+    @get:InputFiles abstract val mozcNoticeSources: ConfigurableFileCollection
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction fun copy() {
         val out = outputDir.get().asFile
         out.deleteRecursively(); out.mkdirs()
         sources.files.forEach { it.copyTo(out.resolve(it.name)) }
+        val mozcNotices = mozcNoticeSources.files.sortedBy { it.name }.joinToString("\n\n---\n\n") { it.readText(Charsets.UTF_8) }
+        if (mozcNotices.isNotEmpty()) out.resolve("MOZC_NOTICES.txt").writeText(mozcNotices, Charsets.UTF_8)
     }
 }
 
 androidComponents {
     onVariants { variant ->
+        val dictPath = System.getenv("MELTYPE_DIC")?.takeIf { it.isNotEmpty() }
+            ?: rootProject.file("../native/dictionary/meltype.dic").absolutePath
+        val dictFile = file(dictPath)
         val task = tasks.register<CopyNotices>("copyNotices${variant.name.replaceFirstChar { it.uppercase() }}") {
             sources.from(rootProject.file("../LICENSE"), rootProject.file("THIRD-PARTY-NOTICES.md"))
+            mozcNoticeSources.from(
+                rootProject.file("../native/mozc/MOZC-LICENSE.txt"),
+                rootProject.file("../native/mozc/MOZC-UT-NOTICE.txt"),
+            )
+            if (dictFile.exists()) sources.from(dictFile)
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, CopyNotices::outputDir)
     }
@@ -65,8 +78,6 @@ kotlin {
 }
 
 dependencies {
-    implementation(project(":mozc"))
-
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)
 }

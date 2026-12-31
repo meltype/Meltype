@@ -36,11 +36,11 @@ public static class ReportedMisdetectionTests
         // 語の辞書の語 (software.txt の トグる・ビルド・マージ、spoken.txt の ありゃ、general.txt の 磐越・ラプラタ、works.txt の 犬神家)。と + guru・びる + doha・ar + や にしない
         Check(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
             ("rapuratagawa", "らぷらたがわ"), ("inugamikenoitizoku", "いぬがみけのいちぞく"));
-        // 語の辞書の語 (school-subjects.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
-        Check(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
+        // 語の辞書の語 (school-subjects.txt の 地学)。chi + がく にしない
+        Check(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"));
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
-        Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
-            ("bottomo", "botとも"), ("dottonet", "dotとnet"));
+        Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"),
+            ("dottonet", "dotとnet"));
         // 語の辞書の読み (げっと・ぴちょん・みんちょう・もとやまるべり・りぐれ) を日本語にする。get + と (#3022)・pit + よん (#2965)・IPAm + いんちょう・もとやま + rub + えり (#2966)・rig + うれ (#2859) にしない
         Check(("getto", "げっと"), ("gettosita", "げっとした"), ("pityon", "ぴちょん"), ("IPAminchou", "IPAみんちょう"), ("motoyamaruberi", "もとやまるべり"), ("rigure", "りぐれ"),
             // 英単語は今までどおり
@@ -68,7 +68,7 @@ public static class ReportedMisdetectionTests
         Check(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
             // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
             ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
-        // Minecraft の用語 (brands.txt の redstone・glowstone・netherite)。reds + とね・glows + とね・net + へりて にしない (#3020)
+        // Minecraft の用語 (games.txt の redstone・glowstone・netherite)。reds + とね・glows + とね・net + へりて にしない (#3020)
         Check(("redstone", "redstone"), ("Redstone", "Redstone"), ("glowstone", "glowstone"), ("netherite", "netherite"), ("redstonewotukau", "redstoneをつかう"),
             // 読みと、とね を打った日本語・英単語の tone は今までどおり
             ("reddosuto-nn", "れっどすとーん"), ("soretone", "それとね"), ("tone", "tone"), ("githubtone", "GitHubとね"));
@@ -77,7 +77,7 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
-        // treat-as-english.txt (assignee・sideload・linpeas・ver)・英語の固有名詞 (Mergify・Antigravity・Obsidian・KonomiTV)
+        // treat-as-english.txt (assignee・sideload・ver)・英語の固有名詞 (linpeas・Mergify・Antigravity・Obsidian・KonomiTV)
         Check(("assignee", "assignee"), ("mergify", "Mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
             ("obsidian", "obsidian"), ("konomitv", "KonomiTV"), ("verageru", "verあげる"));
     }

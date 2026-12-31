@@ -143,32 +143,24 @@ impl Ime {
         }
         tsf::clear_attribute(cookie, context, range);
         let written = tsf::set_text(cookie, range, text);
-        let mut caret_inside = None;
-        // 同じ編集セッションで、確定した範囲を基準に選択位置を設定する
-        if written
-            && !trigger.keeps_caret()
-            && let Some(caret) = tsf::collapsed(cookie, range, true)
-        {
-            let inside = (caret_back > 0 && caret_back <= text.len())
-                .then(|| {
-                    let offset = text.len() - caret_back;
-                    let target = tsf::collapsed(cookie, range, false)?;
-                    let mut shifted = 0;
-                    unsafe { target.ShiftEnd(cookie, offset as i32, &mut shifted, std::ptr::null()) }.ok()?;
-                    (shifted as usize == offset).then_some(())?;
-                    unsafe { target.Collapse(cookie, TF_ANCHOR_END) }.ok()?;
-                    Some(target)
-                })
-                .flatten();
-            match inside {
-                Some(target) if tsf::select(cookie, context, &target, TF_AE_END) => caret_inside = Some(target),
-                // 内側を指定できない場合も、通常の確定位置から続きの入力を反映する
-                _ => {
-                    tsf::select_caret(cookie, context, &caret);
-                }
-            }
+        let moves_caret = written && !trigger.keeps_caret();
+        if moves_caret && let Some(caret) = tsf::collapsed(cookie, range, true) {
+            tsf::select_caret(cookie, context, &caret);
         }
         self.end_composition(cookie);
+        // 内側へは変換を終えてから移す。Firefox は、変換中に設定した選択位置を変換の終わりに捨て、キャレットを確定した文字の後ろに置く。
+        // 続きの入力も内側に入れるため、同じ編集セッションで移す。移せなければ、キャレットは確定した文字の後ろのまま
+        let caret_inside = (moves_caret && caret_back > 0 && caret_back <= text.len())
+            .then(|| {
+                let offset = text.len() - caret_back;
+                let target = tsf::collapsed(cookie, range, false)?;
+                let mut shifted = 0;
+                unsafe { target.ShiftEnd(cookie, offset as i32, &mut shifted, std::ptr::null()) }.ok()?;
+                (shifted as usize == offset).then_some(())?;
+                unsafe { target.Collapse(cookie, TF_ANCHOR_END) }.ok()?;
+                tsf::select(cookie, context, &target, TF_AE_END).then_some(target)
+            })
+            .flatten();
         written.then_some(Written { caret: caret_inside })
     }
 

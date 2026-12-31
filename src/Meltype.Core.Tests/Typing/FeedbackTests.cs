@@ -117,11 +117,11 @@ public static class FeedbackTests
     public static void TripleSlash_IsEllipsis()
     {
         // 報告 (Discord のリスト #4): /// を … にできるようにする。URL (file:///) はそのまま。
-        // 入力欄の先頭の /// は /command と同じくそのままアプリへ渡す (#193)。設定で OFF にすれば … にできる。
+        // 打ち始めの / を ・ にする設定 (SigilWords) でも、/// は … にする。
         // … にするのは、設定「記号の合成」で和文を選んだとき。ライブ変換が OFF なら、Space で変換するまで打ったまま (#3606)。
-        foreach (var live in new[] { true, false })
+        foreach (var (live, sigilWords) in new[] { (true, true), (true, false), (false, true), (false, false) })
         {
-            var k = new TypingHarness.Keyboard(live: live) { SigilWords = false, Ligatures = Meltype.Config.LigatureStyle.Japanese };
+            var k = new TypingHarness.Keyboard(live: live) { SigilWords = sigilWords, Ligatures = Meltype.Config.LigatureStyle.Japanese };
             k.Type("///");
             Assert.Equal(live ? "…" : "///", k.Showing);
             k.Type(" \n");

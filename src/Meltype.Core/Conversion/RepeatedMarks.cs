@@ -36,7 +36,7 @@ internal static partial class RepeatedMarks
         };
         var clause = new Clause.Japanese(typed, ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(typed) ?? [], .. new[] { Ligatures.Form(typed, text.Options.Ligatures) }.OfType<string>(), typed,
             .. Ligatures.Forms(typed), .. env.Sources.Candidates?.Lookup(typed) ?? [], .. new[] { marks }.OfType<string>(), ToFullWidth(typed)]));
-        // Mozc は最後の / だけを変換した候補 (//➗️) を返す
+        // 変換エンジンは打ったままの /// を候補に返し、・・・ より前に並ぶ
         if (typed[0] == '/') clause = clause with { EngineCandidates = [] };
         return EngineClauses.PreferLearned(text, env, clause, typed);
     }

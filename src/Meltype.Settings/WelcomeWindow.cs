@@ -21,7 +21,7 @@ internal static class WelcomeWindow
         body.Children.Add(Section("基本", ref section));
         body.Children.Add(Pages.Card(Keys(
         [
-            ("kyouhagoogledekensaku", "今日はgoogleで検索 (英単語だけ英字になる)"),
+            ("kyouhagoogledekensaku", "今日はGoogleで検索 (英単語だけ英字になる)"),
             ("Space", "変換 (英単語で終わっていれば、確定して空白)"),
             ("Enter", "確定"),
             ("← →", "変換する区切り (文節) を選ぶ"),

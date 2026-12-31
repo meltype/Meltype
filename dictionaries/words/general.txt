@@ -13,7 +13,7 @@
 # 英字とかなが混ざる読みの語。英字の部分は、当てる大文字・小文字で書く (IgG は igg・IgG で打つと当たり、IGG では当たらない)
 IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 辞書追加リクエストのメモの語
-珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん
+珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん RARE
 強襲艦	CLASS NOUN	READING きょうしゅうかん
 # Issue #2606
 落とす	CLASS VERB_GODAN_S	READING おとす
@@ -22,10 +22,10 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # Issue #2998 (畳語・当て字)
 御手々	CLASS NOUN	READING おてて
 惨状	CLASS NOUN	READING さんじょう
-霖	CLASS NOUN	READING ながめ
-秋葵	CLASS NOUN	READING おくら
-陸蓮根	CLASS NOUN	READING おくら
-蕃茄	CLASS NOUN	READING とまと
+霖	CLASS NOUN	READING ながめ RARE
+秋葵	CLASS NOUN	READING おくら RARE
+陸蓮根	CLASS NOUN	READING おくら RARE
+蕃茄	CLASS NOUN	READING とまと RARE
 芽花椰菜	CLASS NOUN	READING ぶろっこりー
 白馬の王子様	CLASS NOUN	READING はくばのおうじさま
 灰かぶり	CLASS NOUN	READING はいかぶり
@@ -59,6 +59,13 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.generated.txt に無い読み)。
 # Mozc が出せる語も書く。判定は RARE の読みを、よく使う語でない語として扱う (WordDictionary.JudgingTexts)
 ググる	CLASS VERB_GODAN_R	READING ぐぐる
+# JMdict に無い語。すぐ後ろの英単語 (てかapiを・まじでpageかな・ばずるmenu) を、辞書に無いカタカナ語 (てかあぴ) の一部に読まないように語にする。
+# てか・まじ は RARE にしないと、ほかの語の途中 (ぜったいrateかな の らてか|な) に当たる
+てか	CLASS INTERJECTION	READING てか RARE
+それか	CLASS INTERJECTION	READING それか RARE
+マジ	CLASS NOUN	READING まじ RARE
+バズる	CLASS VERB_GODAN_R	READING ばずる
+バグる	CLASS VERB_GODAN_R	READING ばぐる
 一目惚れ	CLASS SURU_NOUN	READING ひとめぼれ
 音圧	CLASS NOUN	READING おんあつ
 紐付け	CLASS SURU_NOUN	READING ひもづけ
@@ -85,10 +92,31 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 〜づけ の duke が英単語になる。複合語 (名前づけ・採用づけ) は数えきれないので、2 文字でローマ字が英単語でも づけ を語にする。
 # 小文字の duke だけを打つと 付け になる (Duke と英文の中の duke は英字のまま)
 付け	CLASS NOUN	READING づけ
+# 連濁した読み。コミュニケーション不足 が コミュニケーションbus置く になっていた (JMdict には ふそく だけがある)
+不足	CLASS NOUN	READING ぶそく
+# 綴りの切れ目が window|サプリ・いお|サプリ とも読める
+Windowsアプリ	CLASS NOUN	READING windowsあぷり
+iOSアプリ	CLASS NOUN	READING iosあぷり
 # ぴんどめ (pindome) が ピンdome、すぺしゃりて (supesyarite) が スペシャrite になっていた (辞書追加リクエストのメモ)
 ピン留め	CLASS NOUN	READING ぴんどめ
 スペシャリテ	CLASS NOUN	READING すぺしゃりて
-# jiyuudoha が じゆうdoha になっていた (#3132。〜度は の doha は english-propernouns.txt で RARE にした)
+# taipa が、打っている途中の英単語 (taipan) の頭と読まれて英字のままになる (#2999)。RARE にしないと、ぜったいpageかな が ぜったいぱげかな になる
+タイパ	CLASS NOUN	READING たいぱ RARE
+# jiyuudoha が じゆうdoha になっていた (#3132。〜度は の doha は places.txt で RARE にした)
 自由度	CLASS NOUN	READING じゆうど
 # moguru が も + guru になっていた (#3394)。JMdict は もぐる によく使う語の印を付けていない
 潜る	CLASS VERB_GODAN_R	READING もぐる
+# 英文の略語 (e.g. が e.g。 になっていた)。i.e. は、はい。え… (hai.e...) を壊すので入れない
+e.g.	CLASS PROPER_NOUN	SPELLING e.g.
+a.k.a.	CLASS PROPER_NOUN	SPELLING a.k.a.
+cf.	CLASS PROPER_NOUN	SPELLING cf.
+# parotto が par夫、tapurukouzoutai が tapうる構造体 になっていた
+パロット	CLASS NOUN	READING ぱろっと
+タプル	CLASS NOUN	READING たぷる
+# jirasi が Jiraし、jirasu が Jiraす になっていた。JMdict は じらす によく使う語の印を付けていない
+焦らす	CLASS VERB_GODAN_S	READING じらす
+焦らし	CLASS NOUN	READING じらし
+# sikaiseki が 死解析 (Zenzai は 視界席) になっていた
+司会席	CLASS NOUN	READING しかいせき
+# クリスマスのネットスラング。RARE でないと、先生の六時間 が 線性の6時間 になる
+性の6時間	CLASS NOUN	READING せいのろくじかん RARE

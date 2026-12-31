@@ -8,7 +8,6 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -407,10 +406,10 @@ public static class FormKeysTests
         foreach (var control in new[] { true, false })
         {
             var k = new Keyboard();
-            k.Type("m3e4wotukau ");
+            k.Type("m3ka4wotukau ");
             k.Press(VirtualKeys.Right);
             ShiftArrow(k, VirtualKeys.Left);
-            foreach (var (key, function, expected) in new[] { ('I', VirtualKeys.F7, "3エ4ヲツカ"), ('U', VirtualKeys.F6, "3え4をつか") })
+            foreach (var (key, function, expected) in new[] { ('I', VirtualKeys.F7, "3カ4ヲツカ"), ('U', VirtualKeys.F6, "3か4をつか") })
             {
                 if (control)
                 {
@@ -444,16 +443,16 @@ public static class FormKeysTests
     public static void FunctionKeysStillAffectOnlyTheSelectedClauseAfterExtending()
     {
         // 文節の長さを変えると、その文節の打った英字が分からなくなり、F9 / F10 が文全体に効いていた
-        foreach (var (vk, expected) in new[] { (VirtualKeys.F10, "3e4wotuka"), (VirtualKeys.F9, "３ｅ４ｗｏｔｕｋａ") })
+        foreach (var (vk, expected) in new[] { (VirtualKeys.F10, "3ka4wotuka"), (VirtualKeys.F9, "３ｋａ４ｗｏｔｕｋａ") })
         {
             var k = new Keyboard { FunctionKeysAffectSelectedClause = true };
-            k.Type("m3e4wotukau ");
+            k.Type("m3ka4wotukau ");
             k.Press(VirtualKeys.Right);
             ShiftArrow(k, VirtualKeys.Left);
             ShiftArrow(k, VirtualKeys.Left);
             ShiftArrow(k, VirtualKeys.Right);
             var before = k.Host.View!.Clauses!;
-            Assert.Equal("m|3え4をつか|う", string.Join("|", before), "縮めた文節を伸ばす");
+            Assert.Equal("m|3か4をつか|う", string.Join("|", before), "縮めた文節を伸ばす");
             k.Press(vk);
             Assert.True(k.Host.View!.Converting, "変換は続く");
             Assert.Equal($"m|{expected}|う", string.Join("|", k.Host.View!.Clauses!), "選んだ文節だけが英字になる");
@@ -464,14 +463,14 @@ public static class FormKeysTests
     [Fact]
     public static void FunctionKeysStillAffectOnlyTheSelectedClauseAfterShrinking()
     {
-        foreach (var (vk, expected) in new[] { (VirtualKeys.F10, "3e4wotuka"), (VirtualKeys.F9, "３ｅ４ｗｏｔｕｋａ") })
+        foreach (var (vk, expected) in new[] { (VirtualKeys.F10, "3ka4wotuka"), (VirtualKeys.F9, "３ｋａ４ｗｏｔｕｋａ") })
         {
             var k = new Keyboard { FunctionKeysAffectSelectedClause = true };
-            k.Type("m3e4wotukau ");
+            k.Type("m3ka4wotukau ");
             k.Press(VirtualKeys.Right);
             ShiftArrow(k, VirtualKeys.Left);
             var before = k.Host.View!.Clauses!;
-            Assert.Equal("m|3え4をつか|う", string.Join("|", before), "後ろの文節が縮む");
+            Assert.Equal("m|3か4をつか|う", string.Join("|", before), "後ろの文節が縮む");
             k.Press(vk);
             Assert.True(k.Host.View!.Converting, "変換は続く");
             Assert.Equal($"m|{expected}|う", string.Join("|", k.Host.View!.Clauses!), "選んだ文節だけが英字になる");
@@ -540,10 +539,10 @@ public static class FormKeysTests
     {
         // 文全体の文節で F7 を押すと、変換をやめて入力全体をカタカナにする (文節に分けずに確定する)
         var k = new Keyboard();
-        k.Type("botto ");
-        Assert.Equal("botと", string.Join("|", k.Host.View!.Clauses!));
+        k.Type("gitto ");
+        Assert.Equal("gitと", string.Join("|", k.Host.View!.Clauses!));
         k.Press(VirtualKeys.F7);
         k.Type("\n");
-        Assert.Equal("ボット", k.Host.Output.Single());
+        Assert.Equal("ギット", k.Host.Output.Single());
     }
 }

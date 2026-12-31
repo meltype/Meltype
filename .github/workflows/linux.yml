@@ -15,7 +15,7 @@ on:
       - 'native/zenzai/**'
       - 'native/build-core-linux.sh'
       - '.github/actions/linux-native/**'
-      - '.github/actions/linux-mozc/**'
+      - '.github/actions/build-dictionary/**'
       - '.github/actions/linux-zenzai/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
@@ -31,9 +31,11 @@ on:
       - 'native/zenzai/**'
       - 'native/build-core-linux.sh'
       - '.github/actions/linux-native/**'
-      - '.github/actions/linux-mozc/**'
+      - '.github/actions/build-dictionary/**'
       - '.github/actions/linux-zenzai/**'
+      - 'src/Meltype.Base/**'
       - 'src/Meltype.Core/**'
+      - 'src/Meltype.Engine/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
       - 'package.json'
@@ -149,7 +151,9 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=3 install -y ./linux/build/meltype_*.deb
           test -x /opt/meltype/ibus-engine-meltype
-          test -x /opt/meltype/mozc/mozc_server
+          test -f /opt/meltype/meltype.dic
+          test -f /opt/meltype/MOZC-LICENSE.txt
+          test -f /opt/meltype/MOZC-UT-NOTICE.txt
           # 設定アプリ (と描画に使う Skia) の要るライブラリが、deb の依存で入っているか
           for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
           test -f /usr/share/applications/ibus-setup-meltype.desktop
@@ -233,7 +237,9 @@ jobs:
           dnf install -y ./linux/build/meltype-*.rpm
           test -x /opt/meltype/ibus-engine-meltype
           for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
-          test -x /opt/meltype/mozc/mozc_server
+          test -f /opt/meltype/meltype.dic
+          test -f /opt/meltype/MOZC-LICENSE.txt
+          test -f /opt/meltype/MOZC-UT-NOTICE.txt
           /opt/meltype/zenzai/llama-server --version
           grep -q '<exec>/opt/meltype/ibus-engine-meltype --ibus</exec>' /usr/share/ibus/component/meltype.xml
           ibus read-cache --system | grep /opt/meltype/ibus-engine-meltype >/dev/null
@@ -327,7 +333,9 @@ jobs:
         run: |
           pacman -U --noconfirm linux/build/pacman/meltype-*.pkg.tar.zst
           test -x /opt/meltype/ibus-engine-meltype
-          test -x /opt/meltype/mozc/mozc_server
+          test -f /opt/meltype/meltype.dic
+          test -f /opt/meltype/MOZC-LICENSE.txt
+          test -f /opt/meltype/MOZC-UT-NOTICE.txt
           for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so /usr/lib/fcitx5/meltype.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
           /opt/meltype/zenzai/llama-server --version
           grep -q '<exec>/opt/meltype/ibus-engine-meltype --ibus</exec>' /usr/share/ibus/component/meltype.xml
@@ -336,7 +344,7 @@ jobs:
       - name: Test fcitx5 addon
         run: |
           mkdir -p linux/build/fcitx5-native
-          cp /opt/meltype/libMeltypeNative.so linux/build/fcitx5-native/
+          cp /opt/meltype/libMeltypeNative.so /opt/meltype/meltype.dic linux/build/fcitx5-native/
           cmake -S linux/fcitx5 -B linux/build/fcitx5-test -DBUILD_TESTING=ON
           cmake --build linux/build/fcitx5-test
           HOME="$RUNNER_TEMP/fcitx5-home" MELTYPE_DIR="$PWD/linux/build/fcitx5-native" ctest --test-dir linux/build/fcitx5-test --output-on-failure
@@ -405,9 +413,9 @@ jobs:
           done
           $d/zenzai/llama-server --version
           ls $d/zenzai/*.gguf
-          profile="$(mktemp -d)"; status=0; MELTYPE_MOZC_PROFILE="$profile" timeout 5 $d/mozc/mozc_server || status=$?
-          test "$status" -eq 124
-          test -s "$profile/.session.ipc"
+          test -s "$d/meltype.dic"
+          test -f "$d/MOZC-LICENSE.txt"
+          test -f "$d/MOZC-UT-NOTICE.txt"
           EOF
       # fcitx5 の Flatpak が Meltype を入力メソッドの一覧に載せ、アドオンを読み込んで設定 (設定アプリのパス) を返すか
       - name: Test fcitx5
@@ -432,7 +440,7 @@ jobs:
       - name: Test fcitx5 addon
         run: |
           mkdir -p linux/build/fcitx5-native
-          cp linux/build/Meltype-linux/libMeltypeNative.so linux/build/fcitx5-native/
+          cp linux/build/Meltype-linux/libMeltypeNative.so linux/build/Meltype-linux/meltype.dic linux/build/fcitx5-native/
           dbus-run-session -- flatpak run --devel --filesystem="$PWD" --command=bash org.fcitx.Fcitx5 -euo pipefail -s <<'EOF'
           cmake -S linux/fcitx5 -B linux/build/fcitx5-test -DBUILD_TESTING=ON -DFCITX5_KEYBOARD_CONF=/app/share/fcitx5/addon/keyboard.conf
           cmake --build linux/build/fcitx5-test

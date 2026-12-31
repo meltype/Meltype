@@ -115,11 +115,15 @@ internal sealed class RomajiDetector
     /// 設定「ローマ字の表」の組み込みの表 (AZIK など) に、ユーザー辞書のフォルダーの romaji.txt を重ねて作る。
     /// romaji.txt の綴りが組み込みの表より優先する。
     /// </summary>
-    public static RomajiDetector CreateDefault(string? userDictionaryDirectory, Config.RomajiTable table = Config.RomajiTable.Standard)
+    public static RomajiDetector CreateDefault(string? userDictionaryDirectory, Config.RomajiTable table = Config.RomajiTable.Standard) =>
+        new(CustomSpellings(userDictionaryDirectory, table));
+
+    /// <summary>標準の綴りに重ねる綴り → かな (<see cref="CreateDefault"/>)。</summary>
+    internal static Dictionary<string, string> CustomSpellings(string? userDictionaryDirectory, Config.RomajiTable table)
     {
         var merged = PresetTable(table);
         foreach (var (spelling, kana) in LoadCustomTable(userDictionaryDirectory) ?? []) merged[spelling] = kana;
-        return new(merged);
+        return merged;
     }
 
     /// <summary>組み込みのローマ字の表 (標準なら空)。</summary>

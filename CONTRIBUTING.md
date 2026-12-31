@@ -61,7 +61,15 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 <img src="docs/images/headings/contributing/02.svg" alt="辞書の追加" height="53"><br>
 
 
-`dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Pull Request か Issue (「変換・判定の間違い」) でお送りください。
+数語の追加は、Issue の「[変換・判定の間違い](https://github.com/meltype/Meltype/issues/new?template=2-misdetection.yml)」でお送りください。
+
+分野ごとの辞書は、次の 3 段階で作ります。1 つの段階だけの参加もできます。特に 1・2 の Issue を歓迎します (「[改善・機能の提案](https://github.com/meltype/Meltype/issues/new?template=4-idea.yml)」でお送りください)。
+
+1. **欲しい分野の提案** (Issue)
+2. **分野の調査** (Issue): 分野に含める範囲、単語を集める元の資料とそのライセンス、分野で使う単語を調べます。単語は、次のものも含めて、できるだけ網羅してください。
+   - 固有名詞 (関連する企業・サービスの名前を含む)
+   - その分野でだけ、一般と違う字で書く単語 (建築の「納まり」(一般には「収まり」)、麻雀の「和了 (あがり)」、文章の編集の「ひらく」(漢字をかなにすること。一般には「開く」) など)
+3. **辞書ファイルの作成** (Pull Request): `dictionaries/words/` に追加します。
 
 外部の辞書から作る分野の辞書 (`dictionaries/words/*.generated.txt`) は、ライセンスが GPL-3.0 と両立するもの (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) だけを同梱します。分野ごとにファイルを分け、先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に出典とライセンスを書きます。再配布できないもの・条件が分からないものは同梱せず、利用者が自分で `candidates.txt` の形式にしてデータのフォルダーに置きます。
 

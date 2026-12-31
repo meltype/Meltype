@@ -39,10 +39,13 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private readonly System.Threading.Timer _pollTimer;
     private readonly object _gate = new();
     private readonly Queue<Input> _queue = new();
-    // 押している物理キー (自動の繰り返しを見分ける)。フックのスレッドだけが使う
-    private readonly HashSet<int> _held = [];
+    // 押している物理キー (自動の繰り返しを見分ける・ImeKeyRelease.Interrupted) と、押下・マウスのボタンの押下の通し番号。フックのスレッドだけが使う
+    private readonly Dictionary<int, Down> _held = [];
+    private long _presses;
     // 本体が使った押下 (離したこともアプリに通さない)。_gate で守る
     private readonly HashSet<int> _consumed = [];
+    // 本体に送った押下 (離したことも送る)。_gate で守る
+    private readonly HashSet<int> _sent = [];
     // 並んでいるキー・クリックの数と、UI スレッドで処理しているか (どちらかなら、後のキー・クリックも並べる)。_gate で守る。
     // アプリに通した入力の知らせ (Caret) は順番どおりに本体に送るが、後のキーを並ばせない
     private int _waiting;
@@ -65,15 +68,20 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private IntPtr _lastLayout;
     private long _lastForcedClose;
     private int _forcedCloses;
+    private readonly VrChatTyping _vrChatTyping = new();
 
     /// <summary>
-    /// 並べる入力。Key だけなら離したキー、Event は押したキー、AltRelease は本体に答えを聞いて送り直す左右の Alt の解放、Caret はアプリに通した入力の知らせ。
-    /// Notice は、アプリに通した左右の Alt の押下の知らせ (Caret と同じく、後のキーを並ばせない)。
+    /// 並べる入力。Key だけなら離したキー (Release は、押下を本体に送っていたら送る解放)、Event は押したキー、AltRelease は本体に答えを聞いて送り直す左右の Alt の解放、
+    /// Caret はアプリに通した入力の知らせ。Notice は、アプリに通した左右の Alt の押下の知らせ (Caret と同じく、後のキーを並ばせない)。
     /// </summary>
-    private readonly record struct Input(KeyEvent? Key = null, MouseButtonEvent? Mouse = null, ImeKey? Event = null, ImeKeyRelease? AltRelease = null, ImeCaret? Caret = null, bool Notice = false)
+    private readonly record struct Input(KeyEvent? Key = null, MouseButtonEvent? Mouse = null, ImeKey? Event = null, ImeKeyRelease? Release = null,
+        ImeKeyRelease? AltRelease = null, ImeCaret? Caret = null, bool Notice = false)
     {
         public bool Waits => Caret is null && !Notice;
     }
+
+    /// <summary>押している物理キー。Presses は押したときの _presses、HeldOthers は押したときにほかのキーを押していたか。</summary>
+    private readonly record struct Down(long Presses, bool HeldOthers);
 
     /// <param name="createHost">入力の本体を作る (設定は本体に渡す。フロントは読まない)。</param>
     /// <param name="otherTipVersion">登録済みの、別のビルドの Meltype IME の版 (<see cref="IImeEnvironment.OtherTipVersion"/>)。</param>
@@ -122,13 +130,16 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     public bool OnKey(KeyEvent e)
     {
         var repeat = false;
+        ImeKeyRelease? release = null;
         if (e.IsDown)
         {
-            repeat = !_held.Add(e.PhysicalId);
+            repeat = _held.ContainsKey(e.PhysicalId);
+            if (!repeat) _held[e.PhysicalId] = new Down(++_presses, _held.Count > 0);
             if (_alt != 0 && e.Vk != _alt) _altInterrupted = true;
         }
-        else _held.Remove(e.PhysicalId);
-        var input = new Input(e, Event: e.IsDown ? KeyOf(e, repeat) : null);
+        else if (_held.Remove(e.PhysicalId, out var down))
+            release = new ImeKeyRelease(e.ShortcutKey, down.HeldOthers || down.Presses != _presses, Physical(e));
+        var input = new Input(e, Event: e.IsDown ? KeyOf(e, repeat) : null, Release: release);
         // 左右の Alt: 単独押しかは本体が決める。押下は知らせてからアプリに通し、解放は止めて本体の答えで送り直す (ImeCapture.AltKeys)。
         // 管理者として動くアプリには送り直した解放が届かない (UIPI) ので、知らせずにそのまま通す
         var alt = e.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu;
@@ -144,7 +155,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         lock (_gate)
         {
             if (altRelease) return Enqueue(input with { AltRelease = new ImeKeyRelease(e.Vk, _altInterrupted) });
-            if (_waiting > 0 || _busy || _composing) return Enqueue(input);
+            if (_waiting > 0 || _busy || _composing || e.IsUp && _sent.Contains(e.PhysicalId)) return Enqueue(input);
             if (e.IsUp) return UpOutside(e);
             if (announce)
             {
@@ -162,6 +173,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     public bool OnMouseButton(MouseButtonEvent e)
     {
         var down = e.Message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN;
+        if (down) _presses++;
         if (down && _alt != 0) _altInterrupted = true;
         lock (_gate)
         {
@@ -207,9 +219,10 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (state.HandlesInput && !_stale)
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
-            // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
+            // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)。配列のキーは、出す文字によらず位置で受け取る
             return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) &&
-                key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii;
+                (key.Physical is PhysicalKey.Windows { Extended: false } physical && state.Capture.LayoutKeys.Contains(physical.Scan) ||
+                    key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii);
         }
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
         return _stale || TextFocusRechecked();
@@ -250,28 +263,34 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
 
     // ---- UI スレッド ----
 
+    private CompositionView? _deferredView;
+    private CompositionView? _shownView;
+
     private void Pump()
     {
         Volatile.Write(ref _pumpScheduled, 0);
         while (true)
         {
             Input input;
-            bool caretFollows;
+            bool caretFollows, moreKeysFollow;
             lock (_gate)
             {
                 if (!_queue.TryDequeue(out input))
                 {
                     _busy = false;
-                    return;
+                    break;
                 }
                 _busy = input.Waits;
                 if (_busy) _waiting--;
-                caretFollows = _queue.TryPeek(out var next) && next.Caret is not null;
+                var hasNext = _queue.TryPeek(out var next);
+                caretFollows = hasNext && next.Caret is not null;
+                // 後続のキーがすでに並んでいる間は、途中の変換ボックス再描画を省いて最後だけ描く (高速打鍵時のラグを防ぐ)
+                moreKeysFollow = hasNext && next.Key is not null && next.AltRelease is null;
                 _processing = input;
             }
             try
             {
-                Process(input, caretFollows);
+                Process(input, caretFollows, moreKeysFollow);
             }
             catch (Exception ex)
             {
@@ -279,6 +298,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
                 Log.Error($"Meltype キーボードで例外が起きたので入力をリセットしました: {ex}");
                 _host.CloseAll();
                 _composing = false;
+                _deferredView = null;
+                _shownView = null;
                 _composition.Hide();
                 ReplayQueued();
             }
@@ -287,13 +308,40 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
                 lock (_gate) _processing = null;
             }
         }
+        FlushDeferredView();
     }
 
+    private void FlushDeferredView()
+    {
+        if (_deferredView is not { } view) return;
+        _deferredView = null;
+        ShowIfChanged(view);
+    }
+
+    private void ShowIfChanged(CompositionView view)
+    {
+        if (SameView(_shownView, view)) return;
+        _shownView = view;
+        _composition.Show(view);
+    }
+
+    private static bool SameView(CompositionView? a, CompositionView b) =>
+        a is not null && a.Text == b.Text && a.SelectedClause == b.SelectedClause && a.SelectedIndex == b.SelectedIndex &&
+        a.Converting == b.Converting && a.Hint == b.Hint && a.Meaning == b.Meaning && a.Suggestion == b.Suggestion &&
+        a.SelectedPrediction == b.SelectedPrediction && a.Typed == b.Typed && a.ContextHint == b.ContextHint &&
+        a.Numbered == b.Numbered && a.CaretBack == b.CaretBack &&
+        SameList(a.Clauses, b.Clauses) && SameList(a.Candidates, b.Candidates) && SameList(a.Predictions, b.Predictions) &&
+        SameList(a.Notes, b.Notes) && SameList(a.Colors, b.Colors);
+
+    private static bool SameList<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b) =>
+        ReferenceEquals(a, b) || a is not null && b is not null && a.Count == b.Count && a.SequenceEqual(b);
+
     /// <param name="caretFollows">次もキャレットの動き。入力欄を読むのは、続いた動きの最後の 1 回だけでよい (途中はキーの情報だけ送る)。</param>
-    private void Process(Input input, bool caretFollows)
+    private void Process(Input input, bool caretFollows, bool moreKeysFollow)
     {
         if (input.Caret is { } caret)
         {
+            FlushDeferredView();
             Send(new ImeEvent.CaretMoved(caret), readField: !caretFollows);
             return;
         }
@@ -304,6 +352,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         }
         if (input.Key is { } release && input.AltRelease is { } alt)
         {
+            FlushDeferredView();
+            // 変換中に押した Alt は、ほかのキーと同じく押下を送っている。解放はここで送る
+            lock (_gate) _sent.Remove(release.PhysicalId);
             // 単独押しで切り替えたら、メニューバーに移らないよう、何もしないキー (0xE8、割り当てなし) のあとに送り直す
             if (Send(new ImeEvent.KeyReleased(alt)).Result.Consumed && _injector.Inject(MaskedAltRelease(release))) return;
             _composition.Replay(release);
@@ -311,6 +362,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         }
         if (input.Mouse is { } mouse)
         {
+            FlushDeferredView();
             if (mouse.Message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN)
             {
                 _composition.Focus.NoteClick();
@@ -323,13 +375,21 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (input.Key is not { } e) return;
         if (input.Event is not { } key)
         {
-            // 離したキーは押下に合わせる (本体が使った押下なら、離したこともアプリに通さない)
-            bool consumed;
-            lock (_gate) consumed = _consumed.Remove(e.PhysicalId);
+            // 離したキーは押下に合わせる (本体が使った押下なら、離したこともアプリに通さない)。本体の答えは待たない
+            bool consumed, sent;
+            lock (_gate)
+            {
+                consumed = _consumed.Remove(e.PhysicalId);
+                sent = _sent.Remove(e.PhysicalId);
+            }
             if (!consumed) _composition.Replay(e);
+            // 変換していないときは入力欄を読まない (離すたびに UI Automation で読むと打鍵が遅れる)
+            if (sent && input.Release is { } released) Send(new ImeEvent.KeyReleased(released), readField: _composing, deferView: moreKeysFollow);
             return;
         }
-        var output = Send(new ImeEvent.KeyPressed(key));
+        lock (_gate) _sent.Add(e.PhysicalId);
+        var output = Send(new ImeEvent.KeyPressed(key), deferView: moreKeysFollow);
+        if (_composing) _vrChatTyping.Typed(_foreground.Current.ProcessName);
         // Shift・Ctrl は、本体が使った押下もアプリに通す。止めた押下は GetAsyncKeyState に表れないので、通さないと
         // 押したまま打った後のキー (変換中の Shift + ←) が修飾キーなしになる (#2118)。
         // Alt・Win は押して離すだけでメニューやスタートを開くので通さない (Shift・Ctrl の単独押しは下で防ぐ)
@@ -349,7 +409,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     }
 
     /// <summary>出来事を送り、返ってきた確定・表示・入力モードを反映する。</summary>
-    private ImeOutput Send(ImeEvent e, bool apply = true, bool readField = true)
+    private ImeOutput Send(ImeEvent e, bool apply = true, bool readField = true, bool deferView = false)
     {
         var output = _host.Handle(e with { Instance = Instance, Field = readField ? Field() : null });
         var wasMode = _state.LanguageMode;
@@ -358,8 +418,22 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (apply)
         {
             foreach (var edit in output.Result.Commits) Commit(edit);
-            if (output.Result.View is { } view) _composition.Show(view);
-            else _composition.Hide();
+            if (output.Result.View is { } view)
+            {
+                if (deferView && output.Result.Commits.Count == 0) _deferredView = view;
+                else
+                {
+                    _deferredView = null;
+                    if (output.Result.Commits.Count > 0) _shownView = null;
+                    ShowIfChanged(view);
+                }
+            }
+            else
+            {
+                _deferredView = null;
+                _shownView = null;
+                _composition.Hide();
+            }
             _composing = output.Result.View is not null;
         }
         if (output.State.ModeIndicatorMs > 0) _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs);
@@ -460,6 +534,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing) Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }), apply: false);
         _composing = false;
+        _deferredView = null;
+        _shownView = null;
         _composition.Hide();
         ReplayQueued();
     });
@@ -473,6 +549,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             _queue.Clear();
             _waiting = 0;
             _consumed.Clear();
+            // そのままアプリに通す解放は、本体に送らない
+            foreach (var input in inputs)
+                if (input.Key is { IsUp: true } up) _sent.Remove(up.PhysicalId);
         }
         foreach (var input in inputs)
         {
@@ -637,6 +716,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         _stale = true;
         Post(() =>
         {
+            // チャット欄を閉じた (送信した) か、ほかのウィンドウに移った
+            if (!attached) _vrChatTyping.Closed();
             // 変換を始めたときに読んだ入力欄でなく、今の入力欄で判断する
             _fieldAtComposition = null;
             if (_composing && !Send(new ImeEvent.StateRequested(), apply: false).State.HandlesInput) Abandon();
@@ -656,6 +737,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing) Send(new ImeEvent.CommitRequested());
         _composing = false;
+        _deferredView = null;
+        _shownView = null;
+        _vrChatTyping.Closed();
         _composition.Hide();
         ReplayQueued();
         Send(new ImeEvent.StateRequested(), apply: false);
@@ -665,5 +749,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         _pollTimer.Dispose();
         Stop();
+        _vrChatTyping.Dispose();
     }
 }

@@ -43,10 +43,11 @@ internal static class TextSegments
     /// </summary>
     private static IReadOnlyList<CompositionSegment> Adjusted(TypedText text, IReadOnlyList<CompositionSegment> result, List<Func<bool, string>> reasons)
     {
-        bool Fixes(CompositionSegment s) => s.IsEnglish && s.Raw is [var c] && NotationRules.IsPairedSymbol(c) && text.Symbols.IsFixed(c);
-        if (result.Any(Fixes))
+        var angles = AnglesAroundEnglish(result, OpensAngle(text.Env.Context().PrecedingText));
+        bool Fixes(CompositionSegment s, int i) => s.IsEnglish && s.Raw is [var c] && (NotationRules.IsPairedSymbol(c) || angles.Contains(i)) && text.Symbols.IsFixed(c);
+        if (result.Where(Fixes).Any())
         {
-            result = [.. result.Select(s => Fixes(s) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
+            result = [.. result.Select((s, i) => Fixes(s, i) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
             reasons.Add(_ => "設定「記号の形」で形を決めた記号を日本語に");
         }
         if (LigatureSpans(text) is { Count: > 0 } ligatures)
@@ -58,7 +59,40 @@ internal static class TextSegments
     }
 
     /// <summary>
-    /// 区間分けと、その英日の区切りの別案 (軽い順に count 案まで。先頭は <see cref="Segments"/> と同じ区切り)。
+    /// 日本語の区間で開いた &lt; が英語を囲むとき (&lt;PP&gt;)、それを閉じる &gt; と、閉じたすぐ後ろの &lt; (&lt;PP&gt;&lt;QQ&gt;) の区間の番号。
+    /// 英語の中で開いた組 (List&lt;int&gt;) と、対の &lt; が無い &gt; は、英語の中の記号なので含めない。
+    /// openedBefore は、入力の前で &lt; が開いたままか (&lt;Google Chrome&gt; は、空白で ＜Google を先に確定する)。
+    /// </summary>
+    private static HashSet<int> AnglesAroundEnglish(IReadOnlyList<CompositionSegment> segments, bool openedBefore)
+    {
+        var found = new HashSet<int>();
+        var openers = new Stack<bool>();  // まだ閉じていない < が英語を囲む記号か
+        if (openedBefore) openers.Push(true);
+        var previous = '\0';
+        for (var i = 0; i < segments.Count; i++)
+        {
+            foreach (var c in segments[i].Raw)
+            {
+                var arrow = c == '>' && previous is ('-' or '=');  // -> と => は閉じではない
+                previous = c;
+                if (arrow) continue;
+                if (c == '<')
+                {
+                    if (segments[i] is { IsEnglish: true, Raw: "<" } && found.Contains(i - 1)) found.Add(i);
+                    openers.Push(!segments[i].IsEnglish || found.Contains(i));
+                }
+                else if (c == '>' && openers.TryPop(out var around) && around && segments[i] is { IsEnglish: true, Raw: ">" }) found.Add(i);
+            }
+        }
+        return found;
+    }
+
+    /// <summary>キャレットの前の行で、全角の ＜ が閉じていないか。英語の中の &lt; (x &lt; y) は半角で確定しているので当たらない。</summary>
+    private static bool OpensAngle(string? precedingText) =>
+        precedingText is not null && precedingText.LastIndexOf('＜') > precedingText.LastIndexOfAny(['＞', '\r', '\n']);
+
+    /// <summary>
+    /// 区間分けと、その英日の区切りの別案 (count 案まで。先頭は <see cref="Segments"/> と同じ区切り)。
     /// 案は <see cref="Segments"/> と同じ順番で作る (<see cref="ComputeSegments"/> → <see cref="Adjusted"/>)。区切りの理由は捨てる。
     /// </summary>
     public static IEnumerable<IReadOnlyList<CompositionSegment>> SegmentAlternatives(this TypedText text, int count) =>
@@ -72,20 +106,38 @@ internal static class TextSegments
         return string.Join("; ", reasons.Select(r => r(text.Env.Settings.LogTypedText)));
     }
 
-    /// <summary>区間分けの結果を決めるもの (打った単位・入力途中の子音・前後・自動判定を使うか・学習した語の版) をつないだもの。</summary>
+    /// <summary>区間分けの結果を決めるもの (打った単位・入力途中の子音・前後・自動判定を使うか・学習した語とユーザー辞書の版) をつないだもの。</summary>
     private static string SegmentsKey(TypedText text)
     {
         var env = text.Env;
         var context = env.Context();
         var key = new StringBuilder();
         foreach (var unit in text.Units) key.Append(unit.Kana).Append('\u0001').Append(unit.Raw).Append('\u0002');
-        key.Append('\u0003').Append(text.Pending).Append('\u0003')
-            .Append(context.PrecedingEnglish switch { true => 'E', false => 'J', null => '-' })
+        key.Append('\u0003').Append(text.Pending).Append('\u0003').Append(context.PrecedingText).Append('\u0003')
             .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
-            .Append(context.PrecedingEnglishSentence ? 'S' : '-').Append(context.EndsWithEnglishAndSpace ? 'P' : '-')
-            .Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key).Append(text.Ligatures)
-            .Append(text.EffectiveManual ? 'M' : '-').Append(':').Append(env.LearnedLanguages?.Version ?? -1);
+            .Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key).Append(text.Ligatures)
+            .Append(text.EffectiveManual ? 'M' : '-')
+            .Append(env.LearnedLanguages?.Version ?? -1).Append(':').Append(env.Detector.Engine.UserWords.Version);
         return key.ToString();
+    }
+
+    /// <summary>打った文字の from 番目から to 番目までを区切る条件。</summary>
+    internal static SegmentConditions Conditions(this TypedText text, int from = 0, int? to = null)
+    {
+        var context = text.Env.Context();
+        return new SegmentConditions
+        {
+            Before = context.PrecedingText + text.Raw[..from],
+            BeforeEnglish = (to is null || to == text.Raw.Length) && context.FollowingEnglish == true,
+            Manual = text.EffectiveManual,
+            EnglishMentions = text.EnglishMentions,
+            SlashAsDot = from == 0 && text.Units is [{ Kana: "・", Raw: "/" }, ..],
+            AfterEnglish = from == 0 && context.PrecedingEnglish == true,
+            // キャレットの前が空白で終わる英語なら英文の続きなので、英単語のすぐ後ろの , . も半角のまま
+            PunctuateAfterEnglish = !context.EndsWithEnglishAndSpace,
+            Learned = text.Env.LearnedLanguages,
+            KeepUnitReadings = text.Env.Settings.InputLayout == Input.InputLayout.Sky,
+        };
     }
 
     /// <summary>
@@ -100,10 +152,10 @@ internal static class TextSegments
     }
 
     /// <summary>
-    /// 区間分けと、その英日の区切りの別案 (軽い順に count 案まで。先頭が表示・確定に使う区切り)。reasons には先頭の区切りの理由を足す。
+    /// 区間分けと、その英日の区切りの別案 (count 案まで。先頭が表示・確定に使う区切り)。reasons には先頭の区切りの理由を足す。
     /// 別案は <see cref="CompositionDetector.SegmentAlternatives"/> の案。
-    /// 英文の中の名前・保護区間・半角の開き括弧・手動のように、ラティスの外の決まりで区切ったときは別案を出さない
-    /// (決まりで決めた区切りを、ラティスの案で崩さない)。
+    /// 英文の中の名前・保護区間・半角の開き括弧・手動のように、決まりで区切ったときは別案を出さない
+    /// (決まりで決めた区切りを、語の重みの案で崩さない)。
     /// </summary>
     private static IReadOnlyList<IReadOnlyList<CompositionSegment>> ComputeSegments(TypedText text, List<Func<bool, string>> reasons, int count = 1)
     {
@@ -127,14 +179,10 @@ internal static class TextSegments
     private static IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentWithProtection(TypedText text, IReadOnlyList<CompositionUnit> units, List<Func<bool, string>> reasons, int count)
     {
         var env = text.Env;
-        var context = env.Context();
-        // 英単語のすぐ後ろの , . を句読点にするか。キャレットの前が空白で終わる英語なら英文の続きなので半角のまま。
-        var punctuateAfterEnglish = !context.EndsWithEnglishAndSpace;
         // 設定「記号の合成」の記号の途中から始まる保護区間 (P/\Q の \Q) は、守ると記号が分かれるので守らない
         var ligatures = LigatureSpans(text);
         var spans = text.ProtectedSpans().Where(span => !ligatures.Any(ligature => ligature.Start < span.Start && span.Start < ligature.End)).ToList();
-        if (spans.Count == 0)
-            return env.Detector.SegmentAlternatives(env.LearnedLanguages, units, text.Pending, context.PrecedingEnglish, context.FollowingEnglish, text.EffectiveManual, context.PrecedingEnglishSentence, punctuateAfterEnglish, text.EnglishMentions, count, reasons);
+        if (spans.Count == 0) return env.Detector.SegmentAlternatives(units, text.Pending, text.Conditions(), count, reasons);
         var raw = text.Raw;
         var result = new List<CompositionSegment>();
         var start = 0;
@@ -153,9 +201,7 @@ internal static class TextSegments
         {
             if (from == to) return;
             var gapUnits = text.UnitsInRawRange(units, from, to, out var pending);
-            var segments = env.Detector.Segment(env.LearnedLanguages, gapUnits, pending, from == 0 ? env.Context().PrecedingEnglish : false,
-                to == raw.Length ? env.Context().FollowingEnglish : false, text.EffectiveManual,
-                from == 0 && env.Context().PrecedingEnglishSentence, !env.Context().EndsWithEnglishAndSpace, text.EnglishMentions, reasons);
+            var segments = env.Detector.Segment(gapUnits, pending, text.Conditions(from, to), reasons);
             // 内部の区切りの子音は後の保護文字列とは結合しない。末尾の Pending は表示側が扱う。
             if (to < raw.Length && pending.Length > 0 && !segments[^1].IsEnglish)
                 segments = [.. segments.Take(segments.Count - 1), segments[^1] with

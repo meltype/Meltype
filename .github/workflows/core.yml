@@ -41,10 +41,7 @@ defaults:
 jobs:
   core:
     runs-on: ubuntu-latest
-    # Mozc・llama-server のキャッシュが無ければ (MOZC_COMMIT を変えた Pull Request など)、初めからビルドする
-    timeout-minutes: 120
-    env:
-      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/mozc_server
+    timeout-minutes: 60
     steps:
       # 精度の比較がベースのワークツリー (.base) を作るので、履歴をすべて取得する。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -83,14 +80,18 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - uses: ./.github/actions/linux-mozc
+      - name: Select architecture
+        run: |
+          case "$RUNNER_ARCH" in
+            X64) echo "NATIVE_ASSET=linux NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_x86_64:2026.11.01-2@sha256:e0b7a1bdb4a0b7d519b29b301e2d3c626a33ea78e9bb5bb1590ce2d99d0ae62f" ;;
+            ARM64) echo "NATIVE_ASSET=linux-arm64 NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_aarch64:2026.11.01-2@sha256:453a065b44f8dc9fe9da95e132f9cddc4ec850804f3f3f47d744a96c5db61622" ;;
+            *) echo "対応していない CPU です: $RUNNER_ARCH" >&2; exit 1 ;;
+          esac | tr ' ' '\n' >> "$GITHUB_ENV"
+      - uses: ./.github/actions/build-dictionary
       - uses: ./.github/actions/linux-zenzai
       - name: Test
         run: |
-          # RealZenz_* は環境変数が無いと skip になるので、環境変数の指すファイルがあるかを先に確かめる
-          test -x "$MELTYPE_MOZC"
-          test -x "$MELTYPE_ZENZAI_SERVER"
-          test -f "$MELTYPE_ZENZAI_MODEL"
+          test -f "$MELTYPE_DIC"
           dotnet test --project src/Meltype.Core.Tests -c Release
       - name: Linux Unicode key mapping (without IBus)
         run: python3 linux/tests/test_virtual_key.py
@@ -120,7 +121,7 @@ jobs:
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; else echo "dictionaries=false" >> "$GITHUB_OUTPUT"; fi
           # 比較処理 (このワークフロー、pr-checks.ts、markdown.ts、依存関係を定義する package.json) の変更時も実行し、比較処理自体の変更を検証する。 (#1842)
-          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/linux-mozc/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then
+          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Engine/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/build-dictionary/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then
             echo "core=true" >> "$GITHUB_OUTPUT"
           else
             echo "core=false" >> "$GITHUB_OUTPUT"
@@ -141,33 +142,27 @@ jobs:
         env:
           BASE: ${{ steps.diff.outputs.base }}
         run: git worktree add .base "$BASE"
-      - uses: ./.github/actions/linux-mozc
-        if: steps.diff.outputs.core == 'true'
+      - uses: ./.github/actions/build-dictionary
+        if: steps.diff.outputs.core == 'true' && hashFiles('.base/src/Meltype.Engine/Meltype.Engine.csproj') != ''
         with:
           dictionaries: .base/dictionaries
-          out: .base-mozc
+          out: .base-dic/meltype.dic
+          set-env: 'false'
       - name: 精度 (ベース)
         if: steps.diff.outputs.core == 'true'
         env:
           BASE: ${{ steps.diff.outputs.base }}
-          MELTYPE_MOZC: ${{ github.workspace }}/.base-mozc/mozc_server
+          MELTYPE_DIC: ${{ github.workspace }}/.base-dic/meltype.dic
         run: |
-          # main のビルドに失敗した場合は比較を省略する (pr-checks.ts が「比べられません」と出す)。
-          # 失敗にすると、main を直す Pull Request もこのチェックでマージできなくなる (#1453)
+          if [ ! -f ".base/src/Meltype.Engine/Meltype.Engine.csproj" ]; then
+            echo "::warning::main ($BASE) は V2 エンジン移行前のため、精度の比較を省略します。"
+            exit 0
+          fi
           if ! dotnet build ".base/src/Meltype.Core.DevTools" -c Release; then
             echo "::warning::main ($BASE) をビルドできないため、精度の比較を省略します。"
             exit 0
           fi
-          # ワークアラウンド: main が Mozc の変換ヘルパーを使う版 (native/mozc/mozc.patch が無い) なら、Pull Request の mozc_server とは
-          # 通信できないため、main の取得スクリプトでリリース済みの変換ヘルパーを取得して使用する。mozc_server への移行が main に反映されたら削除する。
-          if [ ! -f ".base/native/mozc/mozc.patch" ]; then
-            node ".base/tools/fetch-mozc-helper.ts"
-            unset MELTYPE_MOZC
-          fi
-          # Pull Request で追加された評価事例も比較対象に含める。
-          # DevTools は例のファイルを作業フォルダーからの相対パスで読み込むため、ベースのフォルダーで実行する。
           (cd .base && dotnet run --project src/Meltype.Core.DevTools -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json")
-          # フラグ名の変更などによって評価結果が出力されなかった場合は失敗とする。 (#1842)
           if [ ! -f "$RUNNER_TEMP/base.json" ]; then
             echo "::error::main ($BASE) の --accuracy が結果を出しませんでした"
             exit 1
@@ -184,6 +179,10 @@ jobs:
       - name: 精度を比較する
         if: steps.diff.outputs.core == 'true'
         run: |
+          if [ ! -f "$RUNNER_TEMP/base.json" ]; then
+            echo "::warning::ベース (main) の精度結果が無いため、精度の比較を省略します。"
+            exit 0
+          fi
           mkdir -p "$RUNNER_TEMP/accuracy"
           node bots/github/pr-checks.ts compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/accuracy/changes.tsv"
       - if: ${{ !cancelled() && steps.diff.outputs.core == 'true' }}

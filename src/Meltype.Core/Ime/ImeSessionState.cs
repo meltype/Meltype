@@ -5,6 +5,7 @@ using System.Text;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
+using Meltype.Input;
 
 namespace Meltype.Ime;
 
@@ -27,9 +28,6 @@ internal sealed class ImeSessionState
     // 最後に出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す (CompositionEnv.Shown)
     public CompositionView? ShownView;
 
-    // 前の応答の一覧が予測変換の候補だった (select の番号を読むため)
-    public bool ListedPredictions;
-
     public bool UnreadableCode;
 
     // ワークアラウンド: この入力欄の今の行のうち、本体が知っている文字 (通したキーの文字と確定した文字)。
@@ -39,16 +37,27 @@ internal sealed class ImeSessionState
     // ---- 変換ボックスへの入力 (コードの行・/command・英数状態) ----
     public readonly CompositionState Composition = new();
 
-    public long UserDictionaryCheckedMs;
-
     /// <summary>
     /// コードの入力欄 (コードの入力欄でなければ null)。コードの入力欄ではコメント・文字列以外を直接入力する。コメント・文字列の中かは、
     /// フロントが渡すキャレットの前の文字 (before) だけで決め、打ったキーから行を追いかけない。
     /// </summary>
     public CodeField? Code;
 
-    // ミドルウェア (ImeSession.Pipeline) の状態。ミドルウェアと同じ並び
-    public object[] Features = [];
+    // ミドルウェアとキー入力層の状態 (ImeSession.NewStates が作る)
+    public SessionStates Features = new([], KeyLayerState.Empty, []);
+}
+
+/// <summary>
+/// ミドルウェアとキー入力層の状態。Raw はキー入力層より前の段 (ImeSession.RawPipeline)、Typed は後ろの段 (ImeSession.Pipeline) のミドルウェアの状態で、
+/// ミドルウェアと同じ並び。Layer はキー入力層 (ImeSession.Layer) の状態。
+/// </summary>
+internal sealed class SessionStates(object[] raw, KeyLayerState layer, object[] typed)
+{
+    public readonly object[] Raw = raw;
+
+    public KeyLayerState Layer = layer;
+
+    public readonly object[] Typed = typed;
 }
 
 /// <summary>

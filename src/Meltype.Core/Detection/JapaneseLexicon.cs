@@ -126,6 +126,9 @@ internal sealed class JapaneseLexicon
             : common.IsInflected(previous) || rare.IsInflected(previous);
     }
 
+    /// <summary>kana が、よく使う語の活用した形か (じらし・じらさ)。</summary>
+    internal static bool IsCommonInflected(string kana) => CommonConjugation.Value.IsInflected(kana);
+
     public static JapaneseLexicon Load(RomajiDetector romaji) => new(romaji, CommonReadings.Words, CommonConjugation.Value.Forms);
 
     public int Count { get; }

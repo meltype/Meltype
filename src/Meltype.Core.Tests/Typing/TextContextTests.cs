@@ -87,7 +87,7 @@ public static class TextContextTests
         // Space で英単語を確定したら英語の続き
         AssertFollows("kyouhasample ", "issuekakuka\n", "issueかくか");
         // 英語だけの後は英語
-        AssertFollows("google\n", "demo\n", "demo");
+        AssertFollows("hello ", "make\n", "make");
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public static class TextContextTests
     public static void SlowApp_UsesTheOwnCommit()
     {
         // 確定の前の文字を渡し続けるアプリ (Meltype キーボードは、変換中は変換を始めたときに読んだ文字を渡す)
-        foreach (var (before, first, second, expected) in new[] { ("", "google\n", "demo\n", "demo"), ("Hello ", "kyou\n", "demo\n", "でも"), ("今日は", "google\n", ",\n", "、") })
+        foreach (var (before, first, second, expected) in new[] { ("", "hello ", "make\n", "make"), ("Hello ", "kyou\n", "demo\n", "でも"), ("今日は", "google\n", ",\n", "、") })
         {
             var app = new App(before) { Shown = before };
             app.Type(first);

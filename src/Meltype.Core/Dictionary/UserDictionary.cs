@@ -16,6 +16,9 @@ public sealed record UserWord(string Reading, string Word, string Pos = UserWord
 {
     /// <summary>品詞を書いていない語の品詞。</summary>
     public const string Noun = "名詞";
+
+    /// <summary>変換・候補・予測に出さないために登録した語 (品詞「抑制単語」。ほかの日本語入力の辞書では、後ろに印やロケールが付く)。</summary>
+    public bool IsUnwanted => Pos.StartsWith("抑制単語", StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -88,6 +91,20 @@ public sealed class UserDictionary
         Diagnostics.Log.Info("ユーザー辞書が変わったので読み直しました。");
         return true;
     }
+
+    /// <summary>
+    /// 前に確かめてから 1 秒以上たっていれば <see cref="Refresh"/> する。打つたびに呼ぶ側のためのもの
+    /// (読み直さなくても、確かめるたびに userdict.txt の更新時刻と .plist の一覧を読む)。nowMs はキーを処理した時刻。
+    /// </summary>
+    public void RefreshThrottled(long nowMs)
+    {
+        if (_refreshedMs is { } last && nowMs - last < RefreshIntervalMs) return;
+        _refreshedMs = nowMs;
+        Refresh();
+    }
+
+    private const long RefreshIntervalMs = 1000;
+    private long? _refreshedMs;
 
     // 登録・削除の前に Refresh が false なら: 保存すると読めなかった語が消えるので変えない
     private const string Unreadable = "ユーザー辞書 (userdict.txt) を読めないので、変えられません。ファイルを開いているほかのソフトを閉じてから、やり直してください。";
@@ -262,6 +279,9 @@ public sealed class UserDictionary
 
     public IReadOnlyList<UserWord> Words => _words;
 
+    /// <summary>変換エンジンに渡す語 (userdict.txt・.plist の語。読みと語が同じなら先のもの)。</summary>
+    internal IReadOnlyList<UserWord> Registered => [.. _words.Concat(_imported).DistinctBy(w => (w.Reading, w.Word))];
+
     /// <summary>登録する。同じ読み・同じ単語が既にあれば何もしない。登録できなければ理由を返す。</summary>
     public string? Add(string reading, string word, string category = "")
     {
@@ -375,7 +395,7 @@ public sealed class UserDictionary
     private void Rebuild()
     {
         // 後から登録したものを先にする。.plist の語はユーザーの登録の後。
-        _byReading = ByReading(Enumerable.Reverse(_words).Concat(_imported));
+        _byReading = ByReading(Enumerable.Reverse(_words).Concat(_imported).Where(w => !w.IsUnwanted));
     }
 
     private static Dictionary<string, List<string>> ByReading(IEnumerable<UserWord> words)

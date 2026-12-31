@@ -35,17 +35,17 @@ public static class FrontProtocolTests
             // Meltype.exe (TipServer) が足す応答: 候補の見た目。Windows の設定を使うため、ほかのフロント向けの JSON には含まれない
             Others: ["candidateScalePercent", "candidateFont"]),
         new("fcitx5", "linux/fcitx5/meltype.cpp", source => source, new(["get", "str", "flag", "integer", "strings"]),
-            Unused: ["version", "handlesInput", "imeOpen", "printableAscii", "shortcuts", "vk", "modifiers",
+            Unused: ["version", "handlesInput", "imeOpen", "printableAscii", "layoutKeys", "shortcuts", "vk", "modifiers",
                 "ctrlKeysWhileComposing", "revision", "insertByPaste", "colors"],
             Others: []),
         new("IBus", "linux/ibus-engine-meltype", source => source, new(["get"], Index: true),
-            Unused: ["version", "handlesInput", "imeOpen", "printableAscii", "shortcuts", "vk", "modifiers",
+            Unused: ["version", "handlesInput", "imeOpen", "printableAscii", "layoutKeys", "shortcuts", "vk", "modifiers",
                 "ctrlKeysWhileComposing", "revision", "insertByPaste", "colors"],
             // 送る入力欄の事実
             Others: ["app", "selection"]),
         new("端末", "tui/meltype-tty", source => source, new([], Index: true),
             // 端末はキーをすべて送り (capture を見ない)。案内 (hint) は端末に届かないキーも書くので出さない。変換中の文字は行に重ねて出すだけで、中のカーソルは描かない
-            Unused: ["version", "state", "handlesInput", "imeOpen", "languageMode", "modeIndicatorMs", "capture", "printableAscii",
+            Unused: ["version", "state", "handlesInput", "imeOpen", "languageMode", "modeIndicatorMs", "capture", "printableAscii", "layoutKeys",
                 "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "altKeys", "revision", "insertByPaste",
                 "hint", "notes", "colors", "selectedMeaning", "caretBack"],
             // 送る入力欄の traits
@@ -53,13 +53,13 @@ public static class FrontProtocolTests
         new("Android", "android/app/src/main/kotlin/app/meltype/keyboard/core/ImeJson.kt", source => source,
             new(["getString", "getInt", "getBoolean", "getJSONObject", "getJSONArray", "optString", "optInt", "optBoolean", "optJSONObject", "optJSONArray", "isNull"]),
             // Android reports field facts to Core, and handles text edits, candidate choices (including notes/colors/numbered/meaning), auxiliary guides (typedKeys/spellingSuggestion/hint), language mode and Alt tap capture from its output. The composing text is sent with setComposingText, which keeps the cursor at its end, so caretBack is unused.
-            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "printableAscii",
+            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "printableAscii", "layoutKeys",
                 "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "revision", "insertByPaste",
                 "caretBack"],
             Others: []),
         new("macOS", "mac/Sources/MeltypeIME/NativeCore.swift", source => source[source.IndexOf("struct ImeOutput", StringComparison.Ordinal)..source.IndexOf("/// libMeltypeNative", StringComparison.Ordinal)],
             new([], Fields: "let"),
-            Unused: ["version", "handlesInput", "imeOpen", "capture", "printableAscii", "shortcuts", "vk", "modifiers",
+            Unused: ["version", "handlesInput", "imeOpen", "capture", "printableAscii", "layoutKeys", "shortcuts", "vk", "modifiers",
                 "ctrlKeysWhileComposing", "revision", "insertByPaste", "altKeys"],
             Others: []),
     ];

@@ -83,20 +83,31 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
     def test_skips_words_meltype_adds_as_candidates_or_gives_to_the_user_dictionary(self):
         self.write_words(
             "general.txt",
-            "Union-Find\tCLASS NOUN\tSPELLING union-find\tREADING ゆにおんふぁいんど",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
-            "競技プログラミング\tCLASS NOUN\tREADING きょうぷろ SHORTENED",
-            "価格\tCLASS NOUN\tREADING かがく MISSPELLED",
-            "・\tCLASS SYMBOL\tREADING なかてん",
             "誤解生む\tCLASS VERB_GODAN_M\tREADING ごかいうむ",
-            "#⃣\tCLASS SYMBOL\tREADING しゃーぷ",
             "ー＞\tCLASS NOUN\tREADING ー＞",
         )
         self.assertEqual(self.run_script(), [])
 
+    def test_writes_words_spelled_in_letters(self):
+        self.write_words("it.txt", "Linux\tCLASS NOUN\tSPELLING linux\tREADING りなっくす")
+        self.assertEqual(self.run_script(), ["りなっくす\t1851\t1851\t7000\tLinux"])
+
+    def test_writes_symbols_after_other_words(self):
+        self.write_words("general.txt", "β\tCLASS SYMBOL\tREADING べーた RARE", "価格\tCLASS NOUN\tREADING かがく MISSPELLED\tREADING かかく")
+        self.assertEqual(self.run_script(), ["べーた\t1851\t1851\t11000\tβ", "かがく\t1851\t1851\t7000\t価格", "かかく\t1851\t1851\t5000\t価格"])
+
     def test_writes_rare_readings_after_mozc_words(self):
         self.write_words("names.generated.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")
         self.assertEqual(self.run_script(), ["あいあき\t1920\t1920\t7000\t愛旭"])
+
+    def test_writes_shortened_readings_after_the_short_word(self):
+        self.write_words(
+            "laws.txt",
+            "民泊法\tCLASS PROPER_NOUN\tREADING みんぱくほう RARE",
+            "住宅宿泊事業法\tCLASS PROPER_NOUN\tREADING みんぱくほう RARE SHORTENED",
+        )
+        self.assertEqual(self.run_script(), ["みんぱくほう\t1920\t1920\t7000\t民泊法", "みんぱくほう\t1920\t1920\t9000\t住宅宿泊事業法"])
 
     def test_writes_the_same_word_once_with_the_lower_cost(self):
         self.write_words("it.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ RARE")
