@@ -127,7 +127,7 @@ internal static class TextEdits
     private static CompositionTextState RemoveLast(CompositionTextState state, TextEnv env, bool materialized)
     {
         var typed = TypedText.TypedOf(state, env);
-        var count = RemovedKeys(typed, out var kept);
+        var count = RemovedKeys(typed, env.Settings.BackspaceDeletesOneKey, out var kept);
         // 確定・変換に進んだ範囲の中まで消すなら、範囲の読んだ単位を打った要素にしてから消す (範囲を縮める)
         if (!materialized && state.Settled is { } settled && (count > state.Keys.Count - settled.Count || kept < typed.SettledUnits))
             return RemoveLast(Materialized(state, settled, env, rereadLast: kept is null), env, materialized: true);
@@ -153,7 +153,7 @@ internal static class TextEdits
     }
 
     /// <summary>BackSpace で消す、打ったものの要素の数 (打った文字の数)。kept は、消した後に残る単位の数 (確定・変換に進んだ範囲の中まで消すかの判定に使う)。null なら単位の途中を消す (入力途中の子音・保護範囲の 1 文字)。</summary>
-    private static int RemovedKeys(TypedText text, out int? kept)
+    private static int RemovedKeys(TypedText text, bool deleteOneKey, out int? kept)
     {
         kept = null;
         // 保護範囲 (メンション・URL・パス) の中は、1 音 (く・ら…) ではなく打った原文の 1 文字ずつ消す。
@@ -164,6 +164,8 @@ internal static class TextEdits
         // (ff + BackSpace + uronto が っうろんと、nk + BackSpace + a が んあ になっていた: issue #1636)
         if (text.Pending.Length > 0) return 1;
         if (text.Units.Count == 0) return 0;
+        // 日本語入力中でも、設定 ON ならローマ字の打ち間違いを 1 キーずつ直せる。
+        if (deleteOneKey && (text.Mode is DisplayMode.Auto or DisplayMode.Hiragana or DisplayMode.Katakana) && !TailIsEnglish(text)) return 1;
         // 見えている最後の 1 音 (英字なら 1 文字) の分。単位 (nn|o・sha) とラティスの区切り (python|no・medals|ha) は揃うとは限らない。
         var length = TailLength(text);
         var left = text.Units.Count;
@@ -171,6 +173,8 @@ internal static class TextEdits
         kept = left;
         return length;
     }
+
+    private static bool TailIsEnglish(TypedText text) => text.Mode == DisplayMode.Auto && text.Segments() is { Count: > 0 } segments && segments[^1].IsEnglish;
 
     /// <summary>Backspace で消す原文の長さ (英字なら 1 文字、日本語の区間なら区間を読み直した最後の 1 音)。</summary>
     private static int TailLength(TypedText text)
