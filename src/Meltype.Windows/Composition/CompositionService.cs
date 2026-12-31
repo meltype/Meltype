@@ -6,6 +6,7 @@ using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Input;
+using Meltype.SteamVr;
 
 namespace Meltype.Composition;
 
@@ -50,6 +51,7 @@ internal sealed class CompositionService : IDisposable
     private readonly Control _invoker;
     private readonly CompositionWindow _window = new();
     private readonly ModeIndicatorWindow _indicator = new();
+    private readonly SteamVrOverlay _steamVr;
     private readonly Func<Config.Settings> _settings;
     private readonly KeyInjector _injector = new();
 
@@ -61,6 +63,7 @@ internal sealed class CompositionService : IDisposable
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Runtime = runtime;
         _settings = settings;
+        _steamVr = new SteamVrOverlay(DrawInSteamVr);
         // 同梱の辞書 (meltype.dic) と Zenzai (zenzai\)
         runtime.StartConverter(AppContext.BaseDirectory);
         runtime.ConversionReady += () => ConversionReady?.Invoke();
@@ -336,6 +339,22 @@ internal sealed class CompositionService : IDisposable
 
     public void Show(CompositionView view)
     {
+        ShowOnDesktop(view);
+        _steamVr.Show();
+    }
+
+    /// <summary>変換ボックスの今の見た目を SteamVR に渡す。SteamVR のスレッドから呼ばれる。</summary>
+    private void DrawInSteamVr()
+    {
+        if (!_invoker.IsHandleCreated || _invoker.IsDisposed) return;
+        _invoker.BeginInvoke(() =>
+        {
+            if (_window.Visible) _steamVr.Draw(_window.Render());
+        });
+    }
+
+    private void ShowOnDesktop(CompositionView view)
+    {
         if (_window.Visible)
         {
             // Windows の検索の画面の横に出しているときは、確定しても動かさない。左なら右の端を、上なら下の端をそろえる (広がっても検索の画面の裏に入らないように)
@@ -455,7 +474,9 @@ internal sealed class CompositionService : IDisposable
     {
         _committedWhileVisible = "";
         _beside = BesideSearch.None;
-        if (_window.Visible) _window.Hide();
+        if (!_window.Visible) return;
+        _window.Hide();
+        _steamVr.Hide();
     }
 
     // Windows の検索・スタートメニューの画面のプロセス (Windows 10 / 11)
@@ -566,6 +587,7 @@ internal sealed class CompositionService : IDisposable
         }
         // 変換エンジンは作った MeltypeRuntime が止める
         Focus.Dispose();
+        _steamVr.Dispose();
         _window.Dispose();
         _indicator.Dispose();
     }

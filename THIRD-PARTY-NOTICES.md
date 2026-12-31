@@ -63,6 +63,8 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 
 - UI Automation、IMM32、Text Services Framework
 
+SteamVR を起動しているときは、SteamVR に入っている OpenVR (`openvr_api.dll`) も呼び出します。これも Meltype には含まれません。
+
 ## 辞書
 
 ### 作品・配信者の名前 (dictionaries/words/wikipedia-*.txt)

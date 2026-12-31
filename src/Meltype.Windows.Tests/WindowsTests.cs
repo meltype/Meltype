@@ -598,6 +598,25 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void Render_IncludesMeaningBesideTheBox_AndLeavesTheRestTransparent()
+    {
+        using var window = new CompositionWindow();
+        window.ShowView(new CompositionView("川", ["川", "河", "皮"], 2, true, "", ["川"], 0), new Point(100, 100));
+        var plain = window.Render();
+        Assert.Equal((window.Width, window.Height), (plain.Width, plain.Height));
+        // 上の辺は枠の色 (ダークの強調色 #4CA0FF)。R と B が入れ替わっていない
+        Assert.Equal<byte>([76, 160, 255, 255], plain.Rgba.AsSpan(plain.Width / 2 * 4, 4).ToArray());
+
+        window.ShowView(new CompositionView("川", ["川", "河", "皮"], 2, true, "", ["川"], 0, Meaning: "皮膚"), new Point(100, 100));
+        var frame = window.Render();
+        Assert.True(frame.Width > window.Width, "意味の枠の分だけ広い");
+        Assert.Equal(frame.Width * frame.Height * 4, frame.Rgba.Length);
+        // 意味の枠は選んでいる 3 番目の候補の横に出るので、右上の角には何も無い
+        Assert.Equal(0, frame.Rgba[(frame.Width - 1) * 4 + 3]);
+        Assert.Contains(Enumerable.Range(0, frame.Height), y => frame.Rgba[((y + 1) * frame.Width - 1) * 4 + 3] == 255);
+    }
+
+    [StaFact]
     public static void LongInput_ShowsCaretAndSelectedClause()
     {
         // 変換ボックスの幅の上限 (900px) を超えると、右側のキャレットと選択中の文節が見えなかった (#2249)
