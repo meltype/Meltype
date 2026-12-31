@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Engine.Detection;
@@ -85,7 +86,7 @@ public static class LanguageDetectorIncrementalTests
     }
 
     /// <summary>つなげて長い文にする入力。変換の例 (TSV) から選んで固定する (例を全部読むと、関係のない例を足しただけで文が変わる)。</summary>
-    private static readonly string[] Phrases =
+    private static readonly ImmutableArray<string> Phrases =
     [
         "kyouhaiitenkidesune", "wordaruunix", "(2026-11-27t12:23:35z)", "kagaku", "Foo.Macro", "AsahiLinux", "texinfo", "5ko", "B.o.B", "teedeemo",
         "cosinenokyoku", "onkouwohakaru", "kosupa", "dissatisfaction", "sabanusi", "16bukyuufu", "kurumanoki-wotenchouniwatasu", "runner.me",
