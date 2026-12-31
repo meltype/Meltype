@@ -14,7 +14,7 @@ internal static class CompositionPredictions
 {
     /// <summary>
     /// 予測変換の候補を、今の打ちかけから作り直した入力 (作り直さなくていいなら input)。打った内容が変わったら選んでいた候補は戻す。
-    /// もしかして・手動の提案があるときは、Tab をそちらに使うので出さない。direct は英数 (<see cref="CompositionState.Direct"/>) か。
+    /// 手動の英字の提案があるときは、Tab をそちらに使うので出さない。direct は英数 (<see cref="CompositionState.Direct"/>) か。
     /// </summary>
     internal static CompositionInput WithPredictions(CompositionInput input, CompositionEnv env, bool direct, bool blocked)
     {

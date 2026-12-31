@@ -412,12 +412,12 @@ class IntegrationTests(unittest.TestCase):
         self.assertFalse(self.engine.do_process_key_event(IBus.KEY_Alt_L, 56, release | IBus.ModifierType.MOD1_MASK))
         self.assertEqual([], forwarded)
 
-    def test_aux_shows_typed_suggestion_and_hint(self):
+    def test_aux_shows_typed_keys_and_hint(self):
         shown = []
         self.engine.update_auxiliary_text = lambda text, visible: shown.append(text.get_text())
         self.engine._apply({"commits": [], "view": {"text": "かん", "converting": False, "clauses": [], "selectedClause": -1, "caretBack": 0,
-                                                    "hint": "Space 変換", "spellingSuggestion": "もしかして", "typedKeys": "kan", "candidates": None}})
-        self.assertEqual(["kan　もしかして　Space 変換"], shown)
+                                                    "hint": "Space 変換", "typedKeys": "kan", "candidates": None}})
+        self.assertEqual(["kan　Space 変換"], shown)
 
     def test_revealed_password_stays_private_until_focus_out(self):
         self.engine.do_set_content_type(IBus.InputPurpose.PASSWORD, 0)

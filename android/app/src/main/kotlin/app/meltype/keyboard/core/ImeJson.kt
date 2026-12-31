@@ -38,7 +38,7 @@ internal data class ImeCandidates(
 
 /**
  * 変換中の表示。[clauses] は変換中の文節 (変換していなければ空)、[selectedClause] は候補の一覧を出している文節の番号。
- * [typedKeys]・[spellingSuggestion]・[hint] は物理キーボード時の候補ポップアップ補助行に使う (macOS / Windows TSF と同じ)。
+ * [typedKeys]・[hint] は物理キーボード時の候補ポップアップ補助行に使う (macOS / Windows TSF と同じ)。
  */
 internal data class ImeView(
     val text: String,
@@ -47,12 +47,11 @@ internal data class ImeView(
     val clauses: List<String> = emptyList(),
     val selectedClause: Int = 0,
     val typedKeys: String? = null,
-    val spellingSuggestion: String? = null,
     val hint: String = "",
 ) {
-    /** 補助行 (打ったローマ字・訂正提案・文脈ヒント) を macOS 版と同じ全角スペース区切りで連結する。 */
+    /** 補助行 (打ったローマ字・文脈ヒント) を macOS 版と同じ全角スペース区切りで連結する。 */
     fun guideText(): String =
-        listOfNotNull(typedKeys, spellingSuggestion, hint)
+        listOfNotNull(typedKeys, hint)
             .filter { it.isNotEmpty() }
             .joinToString("　")
 
@@ -240,7 +239,6 @@ internal object ImeJson {
         clauses = view.getJSONArray("clauses").let { clauses -> (0 until clauses.length()).map { clauses.getString(it) } },
         selectedClause = view.getInt("selectedClause"),
         typedKeys = if (view.isNull("typedKeys")) null else view.optString("typedKeys").takeIf { it.isNotEmpty() },
-        spellingSuggestion = if (view.isNull("spellingSuggestion")) null else view.optString("spellingSuggestion").takeIf { it.isNotEmpty() },
         hint = if (view.isNull("hint")) "" else view.optString("hint", ""),
     )
 }

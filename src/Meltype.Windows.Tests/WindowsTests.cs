@@ -581,9 +581,9 @@ public static class WindowsTests
     {
         // 打ったキーの行を出していると、意味の枠だけがその行の分だけ上にずれていた (#2351)
         using var window = new CompositionWindow();
-        foreach (var (typed, suggestion) in new (string?, string?)[] { (null, null), ("kawa", null), ("kawa", "かわ") })
+        foreach (var typed in new[] { null, "kawa" })
         {
-            var view = new CompositionView("川", ["川", "河", "皮", "革"], 2, true, "", ["川"], 0, Meaning: "皮膚", Suggestion: suggestion, Typed: typed);
+            var view = new CompositionView("川", ["川", "河", "皮", "革"], 2, true, "", ["川"], 0, Meaning: "皮膚", Typed: typed);
             window.ShowView(view, new Point(100, 100));
             var popup = Application.OpenForms.Cast<Form>().Single(f => f.GetType().Name == "MeaningPopup" && f.Visible);
             using var image = new Bitmap(window.Width, window.Height);
@@ -592,7 +592,7 @@ public static class WindowsTests
             var background = image.GetPixel(5, 2);
             var highlightTop = Enumerable.Range(3, image.Height - 6).First(y => image.GetPixel(5, y) != background);
             var popupTop = popup.Top - window.Top;
-            Assert.True(Math.Abs(popupTop - highlightTop) <= 4, $"打ったキー {typed ?? "なし"}・もしかして {suggestion ?? "なし"}: 意味の枠 {popupTop} と選んでいる候補 {highlightTop}");
+            Assert.True(Math.Abs(popupTop - highlightTop) <= 4, $"打ったキー {typed ?? "なし"}: 意味の枠 {popupTop} と選んでいる候補 {highlightTop}");
             window.Hide();
         }
     }

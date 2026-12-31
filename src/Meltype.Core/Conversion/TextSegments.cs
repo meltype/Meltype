@@ -277,7 +277,7 @@ internal static class TextSegments
         return englishMentions ? spans : spans.Where(s => s.Kind != ProtectedKind.Mention).ToList();
     }
 
-    /// <summary>原文全体が 1 つの保護区間か (自動変換・幅変換・誤字補正の対象外)。</summary>
+    /// <summary>原文全体が 1 つの保護区間か (自動変換・幅変換の対象外)。</summary>
     public static bool IsProtectedRaw(this TypedText text)
     {
         var spans = text.ProtectedSpans();

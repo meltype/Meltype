@@ -57,8 +57,6 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
         builder.Append(",\"caretBack\":").Append(view.CaretBack);
         builder.Append(",\"hint\":");
         AppendString(builder, view.Hint);
-        builder.Append(",\"spellingSuggestion\":");
-        AppendNullable(builder, view.Suggestion);
         builder.Append(",\"typedKeys\":");
         AppendNullable(builder, view.Typed);
         // Meltype IME が描く候補の一覧の設定。OS が描くほかのフロントには渡さない。

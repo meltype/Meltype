@@ -362,7 +362,6 @@ fn candidate_view(view: &View) -> CandidateView {
         notes: list.map(|l| l.notes.clone()).unwrap_or_default(),
         colors: list.map(|l| l.colors.iter().map(|c| c.as_deref().and_then(parse_color)).collect()).unwrap_or_default(),
         selected: list.and_then(|l| l.selected),
-        suggestion: view.spelling_suggestion.clone().unwrap_or_default(),
         meaning: list.and_then(|l| l.selected_meaning.clone()).unwrap_or_default(),
         font_scale: view.candidate_scale_percent.map_or(1.0, |p| p as f32 / 100.0),
         font_family: view.candidate_font.clone().filter(|f| !f.is_empty()),

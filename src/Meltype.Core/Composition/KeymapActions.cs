@@ -137,7 +137,7 @@ internal abstract record TypingAction
         internal override T Match<T>(Cases<T> cases) => cases.CommitTyped(this);
     }
 
-    /// <summary>もしかして・英字の提案・予測の候補 (Step 個先) を選ぶ。どれも無ければ、Converts なら Space と同じ場面で変換を始める (Tab)。</summary>
+    /// <summary>英字の提案・予測の候補 (Step 個先) を選ぶ。どれも無ければ、Converts なら Space と同じ場面で変換を始める (Tab)。</summary>
     internal sealed record Assist(int Step, bool Converts) : TypingAction
     {
         internal override T Match<T>(Cases<T> cases) => cases.Assist(this);
@@ -282,7 +282,7 @@ internal abstract record ConvertingAction
         internal override T Match<T>(Cases<T> cases) => cases.RevertClauseToKana(this);
     }
 
-    /// <summary>もしかしてを直して変換し直す。Tab で始めた変換なら、Step 個先の候補を選ぶ。どちらでもなければ使わない。</summary>
+    /// <summary>Tab で始めた変換なら、Step 個先の候補を選ぶ。そうでなければ使わない。</summary>
     internal sealed record TabInConversion(int Step) : ConvertingAction
     {
         internal override T Match<T>(Cases<T> cases) => cases.TabInConversion(this);

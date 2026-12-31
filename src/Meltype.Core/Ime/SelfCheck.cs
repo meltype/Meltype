@@ -45,7 +45,6 @@ public static class SelfCheck
             foreach (var c in "kyouhagoogle") output = host.Handle(new ImeEvent.KeyPressed(new ImeKey { Ch = c }));
             return output?.Result.View?.Text ?? "(表示なし)";
         }),
-        ("書き間違い辞書", () => MisspellingDictionary.Load(null).Find("ぶれすれっど")?.Right ?? "(見つからない)"),
         // Xiaomi は語の辞書 (computers.txt) にだけある
         ("補助辞書", () => CandidateDictionary.Load(null).LookupWords("しゃおみ") is var words && words.Contains("Xiaomi")
             ? string.Join(",", words) : throw new InvalidOperationException($"語の辞書を読めていません (しゃおみ → {string.Join(",", words)})")),

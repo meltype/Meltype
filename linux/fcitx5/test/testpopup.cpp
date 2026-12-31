@@ -139,30 +139,13 @@ bool verticalCandidates(Instance *instance, AddonInstance *frontend) {
     return true;
 }
 
-bool spellingProposal(Instance *instance, AddonInstance *frontend) {
-    const auto uuid = frontend->call<ITestFrontend::createInputContext>("testapp");
-    auto *ic = instance->inputContextManager().findByUUID(uuid);
-    if (!expect(ic != nullptr, "訂正提案の入力欄を作れる")) return false;
-    instance->setCurrentInputMethod(ic, "meltype", true);
-    type(frontend, uuid, "buresureddo");
-    if (!expect(ic->inputPanel().preedit().toString() == "ぶれすれっど", "訂正前の文字を表示する")) return false;
-    if (!expect(ic->inputPanel().auxDown().toString() == "buresureddo　もしかして: ブレスレット　<Tab>で修正", "実際の辞書の訂正提案だけを表示する: " + ic->inputPanel().auxDown().toString())) return false;
-    if (!expect(press(frontend, uuid, "Tab"), "Tab は変換より先に訂正提案を採用する")) return false;
-    if (!expect(ic->inputPanel().preedit().toString() == "ぶれすれっと", "提案どおり訂正する")) return false;
-    if (!expect(ic->inputPanel().auxDown().empty(), "採用済みの訂正提案を消す")) return false;
-    frontend->call<ITestFrontend::pushCommitExpectation>("ぶれすれっと");
-    press(frontend, uuid, "Return");
-    if (!expect(ic->inputPanel().preedit().empty() && ic->inputPanel().auxDown().empty(), "訂正後も確定できる")) return false;
-    frontend->call<ITestFrontend::destroyInputContext>(uuid);
-    std::cout << "PASS: 固定ガイドを隠しても、実際の訂正提案・採用・確定を保つ\n";
-    return true;
-}
 }
 
 int main(int argc, char *args[]) {
     const std::string mode = argc > 1 ? args[1] : "manual";
-    const bool guideTest = mode == "guide-default" || mode == "guide-on";
-    if (mode != "manual" && mode != "spelling" && !guideTest) return 1;
+    const bool guideShown = mode == "guide-default" || mode == "guide-on";
+    const bool guideTest = guideShown || mode == "guide-off";
+    if (mode != "manual" && !guideTest) return 1;
     // 既定値は項目を省いて検証する。非表示のテストでは明示的に OFF にする。
     const std::string guideSetting = mode == "guide-default" ? "" : mode == "guide-on" ? ",\"ShowGuide\":true" : ",\"ShowGuide\":false";
     // Native の初期化より前に、実際のユーザー設定から隔離する。
@@ -188,10 +171,8 @@ int main(int argc, char *args[]) {
             group.inputMethodList().push_back(InputMethodGroupItem("meltype"));
             group.setDefaultInputMethod("");
             instance.inputMethodManager().setGroup(group);
-            bool ok = guideTest ? compositionGuides(&instance, frontend, true)
-                : mode == "spelling" ? spellingProposal(&instance, frontend) : manualProposal(&instance, frontend);
-            if (ok && mode == "spelling") ok = compositionGuides(&instance, frontend, false);
-            if (ok && (mode == "spelling" || guideTest)) ok = verticalCandidates(&instance, frontend);
+            bool ok = guideTest ? compositionGuides(&instance, frontend, guideShown) : manualProposal(&instance, frontend);
+            if (ok && guideTest) ok = verticalCandidates(&instance, frontend);
             result = ok ? 0 : 1;
         } else {
             std::cerr << "FAIL: 表示テストのアドオンを読めない\n";

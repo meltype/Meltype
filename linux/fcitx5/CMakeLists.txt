@@ -61,7 +61,7 @@ if(BUILD_TESTING)
     target_link_libraries(testpopup PRIVATE Fcitx5::Core Fcitx5::Utils Fcitx5::Module::TestFrontend)
     add_dependencies(testpopup meltype)
     add_test(NAME testpopup-manual COMMAND testpopup manual)
-    add_test(NAME testpopup-spelling COMMAND testpopup spelling)
+    add_test(NAME testpopup-guide-off COMMAND testpopup guide-off)
     add_test(NAME testpopup-guide-default COMMAND testpopup guide-default)
     add_test(NAME testpopup-guide-on COMMAND testpopup guide-on)
 

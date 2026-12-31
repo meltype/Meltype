@@ -8,7 +8,7 @@ const OUTPUT: &str = r#"{"version":1,"state":{"handlesInput":true,"imeOpen":true
     "capture":{"printableAscii":true,"layoutKeys":[2,11],"shortcuts":[{"vk":25,"modifiers":0},{"vk":32,"modifiers":1}],
     "ctrlKeysWhileComposing":[{"vk":72,"modifiers":2}],"altKeys":false},"revision":3},
     "result":{"consumed":true,"commits":[{"text":"今日","moveCaretBack":0,"insertByPaste":false}],
-    "view":{"text":"は","converting":true,"clauses":["は"],"selectedClause":0,"caretBack":0,"hint":"","spellingSuggestion":null,"typedKeys":null,
+    "view":{"text":"は","converting":true,"clauses":["は"],"selectedClause":0,"caretBack":0,"hint":"","typedKeys":null,
     "candidates":{"items":["は","葉"],"notes":[null,"英訳"],"colors":[null,null],"numbered":true,"selected":-1,"selectedMeaning":null}}}}"#;
 
 #[test]

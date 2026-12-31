@@ -448,7 +448,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
     }
 
     private func showCompositionPanel(_ view: CompositionView, markedText: NSString, client: IMKTextInput) {
-        let guide = [view.typedKeys, view.spellingSuggestion, view.hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "　")
+        let guide = [view.typedKeys, view.hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "　")
         guard markedText.length > 0, !guide.isEmpty || view.candidates != nil else {
             Self.compositionPanel.hide()
             return

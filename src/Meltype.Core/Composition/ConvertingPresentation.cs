@@ -47,7 +47,6 @@ internal static class ConvertingPresentation
             conversion.Selected,
             CandidateNotes(selected),
             CandidateMeaning(env, selected),
-            ViewParts.Suggestion(CompositionSpelling.MisspellingSuggestion(input, env)),
             Typed: ViewParts.TypedKeys(input, conversion, env),
             Committed: ComposedText.Concat(clauses), ContextHint: contextHint, Colors: selected.Colors);
     }

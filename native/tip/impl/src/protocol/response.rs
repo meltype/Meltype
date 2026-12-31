@@ -114,7 +114,6 @@ pub struct View {
     pub selected_clause: Option<usize>,
     pub caret_back: usize,
     pub hint: Wide,
-    pub spelling_suggestion: Option<Wide>,
     pub typed_keys: Option<Wide>,
     /// 候補の文字の倍率 (Windows の「テキストのサイズ」) と、Meltype.exe の設定「変換ボックスのフォント」。TipServer が Meltype IME への応答にだけ足す
     #[serde(default)]

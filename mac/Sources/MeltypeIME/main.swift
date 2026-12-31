@@ -165,12 +165,6 @@ func runChecks(inputPath: String?) -> Int32 {
     let emoji = type("egao ", into: document)
     check("emoji candidate", emoji?.result.view?.candidates?.items.contains("😊") == true)
     document.send("CommitRequested")
-    let typo = type("buresureddo", into: document)
-    check("misspelling suggestion", typo?.result.view?.spellingSuggestion?.contains("ブレスレット") == true)
-    let corrected = type("\t", into: document)
-    print("corrected: \(corrected?.result.view?.text ?? "nil")")
-    check("misspelling correction", ["ぶれすれっと", "ブレスレット"].contains(corrected?.result.view?.text ?? ""))
-    document.send("CommitRequested")
     let stress = Document()
     let stressStart = Date()
     for iteration in 0..<1000 {

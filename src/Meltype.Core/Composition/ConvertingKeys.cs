@@ -82,12 +82,6 @@ internal static class ConvertingKeys
     private static bool TabKey(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int step)
     {
         var (input, conversion) = (scene.Input, scene.Conversion);
-        if (CompositionSpelling.FindMisspelling(input, env) is { } typo)
-        {
-            // もしかして: 書き間違いを直して変換し直す。
-            ConversionStart.StartConversion(state, CompositionSpelling.FixMisspelling(input, env, typo), env);
-            return true;
-        }
         if (conversion.StartedBy != ConversionTrigger.Tab) return false;
         // Tab で始めた変換の中では、Tab が次の候補、Shift+Tab が前の候補 (issue #219)。
         CompositionLifecycle.Update(state, scene, CandidateChoice.NextCandidate(input, conversion, env, step));

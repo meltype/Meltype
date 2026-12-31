@@ -459,28 +459,6 @@ public static class TypingKeysTests
         Assert.Equal(0, k.Host.View!.SelectedPrediction);
     }
     [Fact]
-    public static void TabConversion_MisspellingTakesTabFirst()
-    {
-        // #219: もしかしての提案が出ているときの Tab は、今までどおり書き間違いを直す
-        var k = new Keyboard(tabConversion: true);
-        k.Type("buresureddo");
-        k.Press(VirtualKeys.Tab);
-        Assert.Equal("ぶれすれっと", k.Showing);
-        Assert.True(k.Host.View?.Converting != true, "変換にはならない");
-        var converter = new SplitConverter(new Dictionary<string, ConversionClause[]>
-        {
-            ["ぶれすれっど"] = [new("ぶれす", "ブレス"), new("れっど", "レッド")],
-            ["ぶれすれっと"] = [new("ぶれす", "ブレス"), new("れっと", "レット")],
-        });
-        k = new Keyboard(converter: converter);
-        k.Type("buresureddo ");
-        Assert.True(k.Host.View?.Suggestion?.Contains("ブレスレット") == true, "変換中に書き間違いの案内を出す");
-        k.Press(VirtualKeys.Tab);
-        Assert.True(k.Host.View?.Converting == true, "書き間違いを直して変換を続ける");
-        Assert.Equal("ブレス|レット", string.Join("|", k.Host.View!.Clauses!));
-        Assert.Equal(0, k.Host.View.SelectedClause, "先頭の文節を選ぶ");
-    }
-    [Fact]
     public static void TabConversion_EscThenTab_StartsConversionAgain()
     {
         // #219: Esc で変換を取り消してかなに戻ったあとの Tab は、また変換を始める

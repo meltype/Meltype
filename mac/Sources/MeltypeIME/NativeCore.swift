@@ -60,7 +60,6 @@ struct CompositionView: Decodable {
     /// 変換中の文字の中のカーソルを、末尾から何文字 (UTF-16) 前に置くか
     let caretBack: Int
     let hint: String
-    let spellingSuggestion: String?
     /// 打ったキー (見えている文字と違うときだけ)
     let typedKeys: String?
     /// 一覧に出す候補 (出さないなら nil)

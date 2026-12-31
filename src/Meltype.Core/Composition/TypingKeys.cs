@@ -134,12 +134,6 @@ internal static class TypingKeys
     private static bool TabKey(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction.Assist assist)
     {
         var input = scene.Input;
-        if (CompositionSpelling.FindMisspelling(input, env) is { } typo)
-        {
-            // もしかして: 書き間違いを直す。
-            Set(state, scene, CompositionSpelling.FixMisspelling(input, env, typo));
-            return true;
-        }
         if (TypedText.Of(input.Text, env).Suggestion() is not null)
         {
             // 自動判定を使わないとき: 提案どおり英字にする。

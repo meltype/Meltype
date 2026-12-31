@@ -436,9 +436,9 @@ class MeltypeEngine(IBus.Engine):
         # IBus は「表示中の preedit」をそのまま確定する (COMMIT モード)。本体は確定される形を出すので、本体の確定と同じになる
         self.update_preedit_text_with_mode(preedit, _caret(text, view["caretBack"]), bool(text), IBus.PreeditFocusMode.COMMIT)
         self._preedit_visible = bool(text)
-        # 打ったキー・もしかして (書き間違い。Tab で直せる)・案内・選んでいる候補の意味を、補助テキストに 1 行で出す
+        # 打ったキー・案内・選んでいる候補の意味を、補助テキストに 1 行で出す
         meaning = view["candidates"]["selectedMeaning"] if view["candidates"] else None
-        aux = "　".join(part for part in (view["typedKeys"], view["spellingSuggestion"], view["hint"], meaning) if part)
+        aux = "　".join(part for part in (view["typedKeys"], view["hint"], meaning) if part)
         if aux:
             self.update_auxiliary_text(IBus.Text.new_from_string(aux), True)
         else:

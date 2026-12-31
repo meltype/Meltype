@@ -6,8 +6,8 @@ using Meltype.Ime;
 
 namespace Meltype.Tests;
 
-/// <summary>前の版の定型文 (snippets.json) を、起動したときにユーザー辞書の読み ;名前 の語に移す (<see cref="SnippetMigration"/>)。</summary>
-public static class SnippetMigrationTests
+/// <summary>前の版の定型文 (snippets.json) と書き間違い (dictionaries/misspellings.txt) を、起動したときにユーザー辞書の語に移す (<see cref="UserDictionaryMigration"/>)。</summary>
+public static class UserDictionaryMigrationTests
 {
     [Fact]
     public static void Startup_MovesOneLineSnippetsToTheUserDictionary()
@@ -45,7 +45,7 @@ public static class SnippetMigrationTests
         var snippets = directory.File("snippets.json");
         File.WriteAllText(snippets, "{\"ty\": \"ありがとうございます。\"}", new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         var dictionary = new UserDictionary(directory.File("userdict.txt"), builtIn: false);
-        SnippetMigration.Run(snippets, dictionary);
+        UserDictionaryMigration.MoveSnippets(snippets, dictionary);
         Assert.Equal("ありがとうございます。", dictionary.Lookup(";ty").Single());
         Assert.True(!File.Exists(snippets), "移したら名前を変える");
     }
@@ -60,14 +60,27 @@ public static class SnippetMigrationTests
         Thread.Sleep(30);
         File.AppendAllText(path, "い\t伊\n");
         using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            SnippetMigration.Run(snippets, dictionary);
+            UserDictionaryMigration.MoveSnippets(snippets, dictionary);
         Assert.True(File.Exists(snippets), "userdict.txt を読めなければ snippets.json を残す");
-        SnippetMigration.Run(snippets, dictionary);
+        UserDictionaryMigration.MoveSnippets(snippets, dictionary);
         Assert.True(!File.Exists(snippets), "読めるようになったら移す");
         Assert.Equal("あ い ;ty", string.Join(" ", new UserDictionary(path, builtIn: false).Words.Select(w => w.Reading)));
 
         var broken = directory.Write("snippets.json", "{\"ty\": \"ありがとう");
-        SnippetMigration.Run(broken, dictionary);
+        UserDictionaryMigration.MoveSnippets(broken, dictionary);
         Assert.True(File.Exists(broken), "壊れた snippets.json は残す");
+    }
+
+    [Fact]
+    public static void Startup_MovesMisspellingsToTheUserDictionary()
+    {
+        using var directory = new TempDirectory();
+        Directory.CreateDirectory(directory.File("dictionaries"));
+        var misspellings = directory.File("dictionaries/misspellings.txt");
+        File.WriteAllText(misspellings, "# 自分の書き間違い\r\nスパゲッテー\tスパゲッティ # メモ\r\nふいんき\tふんいき\r\nブレスレット\r\n");
+        using (var runtime = new MeltypeRuntime(directory.Path))
+            Assert.Equal("すぱげってー:スパゲッティ", string.Join(" ", runtime.UserDictionary.Words.Select(w => $"{w.Reading}:{w.Word}")),
+                "読みはひらがなにする。正しい形がひらがなだけの行 (雰囲気 が ふんいき になる) と、「正しい形」だけの行は移さない");
+        Assert.True(!File.Exists(misspellings) && File.Exists(misspellings + ".migrated"), "移したら名前を変える");
     }
 }

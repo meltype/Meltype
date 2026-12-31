@@ -32,7 +32,7 @@ import kotlin.math.abs
  * 物理キーボード使用時に、入力中テキストの直下（または直上）へローマ字補助行と変換候補を表示するポップアップ。
  *
  * デスクトップ版 (Windows TSF CandidateWindow / macOS CompositionPanel) に揃え、
- * - 上段: 打ったローマ字・訂正提案・文脈ヒント ([ImeView.guideText])
+ * - 上段: 打ったローマ字・文脈ヒント ([ImeView.guideText])
  * - 中段: 9 件ページ単位の縦並び候補一覧（番号・色見本・注釈・選択ハイライト）
  * - 下段: ページ番号 (`3 / 27`) と選んでいる候補の意味 ([ImeCandidates.selectedMeaning])
  * を非フォーカス (`isFocusable = false`) の IME sub-window として描画する。

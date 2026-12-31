@@ -18,13 +18,9 @@ impl Layout {
         FOOTER_HEIGHT * self.view.font_scale
     }
 
-    fn suggestion_height(&self) -> f32 {
-        if self.view.suggestion.is_empty() { 0.0 } else { self.row_height() + if self.view.candidates.is_empty() { 0.0 } else { 5.0 } }
-    }
-
-    /// 候補の行より上 (打ったキー・もしかして) の高さ
+    /// 候補の行より上 (打ったキー) の高さ
     pub(super) fn header_height(&self) -> f32 {
-        (if self.view.typed.is_empty() { 0.0 } else { self.typed_height() }) + self.suggestion_height()
+        if self.view.typed.is_empty() { 0.0 } else { self.typed_height() }
     }
 
     pub(super) fn rows(&self) -> usize {
@@ -76,9 +72,9 @@ impl Layout {
             })
             .fold(0.0f32, f32::max);
         let mut width = PADDING * 2.0 + TEXT_INSET + NUMBER_WIDTH + widest + 16.0;
-        for (format, text) in [(&candidate, &self.view.suggestion), (&note, &self.view.typed), (&note, &self.view.hint)] {
+        for text in [&self.view.typed, &self.view.hint] {
             if !text.is_empty() {
-                width = width.max(PADDING * 2.0 + 12.0 + text_width(format.as_ref(), text.as_slice()) + 16.0);
+                width = width.max(PADDING * 2.0 + 12.0 + text_width(note.as_ref(), text.as_slice()) + 16.0);
             }
         }
         // 最大幅が文字と一緒に広がらないと、長い候補が途中で切れる。画面より広いと、右端の注釈が画面の外に出る
@@ -115,28 +111,6 @@ impl Layout {
                 false,
             );
             y += self.typed_height();
-        }
-        if !self.view.suggestion.is_empty() {
-            // もしかして: アクセントの色で薄く塗った行
-            let row = rect_f(PADDING, y, width - PADDING, y + self.row_height());
-            fill_rounded(target, row, 4.0, p.suggestion_fill);
-            draw_text(
-                target,
-                candidate.as_ref(),
-                self.view.suggestion.as_slice(),
-                rect_f(row.left + 12.0, row.top, row.right - 8.0, row.bottom),
-                p.accent,
-                false,
-            );
-            y += self.row_height();
-            if !self.view.candidates.is_empty() {
-                if let Ok(line) = unsafe { target.CreateSolidColorBrush(&p.separator, None) } {
-                    unsafe {
-                        target.DrawLine(Vector2 { x: PADDING + 4.0, y: y + 2.5 }, Vector2 { x: width - PADDING - 4.0, y: y + 2.5 }, &line, 1.0, None)
-                    };
-                }
-                y += 5.0;
-            }
         }
         for index in self.first()..self.first() + self.rows() {
             let row = rect_f(PADDING, y, width - PADDING, y + self.row_height());

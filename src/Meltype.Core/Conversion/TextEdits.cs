@@ -100,24 +100,6 @@ internal static class TextEdits
     private static Settlement? AutomaticSettlement(Settlement? settled) =>
         settled is null ? null : settled with { Mode = DisplayMode.Auto, Previous = AutomaticSettlement(settled.Previous) };
 
-    /// <summary>確定・変換に進んだ範囲を決めていない値。</summary>
-    public static CompositionTextState Unsettled(this CompositionTextState state) => state.Settled is null ? state : state with { Settled = null };
-
-    /// <summary>
-    /// 打ったものを読んだ単位 (<see cref="TypedText.TypedOf"/>) の [start, end) を打った要素を、正しい読み (カタカナ) に置き換える。end が単位の数を超えるときは入力途中の子音も含む。
-    /// かなの読みにする (英字の Raw を持たないので、英語と判定されることはない)。
-    /// 単位は、確定・変換に進んだ範囲を決めずに読んだもの (<see cref="Unsettled"/>: 単位の位置が打った要素と揃う)。置き換えたら範囲も決め直す。
-    /// </summary>
-    public static CompositionTextState ReplaceReading(this CompositionTextState state, TextEnv env, int start, int end, string rightKatakana)
-    {
-        state = state.Unsettled();
-        var typed = TypedText.TypedOf(state, env);
-        var from = typed.Units.Take(start).Sum(u => u.Raw.Length);
-        var to = end > typed.Units.Count ? state.Keys.Count : typed.Units.Take(end).Sum(u => u.Raw.Length);
-        var reading = KanaChars.ToHiragana(rightKatakana).Select(c => (TypedKey)new TypedKey.Reading(c));
-        return state with { Keys = state.Keys.RemoveRange(from, to - from).InsertRange(from, reading) };
-    }
-
     /// <summary>1 音 (または 1 文字) 消す。入力途中の子音があればそれを 1 文字消す。残った打ったものは読み直す。</summary>
     public static CompositionTextState RemoveLast(this CompositionTextState state, TextEnv env) => state.Caret is null
         ? RemoveLast(state, env, materialized: false)

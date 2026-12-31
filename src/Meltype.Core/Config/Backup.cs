@@ -21,7 +21,7 @@ public static class Backup
 
     /// <summary>
     /// バックアップに入れるファイル (データフォルダーからの相対パス)。dictionaries/ はユーザーが足した辞書。
-    /// snippets.json は前の版の定型文で、前の版のバックアップから戻せるように残す。戻すと、次に起動したときにユーザー辞書に移す (Dictionary.SnippetMigration)。
+    /// snippets.json は前の版の定型文で、前の版のバックアップから戻せるように残す。戻すと、次に起動したときにユーザー辞書に移す (Dictionary.UserDictionaryMigration)。
     /// </summary>
     private static readonly ImmutableArray<string> RootFiles = ["config.json", "state.json", "conversions.json", "contextual-conversions.json", "translations.json", "utility-formats.json", "languages.json", "userdict.txt", "snippets.json", "phrases.txt"];
 

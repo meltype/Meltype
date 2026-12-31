@@ -18,14 +18,14 @@ internal sealed class CompositionWindow : PopupForm
 
     /// <summary>変換ボックスの色の組み合わせ (設定の「変換ボックスの色」)。</summary>
     private sealed record Palette(Color Background, Color Text, Color Candidate, Color Hint, Color Underline, Color Accent,
-        Color SuggestionEdge, Color SuggestionText, Color MeaningBackground, Color MeaningText)
+        Color MeaningBackground, Color MeaningText)
     {
         public static readonly Palette Dark = new(Color.FromArgb(32, 34, 40), Color.White, Color.FromArgb(200, 200, 200), Color.FromArgb(150, 150, 150),
-            Color.FromArgb(170, 170, 170), Color.FromArgb(76, 160, 255), Color.FromArgb(255, 196, 0), Color.FromArgb(255, 220, 120),
+            Color.FromArgb(170, 170, 170), Color.FromArgb(76, 160, 255),
             Color.FromArgb(44, 47, 56), Color.FromArgb(225, 225, 225));
 
         public static readonly Palette Light = new(Color.FromArgb(250, 250, 252), Color.FromArgb(20, 20, 24), Color.FromArgb(60, 60, 66), Color.FromArgb(105, 105, 112),
-            Color.FromArgb(120, 120, 120), Color.FromArgb(0, 103, 192), Color.FromArgb(214, 150, 0), Color.FromArgb(128, 80, 0),
+            Color.FromArgb(120, 120, 120), Color.FromArgb(0, 103, 192),
             Color.FromArgb(240, 242, 246), Color.FromArgb(30, 30, 30));
     }
 
@@ -172,18 +172,15 @@ internal sealed class CompositionWindow : PopupForm
         return TextRenderer.MeasureText(g, text, _textFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
     }
 
-    /// <summary>「もしかして」の行の高さ。</summary>
-    private int SuggestionHeight => _candidateFont.Height + 10;
-
     /// <summary>打ったキーの行の高さ (無ければ 0)。</summary>
     private int TypedHeight(CompositionView view) => view.Typed is { Length: > 0 } ? _hintFont.Height + 2 : 0;
 
     /// <summary>
-    /// 変換ボックスの上の端から候補の一覧の上の端まで (入力行・打ったキー・もしかして)。
+    /// 変換ボックスの上の端から候補の一覧の上の端まで (入力行・打ったキー)。
     /// 描くとき・大きさを測るとき・意味の枠を置くときで同じ値を使う (意味の枠だけ打ったキーの行を足し忘れて 1 行上にずれた: #2351)。
     /// </summary>
     private int ListTop(CompositionView view) =>
-        8 + _textFont.Height + 8 + TypedHeight(view) + (view.Suggestion is null ? 0 : SuggestionHeight);
+        8 + _textFont.Height + 8 + TypedHeight(view);
 
     /// <summary>候補の一覧に一度に出す数 (Microsoft IME と同じく 9 個)。</summary>
     private const int PageSize = 9;
@@ -282,7 +279,6 @@ internal sealed class CompositionWindow : PopupForm
         }
         var height = ListTop(view);
         if (view.Typed is { Length: > 0 } typed) width = Math.Max(width, TextRenderer.MeasureText(g, typed, _hintFont).Width + 20);
-        if (view.Suggestion is { } suggestion) width = Math.Max(width, TextRenderer.MeasureText(g, suggestion, _candidateFont).Width + 32);
         var (items, _, _) = List(view);
         if (items.Count > 0)
         {
@@ -365,15 +361,6 @@ internal sealed class CompositionWindow : PopupForm
             // 打ったキー (設定「打ったキーを表示」): 打ち間違いに気づけるように、文字の下に小さく出す
             TextRenderer.DrawText(g, typed, _hintFont, new Point(10, y - 2), _palette.Hint, TextFormatFlags.NoPrefix);
             y += TypedHeight(view);
-        }
-
-        if (view.Suggestion is { } suggestion)
-        {
-            // もしかして: 打った文字のすぐ下に目立つように (Tab で直せる)
-            var box = new Rectangle(6, y - 2, Width - 12, SuggestionHeight - 4);
-            using (var fill = new SolidBrush(Color.FromArgb(70, _palette.SuggestionEdge))) g.FillRectangle(fill, box);
-            using (var edge = new Pen(_palette.SuggestionEdge)) g.DrawRectangle(edge, box);
-            TextRenderer.DrawText(g, suggestion, _candidateFont, new Point(12, y + 1), _palette.SuggestionText, TextFormatFlags.NoPrefix);
         }
 
         y = ListTop(view);

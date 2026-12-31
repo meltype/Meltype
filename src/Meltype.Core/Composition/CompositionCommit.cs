@@ -221,7 +221,7 @@ internal static class CompositionCommit
     }
 
     /// <summary>
-    /// 保護区間 (メンション・URL・メール・パス) を、自動変換・かな化・幅変換・誤字補正・学習に
+    /// 保護区間 (メンション・URL・メール・パス) を、自動変換・かな化・幅変換・学習に
     /// 渡さず、打った原文のまま確定する。Space は IME が半角空白を 1 つ足し、Enter は足さない。
     /// </summary>
     internal static void CommitProtected(CompositionState state, CompositionInput input, CompositionEnv env, string suffix)

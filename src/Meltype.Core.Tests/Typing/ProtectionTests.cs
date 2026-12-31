@@ -111,13 +111,12 @@ public static class ProtectionTests
 
     private static TestSession Create(LanguageMemory? languages = null, bool spaceAroundEnglish = false)
     {
-        // 製品の CreateDefault と同じく、候補辞書・誤字補正・文脈辞書を入れる (実経路と同じ条件で検査する)。
+        // 製品の CreateDefault と同じく、候補辞書・文脈辞書を入れる (実経路と同じ条件で検査する)。
         var services = new CompositionServices
         {
             Candidates = CandidateDictionary.Load(null),
             ContextRules = ContextRules.Load(null),
             History = new ConversionHistory(null),
-            Misspellings = MisspellingDictionary.Load(null),
             Lexicon = JapaneseLexicon.Load(Detection.CompositionDetector.CreateDefault().Romaji),
             Languages = languages,
         };
@@ -192,20 +191,6 @@ public static class ProtectionTests
         var tab = session.HandleKey(VirtualKeys.Tab, null, false, false, false, false);
         Assert.True(!tab.Consumed, "Tab はアプリへ 1 回だけ渡す");
         Assert.Equal("taro.yamada@example.com", tab.Commits.Single().Text);
-    }
-
-    [Fact]
-    public static void Protected_TabDoesNotApplyKanaMisspellingToPath()
-    {
-        foreach (var raw in new[] { "./shumire-shon", "/tmp/buresureddo", "https://example.com/shumire-shon" })
-        {
-            var session = Create();
-            TypeText(session, raw);
-            var tab = session.HandleKey(VirtualKeys.Tab, null, false, false, false, false);
-            Assert.True(!tab.Consumed, $"保護原文の Tab は誤字補正に使わずアプリへ通す: {raw}");
-            Assert.Equal(raw, tab.Commits.Single().Text);
-            Assert.True(tab.View is null, "確定後は変換ボックスを閉じる");
-        }
     }
 
     [Fact]

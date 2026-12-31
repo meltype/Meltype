@@ -375,7 +375,7 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// <item>consumed: true ならキーをアプリに通さない。</item>
 /// <item>commits: 順に text を確定する (前の確定の後ろに続ける)。
 /// moveCaretBack は確定したあとにキャレットを左へ戻す数 (UTF-16)。insertByPaste はキーを送らずに貼り付けで入れる (キーを送って入れるフロントだけが使う)。</item>
-/// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・spellingSuggestion・typedKeys は、あればそのまま出す。</item>
+/// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・typedKeys は、あればそのまま出す。</item>
 /// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補の意味で、あればすぐ出す。
 /// 番号で選ぶ出来事 (CandidateClicked・CandidateHighlighted) の index は、この一覧の番号。</item>
 /// <item>field.showTypingCandidates を送ったフロントには、入力中に最後の日本語文節の候補を view.candidates の予測変換の候補の後ろに並べる。

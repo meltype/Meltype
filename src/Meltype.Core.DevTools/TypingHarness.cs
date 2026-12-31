@@ -300,7 +300,6 @@ internal static class TypingHarness
                 ContextRules = ContextRules.Load(null),
                 History = history ?? new ConversionHistory(null),
                 UserDictionary = userDictionary,
-                Misspellings = MisspellingDictionary.Load(null),
                 Languages = languages,
                 Translations = translations,
                 TranslationHistory = translationHistory,

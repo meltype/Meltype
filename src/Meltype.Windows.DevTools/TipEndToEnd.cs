@@ -224,11 +224,6 @@ internal static class TipEndToEnd
                     TypeKeys("\u001b\u001b\u001b");
                     await Task.Delay(300);
                     box.Clear();
-                    // よくある書き間違い: 「もしかして」の行
-                    TypeKeys("buresureddo");
-                    await Task.Delay(600);
-                    Capture(form, Path.Combine(directory, "tip-suggestion.png"));
-                    TypeKeys("\u001b\u001b\u001b");
                 }
             }
             catch (Exception ex)

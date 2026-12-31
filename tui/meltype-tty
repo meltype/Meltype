@@ -150,7 +150,7 @@ def overlay(view):
             plain += " " + text
     else:
         # 案内 (hint) はキーの説明で長く、端末に届かないキー (半角/全角など) も書くので出さない
-        aux = printable(" ".join(part for part in (view["typedKeys"], view["spellingSuggestion"]) if part))
+        aux = printable(view["typedKeys"] or "")
         if aux:
             extra.append("\x1b[2m" + aux + "\x1b[0m")
             plain += " " + aux

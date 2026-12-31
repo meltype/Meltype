@@ -69,7 +69,6 @@ fn view(selected: usize) -> CandidateView {
         notes: Vec::new(),
         colors: Vec::new(),
         selected: Some(selected),
-        suggestion: Wide::default(),
         meaning: Wide::default(),
         // 9 行が画面に収まらない大きさの文字
         font_scale: 8.0,

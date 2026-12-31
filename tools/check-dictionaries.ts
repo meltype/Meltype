@@ -22,7 +22,6 @@ const wordDictionaries = new Set([
   "emoji-cldr.generated.txt",
 ]);
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
-const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
 // Core (WordList.ParseWords・ProperNouns.AddText) の語の区切り。全角空白は区切りでない (含むトークンは語にならず捨てられる)
 const coreTokens = (line: string): string[] =>
   line.split(/[ \t\r,]+/).filter(Boolean);
@@ -209,11 +208,6 @@ const dictionaries: Record<string, Config> = {
         ? null
         : `出し始める読み「${start}」が、読み「${reading}」の打ちかけでない`,
     ]),
-  },
-  "did-you-mean.txt": {
-    format: tabbed(2, 2, (fields) =>
-      fields.map((f) => (kana.test(f) ? null : `「${f}」がかなでない`)),
-    ),
   },
   "translations.generated.txt": {
     format: tabbed(3, 3, ([, kind]) => [

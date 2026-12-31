@@ -4,7 +4,7 @@
 //! 候補の一覧。Windows 11 の Microsoft IME に寄せた見た目:
 //!   角丸 (DWM)、ライト / ダークは Windows の設定に合わせる、縦 1 列で番号 + 候補、
 //!   選んでいる行は背景を薄く塗って左端にアクセントの縦線、9 個ずつのページ。
-//! 打ったキーと「もしかして」は一覧の上に、選んでいる候補の意味は一覧の右に出す。
+//! 打ったキーは一覧の上に、選んでいる候補の意味は一覧の右に出す。
 //! Meltype キーボードの変換ボックス (src/Meltype.Windows の CompositionWindow) は別の実装なので、見た目を変えたら両方を直す。
 //!
 //! 候補の一覧は、TSF の UI Element (ITfCandidateListUIElement) として ITfUIElementMgr にも知らせる。
@@ -96,8 +96,6 @@ pub struct CandidateView {
     /// 候補ごとの色見本 (Core が決めた #rrggbbaa)
     pub colors: Vec<Option<[u8; 4]>>,
     pub selected: Option<usize>,
-    /// もしかして
-    pub suggestion: Wide,
     /// 選んでいる候補の意味
     pub meaning: Wide,
     pub font_scale: f32,
@@ -113,7 +111,7 @@ pub struct CandidateView {
 
 impl CandidateView {
     pub fn is_empty(&self) -> bool {
-        self.candidates.is_empty() && self.suggestion.is_empty() && self.typed.is_empty() && self.hint.is_empty()
+        self.candidates.is_empty() && self.typed.is_empty() && self.hint.is_empty()
     }
 }
 
@@ -132,8 +130,6 @@ struct Palette {
     selected_fill: D2D1_COLOR_F,
     hover_fill: D2D1_COLOR_F,
     accent: D2D1_COLOR_F,
-    separator: D2D1_COLOR_F,
-    suggestion_fill: D2D1_COLOR_F,
     border: COLORREF,
 }
 

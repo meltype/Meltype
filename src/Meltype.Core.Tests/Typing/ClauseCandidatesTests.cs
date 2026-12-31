@@ -155,16 +155,6 @@ public static class ClauseCandidatesTests
         Assert.Equal(first, next.Showing, "最初の候補は前と同じ (時刻を覚えていない)");
     }
     [Fact]
-    public static void Misspelling_KudashiaOffersKudasai()
-    {
-        var keyboard = new Keyboard();
-        keyboard.Type("kudashia");
-        Assert.True(keyboard.Host.View?.Suggestion?.Contains("クダサイ", StringComparison.Ordinal) == true, "Tab で直す提案を出す");
-        keyboard.Press(VirtualKeys.Tab);
-        keyboard.Type("\n");
-        Assert.Equal("ください", keyboard.Host.Document);
-    }
-    [Fact]
     public static void Now_ShowsCurrentTime()
     {
         // #208: いま・なう を変換すると、今の時刻 (17:22 / 17時22分 / 午後5時22分) も候補に出る

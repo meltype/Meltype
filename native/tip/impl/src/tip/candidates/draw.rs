@@ -57,8 +57,6 @@ impl Palette {
                 selected_fill: rgba(255, 255, 255, 0.08),
                 hover_fill: rgba(255, 255, 255, 0.05),
                 accent: rgba(r, g, b, 1.0),
-                separator: rgba(255, 255, 255, 0.08),
-                suggestion_fill: rgba(r, g, b, 0.12),
                 border: COLORREF(0x46_46_46),
             }
         } else {
@@ -69,8 +67,6 @@ impl Palette {
                 selected_fill: rgba(0, 0, 0, 0.06),
                 hover_fill: rgba(0, 0, 0, 0.035),
                 accent: rgba(r, g, b, 1.0),
-                separator: rgba(0, 0, 0, 0.08),
-                suggestion_fill: rgba(r, g, b, 0.08),
                 border: COLORREF(0xDE_DE_DE),
             }
         }

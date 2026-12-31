@@ -237,10 +237,10 @@ struct EventTests {
    }
    return cell
   }
-  check("Spelling suggestion returns to the same panel after Escape") { controller, client in
+  check("Typed keys return to the same panel after Escape") { controller, client in
    let visible = NSScreen.main!.visibleFrame
    client.lineRect = NSRect(x: visible.midX, y: visible.minY + 9, width: 1, height: 20)
-   let guide = "buresureddo　もしかして: ブレスレット　<Tab>で修正"
+   let guide = "buresureddo"
    type(controller, client, "buresureddo")
    let (panel, _, scroll) = compositionPanel(showing: guide)
    precondition(scroll.isHidden && panel.frame.minY > client.lineRect.maxY)

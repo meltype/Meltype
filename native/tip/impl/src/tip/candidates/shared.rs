@@ -115,7 +115,6 @@ impl Shared {
                     && l.place == place
                     && l.scale == scale
                     && l.view.candidates == view.candidates
-                    && l.view.suggestion == view.suggestion
                     && l.view.numbered == view.numbered
                     && l.view.typed == view.typed
                     && l.view.hint == view.hint
@@ -144,7 +143,7 @@ impl Shared {
                     layout.visible_rows = layout.measure_rows();
                     let width = (layout.width * layout.scale + 0.5) as i32;
                     let height = (layout.height() * layout.scale + 0.5) as i32;
-                    // 候補の文字の左端を、選んでいる文節の左端にそろえる。「もしかして」・打ったキーだけのときは、その文字の左端をそろえる
+                    // 候補の文字の左端を、選んでいる文節の左端にそろえる。打ったキー・案内だけのときは、その文字の左端をそろえる
                     let inset = if empty_list { PADDING + 12.0 } else { PADDING + TEXT_INSET + NUMBER_WIDTH };
                     let mut x = anchor.left.saturating_sub((inset * layout.scale) as i32);
                     let mut y = anchor.bottom.saturating_add((4.0 * layout.scale) as i32);

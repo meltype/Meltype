@@ -750,9 +750,9 @@ private:
         if (ic->capabilityFlags().test(fcitx::CapabilityFlag::Preedit)) panel.setClientPreedit(preedit);
         else panel.setPreedit(preedit);
         ic->propertyFor(&factory_)->preeditVisible = !text.empty();
-        // 打ったキー・もしかして (書き間違い。Tab で直せる)・案内を 1 行で出す
+        // 打ったキー・案内を 1 行で出す
         std::string aux;
-        for (const auto &part : {view.str("typedKeys"), view.str("spellingSuggestion"), view.str("hint")})
+        for (const auto &part : {view.str("typedKeys"), view.str("hint")})
             if (!part.empty()) aux += (aux.empty() ? "" : "　") + part;
         const auto *listed = view.get("candidates");
         const bool hasList = listed && listed->kind == Json::Kind::Object;

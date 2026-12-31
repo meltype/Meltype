@@ -61,7 +61,7 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
         }
         if !fake.pending_text.is_empty() {
             view = json!({"text": fake.pending_text, "converting": false, "clauses": [], "selectedClause": -1, "caretBack": 0, "hint": "",
-                "spellingSuggestion": null, "typedKeys": null, "candidates": null});
+                "typedKeys": null, "candidates": null});
         }
     }
     let toggle = kind == "ModeToggleRequested" || (kind == "KeyPressed" && vk == 0xF3);

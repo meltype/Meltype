@@ -34,10 +34,9 @@ class CursorAnchorResolverTest {
             converting = true,
             candidates = ImeCandidates(items = listOf("今日は", "きょうは"), selected = 0),
             typedKeys = "kyouha",
-            spellingSuggestion = "perhaps",
             hint = "Enter で確定",
         )
-        assertEquals("kyouha　perhaps　Enter で確定", combined.guideText())
+        assertEquals("kyouha　Enter で確定", combined.guideText())
         assertTrue(combined.hasPopupContent())
 
         val empty = ImeView(text = "hello", converting = false, candidates = null)

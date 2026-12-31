@@ -18,7 +18,7 @@ internal enum ProtectedKind
 }
 
 /// <summary>
-/// 打った原文 (raw) のうち、自動変換・幅変換・かな化・誤字補正から保護する区間。
+/// 打った原文 (raw) のうち、自動変換・幅変換・かな化から保護する区間。
 /// 位置は raw の UTF-16 インデックス。サロゲートペアの途中には置かない。
 /// </summary>
 internal readonly record struct ProtectedSpan(int Start, int Length, ProtectedKind Kind)

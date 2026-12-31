@@ -15,10 +15,10 @@ namespace Meltype.Composition;
 /// </para>
 /// <para>
 /// ContextHint は入力内容や変換エンジンに応じた案内 (手動の英字提案・予測候補の選択など)。固定の操作一覧は含めない。
-/// 書き間違いの修正は Suggestion に入れる。案内が無ければ null。
+/// 案内が無ければ null。
 /// </para>
 /// Notes は Candidates と同じ順序・件数の注記。注記がない候補は None、リスト全体を省略するときは null。
-/// 入力欄に入りうる文字の欄 (Text・Candidates・Clauses・Suggestion・Predictions・Committed) は、CompositionOutput.Show が設定の句読点にする。
+/// 入力欄に入りうる文字の欄 (Text・Candidates・Clauses・Predictions・Committed) は、CompositionOutput.Show が設定の句読点にする。
 /// そういう欄を足したら Show にも足す。
 /// </summary>
 public sealed record CompositionView(
@@ -31,7 +31,6 @@ public sealed record CompositionView(
     int SelectedClause = -1,
     IReadOnlyList<CandidateNote>? Notes = null,
     string? Meaning = null,
-    string? Suggestion = null,
     IReadOnlyList<string>? Predictions = null,
     int SelectedPrediction = -1,
     string? Typed = null,

@@ -501,20 +501,6 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
             Score("絵文字", list.Contains(expected), $"{reading} → {string.Join(" ", list.Take(6))} (期待: {expected} を含む)");
         }
 
-        // もしかして (書き間違い)
-        var misspellings = MisspellingDictionary.Load(null);
-        foreach (var (reading, expected) in new (string, string?)[]
-        {
-            ("ぶれすれっど", "ブレスレット"), ("しゅみれーしょん", "シミュレーション"), ("ばとみんとん", "バドミントン"), ("ふぃぎあすけーと", "フィギュア"),
-            ("こみにゅけーしょん", "コミュニケーション"),
-            ("でばっく", "デバッグ"), ("でぃすくとっぷ", "デスクトップ"), ("すたんだーと", "スタンダード"), ("えくすぷれっそ", "エスプレッソ"), ("はいぶりっと", "ハイブリッド"),
-            ("ぶれすれっと", null), ("でばっぐ", null), ("ぷろぐらみんぐ", null), ("きょうはいいてんき", null), ("ばっくをもつ", null), ("しみゅれーしょん", null), ("こーひーをのむ", null), ("ぱすわーどって", null), ("じゃんぷ", null),
-        })
-        {
-            var actual = misspellings.Find(reading)?.Right;
-            Score("もしかして", actual == expected, $"{reading} → {actual ?? "(なし)"} (期待: {expected ?? "(なし)"})");
-        }
-
         return new Result(categories, failures, cases);
     }
 

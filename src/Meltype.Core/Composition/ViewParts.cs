@@ -23,9 +23,6 @@ internal static class ViewParts
     internal static string PrependContextHint(string? contextHint, string baseHint, string separator = " · ") =>
         contextHint is null ? baseHint : $"{contextHint}{separator}{baseHint}";
 
-    /// <summary>書き間違いの修正の案内 (もしかして)。</summary>
-    internal static ComposedText? Suggestion(string? suggestion) => suggestion is null ? null : ComposedText.Of(SpanKind.Japanese, suggestion);
-
     /// <summary>変換ボックスに出す、打ったもの (設定「打ったキーを表示」)。漢字変換前は、変換中なら文節の読み、変換していなければ確定される形 (<see cref="LiveConversion.CurrentComposed"/>) を漢字にせずに出す。</summary>
     internal static string? TypedKeys(CompositionInput input, Conversion? conversion, CompositionEnv env) => env.Settings.TypedKeys switch
     {

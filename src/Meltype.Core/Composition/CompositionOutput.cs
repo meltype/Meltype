@@ -59,7 +59,7 @@ internal static class CompositionOutput
         string Text(ComposedText text) => NotationRules.Write(text, env.Settings.Punctuation);
         env.Output.View = new ShownView(new CompositionView(Text(view.Text), [.. view.Candidates.Select(Text)], view.SelectedIndex, view.Converting, view.Hint,
             view.Clauses?.Select(Text).ToList(), view.SelectedClause, view.Notes, view.Meaning,
-            view.Suggestion is { } suggestion ? Text(suggestion) : null, view.Predictions?.Select(Text).ToList(), view.SelectedPrediction, view.Typed,
+            view.Predictions?.Select(Text).ToList(), view.SelectedPrediction, view.Typed,
             view.Committed is { } committed ? Text(committed) : null, view.ContextHint, CaretBack: view.CaretBack, Colors: view.Colors));
     }
 
@@ -77,7 +77,6 @@ internal sealed record ComposedView(
     int SelectedClause = -1,
     IReadOnlyList<CandidateNote>? Notes = null,
     string? Meaning = null,
-    ComposedText? Suggestion = null,
     IReadOnlyList<ComposedText>? Predictions = null,
     int SelectedPrediction = -1,
     string? Typed = null,

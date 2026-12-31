@@ -87,7 +87,7 @@ class TraitsTests(unittest.TestCase):
 class OverlayTests(unittest.TestCase):
     def test_width_counts_wide_characters(self):
         view = {"text": "かな", "clauses": [], "converting": False, "candidates": None,
-                "typedKeys": "", "spellingSuggestion": None, "hint": None}
+                "typedKeys": "", "hint": None}
         self.assertEqual(tty_front.overlay(view)[1], 4)
 
     def test_candidates(self):

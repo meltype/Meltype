@@ -74,7 +74,6 @@ public sealed class MeltypeRuntime : IDisposable
             Candidates = CandidateDictionary.Load(_userDirectory),
             ContextRules = ContextRules.Load(_userDirectory),
             History = Learning.History,
-            Misspellings = MisspellingDictionary.Load(_userDirectory),
             Languages = Learning.LanguageMemory,
             Translations = TranslationDictionary.Load(),
             Meanings = MeaningDictionary.Load(),
@@ -86,7 +85,8 @@ public sealed class MeltypeRuntime : IDisposable
         Connect(Detector, _shared);
         // dictionaries/ に置いた macOS の「ユーザ辞書」の .plist も読む (#40)
         UserDictionary = new UserDictionary(Path.Combine(dataDirectory, "userdict.txt"), importDirectory: _userDirectory);
-        SnippetMigration.Run(Path.Combine(dataDirectory, "snippets.json"), UserDictionary);
+        UserDictionaryMigration.MoveSnippets(Path.Combine(dataDirectory, "snippets.json"), UserDictionary);
+        UserDictionaryMigration.MoveMisspellings(Path.Combine(_userDirectory, "misspellings.txt"), UserDictionary);
         ConnectUserDictionary();
         if (nowPlaying) _nowPlaying = NowPlayingSource.Create(() => Settings.Current.NowPlayingCandidates);
         _settingsCheck = _time.CreateTimer(_ =>

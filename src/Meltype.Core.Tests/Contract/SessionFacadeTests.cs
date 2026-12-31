@@ -313,7 +313,6 @@ public static class SessionFacadeTests
         Assert.True(typing.View?.Predictions?.Contains("decision") == true, string.Join(",", typing.View?.Predictions ?? []));
         Assert.Equal("Tab 予測の候補を選ぶ", typing.View!.ContextHint, "予測の選択案内は固定の操作一覧と分けて返す");
         Assert.Equal("Tab 予測の候補を選ぶ" + Guide("　Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に"), typing.View.Hint, "従来の予測の案内は変えない");
-        Assert.True(typing.View.Suggestion is null, "予測の案内は書き間違いの修正ではない");
         Assert.True(typing.ToJson(null, null).Contains("\"candidates\":{\"items\":[\"") && typing.ToJson(null, null).Contains("\"selected\":-1,"), typing.ToJson(null, null));
         var tab = session.HandleKey(VirtualKeys.Tab, null, false, false, false, false, "I made ");
         Assert.True(tab.Consumed, "Tab は予測の候補を選ぶのに使う");
@@ -465,7 +464,7 @@ public static class SessionFacadeTests
     public static void Json_IsEscaped()
     {
         var result = new SessionResult(true, [new TextEdit("a\"b\\c\n")], new CompositionView("x", [], -1, true, "h", ["x"], 0));
-        const string expected = """{"consumed":true,"commits":[{"text":"a\"b\\c\n","moveCaretBack":0,"insertByPaste":false}],"view":{"text":"x","converting":true,"clauses":["x"],"selectedClause":0,"caretBack":0,"hint":"h","spellingSuggestion":null,"typedKeys":null,"candidates":null}}""";
+        const string expected = """{"consumed":true,"commits":[{"text":"a\"b\\c\n","moveCaretBack":0,"insertByPaste":false}],"view":{"text":"x","converting":true,"clauses":["x"],"selectedClause":0,"caretBack":0,"hint":"h","typedKeys":null,"candidates":null}}""";
         Assert.Equal(expected, result.ToJson(null, null));
     }
 
@@ -494,12 +493,10 @@ public static class SessionFacadeTests
     public static void Json_Hint_IsEscaped()
     {
         const string hint = "Tab → \"google\"\\候補\n\r\t\u0001";
-        const string suggestion = "もしかして: ブレスレット　<Tab>で修正";
-        var view = new CompositionView("x", [], -1, false, hint, Suggestion: suggestion);
+        var view = new CompositionView("x", [], -1, false, hint);
         using var json = JsonDocument.Parse(new SessionResult(true, [], view).ToJson(null, null));
         var result = json.RootElement.GetProperty("view");
         Assert.Equal(hint, result.GetProperty("hint").GetString(), "引用符・バックスラッシュ・制御文字をエスケープする");
-        Assert.Equal(suggestion, result.GetProperty("spellingSuggestion").GetString(), "書き間違いの修正は独立して残す");
     }
 
     [Fact]
@@ -1540,15 +1537,6 @@ public static class SessionFacadeTests
                 Assert.Equal(expected, document, $"{string.Concat(steps).Replace("\n", "⏎").Replace("\b", "⌫")} (前の文字を{(readable ? "読める" : "読めない")})");
             }
         }
-    }
-
-    [Fact]
-    public static void Misspelling_IsExposedAndCorrected()
-    {
-        var session = new TestSession(() => new Settings(), services: new CompositionServices { Misspellings = MisspellingDictionary.Load(null) });
-        Assert.True(Type(session, "buresureddo")[^1].View?.Suggestion?.Contains("ブレスレット") == true, "Mac に修正候補を返す");
-        var result = session.HandleKey(VirtualKeys.Tab, null, false, false, false, false);
-        Assert.Equal("ぶれすれっと", result.View?.Text);
     }
 
     [Fact]
