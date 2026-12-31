@@ -52,9 +52,9 @@ internal static class ConvertingKeys
                 CompositionCommit.ThroughSelectedClause(state, scene, env);
                 return true;
             },
-            ClauseForm = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, form.Mode),
+            ClauseForm = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, env, form.Mode),
             ClauseHalfWidth = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) &&
-                FunctionKey(state, scene, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
+                FunctionKey(state, scene, env, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
             BackToTyping = _ =>
             {
                 CompositionLifecycle.StopConverting(state, input);
@@ -73,9 +73,9 @@ internal static class ConvertingKeys
     }
 
     /// <summary>設定「変換中の F6〜F10 は選んだ文節だけに効かせる」。書き換えた文節 (敬語) は、候補で元の文字に戻すか書き換えたまま確定するだけで、形を変えない。</summary>
-    private static bool FunctionKey(CompositionState state, CompositionScene.Converting scene, DisplayMode mode)
+    private static bool FunctionKey(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, DisplayMode mode)
     {
-        if (scene.Conversion.SelectedClause.Clause is not Clause.Rewritten && ApplyFunctionKeyToClause(scene.Conversion, mode) is { } applied) CompositionLifecycle.Update(state, scene, applied);
+        if (scene.Conversion.SelectedClause.Clause is not Clause.Rewritten && ApplyFunctionKeyToClause(scene.Conversion, env, mode) is { } applied) CompositionLifecycle.Update(state, scene, applied);
         return true;
     }
 
@@ -163,6 +163,16 @@ internal static class ConvertingKeys
     /// <summary>
     /// 設定「変換中の F6〜F10 は選んだ文節だけに効かせる」: 選んでいる文節だけを、ひらがな / カタカナ / 半角カタカナ / 全角英数 / 半角英数にする。
     /// 打った英字や読みが分からない文節 (<see cref="ClauseCandidates.Form"/> が null) では、文全体に効かせずに何もしない (null)。issue #678
+    /// 英字は、押すたびに大文字・小文字を切り替える (入力全体の F9 / F10 と同じ順: <see cref="FormKeys"/>。#3646)。
     /// </summary>
-    private static Conversion? ApplyFunctionKeyToClause(Conversion conversion, DisplayMode mode) => ClauseCandidates.Form(conversion.SelectedClause.Clause, mode) is { } text ? ChooseForm(conversion, text) : null;
+    private static Conversion? ApplyFunctionKeyToClause(Conversion conversion, CompositionEnv env, DisplayMode mode)
+    {
+        var clause = conversion.SelectedClause;
+        if (ClauseCandidates.Form(clause.Clause, mode) is not { } text) return null;
+        if (mode.IsKana()) return ChooseForm(conversion, text);
+        List<string> cases = [.. new[] { LetterCase.AsTyped, LetterCase.Upper, LetterCase.Capitalized }.Select(c => TextComposer.ApplyCase(text, c)).Distinct()];
+        // 今の形が英字の段のどれでもなければ (漢字・かな)、IndexOf が -1 で打ったままから始まる
+        var next = env.Settings.AlphanumericKeyStartsAsTyped && !clause.Edit.Changed ? 0 : (cases.IndexOf(clause.Text) + 1) % cases.Count;
+        return ChooseForm(conversion, cases[next]);
+    }
 }

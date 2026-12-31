@@ -438,6 +438,35 @@ public static class FormKeysTests
         Assert.Equal("たんいを取る", string.Concat(k.Host.View!.Clauses!), "F6 でひらがな");
     }
 
+    // #3646
+    [Fact]
+    public static void AlphanumericKeysCycleTheCaseOfTheSelectedClause()
+    {
+        foreach (var (vk, expected) in new[] { (VirtualKeys.F10, new[] { "tanniwo", "TANNIWO", "Tanniwo", "tanniwo" }), (VirtualKeys.F9, ["ｔａｎｎｉｗｏ", "ＴＡＮＮＩＷＯ", "Ｔａｎｎｉｗｏ", "ｔａｎｎｉｗｏ"]) })
+        {
+            var k = new Keyboard { FunctionKeysAffectSelectedClause = true };
+            k.Type("tanniwotoru ");
+            k.Press(VirtualKeys.Left);
+            foreach (var form in expected)
+            {
+                k.Press(vk);
+                Assert.Equal($"{form}|取る", string.Join("|", k.Host.View!.Clauses!));
+            }
+        }
+        // 英字で見えている文節は、入力全体の F10 と同じく、1 回目で見た目が変わる。設定「F9 / F10 の 1 回目は打ったまま」なら打ったまま
+        foreach (var (startsAsTyped, first, second) in new[] { (false, "HELLO", "Hello"), (true, "hello", "HELLO") })
+        {
+            var k = new Keyboard { FunctionKeysAffectSelectedClause = true, AlphanumericKeyStartsAsTyped = startsAsTyped };
+            k.Type("nihongowohelloto ");
+            k.Press(VirtualKeys.Right);
+            Assert.Equal("にほんごを|hello|と", string.Join("|", k.Host.View!.Clauses!));
+            k.Press(VirtualKeys.F10);
+            Assert.Equal(first, k.Host.View!.Clauses![1]);
+            k.Press(VirtualKeys.F10);
+            Assert.Equal(second, k.Host.View!.Clauses![1]);
+        }
+    }
+
     // #678
     [Fact]
     public static void FunctionKeysStillAffectOnlyTheSelectedClauseAfterExtending()
