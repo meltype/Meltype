@@ -60,6 +60,9 @@ internal sealed class TestSession : IImeEnvironment
     /// <summary>ターミナルの入力欄か。</summary>
     public bool CodeTerminal { get; set; }
 
+    /// <summary>ウィンドウのタイトル。</summary>
+    public string? Title { get; set; }
+
     /// <summary>入力を覚えないように求める入力欄か。</summary>
     public bool Private { get; set; }
 
@@ -81,7 +84,7 @@ internal sealed class TestSession : IImeEnvironment
         var output = _host.Handle(e with
         {
             Instance = "test",
-            Field = new ImeField { Before = before, After = after, Composing = IsComposing, App = AppName ?? (CodeInput ? "Code.exe" : null), Traits = traits },
+            Field = new ImeField { Before = before, After = after, Composing = IsComposing, App = AppName ?? (CodeInput ? "Code.exe" : null), Title = Title, Traits = traits },
         });
         State = output.State;
         _last = output.Result;

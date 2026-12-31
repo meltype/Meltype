@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Collections.Frozen;
 using System.Text.RegularExpressions;
+using Meltype.Libraries.CodeText;
 
 namespace Meltype.Ime;
 
@@ -91,12 +92,23 @@ internal static partial class LineContext
     /// <summary>ウィンドウのタイトルが文章のファイル (README.md など) を開いているか。コードエディターでも文章なら「一般」として扱う。</summary>
     public static bool IsDocumentTitle(string title)
     {
+        var (file, first) = FileOf(title);
+        return DocumentExtension.IsMatch(file) || DocumentName.IsMatch(first);
+    }
+
+    /// <summary>ウィンドウのタイトルが、本文に日本語を書くマークアップのファイル (page.html・App.tsx) を開いているなら、その種類。ほかは null。</summary>
+    public static Markup? MarkupOf(string title) =>
+        MarkupExtension.Match(FileOf(title).File) is { Success: true } match ? match.Groups[1].Value.Equals("html", StringComparison.OrdinalIgnoreCase) ? Markup.Html : Markup.Jsx : null;
+
+    /// <summary>タイトルのうち、拡張子のあるファイル名の部分 (無ければ空文字列) と、ファイル名があるはずの最初の部分。</summary>
+    private static (string File, string First) FileOf(string title)
+    {
         var parts = title.Split([" - ", " — ", " – "], StringSplitOptions.None);
         // Zed (—) と JetBrains の IDE (–) は「プロジェクト — ファイル」の順。「 - 」で区切るほかのエディターはファイルが先
         if (parts.Length > 1 && title[parts[0].Length + 1] != '-') parts = parts[1..];
         // ファイル名に区切りと同じ「 - 」があると (2026 - notes.md)、最初の部分には拡張子が無い
         var file = parts.FirstOrDefault(part => FileExtension.IsMatch(part)) ?? "";
-        return DocumentExtension.IsMatch(EditorNote.Replace(file, "")) || DocumentName.IsMatch(EditorNote.Replace(parts[0], ""));
+        return (EditorNote.Replace(file, ""), EditorNote.Replace(parts[0], ""));
     }
 
     // エディターがファイル名の後ろに足すフォルダーなどの情報 (main.ts (~/example.org)、README.md [docs])
@@ -109,6 +121,9 @@ internal static partial class LineContext
     // 後ろに . / \ が続くものは、ファイル名の途中 (a.md.ts) かフォルダー (example.org/main.ts)
     [GeneratedRegex(@"[^\s/\\]\.(?:md|markdown|mdx|mdc|mkd|mkdn|mdown|markdn|mdwn|mdtxt|mdtext|qmd|rmd|mdoc|markdoc|livemd|txt|text|rst|adoc|asciidoc|org|tex|ltx|typ|textile|wiki|mediawiki|srt|vtt)(?![\w./\\])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DocumentExtension { get; }
+
+    [GeneratedRegex(@"[^\s/\\]\.(html|jsx|tsx)(?![\w./\\])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex MarkupExtension { get; }
 
     // 拡張子の無いファイルは Makefile・Dockerfile などコードが多いので、文章と分かる名前だけ。前の ● * は未保存の印
     [GeneratedRegex(@"^(?:● |\*)?(?:.*[/\\])?(?:README|LICENSE|CHANGELOG|CONTRIBUTING|COPYING|NOTICE|AUTHORS|COMMIT_EDITMSG|MERGE_MSG|TAG_EDITMSG)$")]

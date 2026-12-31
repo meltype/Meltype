@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Ime;
+using Meltype.Libraries.CodeText;
 
 namespace Meltype.Tests;
 
@@ -56,4 +57,14 @@ public static class DocumentTitleTests
     [InlineData("Windows PowerShell")]
     [InlineData("")]
     public static void NotDocumentFile(string title) => Assert.False(LineContext.IsDocumentTitle(title));
+
+    [Theory]
+    [InlineData("page.html - site - Visual Studio Code", Markup.Html)]
+    [InlineData("● App.tsx - site - Visual Studio Code", Markup.Jsx)]
+    [InlineData("site – App.jsx [src]", Markup.Jsx)]
+    [InlineData("App.tsx.snap - site - Visual Studio Code", null)]
+    [InlineData("main.ts - page.html - Visual Studio Code", null)]
+    [InlineData("page.vue - site - Visual Studio Code", null)]
+    [InlineData("", null)]
+    public static void MarkupFile(string title, object? expected) => Assert.Equal((Markup?)expected, LineContext.MarkupOf(title));
 }

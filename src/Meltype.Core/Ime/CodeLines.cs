@@ -80,7 +80,7 @@ internal static class CodeLines
 
     internal static bool StartsInCode(ImeField field, Settings settings) =>
         CodeFocusOf(field, settings) is { } focus && focus != CodeFocus.None &&
-        Classify(field.Before, settings, focus == CodeFocus.Terminal) == LineKind.Code;
+        Classify(field.Before, field.Title, settings, focus == CodeFocus.Terminal) == LineKind.Code;
 
     /// <summary>
     /// コードの入力欄で、コードの行を日本語にする (japanese) / 英数に戻す。半角/全角 を押したとき。
@@ -140,8 +140,10 @@ internal static class CodeLines
         CodeInput(state) && !CompositionController.IsComposing(state.Composition) ? CodeLineKind(state, before, settings) : null;
 
     /// <summary>キャレットの位置の種類。キャレットの前が分からない入力欄 (周辺文字列を返さないターミナル) はコードの行とする (日本語にするには SetCodeLine)。</summary>
-    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => Classify(before, settings, CodeTerminal(state));
+    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => Classify(before, state.Field?.Title, settings, CodeTerminal(state));
 
-    private static LineKind Classify(string? before, Settings settings, bool terminal) =>
-        before is null ? LineKind.Code : CodeText.Classify(before, settings, terminal);
+    private static LineKind Classify(string? before, string? title, Settings settings, bool terminal) =>
+        before is null ? LineKind.Code
+        : !terminal && title is not null && LineContext.MarkupOf(title) is { } markup && MarkupText.IsText(before, markup) ? LineKind.Text
+        : CodeText.Classify(before, settings, terminal);
 }

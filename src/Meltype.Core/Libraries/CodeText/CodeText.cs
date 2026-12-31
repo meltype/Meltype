@@ -18,6 +18,8 @@ public enum LineKind
     String,
     /// <summary>ターミナルで動く AI・チャットの入力 (Claude Code・Codex などの「&gt; 」の後)。日本語を書くことが多い。</summary>
     Prompt,
+    /// <summary>HTML・JSX のタグの後ろの本文 (<see cref="MarkupText"/>。Ime の CodeLines がファイルの拡張子を見て決める)。</summary>
+    Text,
 }
 
 /// <summary>
