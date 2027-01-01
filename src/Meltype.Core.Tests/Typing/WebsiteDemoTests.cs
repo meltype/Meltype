@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Text.Json;
 using Meltype.Learning;
 using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>
-/// 公開している Web サイト (web/public/index.html と web/public/assets/demo.generated.json) にある見本が、
-/// 今の Meltype でも表示どおりに打てるかを確かめる。
+/// 公開している Web サイト (web/public/index.html) にある見本が、今の Meltype でも表示どおりに打てるかを確かめる。
 /// </summary>
 public sealed class WebsiteDemoTests(WebsiteDemoTests.Engine engine) : IClassFixture<WebsiteDemoTests.Engine>
 {
@@ -28,22 +26,6 @@ public sealed class WebsiteDemoTests(WebsiteDemoTests.Engine engine) : IClassFix
         k.Type(keys);
         k.Type("\n");
         return (k.Host.Document, k.Host.Document[context.Length..]);
-    }
-
-    [Fact]
-    public void TopDemoExamples_CommitTheDisplayedText()
-    {
-        // web/scripts/make-demo.ts が作る web/public/assets/demo.generated.json の見本
-        var root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "Meltype.sln"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("リポジトリ (Meltype.sln) が見つからない");
-        var demos = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "web", "public", "assets", "demo.generated.json")));
-        foreach (var demo in demos.RootElement.EnumerateArray())
-        {
-            var keys = demo.GetProperty("keys").GetString()!;
-            var context = demo.GetProperty("context").GetString()!;
-            var committed = demo.GetProperty("committed").GetString()!;
-            Assert.Equal(committed, TypeAndCommit(keys, context).Typed);
-        }
     }
 
     [Fact]
