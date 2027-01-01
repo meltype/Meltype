@@ -10,6 +10,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - '.github/workflows/web.yml'
+      - '.github/workflows/web-demo.yml'
   push:
     branches: [main]
     paths: *paths

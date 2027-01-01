@@ -88,6 +88,18 @@ jobs:
             dist/meltype-*.flatpak
           fail_on_unmatched_files: true
 
+  web-demo:
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    needs: publish
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/web-demo.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      BOT_APP_PRIVATE_KEY: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+
   winget:
     if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     needs: publish
