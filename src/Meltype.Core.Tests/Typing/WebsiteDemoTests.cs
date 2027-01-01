@@ -140,6 +140,12 @@ public sealed class WebsiteDemoTests(WebsiteDemoTests.Engine engine) : IClassFix
     [Fact]
     public void CodeExamples_MatchTheDisplayedText()
     {
+        // コードの中の文字列 (print("nihongo") → print("日本語"))
+        var print = engine.Henkan.Keyboard();
+        print.Code = true;
+        print.Type("print(\"nihongo\")");
+        Assert.Equal("print(\"日本語\")", print.Host.Document);
+
         // ターミナルの AI の入力行 (「> 」の後ろ)。/review はアプリに渡し、後ろの kyouha は日本語に変換する
         var k = engine.Henkan.Keyboard();
         k.Code = true;

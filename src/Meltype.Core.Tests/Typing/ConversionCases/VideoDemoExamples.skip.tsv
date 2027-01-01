@@ -1,0 +1,7 @@
+# 動画の見本のうち、今の実装では期待どおりにならない例 (後で直す)
+heyanikumo	部屋に蜘蛛
+spotifywokiku	Spotifyを聴く
+
+# 動画には出てこない、Meltype のターゲットとなる日本語 (モダナイズしたケース) のうち、今の実装で期待どおりにならない例
+vrchatdefunyafunyasiteru	VRChatでふにゃふにゃしてる
+spotifywokiku	Spotifyを聴く
