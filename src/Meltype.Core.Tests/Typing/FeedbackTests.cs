@@ -17,22 +17,21 @@ public static class FeedbackTests
     }
 
     [Fact]
-    public static void EnglishMentionsCanBeTurnedOff()
+    public static void EnglishMentions_AreOffByDefaultAndCanBeTurnedOn()
     {
-        // #2463: 設定「@ の後ろを英語にする」を OFF にすると、@ の後ろのローマ字も日本語に判定する (日本語の名前でメンションする LINE WORKS・Discord)
+        // #2463・#3700: 既定 (設定「@ の後ろを英語にする」が OFF) では、@ の後ろのローマ字も日本語に判定する (日本語の名前でメンションする LINE WORKS・Discord)
         foreach (var (typed, expected) in new[] { ("@tanakasan", "@たなかさん"), ("@kuraido", "@くらいど"), ("(@tanakasan)", "(@たなかさん)"), ("kyouha(@tanakasan", "きょうは(@たなかさん") })
         {
             var k = new TypingHarness.Keyboard();
-            k.Settings.EnglishMentions = false;
             k.Type(typed + "\n");
             Assert.Equal(expected, k.Host.Document.TrimEnd('\n'), typed);
         }
-        // 既定 (ON) は今までどおり英字のまま。メールアドレスは OFF でも英字
-        var off = new TypingHarness.Keyboard { SigilWords = false };
-        off.Type("@kuraido\n");
-        Assert.Equal("@kuraido", off.Host.Document.TrimEnd('\n'));
+        // ON なら英字のまま。メールアドレスは OFF でも英字
+        var on = new TypingHarness.Keyboard { SigilWords = false };
+        on.Settings.EnglishMentions = true;
+        on.Type("@kuraido\n");
+        Assert.Equal("@kuraido", on.Host.Document.TrimEnd('\n'));
         var mail = new TypingHarness.Keyboard();
-        mail.Settings.EnglishMentions = false;
         mail.Type("taro@example.com\n");
         Assert.Equal("taro@example.com", mail.Host.Document.TrimEnd('\n'));
     }
@@ -152,7 +151,7 @@ public static class FeedbackTests
     [Fact]
     public static void Hint_SpaceMatchesWhatSpaceDoes()
     {
-        foreach (var typed in new[] { "MP3", "Web2.0", "kyouhagoogle", "kyouhaMP3", "kyouha", "kyouha3", "sample3ko", "MP3." })
+        foreach (var typed in new[] { "MP3", "Web2.0", "kyouhagoogle", "kyouhaMP3", "kyouha", "kyouha3", "sample3ko", "MP3.", "#", "##", "-", "3", "12", "uuid()" })
             foreach (var separateKeyRoles in new[] { false, true })
             {
                 var k = new TypingHarness.Keyboard { SeparateKeyRoles = separateKeyRoles };

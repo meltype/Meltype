@@ -89,9 +89,49 @@ internal sealed class SessionPipeline<TTurn>
     /// <summary>入力欄 1 つ分の、ミドルウェアの状態の配列 (ミドルウェアと同じ並び)。</summary>
     public object[] NewStates() => [.. middlewares.Select(m => m.Initial)];
 
-    public TurnOutput Run(object[] states, TTurn turn, Func<TTurn, TurnOutput> last) => Run(states, 0, turn, last);
+    /// <summary>
+    /// 入力欄 1 つ分の、ミドルウェアを next でつないだ並び。next を作り直すと 1 出来事でミドルウェアの数だけ入れ物を作るので、
+    /// 入力欄を作るときに 1 回だけ作り、出来事ごとに使い回す。
+    /// </summary>
+    public Runner CreateRunner(object[] states, Next<TTurn> last) => new(this, states, last);
 
-    private TurnOutput Run(object[] states, int i, TTurn turn, Func<TTurn, TurnOutput> last)
+    internal sealed class Runner(SessionPipeline<TTurn> pipeline, object[] states, Next<TTurn> last)
+    {
+        // i 番目から後ろを処理する next。最後は last (段の後ろ) を呼ぶ
+        private readonly Next<TTurn>[] chain = Chain(pipeline, states, last);
+
+        // 出来事を処理している途中か
+        private bool running;
+
+        public TurnOutput Run(TTurn turn)
+        {
+            // 処理している途中でもう一度入った。つないだ並びは状態の配列を共有するので、同じ並びを入れ子にせず、
+            // 状態を渡して呼び直す (ミドルウェアが出来事の処理の中で同じ入力欄に出来事を流したとき)
+            if (running) return pipeline.Run(states, turn, last);
+            running = true;
+            try { return chain[0](turn); }
+            finally { running = false; }
+        }
+
+        private static Next<TTurn>[] Chain(SessionPipeline<TTurn> pipeline, object[] states, Next<TTurn> last)
+        {
+            var chain = new Next<TTurn>[pipeline.middlewares.Length + 1];
+            chain[^1] = last;
+            for (var i = chain.Length - 2; i >= 0; i--) chain[i] = Bind(pipeline, states, chain, i);
+            return chain;
+        }
+
+        private static Next<TTurn> Bind(SessionPipeline<TTurn> pipeline, object[] states, Next<TTurn>[] chain, int i) => turn =>
+        {
+            var (state, output) = pipeline.middlewares[i].Handle(states[i], turn, chain[i + 1]);
+            states[i] = state;
+            return output;
+        };
+    }
+
+    private TurnOutput Run(object[] states, TTurn turn, Next<TTurn> last) => Run(states, 0, turn, last);
+
+    private TurnOutput Run(object[] states, int i, TTurn turn, Next<TTurn> last)
     {
         if (i == middlewares.Length) return last(turn);
         var (state, output) = middlewares[i].Handle(states[i], turn, t => Run(states, i + 1, t, last));

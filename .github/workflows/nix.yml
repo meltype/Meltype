@@ -29,7 +29,7 @@ on:
       - 'native/zenzai/zenzai.env'
       - 'src/Meltype.Base/**'
       - 'src/Meltype.Core/**'
-      - 'src/Meltype.Engine/**'
+      - 'src/MeltCore/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Core.DevTools/**'
       - 'src/Meltype.Settings/**'

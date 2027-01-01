@@ -27,7 +27,8 @@ depends=('glibc' 'gcc-libs' 'zlib' 'icu' 'python' 'python-gobject' 'fontconfig'
          'wayland' 'libxkbcommon' 'libglvnd' 'mesa' 'libdrm' 'glib2')
 makedepends=('cmake' 'fcitx5')
 optdepends=('ibus: use Meltype with IBus'
-            'fcitx5: use Meltype with fcitx5')
+            'fcitx5: use Meltype with fcitx5'
+            'vulkan-icd-loader: run Zenzai on the GPU')
 # 本体と Zenzai はビルド済み。strip しない理由は build-rpm.sh と同じ
 options=('!strip' '!debug')
 install=meltype.install

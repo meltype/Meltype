@@ -67,7 +67,9 @@ public static class DiscordPresenceTests
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
         var token = timeout.Token;
-        var name = $"meltype-test-{Guid.NewGuid():N}";
+        // macOS ではパイプは "$TMPDIR/CoreFxPipe_<名前>" の Unix ソケットで、パス全体は 104 文字まで。
+        // TMPDIR だけで 50 文字ほどあるので、名前の乱数は短くする
+        var name = $"meltype-test-{Guid.NewGuid().ToString("N")[..8]}";
         await using var discord = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         await using var meltype = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
         await Task.WhenAll(discord.WaitForConnectionAsync(token), meltype.ConnectAsync(token));

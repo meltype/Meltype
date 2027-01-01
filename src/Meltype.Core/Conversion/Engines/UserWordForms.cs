@@ -4,8 +4,8 @@
 using System.Globalization;
 using Meltype.Detection;
 using Meltype.Dictionary;
-using Meltype.Engine.Conversion;
-using Meltype.Engine.Lexicon;
+using MeltCore.Conversion;
+using MeltCore.Lexicon;
 
 namespace Meltype.Conversion.Engines;
 
