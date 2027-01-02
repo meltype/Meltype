@@ -165,6 +165,17 @@ public static class UtilityConversionTests
 
 
     [Fact]
+    public static void CircledNumbers_KeepTheOriginalNumber()
+    {
+        Assert.Contains("⓪", KanjiNumberConversion.Candidates("0"));
+        Assert.Contains("⑳", KanjiNumberConversion.Candidates("２０"));
+        Assert.Contains("㉑", KanjiNumberConversion.Candidates("21"));
+        Assert.Contains("㊿", KanjiNumberConversion.Candidates("50"));
+        Assert.DoesNotContain("①", KanjiNumberConversion.Candidates("01"));
+        Assert.DoesNotContain("㊿", KanjiNumberConversion.Candidates("51"));
+    }
+
+    [Fact]
     public static void KanjiNumbers_AreOfferedForDigitsOnly()
     {
         // 変換エンジンによっては打った数字を漢数字にしないので、Meltype が出す (issue #344)

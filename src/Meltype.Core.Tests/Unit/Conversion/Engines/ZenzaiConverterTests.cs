@@ -141,6 +141,29 @@ public static class ZenzaiConverterTests
         Assert.True(ZenzaiConverter.IsPlausible("macOSなー", "macOSなー"), "読みの英字はそのまま");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public static void DigitAfterBackspace_StillOffersCircledNumber(bool useZenzai)
+    {
+        using var server = new FakeServer { Answer = _ => "1</s>" };
+        using var zenzai = Zenzai(server);
+        var detector = Detection.CompositionDetector.CreateDefault();
+        var converter = new EngineConverter(detector.Engine, () => useZenzai ? zenzai : null);
+        var k = new TypingHarness.Keyboard(live: true, converter: converter, detector: detector);
+        k.Settings.UseZenzai = useZenzai;
+        k.Type("1 ");
+        var candidates = k.Host.View!.Candidates.ToList();
+        Assert.Contains("①", candidates);
+        k.SelectCandidate(candidates.IndexOf("1"));
+        k.Type("\n");
+        Assert.Equal("1", k.Host.Document);
+        k.Type("\b");
+        Assert.Equal("", k.Host.Document);
+        k.Type("1 ");
+        Assert.Contains("①", k.Host.View!.Candidates);
+    }
+
     [Fact]
     public static void NoContext_UsesNeutralSentenceStart()
     {

@@ -8,13 +8,15 @@ using System.Text;
 namespace Meltype.Conversion.Utility;
 
 /// <summary>
-/// 数字だけの入力に、漢数字 (二〇二六・二千二十六・弐千弐拾六)・括弧で囲んだ数字 ((1)・（1）)・3 桁区切りの数字 (198,000) を出す (issue #344)。
+/// 数字だけの入力に、漢数字 (二〇二六・二千二十六・弐千弐拾六)・丸数字 (①)・括弧で囲んだ数字 ((1)・（1）)・3 桁区切りの数字 (198,000) を出す (issue #344)。
 /// Mozc も同じ候補を出すが、Mac の azooKey は打った数字を漢数字にしないので、どの OS でも出るようにここで出す。
 /// 選んだ候補は学習する (1 → 一 を選んだら次も 一: issue #672)。
 /// </summary>
 internal sealed class KanjiNumberConversion : IUtilityConversion
 {
     private const string Digits = "〇一二三四五六七八九";
+    // Unicode の丸数字は 0・1〜20・21〜35・36〜50 が別々の範囲にある。
+    private const string Circled = "⓪①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳㉑㉒㉓㉔㉕㉖㉗㉘㉙㉚㉛㉜㉝㉞㉟㊱㊲㊳㊴㊵㊶㊷㊸㊹㊺㊻㊼㊽㊾㊿";
     private const string FormalDigits = "零壱弐参四五六七八九";
     private static readonly ImmutableArray<string> SmallUnits = ["", "十", "百", "千"];
     private static readonly ImmutableArray<string> FormalSmallUnits = ["", "拾", "百", "千"];
@@ -41,6 +43,8 @@ internal sealed class KanjiNumberConversion : IUtilityConversion
             result.Add(ToKanji(value, Digits, SmallUnits, omitOne: true));
             result.Add(ToKanji(value, FormalDigits, FormalSmallUnits, omitOne: false));
         }
+        // 辞書の ① の読みは「まる1」など。数字だけでも出す。01 のような番号の 0 は落とさない。
+        if (value < (ulong)Circled.Length && (half.Length == 1 || half[0] != '0')) result.Add(Circled[(int)value].ToString());
         // 箇条書きの番号 ((1)・（1）)。打った数字はそのまま囲む
         result.Add($"({text})");
         result.Add($"（{text}）");
