@@ -14,6 +14,8 @@
 # 日英の区切りで日本語の語として読む語
 ほんと	CLASS NOUN	READING ほんと
 ほんとに	CLASS NOUN	READING ほんとに
+# ほんとに と打ったとき、本当に も候補に出す (issue #3631)
+本当に	CLASS NOUN	READING ほんとに MISSPELLED
 ぴえん	CLASS INTERJECTION	READING ぴえん
 ありゃ	CLASS INTERJECTION	READING ありゃ
 なんぼ	CLASS NOUN	READING なんぼ
