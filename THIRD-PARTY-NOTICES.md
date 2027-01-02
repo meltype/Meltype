@@ -468,6 +468,12 @@ SPDX-License-Identifier: Unicode-3.0
 
 - 出典: EDINET (https://disclosure2dl.edinet-fsa.go.jp/searchdocument/codelist/Edinetcode.zip)、公共データ利用規約 (第1.0版)。EDINET のコードリストをもとに Meltype が作成
 
+### 二十四節気と土用の日付 (dictionaries/special/solar-terms.generated.txt)
+
+二十四節気や節分・彼岸などまでの日数を出すのに使います。[国立天文台 暦計算室](https://eco.mtk.nao.ac.jp/koyomi/) の「二十四節気・雑節 長期版」(https://eco.mtk.nao.ac.jp/cgi-bin/koyomi/cande/phenomena_sy.cgi) の日付を、`tools/make-solar-terms.ts` で取り出して作りました。[サイト利用規定](https://eco.mtk.nao.ac.jp/koyomi/site/) により、届出なしで自由に使えます。
+
+- 出典: 国立天文台 暦計算室
+
 ### 漢字の構成要素 (dictionaries/special/kanji-parts.generated.txt)
 
 部首の呼び名から漢字を探すのに使います。[KRADFILE](https://www.edrdg.org/krad/kradinf.html) (漢字の構成要素) と [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) (使われる頻度・画数) から `tools/make-kanji-parts.ts` で作りました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。KRADFILE の著作権: Copyright 2001/2007 Michael Raine, James Breen and the Electronic Dictionary Research & Development Group。

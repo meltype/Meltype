@@ -21,6 +21,9 @@ const wordDictionaries = new Set([
   "emoji.txt",
   "emoji-cldr.generated.txt",
 ]);
+// annual-events.txt の日付の決まり (Core の AnnualEventConversion.Rule が読む形)
+const annualRule =
+  /^(?:date \d+ \d+|weekday \d+ (?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day [1-5]|day-of-year \d+|easter|sun \d+|lunar \d+ \d+|doyo-no-ushi|tori-no-ichi)(?: [+-]\d+)?$/;
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
 const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
 // Core (WordList.ParseWords・ProperNouns.AddText) の語の区切り。全角空白は区切りでない (含むトークンは語にならず捨てられる)
@@ -276,6 +279,31 @@ const dictionaries: Record<string, Config> = {
     format: tabbed(2, 2, ([code]) => [
       /^[0-9]{4}$/.test(code) ? null : `証券コード「${code}」が数字 4 桁でない`,
     ]),
+  },
+  // 読み・綴り<Tab>名前<Tab>日付の決まり[<Tab>DAYS 日数][<Tab>SOLEMN]。お盆・彼岸のように、1 つの読みが 2 つの行事を指してよい
+  "annual-events.txt": {
+    format: tabbed(3, 5, ([keys, , rule, ...options]) => [
+      /^[ぁ-ゖーa-z]+(?: [ぁ-ゖーa-z]+)*$/.test(keys)
+        ? null
+        : `読み・綴り「${keys}」がひらがな・小文字の英字でない`,
+      annualRule.test(rule) ? null : `日付の決まり「${rule}」が読めない`,
+      ...options.map((o) =>
+        /^(?:DAYS [1-9]\d*|SOLEMN)$/.test(o)
+          ? null
+          : `「${o}」が DAYS 日数・SOLEMN でない`,
+      ),
+    ]),
+    keysOf: (line) => [[line.split("\t")[1] ?? line, line]],
+  },
+  // 太陽の黄経<Tab>日付 日付 … (tools/make-solar-terms.ts で作る)
+  "solar-terms.generated.txt": {
+    format: tabbed(2, 2, ([longitude, dates]) => [
+      /^\d{1,3}$/.test(longitude) ? null : `黄経「${longitude}」が数でない`,
+      /^\d{4}-\d{2}-\d{2}(?: \d{4}-\d{2}-\d{2})*$/.test(dates)
+        ? null
+        : "日付の並びでない",
+    ]),
+    keysOf: (line) => [[line.split("\t")[0] ?? line, line]],
   },
   "katakana.generated.txt": {
     format: tabbed(1, 1, ([reading]) => [
