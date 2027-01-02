@@ -176,9 +176,17 @@ internal static class AppRuleEditors
             }
             remove.Click += (_, _) =>
             {
-                // 消した行は高さ 0 にして残す (行の番号を詰めると、ほかの行の部品の位置を付け替えることになる)
+                if (!Children.Contains(remove)) return;
+                // 行を残して高さ 0 にすると、RowSpacing が消した行の間にも掛かり続けて空白がたまる。
+                // 行ごと消し、後ろの行の番号を 1 つずつ詰める
+                var removedRow = GetRow(remove);
                 foreach (var cell in all) Children.Remove(cell);
-                RowDefinitions[row].Height = new GridLength(0);
+                RowDefinitions.RemoveAt(removedRow);
+                foreach (var child in Children)
+                {
+                    var childRow = GetRow(child);
+                    if (childRow > removedRow) SetRow(child, childRow - 1);
+                }
                 removed();
             };
         }
