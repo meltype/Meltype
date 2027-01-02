@@ -228,7 +228,13 @@ public sealed class MeltypeRuntime : IDisposable
         };
         return new SessionParts(Detector, conversion, services)
         {
-            Utility = new() { NowPlaying = () => _nowPlaying?.Read(), GitHubTitles = () => GitHubTitles },
+            Utility = new()
+            {
+                NowPlaying = () => _nowPlaying?.Read(),
+                GitHubTitles = () => GitHubTitles,
+                // user のようなありふれたユーザー名は重なるので、コンピューターの名前も付ける
+                User = $"{Environment.UserName}@{Environment.MachineName}",
+            },
             Time = _time,
         };
     }
