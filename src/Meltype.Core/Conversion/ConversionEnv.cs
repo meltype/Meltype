@@ -53,6 +53,9 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
         Sources.History?.Get(reading, preceding, engineText, following, Detector.Engine.SurfaceCost);
 
     /// <inheritdoc/>
+    public override bool IsTypedRight(string raw) => Sources.History?.Get(raw) == raw;
+
+    /// <inheritdoc/>
     protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
 }
 

@@ -82,6 +82,9 @@ internal sealed record CompositionTextState
     /// </summary>
     public Settlement? Settled { get; init; }
 
+    /// <summary>打ち間違いを直さずに読む (変換の候補に、打ったままの文も出す)。</summary>
+    public bool TyposKept { get; init; }
+
     /// <summary>入力を始めたときに決めた、打ったものの読み方。</summary>
     public InputOptions Options { get; init; } = InputOptions.Default;
 

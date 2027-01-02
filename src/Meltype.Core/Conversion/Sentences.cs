@@ -90,8 +90,11 @@ internal static class Sentences
         var alternatives = utility is null && !asKana ? typed.ConversionSegmentAlternatives(MaxSegmentationAlternatives) : [segments];
         var clauses = EngineClauses.BuildClauses(text, env, alternatives[0], preferJapanese, ConversionUse.Sentence);
         if (clauses.Count == 0) return null;
-        if (alternatives.Count > 1 && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
-            clauses = [whole];
+        // 打ち間違いを直したら、打ったままの文も候補に出す
+        var asTyped = utility is null ? AsTyped(text, env, typed, preferJapanese) : [];
+        List<List<Clause>> sentences = [clauses, .. asTyped.Count > 0 ? [asTyped] : Array.Empty<List<Clause>>(), .. OtherAlternatives(text, env, alternatives, preferJapanese)];
+        if (sentences.Count > 1 && WholeSentenceClause(text, env, sentences) is { } whole)
+            clauses = [asTyped.Count > 0 ? whole with { AsTyped = SentenceOf(asTyped) } : whole];
         if (utility is not null) clauses = [WithUtility(text, env, clauses, utility, reading, preferJapanese)];
         return new StartedSentence.Built(clauses);
     }
@@ -110,6 +113,17 @@ internal static class Sentences
     // 変換の候補に出す英日の区切りの案の数 (いちばん良い案を含む)
     private const int MaxSegmentationAlternatives = 4;
 
+    /// <summary>打ち間違いを直さずに読んだ文節。直した所が無ければ空。</summary>
+    private static List<Clause> AsTyped(CompositionTextState text, ConversionEnv env, TypedText read, bool preferJapanese)
+    {
+        text = text with { TyposKept = true };
+        var typed = TypedText.Of(text, env);
+        return typed.Raw == read.Raw ? []
+            : EngineClauses.BuildClauses(text, env, text.Mode.IsKana() ? typed.AllJapaneseSegments() : typed.ConversionSegments(), preferJapanese, ConversionUse.Alternative);
+    }
+
+    private static string SentenceOf(IEnumerable<Clause> clauses) => string.Concat(clauses.Select(c => c.First));
+
     /// <summary>英日の区切りの案のうち 2 番目以降の文節。空になった案は除く。</summary>
     private static List<List<Clause>> OtherAlternatives(CompositionTextState text, ConversionEnv env, IReadOnlyList<IReadOnlyList<CompositionSegment>> alternatives, bool preferJapanese) =>
         [.. alternatives.Skip(1).Select(a => EngineClauses.BuildClauses(text, env, a, preferJapanese, ConversionUse.Alternative)).Where(c => c.Count > 0)];
@@ -118,10 +132,10 @@ internal static class Sentences
     /// 区切りの案ごとの文節 (先頭がいちばん良い案) を、文全体の 1 つの文節にする。候補は案ごとの文 (botto → botと、ボット) の後ろに、
     /// 文節が 1 つの案のその文節の候補 (sushi → 寿司 の 鮨・すし)。案の文がすべて同じなら null。
     /// </summary>
-    private static Clause? WholeSentenceClause(CompositionTextState text, ConversionEnv env, List<List<Clause>> alternatives)
+    private static Clause.Whole? WholeSentenceClause(CompositionTextState text, ConversionEnv env, List<List<Clause>> alternatives)
     {
         var texts = new Dictionary<string, IReadOnlyList<Clause>>(StringComparer.Ordinal);
-        foreach (var clauses in alternatives) texts.TryAdd(string.Concat(clauses.Select(c => c.First)), clauses);
+        foreach (var clauses in alternatives) texts.TryAdd(SentenceOf(clauses), clauses);
         if (texts.Count < 2) return null;
         // どちらも日本語 1 文節の読み分け (tanni の 単に/単位 など) で、別案の読みが学習済みなら先頭にする
         var keys = texts.Keys.ToList();

@@ -93,6 +93,7 @@ public static class TypingKeysTests
     {
         // #972: Esc でひらがなに戻した読みは、← → でカーソルを動かして途中だけを打ち直せる
         var k = new Keyboard { EscStepsBack = true };
+        k.Settings.CorrectTypos = false;
         k.Type("momijifariniikimasu");
         k.Press(VirtualKeys.F7);
         k.Press(VirtualKeys.Escape);
@@ -147,6 +148,7 @@ public static class TypingKeysTests
     {
         // 打ちかけのローマ字があるまま確定しても、見えていた位置 (カーソル) に残す
         var k = new Keyboard { EscStepsBack = true };
+        k.Settings.CorrectTypos = false;
         k.Type("momijifariniikimasu");
         k.Press(VirtualKeys.F7);
         k.Press(VirtualKeys.Escape);
@@ -157,6 +159,7 @@ public static class TypingKeysTests
         Assert.Equal("もみじふぁkりにいきます", k.Host.Document);
         // 打ちかけの n は、末尾で確定するときと同じく ん
         var n = new Keyboard { EscStepsBack = true };
+        n.Settings.CorrectTypos = false;
         n.Type("momijifariniikimasu");
         n.Press(VirtualKeys.F7);
         n.Press(VirtualKeys.Escape);
@@ -660,7 +663,7 @@ public static class TypingKeysTests
     public static void CommitIsWhatIsShown()
     {
         // 見えていたとおりに確定する (見えていたものと違う文字が入っていた: #677・#1980)
-        foreach (var (typed, expected) in new[] { ("onegaishimsu", "おねがいしmす"), ("kantan", "かんたん"), ("githubnipushsuru", "GitHubにpushする") })
+        foreach (var (typed, expected) in new[] { ("onegaishimsu", "おねがいします"), ("kantan", "かんたん"), ("githubnipushsuru", "GitHubにpushする") })
         {
             var k = new Keyboard();
             k.Type(typed);

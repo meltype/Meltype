@@ -56,6 +56,8 @@ public readonly record struct KeyWord(int Start, int End, SpanKind Kind, string 
     public bool IsHyphen { get; init; }
     /// <summary>w for laughing (sugoiwww).</summary>
     public bool IsLaughter { get; init; }
+    /// <summary>What the words up to this one cost together.</summary>
+    public int Total { get; init; }
 }
 
 /// <summary>A way to read typed keys: its words in a row, and what they cost together.</summary>
@@ -156,7 +158,7 @@ public sealed class LanguageDetector
                 for (int k = 0; k < suffixPath.Count; k++)
                 {
                     var w = (KeyNode)suffixPath[k];
-                    var kw = ToKeyWord(w, -splitPos, hyphenId);
+                    var kw = ToKeyWord(w, -splitPos, hyphenId) with { Total = baseCost + w.Total };
                     words[prefixCount + k] = kw;
                     cached[prefixCount + k] = new CachedWord(kw, baseCost + w.Total, w.Lid, w.Rid, w.Last, w.Content, w.IsEnglish, w.Flags);
                 }
@@ -186,6 +188,27 @@ public sealed class LanguageDetector
             if (borrowed) scratch.Release();
         }
     }
+
+    /// <summary>What the cheapest way to read the keys costs, for keys that nobody typed: the reading of the typed ones stays cached.</summary>
+    internal int CostOf(string raw, IDetectionMemory? memory)
+    {
+        var scratch = t_scratch ??= new KeyLatticeScratch();
+        bool borrowed = !scratch.InUse;
+        if (borrowed) scratch.InUse = true;
+        try
+        {
+            return Ways(raw, null, memory, 1, borrowed ? scratch : null).Ways[0].Cost;
+        }
+        finally
+        {
+            if (borrowed) scratch.Release();
+        }
+    }
+
+    /// <summary>What readings cost, for keys that are all Japanese: much faster than <see cref="CostOf"/>.</summary>
+    internal ReadingCosts ReadingCosts() => new(_converter.Dictionary, _words.Extra);
+
+    internal int UserWordsVersion => _words.Extra?.Version ?? 0;
 
     /// <summary>英単語と単独の n のコストを変えて、同じ打鍵列の区切りをまとめて求める。</summary>
     public KeyReading[] ReadWordsBatch(string raw, DetectionOptions baseOptions, ReadOnlySpan<(int EnglishBias, int LoneNBias)> leans, IDetectionMemory? memory = null)
@@ -323,6 +346,7 @@ public sealed class LanguageDetector
             Reading = reading,
             IsHyphen = w.Lid == hyphenId,
             IsLaughter = w.Kind == SpanKind.English && w.Lid == _words.Laugh,
+            Total = w.Total,
         };
     }
 

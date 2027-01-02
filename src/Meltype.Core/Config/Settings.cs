@@ -250,6 +250,10 @@ public sealed class Settings
      Description("Meltype キーボードのみ。")]
     public bool LiveConversion { get; set; } = true;
 
+    [Category("変換"), DisplayName("打ち間違いを直す"),
+     Description("前後の語から見て、1 文字の打ち間違いと分かるときだけ直します。例: oneagishimasu → お願いします")]
+    public bool CorrectTypos { get; set; } = true;
+
     [Category("変換"), DisplayName("予測変換の候補"),
      Description("確定した語句をデータフォルダー" + AppPaths.DataDirectoryMark + "の phrases.txt に保存します。")]
     public bool PredictiveCandidates { get; set; } = true;
