@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Detection;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
@@ -131,7 +132,8 @@ internal static class LiveConversion
             if (!KanaChars.IsKana(c) || i > 0 && KanaChars.IsSmallKana(c) && KanaChars.IsKana(kana[i - 1])) continue;
             if (++count >= LiveConversionMinLength) return true;
         }
-        return false;
+        // 英字とかなが混ざる読みの語 (Aしゃ → A社) は、かなが 1 拍でも漢字が決まる
+        return count > 0 && kana.AsSpan().ContainsAnyInRange('!', '~') && CommonReadings.InAsciiKana(kana).Contains(true);
     }
 
     /// <summary>今の表示 (確定するときと同じ読み。ライブ変換が有効なら日本語区間は漢字に変換済み)。</summary>

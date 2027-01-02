@@ -15,3 +15,20 @@
 連比	CLASS NOUN	READING れんぴ
 # 日英の区切りで日本語の語として読む語
 地学	CLASS NOUN	READING ちがく
+# 教科・試験の略称 (りんせい が 輪生、かいのこうしき が 会の公式 になっていた)。数検・解の公式 は 数件・会の公式サイト があるので RARE
+数検	CLASS NOUN	READING すうけん RARE
+倫政	CLASS NOUN	READING りんせい RARE
+解の公式	CLASS NOUN	READING かいのこうしき RARE
+# 授業の時限。いちげん が 一元・一言、さんげん が 三弦 になっていた。二元中継・語源 とぶつかる 二限・五限 は RARE
+一限	CLASS NOUN	READING いちげん
+二限	CLASS NOUN	READING にげん RARE
+三限	CLASS NOUN	READING さんげん
+四限	CLASS NOUN	READING よんげん	READING よげん RARE
+五限	CLASS NOUN	READING ごげん RARE
+六限	CLASS NOUN	READING ろくげん
+一限目	CLASS NOUN	READING いちげんめ
+二限目	CLASS NOUN	READING にげんめ
+三限目	CLASS NOUN	READING さんげんめ
+四限目	CLASS NOUN	READING よんげんめ	READING よげんめ
+五限目	CLASS NOUN	READING ごげんめ
+六限目	CLASS NOUN	READING ろくげんめ

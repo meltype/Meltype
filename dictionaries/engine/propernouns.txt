@@ -125,3 +125,19 @@ DTMer Kontakt Nexus Splice
 Primo Luau MinGW KWin iniTeX a-Shell
 # 辞書追加リクエストのメモの語 (astra が astら になっていた)
 Astra
+# 読める所で割れていた名前 (gopro が ごpro、dji が d時、msi が m氏、terraria が terraリア、docusign が 毒sign、milet が みlet になっていた)
+GoPro DJI MSI Roomba Elgato Roland Fendi Ugreen Fitbit
+SPYAIR aespa SSERAFIM Vaundy POCO Majestouch VALO lilToon PhysBone
+BeReal KakaoTalk Patreon BUYMA AliExpress iHerb Qoo10 DocuSign Atlassian Okta NordVPN ZeroTier PowerBI
+ComfyUI NovelAI CrewAI Filmora InShot Redmine Scrapbox InVision Zustand TanStack Sequelize Raspbian iTerm CLion
+Terraria Stardew Deltarune Phasmophobia Zenless Proseka
+milet NewJeans HYDE DAPUMP ONEOKROCK MANWITHAMISSION coldrain Metallica
+# ローマ字として最後まで読める名前 (費用は english-in-japanese-more.txt)
+Ado SunoAI Temu Zotero SHEIN kintone radiko Houdini Nintendo ZARA
+# ゲーム・AI・買い物の名前 (titanfall が チタンfall、katespade が 糧spade、metamask が メタmask、neumann が ねうまん になっていた)
+KATSEYE KiiiKiii RIIZE SHINee MAMAMOO Apink NMIXX MEOVV LinkinPark GunsNRoses Flume KOTONOHOUSE nyankobrq NoriPro VSPO SIRUP Tohji
+AmongUs KoeiTecmo NetEase Defold Titanfall HumanFallFlat ItTakesTwo Assetto Forza GranTurismo iRacing Pimax HaritoraX ELDEN Automata Pikmin Yuzusoft SquareEnix Mojang Bayonetta Devolver
+RaspberryPi MetaMask Radiotalk Genspark RooCode Aider AutoGen InvokeAI Imagen Hailuo AWQ Veo Todoist Neumann TuneCore RME iRobot
+UGG WEGO KateSpade Medicube Torriden SALONIA Mammut Supra Yaris
+# & の後ろの A を かなの あ と読まない (m&ano が m&あの になっていた)
+M&A Q&A

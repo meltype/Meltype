@@ -1,0 +1,16 @@
+# 1 語だけ打ったときは、日本語の語にする。英字にすると Space で空白まで確定してしまい、愛 や 宇野 を候補から選べない
+ai	愛
+uno	宇野
+seo	瀬尾
+ado	アド
+roi	ロイ
+iso	磯
+echiketto	エチケット
+# 文の中でも、英字の手がかりが無ければ日本語のまま
+unosann	宇野さん
+adowotoru	アドを取る
+# 手がかりになる言葉が近くにあれば英字
+unodeasobu	unoで遊ぶ
+adonouta	adoの歌
+seonitsuyoi	seoに強い
+roigahikui	roiが低い

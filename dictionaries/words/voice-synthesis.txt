@@ -311,3 +311,19 @@ tuki.	CLASS PROPER_NOUN	READING つき RARE
 ナツノセ	CLASS PROPER_NOUN	READING なつのせ RARE
 # Issue #1155 (ボカロP の Orangestar の別名)
 蜜柑星	CLASS PROPER_NOUN	READING みかんせい
+# めぐりねるか が メグリネルカ、かさねてと が 重ねてと になっていた
+巡音ルカ	CLASS PROPER_NOUN	READING めぐりねるか
+重音テト	CLASS PROPER_NOUN	READING かさねてと
+春日部つむぎ	CLASS PROPER_NOUN	READING かすかべつむぎ
+# ことのはあかね が 琴葉あかね、ことのはあおい が 琴乃は青い になっていた
+琴葉茜	CLASS PROPER_NOUN	READING ことのはあかね
+琴葉葵	CLASS PROPER_NOUN	READING ことのはあおい
+# ボカロP。知っている語に割れていた (はるまきごはん が 春巻きご飯、ひいらぎきらい が 柊嫌い、すりぃ が surixi)。RARE は、ふつうの言い方の途中と読みが同じ名前 (死ぬ百合・埋めとらん)
+はるまきごはん	CLASS PROPER_NOUN	READING はるまきごはん
+すりぃ	CLASS PROPER_NOUN	READING すりぃ
+ぬゆり	CLASS PROPER_NOUN	READING ぬゆり RARE
+なきそ	CLASS PROPER_NOUN	READING なきそ
+柊キライ	CLASS PROPER_NOUN	READING ひいらぎきらい
+吉田夜世	CLASS PROPER_NOUN	READING よしだやせい
+羽生まゐご	CLASS PROPER_NOUN	READING はにゅうまいご
+梅とら	CLASS PROPER_NOUN	READING うめとら RARE

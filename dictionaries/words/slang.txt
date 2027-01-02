@@ -34,3 +34,125 @@ ASMR	CLASS PROPER_NOUN	SPELLING asmr
 GG	CLASS PROPER_NOUN	SPELLING gg
 # OK を崩した言い方
 おけ	CLASS PROPER_NOUN	READING おけ
+# 推し活・SNS の語 (おしかぷ が 押しカプ、うpぬし が up主、しゅみあか が 趣味赤、ぶろかい が ぶろかい のまま、まんばず が 万羽図 になっていた)。
+# RARE は、ふつうの言い方の途中と読みが同じ語 (ツイ消し: つい消してしまった、推しぴ: 押しピン、ゲーム垢: ゲーム赤字、暴言厨: 暴言中傷)
+推しカプ	CLASS NOUN	READING おしかぷ
+推し変	CLASS SURU_NOUN	READING おしへん
+推しぴ	CLASS NOUN	READING おしぴ RARE
+推し絵師	CLASS NOUN	READING おしえし RARE
+推し活費	CLASS NOUN	READING おしかつひ
+推ししか勝たん	CLASS INTERJECTION	READING おししかかたん
+単推し	CLASS SURU_NOUN	READING たんおし
+神推し	CLASS SURU_NOUN	READING かみおし
+担降り	CLASS SURU_NOUN	READING たんおり
+てぇてぇ	CLASS INTERJECTION	READING てぇてぇ
+うp主	CLASS NOUN	READING うpぬし
+初見バイバイ	CLASS INTERJECTION	READING しょけんばいばい
+ファボ	CLASS SURU_NOUN	READING ふぁぼ
+ファボる	CLASS VERB_GODAN_R	READING ふぁぼる
+引リポ	CLASS SURU_NOUN	READING いんりぽ
+リプ返	CLASS SURU_NOUN	READING りぷへん RARE	READING りぷかえ RARE
+趣味垢	CLASS NOUN	READING しゅみあか RARE
+勉強垢	CLASS NOUN	READING べんきょうあか RARE
+日常垢	CLASS NOUN	READING にちじょうあか RARE
+愚痴垢	CLASS NOUN	READING ぐちあか RARE
+業者垢	CLASS NOUN	READING ぎょうしゃあか RARE
+懸賞垢	CLASS NOUN	READING けんしょうあか RARE
+ゲーム垢	CLASS NOUN	READING げーむあか RARE
+リア垢	CLASS NOUN	READING りああか RARE
+絵垢	CLASS NOUN	READING えあか RARE
+釣り垢	CLASS NOUN	READING つりあか RARE
+病み垢	CLASS NOUN	READING やみあか RARE
+ブロ解	CLASS SURU_NOUN	READING ぶろかい
+ブロる	CLASS VERB_GODAN_R	READING ぶろる
+FF外	CLASS NOUN	READING FFがい
+万バズ	CLASS SURU_NOUN	READING まんばず
+晒し	CLASS SURU_NOUN	READING さらし
+ツイ消し	CLASS SURU_NOUN	READING ついけし RARE
+ツイ廃	CLASS NOUN	READING ついはい RARE
+ツイ主	CLASS NOUN	READING ついぬし
+病みツイ	CLASS SURU_NOUN	READING やみつい
+病みツイート	CLASS SURU_NOUN	READING やみついーと
+ようつべ	CLASS PROPER_NOUN	READING ようつべ
+暴言厨	CLASS NOUN	READING ぼうげんちゅう RARE
+古参勢	CLASS NOUN	READING こさんぜい
+アニメ勢	CLASS NOUN	READING あにめぜい
+# 人・恋愛・気分の語 (ひもて が 日も手、かれぴ が 彼日、ちるい が 地塁、たひる が た昼 になっていた)。
+# RARE は、ふつうの言い方か、その途中と読みが同じ語 (ネッ友: ネットも、今カレ: 今彼は、オタ友: 太田とも、負け確: 負け確率、チル: 散る)
+ぼっち	CLASS NOUN	READING ぼっち
+クリぼっち	CLASS NOUN	READING くりぼっち
+かまちょ	CLASS NOUN	READING かまちょ
+非モテ	CLASS NOUN	READING ひもて
+恋バナ	CLASS SURU_NOUN	READING こいばな
+今カレ	CLASS NOUN	READING いまかれ RARE
+好きピ	CLASS NOUN	READING すきぴ
+彼ピ	CLASS NOUN	READING かれぴ
+彼ぴっぴ	CLASS NOUN	READING かれぴっぴ
+リア友	CLASS NOUN	READING りあとも RARE
+ネッ友	CLASS NOUN	READING ねっとも RARE
+オタ友	CLASS NOUN	READING おたとも RARE
+ネカマ	CLASS NOUN	READING ねかま
+病み期	CLASS NOUN	READING やみき RARE
+グルライ	CLASS SURU_NOUN	READING ぐるらい
+個チャ	CLASS SURU_NOUN	READING こちゃ
+ビジュいい	CLASS ADJ_I	READING びじゅいい
+情強	CLASS NOUN	READING じょうつよ
+キュン死	CLASS SURU_NOUN	READING きゅんし RARE
+ぱおん	CLASS INTERJECTION	READING ぱおん
+オギャる	CLASS VERB_GODAN_R	READING おぎゃる
+チルい	CLASS ADJ_I	READING ちるい
+チル	CLASS SURU_NOUN	READING ちる RARE
+タヒる	CLASS VERB_GODAN_R	READING たひる
+タヒね	CLASS INTERJECTION	READING たひね
+メタい	CLASS ADJ_I	READING めたい
+クソデカ	CLASS NOUN	READING くそでか
+クソデカ感情	CLASS NOUN	READING くそでかかんじょう
+クソ雑魚	CLASS NOUN	READING くそざこ
+負け確	CLASS NOUN	READING まけかく RARE
+勝ち確	CLASS NOUN	READING かちかく RARE
+なんJ	CLASS PROPER_NOUN	READING なんJ
+なんJ民	CLASS NOUN	READING なんJみん
+ンゴ	CLASS INTERJECTION	READING んご
+# 帰るか・立位・お仕事・一致 のほうが多い
+蛙化	CLASS SURU_NOUN	READING かえるか RARE
+蛙化現象	CLASS NOUN	READING かえるかげんしょう
+リツイ	CLASS SURU_NOUN	READING りつい RARE
+推し事	CLASS SURU_NOUN	READING おしごと RARE
+イッチ	CLASS NOUN	READING いっち RARE
+# 同人・ライブ・グッズの語 (ちけだい が チケ台、ぜんすて が 前ステ、りょうせき が 領石、かんば が カンバ になっていた)。
+# RARE は、ふつうの言い方の途中と読みが同じ語 (腐男子: 普段しない、痛バッグ: 忘れていたバッグ、神回: 神回避、多名義: 新た名義)
+オタ卒	CLASS SURU_NOUN	READING おたそつ
+オタク卒業	CLASS SURU_NOUN	READING おたくそつぎょう
+腐男子	CLASS NOUN	READING ふだんし RARE
+壁サー	CLASS NOUN	READING かべさー
+極道入稿	CLASS SURU_NOUN	READING ごくどうにゅうこう
+合同誌	CLASS NOUN	READING ごうどうし RARE
+自家通販	CLASS SURU_NOUN	READING じかつうはん
+神回	CLASS NOUN	READING かみかい RARE
+缶バ	CLASS NOUN	READING かんば
+ラバスト	CLASS NOUN	READING らばすと RARE
+痛バ	CLASS NOUN	READING いたば
+痛バッグ	CLASS NOUN	READING いたばっぐ RARE
+全ステ	CLASS SURU_NOUN	READING ぜんすて
+良席	CLASS NOUN	READING りょうせき
+多名義	CLASS NOUN	READING ためいぎ RARE
+FC先行	CLASS NOUN	READING FCせんこう
+転売ヤー	CLASS NOUN	READING てんばいやー RARE
+チケ代	CLASS NOUN	READING ちけだい RARE
+# 持ち物・買い物の略称 (もばば が も馬場 になっていた)。今日も馬場で があるので RARE
+モババ	CLASS NOUN	READING もばば RARE
+# リプ返し が リプ変えし、イベ走ってる が 伊部は知ってる、ガチギレ が がちぎれ、キャパい が キャパイ、あざまる が あざ丸 になっていた。
+# RARE は、ふつうの言い方の途中と読みが同じ語 (ガチギレ: 紐がちぎれた、キャパい: キャパ以上、イベ: ないべ)
+リプ返し	CLASS SURU_NOUN	READING りぷがえし	READING りぷかえし
+イベ	CLASS NOUN	READING いべ RARE
+ガチギレ	CLASS SURU_NOUN	READING がちぎれ RARE
+キャパい	CLASS ADJ_I	READING きゃぱい RARE
+あざまる	CLASS INTERJECTION	READING あざまる
+メン限	CLASS NOUN	READING めんげん
+# ハモった が は持った、チルってる が 散るってる、マウント取るな が マウントとルナ になっていた
+チルる	CLASS VERB_GODAN_R	READING ちるる
+マウント取る	CLASS VERB_GODAN_R	READING まうんととる
+# 名詞 + すぎる のうち、動詞 + すぎる に負けるもの (神すぎる が 噛みすぎる になっていた)。ガムを噛みすぎる は動詞のまま
+神すぎる	CLASS VERB_ICHIDAN	READING かみすぎる RARE
+闇すぎる	CLASS VERB_ICHIDAN	READING やみすぎる RARE
+鬼すぎる	CLASS VERB_ICHIDAN	READING おにすぎる

@@ -250,14 +250,14 @@ public static class ZenzaiConverterTests
     }
 
     [Theory]
-    [InlineData("こんばんは", "こんばんは")]
-    [InlineData("おはよう", "今晩は")]
+    [InlineData("服を替える", "服を替える")]
+    [InlineData("おはよう", "服を変える")]
     public static void EngineConverter_WritesWhatZenzaiWrote(string answer, string expected)
     {
         using var server = new FakeServer { Answer = _ => answer };
         using var zenzai = Zenzai(server);
         var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
-        Assert.Equal(expected, Text(converter.ConvertAsync("こんばんは", "", CancellationToken.None).GetAwaiter().GetResult()));
+        Assert.Equal(expected, Text(converter.ConvertAsync("ふくをかえる", "", CancellationToken.None).GetAwaiter().GetResult()));
     }
 
     [Fact]

@@ -11,3 +11,32 @@ bot 3200
 rate 4000
 hide 4000
 dome 4200
+# ローマ字としても読める綴り (ai が 愛、uno が 宇野、roi が 路い、nintendo が ニンテンド になっていた)。
+# 1 語だけ打ったときは、日本語の語があればそちらにする (愛・磯・宇野・瀬尾・アド・ロイ)。英字にすると Space で確定してしまい、候補から選べない。文の中では contexts.txt の手がかりで英字になる。
+# 軽くしすぎると日本語の文が崩れる (nisa は 音なのにさ、poc は ポチャ、jaxa は じゃぁね、ngo は 変換後する・すごいンゴ) か、ほかの英単語が割れる (rts は tarts、nds は mounds)
+ai 4400
+roi 6300
+usa 4700
+ado 5300
+logo 4500
+radio 4500
+radiko 4500
+nintendo 3900
+kintone 4000
+temu 6200
+suno 6900
+zotero 5000
+shein 4500
+zara 5100
+uno 6900
+veo 4500
+seo 7600
+poc 5500
+iso 6000
+jaxa 7800
+rts 5800
+nds 5700
+nisa 7400
+sso 6500
+moba 6000
+ngo 6300

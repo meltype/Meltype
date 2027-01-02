@@ -1,6 +1,6 @@
 # Meltype 語の辞書: 地名 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
-# 英文の中で英字のまま書く地名・国名。日本語ではカタカナで書くことが多いので、読みは書かない。
+# 英文の中で英字のまま書く地名・国名 (日本語ではカタカナで書くことが多いので、読みは書かない) と、日本の会場・街の名前。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
 America	CLASS PROPER_NOUN	SPELLING america
 Canada	CLASS PROPER_NOUN	SPELLING canada
@@ -125,3 +125,11 @@ Palestine	CLASS PROPER_NOUN	SPELLING palestine
 Rwanda	CLASS PROPER_NOUN	SPELLING rwanda
 Michigan	CLASS PROPER_NOUN	SPELLING michigan
 Minnesota	CLASS PROPER_NOUN	SPELLING minnesota
+# 会場・街 (さいたますーぱーありーな が 埼玉スーパーアリーナ、よこあり が 横あり、からかん が 空間、おおす が 大洲 になっていた)
+さいたまスーパーアリーナ	CLASS PROPER_NOUN	READING さいたますーぱーありーな
+横アリ	CLASS PROPER_NOUN	READING よこあり
+ぴあアリーナ	CLASS PROPER_NOUN	READING ぴあありーな
+カラ館	CLASS PROPER_NOUN	READING からかん
+大須	CLASS PROPER_NOUN	READING おおす
+# usashi が usaし になるのを防ぐ
+宇佐市	CLASS PROPER_NOUN	READING うさし

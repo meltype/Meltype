@@ -61,3 +61,41 @@ BPM	CLASS PROPER_NOUN	SPELLING bpm
 VST	CLASS PROPER_NOUN	SPELLING vst
 VSTi	CLASS PROPER_NOUN	SPELLING vsti
 五度圏図	CLASS NOUN	READING ごどけんず
+# 歌手・グループと曲の略称 (あいみょん が 愛みょん、ひげだん が ひげ団、ずとまよ が zutomayo、かんじゃにがすき が 患者にが好き になっていた)。関ジャニ は 患者に があるので RARE
+あいみょん	CLASS PROPER_NOUN	READING あいみょん
+髭男	CLASS PROPER_NOUN	READING ひげだん
+ずとまよ	CLASS PROPER_NOUN	READING ずとまよ
+マカえん	CLASS PROPER_NOUN	READING まかえん
+宇多田	CLASS PROPER_NOUN	READING うただ
+欅坂46	CLASS PROPER_NOUN	READING けやきざか46	READING けやきざかふぉーてぃーしっくす
+関ジャニ	CLASS PROPER_NOUN	READING かんじゃに RARE
+関ジャニ∞	CLASS PROPER_NOUN	READING かんじゃにえいと
+平ジャン	CLASS PROPER_NOUN	READING へいじゃん
+優里	CLASS PROPER_NOUN	READING ゆうり RARE
+バンタン	CLASS PROPER_NOUN	READING ばんたん RARE
+# 同じ読みの別の字の名前になっていた (はまさきあゆみ が ハマサキアユミ、なかじまみゆき が 中島美雪)
+浜崎あゆみ	CLASS PROPER_NOUN	READING はまさきあゆみ
+中島みゆき	CLASS PROPER_NOUN	READING なかじまみゆき
+長渕剛	CLASS PROPER_NOUN	READING ながぶちつよし
+石川さゆり	CLASS PROPER_NOUN	READING いしかわさゆり
+井口理	CLASS PROPER_NOUN	READING いぐちさとる
+コブクロ	CLASS PROPER_NOUN	READING こぶくろ RARE
+# かなで書く名前は Mozc-UT の辞書にあっても費用が高く、知っている語に割れていた (ななつかぜ が 七つ風、みつきよ が 光清、ころねぽち が 頃nepoti)。
+# RARE は、ふつうの言い方の途中と読みが同じ名前 (どんぐり図鑑・あったかやん)
+ナナツカゼ	CLASS PROPER_NOUN	READING ななつかぜ
+なこたんまる	CLASS PROPER_NOUN	READING なこたんまる
+ミツキヨ	CLASS PROPER_NOUN	READING みつきよ
+ヒトリエ	CLASS PROPER_NOUN	READING ひとりえ
+どんぐりず	CLASS PROPER_NOUN	READING どんぐりず RARE
+そらる	CLASS PROPER_NOUN	READING そらる
+まらしぃ	CLASS PROPER_NOUN	READING まらしぃ
+よみぃ	CLASS PROPER_NOUN	READING よみぃ
+ころねぽち	CLASS PROPER_NOUN	READING ころねぽち
+めらみぽっぷ	CLASS PROPER_NOUN	READING めらみぽっぷ
+たかやん	CLASS PROPER_NOUN	READING たかやん RARE
+いとうかなこ	CLASS PROPER_NOUN	READING いとうかなこ
+棗いつき	CLASS PROPER_NOUN	READING なつめいつき
+ぷにぷに電機	CLASS PROPER_NOUN	READING ぷにぷにでんき
+ふるっぱー	CLASS PROPER_NOUN	READING ふるっぱー
+# よあそび は 夜遊び を先にし、Zenzai が文脈 (ライブ・曲) で選べるように RARE で載せる
+YOASOBI	CLASS NOUN	READING よあそび RARE

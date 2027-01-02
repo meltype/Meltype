@@ -55,3 +55,13 @@ w3c	CLASS PROPER_NOUN	SPELLING w3c
 mainブランチ	CLASS NOUN	READING mainぶらんち
 # ライセンス
 Unlicense	CLASS PROPER_NOUN	SPELLING unlicense
+# べきとうせい が 冪等製、さいきしょり が 再起処理、じどうほかん が 自動保管 になっていた
+冪等性	CLASS NOUN	READING べきとうせい
+再帰処理	CLASS NOUN	READING さいきしょり
+自動補完	CLASS SURU_NOUN	READING じどうほかん
+# 型安全 が 肩安全 になっていた。味方安全 があるので RARE
+型安全	CLASS NOUN	READING かたあんぜん RARE
+# ベストプラクティスの略 (べすぷら が beスプラ になっていた)
+ベスプラ	CLASS NOUN	READING べすぷら
+# so-toha が so-toは、so-tosita が 外した になっていた
+ソート	CLASS SURU_NOUN	READING そーと

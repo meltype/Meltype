@@ -55,4 +55,13 @@ public static class LiveConversionMoraTests
         Assert.True(LiveConversion.CountsAsLive("き!か"));
         Assert.True(LiveConversion.CountsAsLive("な～～～か"));
     }
+
+    /// <summary>読みに英字とかなが混ざる語 (A社) は、かなが 1 拍でも変換する。語でなければ、かなの 1 拍は変換しない。</summary>
+    [Fact]
+    public static void WordsWithLettersInTheirReading_Count()
+    {
+        Assert.True(LiveConversion.CountsAsLive("Aしゃ"));
+        Assert.False(LiveConversion.CountsAsLive("aに"));
+        Assert.False(LiveConversion.CountsAsLive("A"));
+    }
 }

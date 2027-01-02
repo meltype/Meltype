@@ -49,3 +49,7 @@
 仏教信仰	CLASS NOUN	READING ぶっきょうしんこう
 # 音楽理論の 長二度 (music-theory.txt) が 超二度 に勝ち、長二度身 になる
 超二度見	CLASS NOUN	READING ちょうにどみ
+# やだ・おやす (くだけた言い方) が 矢田・小安、あつ森 が 敦盛 になっていた
+やだ	CLASS INTERJECTION	READING やだ
+おやす	CLASS INTERJECTION	READING おやす
+あつ森	CLASS PROPER_NOUN	READING あつもり

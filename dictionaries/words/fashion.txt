@@ -22,3 +22,6 @@ Omega	CLASS PROPER_NOUN	SPELLING omega
 Citizen	CLASS PROPER_NOUN	SPELLING citizen
 Cartier	CLASS PROPER_NOUN	SPELLING cartier	READING かるてぃえ
 Tiffany	CLASS PROPER_NOUN	SPELLING tiffany	READING てぃふぁにー
+# まつげ (まつえく が マツエク、まつぱ が マツパ になっていた)
+まつエク	CLASS SURU_NOUN	READING まつえく
+まつパ	CLASS SURU_NOUN	READING まつぱ

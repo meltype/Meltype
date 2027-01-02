@@ -70,3 +70,105 @@ hi-fi	CLASS NOUN	SPELLING hi-fi	READING はいふぁい
 トグル	CLASS NOUN	READING とぐる
 名前付け	CLASS SURU_NOUN	READING なまえづけ
 ちいかわ	CLASS PROPER_NOUN	READING ちいかわ
+# 方言の副詞 (ばりうまい が 貼りうまい、でらうまい が デラうまい になっていた)
+ばり	CLASS ADVERB	READING ばり
+でら	CLASS ADVERB	READING でら
+# ー でのばした副詞 (そーです が ソーです、こーするの が コースるの、もーやだ が モーヤだ になっていた)。どー は Mozc の辞書にある
+そー	CLASS ADVERB	READING そー
+こー	CLASS ADVERB	READING こー
+もー	CLASS ADVERB	READING もー
+# 形容詞の 1 文字目の後ろに っ を入れた言い方 (さっむ が 察無、うっま が 売っま、ねっむ が ねっ無、こっわ が 凝っわ、よっわ が 四羽 になっていた)。
+# だっさい は 獺祭 があるので RARE
+さっむい	CLASS ADJ_I	READING さっむい
+あっつい	CLASS ADJ_I	READING あっつい
+うっまい	CLASS ADJ_I	READING うっまい
+まっずい	CLASS ADJ_I	READING まっずい
+やっすい	CLASS ADJ_I	READING やっすい
+たっかい	CLASS ADJ_I	READING たっかい
+こっわい	CLASS ADJ_I	READING こっわい
+うっざい	CLASS ADJ_I	READING うっざい
+だっるい	CLASS ADJ_I	READING だっるい
+ねっむい	CLASS ADJ_I	READING ねっむい
+つっよい	CLASS ADJ_I	READING つっよい
+よっわい	CLASS ADJ_I	READING よっわい
+はっやい	CLASS ADJ_I	READING はっやい
+おっそい	CLASS ADJ_I	READING おっそい
+おっもい	CLASS ADJ_I	READING おっもい
+かっるい	CLASS ADJ_I	READING かっるい
+なっがい	CLASS ADJ_I	READING なっがい
+かっらい	CLASS ADJ_I	READING かっらい
+にっがい	CLASS ADJ_I	READING にっがい
+くっらい	CLASS ADJ_I	READING くっらい
+しっぶい	CLASS ADJ_I	READING しっぶい
+えっぐい	CLASS ADJ_I	READING えっぐい
+ひっろい	CLASS ADJ_I	READING ひっろい
+せっまい	CLASS ADJ_I	READING せっまい
+ふっるい	CLASS ADJ_I	READING ふっるい
+ほっそい	CLASS ADJ_I	READING ほっそい
+くっさい	CLASS ADJ_I	READING くっさい
+きっつい	CLASS ADJ_I	READING きっつい
+きっもい	CLASS ADJ_I	READING きっもい
+つっらい	CLASS ADJ_I	READING つっらい
+むっずい	CLASS ADJ_I	READING むっずい
+だっさい	CLASS ADJ_I	READING だっさい RARE
+すっごーい	CLASS ADJ_I	READING すっごーい
+みじっかい	CLASS ADJ_I	READING みじっかい
+かっわいい	CLASS ADJ_I	READING かっわいい
+# 形容詞の い の前をのばした言い方 (こわーい が kowa-i、はやーい が はya-i、うまーい が 馬ーい、えぐーい が 絵GUI、つらーい が 面ーい になっていた)。ゆるーく のような活用もこの行から作る。
+# くろーい・くらーい は クローク・クラーク があるので RARE
+あつーい	CLASS ADJ_I	READING あつーい
+うまーい	CLASS ADJ_I	READING うまーい
+こわーい	CLASS ADJ_I	READING こわーい
+おもーい	CLASS ADJ_I	READING おもーい
+あまーい	CLASS ADJ_I	READING あまーい
+からーい	CLASS ADJ_I	READING からーい
+はやーい	CLASS ADJ_I	READING はやーい
+おそーい	CLASS ADJ_I	READING おそーい
+だるーい	CLASS ADJ_I	READING だるーい
+きもーい	CLASS ADJ_I	READING きもーい
+かわいーい	CLASS ADJ_I	READING かわいーい
+えらーい	CLASS ADJ_I	READING えらーい
+やばーい	CLASS ADJ_I	READING やばーい
+くさーい	CLASS ADJ_I	READING くさーい
+くろーい	CLASS ADJ_I	READING くろーい RARE
+しろーい	CLASS ADJ_I	READING しろーい
+あかーい	CLASS ADJ_I	READING あかーい
+まるーい	CLASS ADJ_I	READING まるーい
+ふるーい	CLASS ADJ_I	READING ふるーい
+くらーい	CLASS ADJ_I	READING くらーい RARE
+かるーい	CLASS ADJ_I	READING かるーい
+とおーい	CLASS ADJ_I	READING とおーい
+ちかーい	CLASS ADJ_I	READING ちかーい
+ふかーい	CLASS ADJ_I	READING ふかーい
+あさーい	CLASS ADJ_I	READING あさーい
+ふとーい	CLASS ADJ_I	READING ふとーい
+しぶーい	CLASS ADJ_I	READING しぶーい
+ださーい	CLASS ADJ_I	READING ださーい
+えぐーい	CLASS ADJ_I	READING えぐーい
+むずーい	CLASS ADJ_I	READING むずーい
+つらーい	CLASS ADJ_I	READING つらーい
+ゆるーい	CLASS ADJ_I	READING ゆるーい
+きたなーい	CLASS ADJ_I	READING きたなーい
+つめたーい	CLASS ADJ_I	READING つめたーい
+すくなーい	CLASS ADJ_I	READING すくなーい
+つまんなーい	CLASS ADJ_I	READING つまんなーい
+たのしーい	CLASS ADJ_I	READING たのしーい
+うれしーい	CLASS ADJ_I	READING うれしーい
+ながーい	CLASS ADJ_I	READING ながーい
+ひろーい	CLASS ADJ_I	READING ひろーい
+たかーい	CLASS ADJ_I	READING たかーい
+つよーい	CLASS ADJ_I	READING つよーい
+よわーい	CLASS ADJ_I	READING よわーい
+うすーい	CLASS ADJ_I	READING うすーい
+ほそーい	CLASS ADJ_I	READING ほそーい
+やさしーい	CLASS ADJ_I	READING やさしーい
+ちいさーい	CLASS ADJ_I	READING ちいさーい
+おおきーい	CLASS ADJ_I	READING おおきーい
+みじかーい	CLASS ADJ_I	READING みじかーい
+あかるーい	CLASS ADJ_I	READING あかるーい
+おいしーい	CLASS ADJ_I	READING おいしーい
+すごーい	CLASS ADJ_I	READING すごーい
+おもしろーい	CLASS ADJ_I	READING おもしろーい
+めんどーい	CLASS ADJ_I	READING めんどーい
+しんどーい	CLASS ADJ_I	READING しんどーい
+ほしーい	CLASS ADJ_I	READING ほしーい

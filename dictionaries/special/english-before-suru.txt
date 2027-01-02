@@ -58,5 +58,5 @@ mode modes dark light layout layouts style styles stylesheet margin padding bord
 color colors pixel pixels screen screens display monitor keyboard mouse touch click tap scroll drag drop
 copy paste cut undo redo save open close exit quit new edit view help about home back next previous
 submit cancel confirm delete remove add create update upload download share send receive reply forward
-select deselect enable disable enabled disabled toggle check uncheck on off yes no ok okay
+select deselect enable disable enabled disabled toggle check uncheck on off yes ok okay
 ping pong
