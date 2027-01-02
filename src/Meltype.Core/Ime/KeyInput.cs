@@ -48,7 +48,7 @@ internal static class KeyInput
         KeyFact fact = e switch
         {
             // 押下の Vk が 0 のキーは、フロントがキーを知らずに文字だけで送った (端末・Android の画面のキー)。離したことは届かない
-            ImeEvent.KeyPressed pressed => new KeyFact.Press(KeyLayer.Position(turn.Key!.Vk, pressed.Key.Physical), turn.Key.Key.Shift, !turn.Key.Modifier, pressed.Key.Repeat, core.Env.NowMs, Tapped: pressed.Key.Vk == 0),
+            ImeEvent.KeyPressed pressed => new KeyFact.Press(KeyLayer.Position(turn.Key!.Vk, pressed.Key.Physical), turn.Key.Key.Shift, !turn.Key.Modifier, pressed.Key.Repeat, pressed.Key.PressedMs ?? core.Env.NowMs, Tapped: pressed.Key.Vk == 0),
             ImeEvent.KeyReleased released => new KeyFact.Release(KeyLayer.Position(ToggleShortcut.NormalizeKey(released.Key.Vk), released.Key.Physical)),
             _ => FlushFact,
         };

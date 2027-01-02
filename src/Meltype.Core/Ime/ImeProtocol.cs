@@ -212,6 +212,11 @@ public sealed record ImeKey
     public bool CapsLock { get; init; }
     /// <summary>押したままの自動の繰り返し (OS が分かるときだけ)。入力モードのキーの繰り返しでは切り替えない。</summary>
     public bool Repeat { get; init; }
+    /// <summary>
+    /// キーを押した時刻 (ミリ秒。基準はフロントが決める)。同時打鍵の判定 (KeyLayer.ChordWindowMs) に使う。無ければ、本体が受け取った時刻とみなす。
+    /// キーを待たせてから送ることのあるフロントが送る (待たせた時間だけ、キーの間隔が実際と変わる)。
+    /// </summary>
+    public long? PressedMs { get; init; }
     /// <summary>1 回のキーで入る文字が複数のスカラーのとき (結合文字・ZWJ の絵文字。Mac)、その文字列。Ch は 0。本体は未確定の内容を確定して、キーをアプリに通させる。</summary>
     public string? Text { get; init; }
 }

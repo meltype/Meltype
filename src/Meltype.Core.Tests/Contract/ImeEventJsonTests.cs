@@ -16,6 +16,7 @@ public static class ImeEventJsonTests
     [
         ("""{"key":{"vk":65,"ch":97}}""", new ImeEvent.KeyPressed(new ImeKey { Vk = 65, Ch = 97 })),
         ("""{"key":{"ch":97,"shift":true}}""", new ImeEvent.KeyPressed(new ImeKey { Ch = 97, Shift = true })),
+        ("""{"key":{"vk":70,"pressedMs":1234}}""", new ImeEvent.KeyPressed(new ImeKey { Vk = 70, PressedMs = 1234 })),
         ("""{"key":{"vk":164,"interrupted":true}}""", new ImeEvent.KeyReleased(new ImeKeyRelease(164, Interrupted: true))),
         ("""{"key":{"vk":29}}""", new ImeEvent.KeyReleased(new ImeKeyRelease(29))),
         ("{}", new ImeEvent.ModeToggleRequested()),

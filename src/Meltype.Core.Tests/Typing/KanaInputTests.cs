@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Config;
+using Meltype.Ime;
 using Meltype.Input;
 using static Meltype.DevTools.TypingHarness;
 
@@ -121,6 +123,20 @@ public static class KanaInputTests
         k.Key('F', up: true);
         k.Key(VirtualKeys.Convert, up: true);
         Assert.Equal("けゅげ", k.Showing);
+    }
+
+    [Theory]
+    // 50ms 差で押した F と無変換は、届くのが 200ms 空いても同時打鍵 (ゅ)。200ms 差なら、続けて届いても別々の打鍵 (け)
+    [InlineData(50, 200, "ゅ")]
+    [InlineData(200, 0, "け")]
+    public static void Nicola_ChordIsDecidedByWhenKeysWerePressed(int pressedApartMs, int arrivedApartMs, string shown)
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var session = new TestSession(() => new Settings { InputLayout = InputLayout.Nicola }, time: time);
+        session.Send(new ImeEvent.KeyPressed(new ImeKey { Vk = 'F', Ch = 'f', PressedMs = 1000 }));
+        time.Advance(TimeSpan.FromMilliseconds(arrivedApartMs));
+        var result = session.Send(new ImeEvent.KeyPressed(new ImeKey { Vk = VirtualKeys.NonConvert, PressedMs = 1000 + pressedApartMs }));
+        Assert.Equal(shown, result.View?.Text);
     }
 
     [Fact]

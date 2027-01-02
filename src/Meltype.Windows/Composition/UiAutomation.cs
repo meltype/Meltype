@@ -43,6 +43,15 @@ internal sealed class UiAutomation
     /// </summary>
     private const int ConnectionTimeoutMs = 500, TransactionTimeoutMs = 2000;
 
+    /// <summary>UIA_E_TIMEOUT。相手が上の時間内に答えなかった。</summary>
+    private const int TimeoutError = unchecked((int)0x80131505);
+
+    /// <summary>
+    /// 呼び出しの結果。タイムアウトなら例外にして、残りの問い合わせをやめさせる
+    /// (1 つの要素を調べるのに何度も呼び出すので、続けると応答しない相手 1 つにタイムアウトの何倍も掛かる)。
+    /// </summary>
+    private static int Answered(int result) => result == TimeoutError ? throw new TimeoutException("UI Automation の相手が応答しない") : result;
+
     private readonly IUIAutomation _automation;
 
     public UiAutomation()
@@ -81,7 +90,7 @@ internal sealed class UiAutomation
     /// <summary>フォーカスのある要素。無ければ null。</summary>
     public Element? Focused()
     {
-        var hr = _automation.GetFocusedElement(out var element);
+        var hr = Answered(_automation.GetFocusedElement(out var element));
         return hr >= 0 && element is not null ? new Element(element) : null;
     }
 
@@ -114,7 +123,7 @@ internal sealed class UiAutomation
 
         internal Element(IUIAutomationElement element) => _element = element;
 
-        private object? Get(int property) => _element.GetCurrentPropertyValue(property, out var value) >= 0 ? value : null;
+        private object? Get(int property) => Answered(_element.GetCurrentPropertyValue(property, out var value)) >= 0 ? value : null;
 
         public int ControlType => Get(ControlTypeProperty) is int type ? type : 0;
         public int ProcessId => Get(ProcessIdProperty) is int process ? process : 0;
@@ -201,8 +210,8 @@ internal sealed class UiAutomation
         /// <summary>単一の選択範囲を取得。無ければ null。</summary>
         private IUIAutomationTextRange? SelectionRange()
         {
-            if (_element.GetCurrentPattern(TextPatternId, out var value) < 0 || value is not IUIAutomationTextPattern pattern ||
-                pattern.GetSelection(out var ranges) < 0 || ranges is null || ranges.get_Length(out var count) < 0 || count != 1 ||
+            if (Answered(_element.GetCurrentPattern(TextPatternId, out var value)) < 0 || value is not IUIAutomationTextPattern pattern ||
+                Answered(pattern.GetSelection(out var ranges)) < 0 || ranges is null || ranges.get_Length(out var count) < 0 || count != 1 ||
                 ranges.GetElement(0, out var range) < 0) return null;
             return range;
         }
@@ -214,7 +223,7 @@ internal sealed class UiAutomation
             var range = SelectionRange();
             // 長文の誤選択を再変換に渡さない。超過を検知するため取得は上限 + 1 文字。
             const int limit = 128;
-            if (range is null || range.GetText(limit + 1, out var text) < 0 || string.IsNullOrEmpty(text) || text.Length > limit) return null;
+            if (range is null || Answered(range.GetText(limit + 1, out var text)) < 0 || string.IsNullOrEmpty(text) || text.Length > limit) return null;
             matches = current => current.SelectionRange() is { } selected &&
                 range.Compare(selected, out var same) >= 0 && same &&
                 selected.GetText(limit + 1, out var actual) >= 0 && actual == text;
@@ -229,14 +238,14 @@ internal sealed class UiAutomation
         /// <summary>テキストのキャレット (選択範囲) の前後の文字列 (それぞれ最大 count 文字)。テキストパターンが無ければ null。</summary>
         public (string? Before, string? After)? Surrounding(int count)
         {
-            if (_element.GetCurrentPattern(TextPatternId, out var patternObject) < 0 || patternObject is not IUIAutomationTextPattern pattern) return null;
-            if (pattern.GetSelection(out var ranges) < 0 || ranges is null) return null;
+            if (Answered(_element.GetCurrentPattern(TextPatternId, out var patternObject)) < 0 || patternObject is not IUIAutomationTextPattern pattern) return null;
+            if (Answered(pattern.GetSelection(out var ranges)) < 0 || ranges is null) return null;
             if (ranges.get_Length(out var length) < 0 || length == 0 || ranges.GetElement(0, out var selection) < 0 || selection is null) return null;
 
             selection.Clone(out var before);
             before.MoveEndpointByRange(EndpointEnd, before, EndpointStart);
             before.MoveEndpointByUnit(EndpointStart, TextUnitCharacter, -count, out _);
-            before.GetText(count * 2, out var beforeText);
+            Answered(before.GetText(count * 2, out var beforeText));
             // ワークアラウンド: Firefox は、別の要素 (div・p) に分かれた行の間に改行を入れずに返す。
             // 改行した直後も前の行の続きに見え、URL の次の行で打ち始めた あ が a のままになっていた (#2154)
             if (beforeText is not null && Get(FrameworkIdProperty) is "Gecko" &&
@@ -252,7 +261,7 @@ internal sealed class UiAutomation
             selection.Clone(out var after);
             after.MoveEndpointByRange(EndpointStart, after, EndpointEnd);
             after.MoveEndpointByUnit(EndpointEnd, TextUnitCharacter, count, out _);
-            after.GetText(count * 2, out var afterText);
+            Answered(after.GetText(count * 2, out var afterText));
             return (beforeText, afterText);
         }
 

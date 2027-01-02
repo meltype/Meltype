@@ -15,9 +15,9 @@ public readonly record struct MouseButtonEvent(int Message, int X, int Y, uint M
 /// Windows 7 以降は、そのままフックも通知なしに外される。
 /// そのためこのスレッドは自前のメッセージループだけを回し、IME 操作や SendInput など
 /// 待ちが発生しうる処理は行わない (それらは再入力ワーカーの仕事)。
-/// 例外は打ち始めの判定で、フォーカスを調べ終わるのを合わせて 150ms ほどまで待つ (FocusInspector.CanCaptureWaiting・RecheckStale)。
-/// もう 1 つの例外は Alt の単独押しの解放で、止めた解放を 0xE8 のあとにこのスレッドから送り直す (次の打鍵より先に届くように。Meltype IME のときの TipServer.OnKey)。
-/// LowLevelHooksTimeout の値が無いときは 300ms ほどとされ (Microsoft のドキュメントには書かれていない)、これより短い。
+/// 待つと、同じスレッドのマウスフックも止まり、マウスの移動が届かなくなる (#3611)。
+/// 例外は Alt の単独押しの解放で、止めた解放を 0xE8 のあとにこのスレッドから送り直す (次の打鍵より先に届くように。Meltype IME のときの TipServer.OnKey)。
+/// LowLevelHooksTimeout の値が無いときは 300ms ほどとされる (Microsoft のドキュメントには書かれていない)。
 /// </summary>
 internal sealed class KeyboardMonitor : IDisposable
 {
@@ -42,7 +42,7 @@ internal sealed class KeyboardMonitor : IDisposable
 
     /// <summary>
     /// 打鍵からフックが返事をするまでにかかった時間が、これ以上ならログに出す。Windows の待ち時間 (LowLevelHooksTimeout) を超えるとキーがアプリにも渡るので、
-    /// その手前で気付けるようにする。打ち始めの判定はフォーカスを調べ終わるのを 150ms ほどまで待つ (上の説明) ので、それより長くする。
+    /// その手前で気付けるようにする。
     /// </summary>
     private const int LateHookMs = 200;
 

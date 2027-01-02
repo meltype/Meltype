@@ -149,7 +149,7 @@ internal sealed class MeltypeEngine : IDisposable
     private void OnForegroundChanged(IntPtr window)
     {
         _foreground.Refresh(window);
-        Focus?.InvalidateForeground();
+        Focus?.Invalidate();
         if (_running.Mode == InputMode.Keyboard) Keyboard?.OnForegroundChanged(window);
     }
 
