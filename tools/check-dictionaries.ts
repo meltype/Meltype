@@ -21,6 +21,10 @@ const wordDictionaries = new Set([
   "emoji.txt",
   "emoji-cldr.generated.txt",
 ]);
+// 実在する yyyy-MM-dd か (2027-02-30 は通さない)
+const isDate = (s: string): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+  new Date(`${s}T00:00:00Z`).toJSON()?.slice(0, 10) === s;
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
 const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
 // Core (WordList.ParseWords・ProperNouns.AddText) の語の区切り。全角空白は区切りでない (含むトークンは語にならず捨てられる)
@@ -263,6 +267,22 @@ const dictionaries: Record<string, Config> = {
         ? null
         : `レート「${rate}」が正の数でない`,
     ]),
+  },
+  // 催しの読み・綴り<Tab>回の名前<Tab>初日<Tab>最終日[<Tab>KEEP]。Core (EventConversion) は回の名前の大文字・小文字を区別しない
+  "events.txt": {
+    format: tabbed(4, 5, ([keys, name, start, end, keep]) => [
+      /^[ぁ-ゖーa-z0-9]+(?: [ぁ-ゖーa-z0-9]+)*$/.test(keys)
+        ? null
+        : `読み・綴り「${keys}」がひらがな・小文字の英数字でない`,
+      name.length > 0 ? null : "回の名前が無い",
+      isDate(start) && isDate(end) && start <= end
+        ? null
+        : `日程「${start}〜${end}」が日付の順でない`,
+      keep === undefined || keep === "KEEP"
+        ? null
+        : `「${keep}」が KEEP でない`,
+    ]),
+    keysOf: (line) => [[(line.split("\t")[1] ?? line).toLowerCase(), line]],
   },
   // 証券コード<Tab>社名 (tools/make-stock-codes.ts で作る)。Core は打った数字 4 桁で引く
   "stock-codes.generated.txt": {

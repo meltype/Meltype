@@ -6,6 +6,7 @@
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)。動詞・形容詞は終止形を CLASS と一緒に書く
 # Mozc の辞書に無い読みの語
 価格	CLASS NOUN	READING かがく MISSPELLED
+コミックマーケット	CLASS PROPER_NOUN	READING こみけ SHORTENED	READING こみっくまーけっと
 # Issue #968
 乾燥率	CLASS NOUN	READING かんそうりつ
 # Issue #3145 (じゅうにも の候補に 従にも が無かった。Mozc の辞書の じゅう には 従 が無く、従二 などの語の中にだけある)

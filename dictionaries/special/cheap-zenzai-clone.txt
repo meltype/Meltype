@@ -49,3 +49,7 @@
 仏教信仰	CLASS NOUN	READING ぶっきょうしんこう
 # 音楽理論の 長二度 (music-theory.txt) が 超二度 に勝ち、長二度身 になる
 超二度見	CLASS NOUN	READING ちょうにどみ
+# 文フリ (文学フリマの略) が 分振り に、文フリに が 分不利に になっていた。NOUN にすると たぶん降りよう が た文フリ用 になるので PROPER_NOUN にする
+文フリ	CLASS PROPER_NOUN	READING ぶんふり
+# ニコニコ超会議 が ニコニコ町会議 になっていた
+ニコニコ超会議	CLASS PROPER_NOUN	READING にこにこちょうかいぎ
