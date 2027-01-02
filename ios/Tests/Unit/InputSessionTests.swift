@@ -26,6 +26,12 @@ final class InputSessionTests: XCTestCase {
         XCTAssertFalse(MeltypeCore.shared.hasFailed)
     }
 
+    /// 本体は 1 つを使い回すので、打ちかけの文字を次のテストに残さない。
+    override func tearDown() async throws {
+        await MainActor.run { session.focusLeft() }
+        try await super.tearDown()
+    }
+
     @MainActor
     func testMixedText_ConvertsAndCommits() async {
         type("kyouhagoogledekensaku")
