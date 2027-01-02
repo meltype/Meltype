@@ -114,7 +114,7 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  #
 
 テストと、打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`) は、`MeltCore` が読み込む辞書 (`MELTYPE_DIC` または同梱の `meltype.dic`) で漢字に変換します。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
 
-- `meltype.dic`: Mozc 辞書データ・Mozc-UT 辞書・`dictionaries/` から `dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary ...` で生成します
+- `meltype.dic`: Mozc 辞書データ・Mozc-UT 辞書・`dictionaries/` から生成します。手順は [Mozc / Mozc-UT 辞書データ](../../native/mozc/README.md#meltypedic-を手元で作る) を参照してください
 - Zenzai: 環境変数 `MELTYPE_ZENZAI_SERVER`・`MELTYPE_ZENZAI_MODEL` があるとき、`--repro`・`--jht` は Zenzai も使った結果を `zenzai` に出します
 
 `mixed-context-cases.tsv` は、変換ボックスの中の英単語で同音の語が決まる例 (`TypeScriptの型`・`mergeしたら競合`・`pianoを弾く`) と、その対照 (英単語の無い文・英単語が関係ない文) です。どの例も英単語が英語として区切られることを確かめてあります。1 行に「打つキー<Tab>期待する確定結果<Tab>種類」で、種類は技術・ゲーム・日常・対照・表記ゆれです。表記ゆれ (`coffeeを淹れる` / `coffeeを入れる`) の例は、4 列目からほかの正しい表記を書いてあります。`--mixed-context` は、種類ごとに `meltype.dic` だけ (A)・Zenzai も使ったとき (B) の Enter で確定した結果の正解率と、Space で変換したときに出てほしい表記が文節ごとに候補の 10 番目以内にある割合 (C) を表にします (B は Zenzai を使える Linux だけ)。

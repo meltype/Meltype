@@ -26,38 +26,52 @@ internal readonly unsafe struct WrittenForms
 
     public int Count => _words.Count;
 
+    private int Decode(int index, Span<byte> encoded, Span<char> text)
+    {
+        var word = encoded[.._words.Read(index, encoded)];
+        var alphabet = new ReadOnlySpan<char>(_alphabet, _letters);
+        int length = 0;
+        for (int i = 0; i < word.Length; i++)
+        {
+            int letter = word[i];
+            if (letter >= _firstOfTwo)
+            {
+                if (++i >= word.Length) throw new InvalidDataException("truncated written form");
+                letter = _firstOfTwo + ((letter - _firstOfTwo) << 8 | word[i]);
+            }
+            if (letter >= alphabet.Length) throw new InvalidDataException("corrupt written form");
+            text[length++] = alphabet[letter];
+        }
+        return length;
+    }
+
     public string this[int index]
     {
         get
         {
             Span<byte> word = stackalloc byte[FrontCoded.Longest];
             Span<char> text = stackalloc char[FrontCoded.Longest];
-            word = word[.._words.Read(index, word)];
-            var alphabet = new ReadOnlySpan<char>(_alphabet, _letters);
-            int length = 0;
-            for (int i = 0; i < word.Length; i++)
-            {
-                int letter = word[i];
-                if (letter >= _firstOfTwo)
-                {
-                    if (++i >= word.Length) throw new InvalidDataException("truncated written form");
-                    letter = _firstOfTwo + (letter - _firstOfTwo << 8 | word[i]);
-                }
-                if (letter >= alphabet.Length) throw new InvalidDataException("corrupt written form");
-                text[length++] = alphabet[letter];
-            }
-            return text[..length].ToString();
+            return text[..Decode(index, word, text)].ToString();
         }
+    }
+
+    public bool Equals(int index, ReadOnlySpan<char> target)
+    {
+        Span<byte> encoded = stackalloc byte[FrontCoded.Longest];
+        Span<char> text = stackalloc char[FrontCoded.Longest];
+        return text[..Decode(index, encoded, text)].SequenceEqual(target);
     }
 
     /// <summary>The place of the word, or -1.</summary>
     public int Find(ReadOnlySpan<char> word)
     {
+        Span<byte> encoded = stackalloc byte[FrontCoded.Longest];
+        Span<char> text = stackalloc char[FrontCoded.Longest];
         int low = 0, high = _words.Count;
         while (low < high)
         {
             int middle = (low + high) >>> 1;
-            int order = this[middle].AsSpan().SequenceCompareTo(word);
+            int order = text[..Decode(middle, encoded, text)].SequenceCompareTo(word);
             if (order == 0) return middle;
             if (order < 0) low = middle + 1;
             else high = middle;

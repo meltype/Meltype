@@ -7,6 +7,8 @@
 ガチ	CLASS NOUN	READING かち MISSPELLED
 淫夢	CLASS NOUN	READING いんむ
 誕おめ	CLASS NOUN	READING たんおめ
+# nurupo が ヌルポ になっていた (#3693)
+ぬるぽ	CLASS INTERJECTION	READING ぬるぽ
 # チャットで使う略語
 隙自語	CLASS NOUN	READING すきじご	READING すきじがたり	READING すきじかたり	READING すきじがた
 # summary.json で サブ赤 になっていた

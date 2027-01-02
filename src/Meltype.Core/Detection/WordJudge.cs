@@ -132,7 +132,7 @@ internal sealed class WordJudge
         if (!HyphenPrefixes.Contains(lower[..dash]) || rest.Length < 3 || !rest.All(char.IsAsciiLetterLower) || !IsLatticeEnglishWord(learning, rest)) return false;
         // - の後ろがローマ字として最後まで読める語は、- が長音の日本語 (re-toga = れーとが) と区別できないので、
         // よく使う英単語の一覧 (toga) にあるだけでは英語にしない。同梱の英単語の辞書・固有名詞・覚えた語 (re-make) なら英語
-        return Romaji.AnalyzeFragment(rest) is not { IsValid: true, Partial: "" } || IsListedEnglishWord(learning, rest);
+        return !Romaji.IsCompleteFragment(rest) || IsListedEnglishWord(learning, rest);
     }
 
     /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/special/names.generated.txt) になるか (Takahashi・Sato)。</summary>

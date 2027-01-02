@@ -151,7 +151,7 @@ node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
-テストと、`--repro`・`--perf` など打って変換するコマンドは、環境変数 `MELTYPE_DIC` (または同梱の `meltype.dic`) を読む `MeltCore` を使う (`dotnet run --project src/Meltype.Core.DevTools -- --build-dictionary ...` で生成できる)。判定だけで打つならコマンドの前に `--judge-only` を付ける。
+テストと、`--repro`・`--perf` など打って変換するコマンドは、環境変数 `MELTYPE_DIC` (または同梱の `meltype.dic`) を読む `MeltCore` を使う (`python3 native/mozc/build-dictionary.py` で生成できる)。判定だけで打つならコマンドの前に `--judge-only` を付ける。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 

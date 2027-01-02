@@ -42,7 +42,7 @@ Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から�
 ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/meltype.dic` を、リポジトリの `native/dictionary/meltype.dic` に置いてください。
 成果物の保存期間は 14 日です。期限切れの場合は、成果物が残っている main の成功した実行を選んでください。
 
-辞書データ (`dictionaries/` や `native/mozc/`) を変えた場合や手元で生成する場合は、[native/mozc/README.md](../native/mozc/README.md) と `.github/actions/build-dictionary/action.yml` に従って `dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary ...` で `native/dictionary/meltype.dic` を作ります。
+辞書データを変更したら、[手順](../native/mozc/README.md#meltypedic-を手元で作る) で `meltype.dic` を再生成します。
 
 `meltype.dic` を用意した後、本体をビルドします。
 

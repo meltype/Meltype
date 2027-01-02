@@ -251,7 +251,8 @@ internal abstract record ConvertingAction
         internal override T Match<T>(Cases<T> cases) => cases.Commit(this);
     }
 
-    internal sealed record CommitThroughClause : ConvertingAction
+    /// <summary>選んだ文節までを確定する。残りの文節は、KeepConverting なら変換中のまま次の文節を選び、そうでなければ変換前に戻す。</summary>
+    internal sealed record CommitThroughClause(bool KeepConverting) : ConvertingAction
     {
         internal override T Match<T>(Cases<T> cases) => cases.CommitThroughClause(this);
     }

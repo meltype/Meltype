@@ -34,6 +34,9 @@ use super::module::{implementation_id, integrity_of, log, own_integrity};
 /// 応答の上限。超えたら読まずに切る (アプリのメモリを食いつぶさない)
 const MAX_RESPONSE: usize = 1024 * 1024;
 
+/// 応答を読むバッファー。1 回の往復で使い回す (打鍵のたびに確保しない)
+const READ_BUFFER: usize = 16 * 1024;
+
 /// 応答を待つ時間と、時間切れの数え方
 #[derive(Clone, Copy, Debug)]
 pub enum Wait {
@@ -57,6 +60,8 @@ pub struct Pipe {
     link: Link,
     /// 最後に時間切れになった時刻 (Wait::Optional の問い合わせは数えない)
     last_timeout: Option<Instant>,
+    /// 応答を読むバッファー。初回の読み取りで確保し、以後は使い回す
+    read_buf: Vec<u8>,
 }
 
 enum Link {
@@ -118,7 +123,7 @@ enum OpenError {
 
 impl Pipe {
     pub fn new(name: HSTRING) -> Self {
-        Pipe { name, link: Link::Closed { backoff: Backoff::None }, last_timeout: None }
+        Pipe { name, link: Link::Closed { backoff: Backoff::None }, last_timeout: None, read_buf: Vec::new() }
     }
 
     /// 要求を送って応答を待つ。つながらない・時間切れなら None (次の呼び出しでつなぎ直す)
@@ -250,36 +255,44 @@ impl Pipe {
         })?;
 
         let mut response = Vec::new();
-        let mut buffer = vec![0u8; 16 * 1024];
-        loop {
-            let mut overlapped = OVERLAPPED { hEvent: event, ..Default::default() };
-            let _ = unsafe { ResetEvent(event) };
-            if let Err(e) = unsafe { ReadFile(pipe, Some(&mut buffer), None, Some(&mut overlapped)) }
-                && e.code() != ERROR_IO_PENDING.to_hresult()
-                && e.code() != ERROR_MORE_DATA.to_hresult()
-            {
-                log!("パイプから読めません: {e}");
-                return Err(Failure::Broken);
+        read_response(pipe, event, &mut self.read_buf, deadline, &mut response)?;
+        Ok(response)
+    }
+}
+
+/// 応答を読み終えるまで読む。buffer は呼び出しをまたいで使い回す (打鍵のたびに確保しない)。
+/// 時間切れで取り消しても、finish が取り消しの完了を待ってから返るので、そのまま使い回せる
+fn read_response(pipe: HANDLE, event: HANDLE, buffer: &mut Vec<u8>, deadline: Instant, response: &mut Vec<u8>) -> Result<(), Failure> {
+    // 初回だけ確保する
+    buffer.resize(READ_BUFFER, 0);
+    loop {
+        let mut overlapped = OVERLAPPED { hEvent: event, ..Default::default() };
+        let _ = unsafe { ResetEvent(event) };
+        if let Err(e) = unsafe { ReadFile(pipe, Some(&mut buffer[..]), None, Some(&mut overlapped)) }
+            && e.code() != ERROR_IO_PENDING.to_hresult()
+            && e.code() != ERROR_MORE_DATA.to_hresult()
+        {
+            log!("パイプから読めません: {e}");
+            return Err(Failure::Broken);
+        }
+        let chunk = finish(pipe, event, &mut overlapped, deadline.saturating_duration_since(Instant::now())).map_err(|stall| match stall {
+            Stall::TimedOut => {
+                log!("Meltype.exe の応答が時間内に来ません");
+                Failure::TimedOut
             }
-            let chunk = finish(pipe, event, &mut overlapped, remaining()).map_err(|stall| match stall {
-                Stall::TimedOut => {
-                    log!("Meltype.exe の応答が時間内に来ません");
-                    Failure::TimedOut
-                }
-                Stall::Failed(code) => {
-                    log!("パイプの読み取りに失敗しました: {code}");
-                    Failure::Broken
-                }
-            })?;
-            let (Chunk::Last(read) | Chunk::More(read)) = chunk;
-            response.extend_from_slice(&buffer[..read as usize]);
-            if response.len() > MAX_RESPONSE {
-                log!("応答が大きすぎます");
-                return Err(Failure::Broken);
+            Stall::Failed(code) => {
+                log!("パイプの読み取りに失敗しました: {code}");
+                Failure::Broken
             }
-            if let Chunk::Last(_) = chunk {
-                return Ok(response);
-            }
+        })?;
+        let (Chunk::Last(read) | Chunk::More(read)) = chunk;
+        response.extend_from_slice(&buffer[..read as usize]);
+        if response.len() > MAX_RESPONSE {
+            log!("応答が大きすぎます");
+            return Err(Failure::Broken);
+        }
+        if let Chunk::Last(_) = chunk {
+            return Ok(());
         }
     }
 }

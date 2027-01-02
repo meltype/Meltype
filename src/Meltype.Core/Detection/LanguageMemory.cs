@@ -50,7 +50,7 @@ internal sealed class LanguageMemory : MeltCore.Detection.IDetectionMemory
     public Func<string, bool>? IsReadableRomaji { get; set; }
 
     /// <summary><see cref="IsReadableRomaji"/> の決め方: 途中までではなく、全体がローマ字として読める。</summary>
-    internal static Func<string, bool> ReadableBy(RomajiDetector romaji) => word => romaji.AnalyzeFragment(word) is { IsValid: true, Partial: "" };
+    internal static Func<string, bool> ReadableBy(RomajiDetector romaji) => word => romaji.IsCompleteFragment(word);
 
     /// <summary>英語として覚えるのに 2 回要る語か。</summary>
     private bool NeedsTwice(string word, Entry entry) =>

@@ -24,7 +24,7 @@ internal static class WordNames
 
     /// <summary>The part that all forms of the word share: 書 for 書い, かけ for かける. All names of people share one, and all numbers:
     /// what sentences say around a few of them holds for the many they never have.</summary>
-    public static ReadOnlySpan<char> Stem(string surface, ReadOnlySpan<string> fields)
+    public static ReadOnlySpan<char> Stem(string surface, PosTable.FieldRow fields)
     {
         if (fields is [_, "固有名詞", "人名", ..]) return "〈人名〉";
         if (fields is [_, "数", ..] && NumberNotation.AfterNumeral(surface) is "") return Numeral;

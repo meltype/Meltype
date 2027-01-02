@@ -54,6 +54,14 @@ public sealed unsafe class SystemDictionary : IDisposable
     internal const string Magic = "MLTDIC08";
     internal const int SectionCount = 25;
 
+    // Cache keys must outlive a mapping without keeping it alive or reusing its address.
+    private static long s_nextId;
+    internal long Id { get; } = Interlocked.Increment(ref s_nextId);
+
+    private readonly RawEntry* _entries;
+    private readonly int _entryCount;
+    private readonly RawClass* _classes;
+    private readonly int _classCount;
     private readonly byte* _base;
     private readonly int _length;
     private readonly MemoryMappedFile? _map;
@@ -71,6 +79,104 @@ public sealed unsafe class SystemDictionary : IDisposable
     /// <summary>The readings of the words, in hiragana.</summary>
     internal SortedWords Readings { get; }
     internal EnglishWords English { get; }
+    // Shared immutable derived connection tables cached once per dictionary to avoid duplicating per session.
+    internal Conversion.EnglishConnections? CachedEnglishConnections;
+    internal Detection.KeyConnections? CachedKeyConnections;
+    private ReadingsRmq? _readingsRmq;
+
+    // Build only on the first wide query so loading a dictionary does not page in every entry.
+    private sealed class ReadingsRmq
+    {
+        // The high bits order signed costs, the low 12 bits break ties by position within 4096 readings.
+        private readonly uint[] _blocks, _groups, _pages;
+
+        public ReadingsRmq(SystemDictionary dict)
+        {
+            int count = dict.Readings.Count;
+            _blocks = new uint[(count + 15) >> 4];
+            for (int block = 0; block < _blocks.Length; block++)
+            {
+                uint best = uint.MaxValue;
+                int start = block << 4, end = Math.Min(start + 16, count);
+                for (int i = start; i < end; i++)
+                {
+                    int cost = dict.Cost(dict.FirstEntry(i));
+                    best = Math.Min(best, ((uint)(cost - short.MinValue) << 12) | ((uint)i & 4095));
+                }
+                _blocks[block] = best;
+            }
+            _groups = Minima(_blocks);
+            _pages = Minima(_groups);
+        }
+
+        private static uint[] Minima(uint[] children)
+        {
+            var minima = new uint[(children.Length + 15) >> 4];
+            for (int i = 0; i < minima.Length; i++)
+            {
+                uint best = uint.MaxValue;
+                int end = Math.Min((i + 1) << 4, children.Length);
+                for (int j = i << 4; j < end; j++) best = Math.Min(best, children[j]);
+                minima[i] = best;
+            }
+            return minima;
+        }
+
+        public int Cheapest(SystemDictionary dict, int first, int end)
+        {
+            int bestCost = int.MaxValue, winner = -1;
+            for (int i = first; i < end;)
+            {
+                int remaining = end - i;
+                int cost, reading;
+                if ((i & 15) != 0 || remaining < 16)
+                {
+                    reading = i++;
+                    cost = dict.Cost(dict.FirstEntry(reading));
+                }
+                else
+                {
+                    int shift = (i & 4095) == 0 && remaining >= 4096 ? 12
+                        : (i & 255) == 0 && remaining >= 256 ? 8 : 4;
+                    uint key = (shift == 12 ? _pages : shift == 8 ? _groups : _blocks)[i >> shift];
+                    reading = (i & ~4095) | (int)(key & 4095);
+                    cost = (int)(key >> 12) + short.MinValue;
+                    i += 1 << shift;
+                }
+                if (cost < bestCost) (bestCost, winner) = (cost, reading);
+            }
+            return dict.FirstEntry(winner);
+        }
+    }
+
+    private int FirstEntry(int reading)
+    {
+        var (start, end) = EntryRange(reading);
+        if (start == end) throw new InvalidDataException("missing dictionary entry");
+        return start;
+    }
+
+    internal int CheapestEntryInRange(int first, int end)
+    {
+        if (first >= end) return -1;
+        if (end - first <= 16)
+        {
+            int winner = -1, bestCost = int.MaxValue;
+            for (int i = first; i < end; i++)
+            {
+                int entry = FirstEntry(i), cost = Cost(entry);
+                if (cost < bestCost) (winner, bestCost) = (entry, cost);
+            }
+            return winner;
+        }
+        var index = Volatile.Read(ref _readingsRmq);
+        if (index is null)
+        {
+            var built = new ReadingsRmq(this);
+            index = Interlocked.CompareExchange(ref _readingsRmq, built, null) ?? built;
+        }
+        return index.Cheapest(this, first, end);
+    }
 
     private SystemDictionary(byte* data, int length, MemoryMappedFile? map, MemoryMappedViewAccessor? view, GCHandle pinned)
     {
@@ -83,6 +189,12 @@ public sealed unsafe class SystemDictionary : IDisposable
         {
             (_posCount, _spellingCount, _sections) = ReadHeader(Data);
             Pos = ReadPos();
+            var entries = _sections[(int)Section.Entries];
+            var classes = _sections[(int)Section.Classes];
+            _entries = (RawEntry*)(_base + entries.Offset);
+            _entryCount = entries.Length / sizeof(RawEntry);
+            _classes = (RawClass*)(_base + classes.Offset);
+            _classCount = classes.Length / sizeof(RawClass);
             var weights = _sections[(int)Section.Weights];
             Weights = new WordWeights(_base + weights.Offset, weights.Length);
             _connections = new ConnectionTable(Bytes(Section.Connection), _posCount);
@@ -273,11 +385,15 @@ public sealed unsafe class SystemDictionary : IDisposable
     }
     private ReadOnlySpan<int> Ints(Section s) => MemoryMarshal.Cast<byte, int>(Bytes(s));
     private ReadOnlySpan<char> Chars(Section s) => MemoryMarshal.Cast<byte, char>(Bytes(s));
-    private ReadOnlySpan<RawClass> Classes => MemoryMarshal.Cast<byte, RawClass>(Bytes(Section.Classes));
-    private ReadOnlySpan<RawEntry> Entries => MemoryMarshal.Cast<byte, RawEntry>(Bytes(Section.Entries));
+    private ReadOnlySpan<RawClass> Classes => new(_classes, _classCount);
+    private ReadOnlySpan<RawEntry> Entries => new(_entries, _entryCount);
 
     /// <summary>Cost of putting a word with right id <paramref name="rid"/> before one with left id <paramref name="lid"/>.</summary>
     public int Connection(int rid, int lid) => _connections[rid, lid];
+
+    internal ref readonly ConnectionTable Connections => ref _connections;
+
+    internal ConnectionTable.Column ConnectionColumn(int lid) => _connections.GetColumn(lid);
 
     /// <summary>True when a bunsetsu boundary is placed between the two words (segmenter.def).</summary>
     public bool IsBoundary(int rid, int lid)
@@ -303,14 +419,23 @@ public sealed unsafe class SystemDictionary : IDisposable
         return classes[index];
     }
 
+    internal (int Lid, int Rid, int Cost, WordFlags Flags, UInt24 Surface) LoadEntry(int e)
+    {
+        RawEntry entry = Entries[e];
+        if ((uint)entry.Class >= (uint)_classCount) throw new InvalidDataException("corrupt entry class");
+        RawClass c = _classes[entry.Class];
+        return (c.Lid, c.Rid, entry.Cost, c.Flags, entry.Surface);
+    }
+
     public int Lid(int e) => Class(e).Lid;
     public int Rid(int e) => Class(e).Rid;
     public int Cost(int e) => Entries[e].Cost;
     public WordFlags Flags(int e) => Class(e).Flags;
 
-    public string Surface(int e, ReadOnlySpan<char> reading)
+    public string Surface(int e, ReadOnlySpan<char> reading) => Surface(Entries[e].Surface, reading);
+
+    internal string Surface(UInt24 surface, ReadOnlySpan<char> reading)
     {
-        var surface = Entries[e].Surface;
         if (surface == RawEntry.AsRead) return reading.ToString();
         if (surface == RawEntry.InKatakana) return Text.Kana.ToKatakana(reading);
         if (surface.Value >= _surfaces.Count) throw new InvalidDataException("corrupt entry surface");
@@ -319,8 +444,9 @@ public sealed unsafe class SystemDictionary : IDisposable
 
     public DictEntry Entry(int e, int readingIndex)
     {
-        var (reading, c) = (Readings[readingIndex], Class(e));
-        return new DictEntry(reading, Surface(e, reading), c.Lid, c.Rid, Cost(e), c.Flags);
+        var reading = Readings[readingIndex];
+        var word = LoadEntry(e);
+        return new DictEntry(reading, Surface(word.Surface, reading), word.Lid, word.Rid, word.Cost, word.Flags);
     }
 
     public IEnumerable<DictEntry> Lookup(string reading)
@@ -378,12 +504,59 @@ public sealed unsafe class SystemDictionary : IDisposable
     /// <summary>The minimum unigram cost of a written surface in the dictionary, or null if unknown.</summary>
     public int? MinSurfaceCost(string surface)
     {
-        var entries = WrittenAs(surface);
-        if (entries.Count == 0) return null;
-        var min = int.MaxValue;
-        foreach (var e in entries)
-            if (e.Cost < min) min = e.Cost;
-        return min;
+        if (Text.Kana.IsAllHiragana(surface) || Text.Kana.IsAllKatakana(surface))
+        {
+            Span<char> hira = surface.Length <= 128 ? stackalloc char[surface.Length] : new char[surface.Length];
+            Text.Kana.ToHiragana(surface, hira);
+            int ri = Readings.Find(hira);
+            if (ri < 0) return null;
+            var (s, end) = EntryRange(ri);
+            bool hasKata = false;
+            Span<char> kata = surface.Length <= 128 ? stackalloc char[surface.Length] : new char[surface.Length];
+            int minCost = int.MaxValue;
+            for (int e = s; e < end; e++)
+            {
+                var word = LoadEntry(e);
+                if ((word.Flags & NotTheReading) != 0) continue;
+                bool matches;
+                if (word.Surface == RawEntry.AsRead)
+                {
+                    matches = hira.SequenceEqual(surface);
+                }
+                else if (word.Surface == RawEntry.InKatakana)
+                {
+                    if (!hasKata) { Text.Kana.ToKatakana(hira, kata); hasKata = true; }
+                    matches = kata.SequenceEqual(surface);
+                }
+                else
+                {
+                    if (word.Surface.Value >= _surfaces.Count) throw new InvalidDataException("corrupt entry surface");
+                    matches = _surfaces.Equals(word.Surface.Value, surface);
+                }
+                if (matches && word.Cost < minCost) minCost = word.Cost;
+            }
+            return minCost == int.MaxValue ? null : minCost;
+        }
+        int written = _surfaces.Find(surface);
+        if (written < 0) return null;
+        var index = MemoryMarshal.Cast<byte, UInt24>(Bytes(Section.BySurface));
+        int lo = 0, hi = index.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (IndexedSurface(index[mid].Value) < written) lo = mid + 1;
+            else hi = mid;
+        }
+        var entries = Entries;
+        int min = int.MaxValue;
+        for (; lo < index.Length; lo++)
+        {
+            int e = index[lo].Value;
+            if (IndexedSurface(e) != written) break;
+            int cost = entries[e].Cost;
+            if (cost < min) min = cost;
+        }
+        return min == int.MaxValue ? null : min;
     }
 
     /// <summary>The words written like this, with their readings.</summary>

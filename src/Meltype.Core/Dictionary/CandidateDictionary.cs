@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Frozen;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Dictionary;
@@ -56,7 +55,7 @@ internal sealed class CandidateDictionary
         // 英単語のカタカナ表記 (katakana-spellings.generated.txt) は初回参照時に構築する
         var katakana = new Lazy<PackedKeyTable>(() =>
             PackedKeyTable.FromSpaceText(DictionarySource.ReadEmbedded("katakana-spellings.generated.txt")));
-        return new(entries, wholeReadings.ToFrozenSet(StringComparer.Ordinal), emoji, katakana, new(LoadEnglish));
+        return new(entries, PackedWordSet.FromWords(wholeReadings), emoji, katakana, new(LoadEnglish));
     }
 
     /// <summary>
@@ -177,12 +176,12 @@ internal sealed class CandidateDictionary
         return values;
     }
 
-    private sealed class BuiltInData(PackedKeyTable entries, FrozenSet<string> wholeReadings, PackedKeyTable emoji, Lazy<PackedKeyTable> katakana, Lazy<PackedKeyTable> english)
+    private sealed class BuiltInData(PackedKeyTable entries, PackedWordSet wholeReadings, PackedKeyTable emoji, Lazy<PackedKeyTable> katakana, Lazy<PackedKeyTable> english)
     {
-        public static BuiltInData Empty { get; } = new(PackedKeyTable.Empty, FrozenSet<string>.Empty, PackedKeyTable.Empty, new(PackedKeyTable.Empty), new(PackedKeyTable.Empty));
+        public static BuiltInData Empty { get; } = new(PackedKeyTable.Empty, PackedWordSet.Empty, PackedKeyTable.Empty, new(PackedKeyTable.Empty), new(PackedKeyTable.Empty));
 
         public PackedKeyTable Entries { get; } = entries;
-        public FrozenSet<string> WholeReadings { get; } = wholeReadings;
+        public PackedWordSet WholeReadings { get; } = wholeReadings;
         public PackedKeyTable Emoji { get; } = emoji;
         public Lazy<PackedKeyTable> Katakana { get; } = katakana;
         public Lazy<PackedKeyTable> English { get; } = english;
