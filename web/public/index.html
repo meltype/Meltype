@@ -46,14 +46,18 @@
   </header>
 
   <main id="main">
-    <!-- 5 万ダウンロードの記念の帯。2027 年 1 月に消す (今の合計はヒーローの data-stat="downloads" に出ている) -->
-    <aside class="milestone" aria-label="5 万ダウンロード記念">
+    <!-- v2.0.0 の公開と、2,000 Star・10 万ダウンロードの記念の帯。2027 年 2 月に消す (今の数はヒーローの data-stat に出ている) -->
+    <aside class="milestone" aria-label="v2.0 公開と 2,000 Star・10 万ダウンロードの記念">
       <div class="wrap milestone-inner">
         <svg class="milestone-spark" aria-hidden="true"><use href="/assets/img/icons.svg#i-sparkle"/></svg>
+        <a class="milestone-release" href="/#install">
+          <b>v2.0</b> 公開！
+          <svg class="ic" aria-hidden="true"><use href="/assets/img/icons.svg#i-arrow"/></svg>
+        </a>
         <p class="milestone-text">
-          <span class="milestone-number">50,000</span>
-          <span class="milestone-label">ダウンロード突破！</span>
-          <span class="milestone-thanks">みなさん、ありがとうございます</span>
+          <span class="milestone-count"><svg class="ic" aria-hidden="true"><use href="/assets/img/icons.svg#i-star"/></svg><b>2,000</b> Star</span>
+          <span class="milestone-count"><svg class="ic" aria-hidden="true"><use href="/assets/img/icons.svg#i-download"/></svg><b>100,000</b> ダウンロード</span>
+          <span class="milestone-thanks">突破！ みなさん、ありがとうございます</span>
         </p>
         <svg class="milestone-spark" aria-hidden="true"><use href="/assets/img/icons.svg#i-sparkle"/></svg>
       </div>
@@ -165,7 +169,7 @@
         <div class="feature-group" id="f-convert">
           <div class="group-head">
             <h3>変換</h3>
-            <p>同梱の Mozc (Google 日本語入力のオープンソース版) と、ニューラルかな漢字変換の Zenzai で変換します。</p>
+            <p>Meltype のために作った変換エンジン MeltCore と、ニューラルかな漢字変換の Zenzai で変換します。同じ読みの語は、前後の語に合わせて使い分けて覚えます。</p>
           </div>
           <div class="feat-grid">
             <article class="feat">
@@ -189,7 +193,7 @@
             </article>
             <article class="feat">
               <h4>絵文字・顔文字・英訳</h4>
-              <p>候補に絵文字・顔文字と英訳 (複雑な → complex) も並びます。選んでいる候補の意味が横に出ます。</p>
+              <p>候補に絵文字・顔文字と英訳 (複雑な → complex)、カタカナ語の英語の綴り (デプロイ → deploy) も並びます。選んでいる候補の意味が横に出ます。</p>
               <p class="ex"><span>ねこ</span><span>🐱 (=^・^=)</span></p>
             </article>
             <article class="feat">
@@ -225,7 +229,7 @@
             </article>
             <article class="feat">
               <h4>/ $ @ や URL はそのまま</h4>
-              <p><code>/review</code> <code>$skill</code> <code>@src/app.ts</code> はアプリの補完に渡し、URL・メールアドレス・パスは打ったままの形で入ります。</p>
+              <p><code>/review</code> <code>$skill</code> はアプリの補完に渡し、URL・メールアドレス・パスは打ったままの形で入ります。</p>
               <p class="ex"><code>/review kyouha</code><span><em>/review</em> 今日は</span></p>
             </article>
             <article class="feat">
@@ -358,7 +362,7 @@
         </div>
 
         <div class="os-panel" role="tabpanel" id="panel-mac" aria-labelledby="tab-mac" hidden>
-          <p class="panel-lead">macOS 標準の IME の仕組み (Input Method Kit) で動く入力ソースです。漢字変換には同梱の Mozc を使います。<code>Meltype.app</code> をダブルクリックしても何も起きません。</p>
+          <p class="panel-lead">macOS 標準の IME の仕組み (Input Method Kit) で動く入力ソースです。漢字変換には同梱の変換エンジン MeltCore を使います。<code>Meltype.app</code> をダブルクリックしても何も起きません。</p>
           <ol class="steps">
             <li><b>ダウンロード</b><span><a href="https://github.com/meltype/Meltype/releases/latest" data-asset-link="mac.dmg"><code>Meltype-&lt;version&gt;-mac.dmg</code></a> をダウンロードして開きます</span></li>
             <li><b>インストーラーを開く</b><span>「Install Meltype」をダブルクリックし、「インストール」を押します。「許可」を求められたら押してください</span></li>
@@ -563,7 +567,7 @@ Copyright (C) 2026 雪代 / Yukishiro (@yksr_melt / @yksr-melt)
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 
 This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.</pre>
-            <p>ソースファイルには <code>SPDX-License-Identifier: GPL-3.0-or-later</code> を付けています。同梱している .NET ランタイム・Mozc・llama.cpp・zenz-v3.2-small のライセンスと、使っている Windows の機能については <a href="https://github.com/meltype/Meltype/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a> を見てください。Android 版の同梱物は <a href="https://github.com/meltype/Meltype/blob/main/android/THIRD-PARTY-NOTICES.md">android/THIRD-PARTY-NOTICES.md</a> にあります。</p>
+            <p>ソースファイルには <code>SPDX-License-Identifier: GPL-3.0-or-later</code> を付けています。同梱している .NET ランタイム・Mozc の辞書データ・llama.cpp・zenz-v3.2-small のライセンスと、使っている Windows の機能については <a href="https://github.com/meltype/Meltype/blob/main/THIRD-PARTY-NOTICES.md">THIRD-PARTY-NOTICES.md</a> を見てください。Android 版の同梱物は <a href="https://github.com/meltype/Meltype/blob/main/android/THIRD-PARTY-NOTICES.md">android/THIRD-PARTY-NOTICES.md</a> にあります。</p>
             <p>ロゴは <a href="https://github.com/Crysta1221">@Crysta1221</a> さんに描いていただきました。</p>
           </div>
         </details>

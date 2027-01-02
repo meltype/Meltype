@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -157,13 +158,28 @@ public static unsafe class Exports
 
     private static readonly Lock s_notifyGate = new();
 
+    // GCHandle の再利用 (ABA) と古いハンドルでのアクセス違反を避けるため、ハンドルは単調に増える ID にする。
+    private static readonly ConcurrentDictionary<IntPtr, ImeHost> s_hosts = new();
+    private static long s_nextHostId;
+
+    internal static IntPtr RegisterHost(ImeHost host)
+    {
+        IntPtr ptr;
+        do
+        {
+            ptr = checked((IntPtr)Interlocked.Increment(ref s_nextHostId));
+        } while (ptr == IntPtr.Zero || !s_hosts.TryAdd(ptr, host));
+        return ptr;
+    }
+
     /// <summary>フロント 1 つ (IBus・fcitx5 のエンジン、Input Method Kit のコントローラー) の <see cref="ImeHost"/> を作る。meltype_ime_destroy で解放する。作れなければ NULL (meltype_ime_handle は NULL に何も返さない)。</summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_ime_create")]
     public static IntPtr ImeCreate()
     {
         try
         {
-            return GCHandle.ToIntPtr(GCHandle.Alloc(Runtime.CreateHost(new NativeEnvironment(), () => Runtime.Settings.Current, () => s_lateResults, countKeys: true)));
+            var host = Runtime.CreateHost(new NativeEnvironment(), () => Runtime.Settings.Current, () => s_lateResults, countKeys: true);
+            return RegisterHost(host);
         }
         catch (Exception ex)
         {
@@ -178,7 +194,7 @@ public static unsafe class Exports
     {
         try
         {
-            if (handle == IntPtr.Zero || GCHandle.FromIntPtr(handle).Target is not ImeHost host) return null;
+            if (handle == IntPtr.Zero || !s_hosts.TryGetValue(handle, out var host)) return null;
             return ToUtf8(host.Handle(FromUtf8(json) ?? "", OperatingSystem.IsLinux() ? LinuxGameWindow.WithFacts : null));
         }
         catch (Exception ex)
@@ -193,7 +209,7 @@ public static unsafe class Exports
     {
         try
         {
-            if (handle != IntPtr.Zero) GCHandle.FromIntPtr(handle).Free();
+            if (handle != IntPtr.Zero) s_hosts.TryRemove(handle, out _);
         }
         catch (Exception ex)
         {

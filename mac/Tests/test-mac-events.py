@@ -48,7 +48,7 @@ def main():
         data = root / 'data'
         data.mkdir()
         (data / 'config.json').write_text(json.dumps({
-            'SpaceAroundEnglish': True, 'LiveConversion': False, 'SigilWordsDirect': False,
+            'SpaceAroundEnglish': True, 'LiveConversion': False, 'SigilWordsDirect': False, 'EnglishMentions': True,
             'TypedKeys': 'Keys', 'PredictiveCandidates': True,
             'CursorIntoBrackets': True,
         }))

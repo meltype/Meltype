@@ -29,6 +29,9 @@ mac/build/
 # Mozc のビルド結果・取得ファイル
 native/mozc/bin/
 
+# 生成した変換辞書
+native/dictionary/*
+
 # Zenzai の llama-server とモデル
 native/zenzai/bin/
 native/zenzai/cache/

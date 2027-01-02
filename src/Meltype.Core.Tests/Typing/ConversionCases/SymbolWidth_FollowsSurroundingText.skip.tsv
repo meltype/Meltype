@@ -1,5 +1,5 @@
 hogezl	ほげ→
 hogezlfuga	ほげ→ふが
-# V2: 同音異義 (開業/改行) および記号幅のネスト境界 ({a{nihon}b}) の挙動差として受け入れ
+# MeltCore: 同音異義 (開業/改行) および記号幅のネスト境界 ({a{nihon}b}) の挙動差として受け入れ
 kaigyouha\ndesu	開業は\nです
 {a{nihon}b}	{a{日本}b}

@@ -121,7 +121,7 @@ jobs:
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; else echo "dictionaries=false" >> "$GITHUB_OUTPUT"; fi
           # 比較処理 (このワークフロー、pr-checks.ts、markdown.ts、依存関係を定義する package.json) の変更時も実行し、比較処理自体の変更を検証する。 (#1842)
-          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Engine/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/build-dictionary/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then
+          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/MeltCore/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/build-dictionary/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then
             echo "core=true" >> "$GITHUB_OUTPUT"
           else
             echo "core=false" >> "$GITHUB_OUTPUT"
@@ -142,8 +142,9 @@ jobs:
         env:
           BASE: ${{ steps.diff.outputs.base }}
         run: git worktree add .base "$BASE"
+      # ベースが MeltCore への改名より前のときは、前の名前 (Meltype.Engine) の場所にある
       - uses: ./.github/actions/build-dictionary
-        if: steps.diff.outputs.core == 'true' && hashFiles('.base/src/Meltype.Engine/Meltype.Engine.csproj') != ''
+        if: steps.diff.outputs.core == 'true' && hashFiles('.base/src/MeltCore/MeltCore.csproj', '.base/src/Meltype.Engine/Meltype.Engine.csproj') != ''
         with:
           dictionaries: .base/dictionaries
           out: .base-dic/meltype.dic
@@ -154,8 +155,8 @@ jobs:
           BASE: ${{ steps.diff.outputs.base }}
           MELTYPE_DIC: ${{ github.workspace }}/.base-dic/meltype.dic
         run: |
-          if [ ! -f ".base/src/Meltype.Engine/Meltype.Engine.csproj" ]; then
-            echo "::warning::main ($BASE) は V2 エンジン移行前のため、精度の比較を省略します。"
+          if [ ! -f "$MELTYPE_DIC" ]; then
+            echo "::warning::main ($BASE) は MeltCore への移行前のため、精度の比較を省略します。"
             exit 0
           fi
           if ! dotnet build ".base/src/Meltype.Core.DevTools" -c Release; then

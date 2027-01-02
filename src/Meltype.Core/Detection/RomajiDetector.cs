@@ -177,6 +177,153 @@ internal sealed class RomajiDetector
     /// </summary>
     internal RomajiAnalysis AnalyzeFragment(string letters, bool final = false) => Analyze(letters, strictStart: false, composition: true, final);
 
+    /// <summary><see cref="AnalyzeFragment"/> の IsValid 相当を割り当て無しで判定する。</summary>
+    internal bool IsValidFragment(ReadOnlySpan<char> letters) => TryFragment(letters, final: false, allowPartial: true, buildKana: false, out _);
+
+    /// <summary><see cref="AnalyzeFragment"/> の IsValid かつ Partial 空相当を割り当て無しで判定する。</summary>
+    internal bool IsCompleteFragment(ReadOnlySpan<char> letters, bool final = false) => TryFragment(letters, final, allowPartial: false, buildKana: false, out _);
+
+    /// <summary><see cref="AnalyzeFragment"/> で Partial 無しに読み切れるとき true とかな文字列を返す (トークン配列を作らない)。</summary>
+    internal bool TryConvertFragment(ReadOnlySpan<char> letters, bool final, out string kana) => TryFragment(letters, final, allowPartial: false, buildKana: true, out kana);
+
+    private bool TryFragment(ReadOnlySpan<char> letters, bool final, bool allowPartial, bool buildKana, out string kana)
+    {
+        var hasUpper = false;
+        for (var k = 0; k < letters.Length; k++)
+        {
+            var ch = letters[k];
+            if (ch > 0x7F)
+            {
+                return TryFragmentLower(letters.ToString().ToLowerInvariant(), final, allowPartial, buildKana, out kana);
+            }
+            if (ch is >= 'A' and <= 'Z') hasUpper = true;
+        }
+        if (!hasUpper) return TryFragmentLower(letters, final, allowPartial, buildKana, out kana);
+        Span<char> lower = letters.Length <= 256 ? stackalloc char[letters.Length] : new char[letters.Length];
+        for (var k = 0; k < letters.Length; k++)
+        {
+            var ch = letters[k];
+            lower[k] = ch is >= 'A' and <= 'Z' ? (char)(ch + 32) : ch;
+        }
+        return TryFragmentLower(lower, final, allowPartial, buildKana, out kana);
+    }
+
+    private bool TryFragmentLower(ReadOnlySpan<char> s, bool final, bool allowPartial, bool buildKana, out string kana)
+    {
+        Span<char> buf = stackalloc char[128];
+        var writer = new KanaWriter(buf, buildKana);
+        var i = 0;
+        while (i < s.Length)
+        {
+            var c = s[i];
+            if (c is < 'a' or > 'z')
+            {
+                kana = "";
+                return false;
+            }
+            if (_custom is not null && !_custom.IsOnlyPrefix(s[i..]))
+            {
+                var (customLen, customKana) = _custom.Longest(s[i..]);
+                if (customKana is not null)
+                {
+                    writer.Append(customKana);
+                    i += customLen;
+                    continue;
+                }
+            }
+            if (IsSyllabicN(s, i))
+            {
+                if (!final && _custom is not null && _custom.IsOnlyPrefix(s[i..]))
+                {
+                    kana = allowPartial ? writer.Finish() : "";
+                    return allowPartial;
+                }
+                writer.Append("ん");
+                i += SyllabicNLength(s, i, composition: true);
+                continue;
+            }
+            if (IsDoubledConsonant(s, i))
+            {
+                if (!final && _custom is not null && _custom.IsOnlyPrefix(s[i..]))
+                {
+                    kana = allowPartial ? writer.Finish() : "";
+                    return allowPartial;
+                }
+                writer.Append("っ");
+                i += 1;
+                continue;
+            }
+            var (length, found) = CompositionSpellings.Longest(s[i..]);
+            if (found is not null)
+            {
+                writer.Append(found);
+                i += length;
+                continue;
+            }
+            var rest = s[i..];
+            if (final && rest is "n")
+            {
+                writer.Append("ん");
+                break;
+            }
+            var valid = allowPartial && (CompositionSpellings.IsPrefix(rest) || rest is "n" or "tc" || _custom?.IsPrefix(rest) == true);
+            kana = valid ? writer.Finish() : "";
+            return valid;
+        }
+        kana = writer.Finish();
+        return true;
+    }
+
+    private ref struct KanaWriter(Span<char> stackBuf, bool enabled)
+    {
+        private readonly Span<char> _buf = stackBuf;
+        private readonly bool _enabled = enabled;
+        private string? _single;
+        private int _pos;
+        private StringBuilder? _overflow;
+
+        public void Append(string kana)
+        {
+            if (!_enabled) return;
+            if (_single is null && _overflow is null && _pos == 0)
+            {
+                _single = kana;
+                return;
+            }
+            if (_single is not null)
+            {
+                AppendSlow(_single);
+                _single = null;
+            }
+            AppendSlow(kana);
+        }
+
+        private void AppendSlow(string kana)
+        {
+            if (_overflow is not null)
+            {
+                _overflow.Append(kana);
+                return;
+            }
+            if (_pos + kana.Length <= _buf.Length)
+            {
+                kana.CopyTo(_buf[_pos..]);
+                _pos += kana.Length;
+                return;
+            }
+            _overflow = new StringBuilder(_pos + kana.Length);
+            _overflow.Append(_buf[.._pos]);
+            _overflow.Append(kana);
+        }
+
+        public readonly string Finish() =>
+            !_enabled ? ""
+            : _overflow is not null ? _overflow.ToString()
+            : _single is not null ? _single
+            : _pos == 0 ? ""
+            : new string(_buf[.._pos]);
+    }
+
     private RomajiAnalysis Analyze(string letters, bool strictStart, bool composition, bool final)
     {
         var tokens = new List<RomajiToken>();
@@ -223,7 +370,7 @@ internal sealed class RomajiDetector
             }
 
             var spellings = composition ? CompositionSpellings : Spellings;
-            var (length, kana) = spellings.Longest(s, i);
+            var (length, kana) = spellings.Longest(s.AsSpan(i));
             if (kana is not null)
             {
                 tokens.Add(new RomajiToken(s.Substring(i, length), kana));
@@ -244,14 +391,14 @@ internal sealed class RomajiDetector
     }
 
     /// <summary>s の i の n が、後ろに y 以外の子音 (n を含む) が続く「ん」か。</summary>
-    private static bool IsSyllabicN(string s, int i) => s[i] == 'n' && i + 1 < s.Length && (s[i + 1] == 'n' || (IsConsonant(s[i + 1]) && s[i + 1] != 'y'));
+    private static bool IsSyllabicN(ReadOnlySpan<char> s, int i) => s[i] == 'n' && i + 1 < s.Length && (s[i + 1] == 'n' || (IsConsonant(s[i + 1]) && s[i + 1] != 'y'));
 
     /// <summary>s の i から始まる「ん」の綴りの長さ。nn は、変換ボックスか、後ろが母音・y でないときだけ 2 文字。</summary>
-    private static int SyllabicNLength(string s, int i, bool composition) =>
+    private static int SyllabicNLength(ReadOnlySpan<char> s, int i, bool composition) =>
         s[i + 1] == 'n' && (composition || i + 2 >= s.Length || !(IsVowel(s[i + 2]) || s[i + 2] == 'y')) ? 2 : 1;
 
     /// <summary>s の i の子音が、同じ子音を重ねた (kk)・tch の「っ」か。</summary>
-    private static bool IsDoubledConsonant(string s, int i)
+    private static bool IsDoubledConsonant(ReadOnlySpan<char> s, int i)
     {
         var c = s[i];
         return i + 1 < s.Length && IsConsonant(c) && c != 'n' &&
@@ -261,17 +408,22 @@ internal sealed class RomajiDetector
     private string? CustomWaiting(string s, int i, bool final) => !final && _custom is not null ? CustomPrefixTail(s, i) : null;
 
     /// <summary>s の i から末尾までが、組み込みかユーザーの表の綴りの打ちかけか。</summary>
-    private bool IsSpellingPrefix(SpellingTrie spellings, string s, int i) => spellings.IsPrefix(s, i) || s[i..] is "n" or "tc" || _custom?.IsPrefix(s, i) == true;
+    private bool IsSpellingPrefix(SpellingTrie spellings, string s, int i)
+    {
+        var span = s.AsSpan(i);
+        return spellings.IsPrefix(span) || span is "n" or "tc" || _custom?.IsPrefix(span) == true;
+    }
 
     /// <summary>s の i から末尾までが、ユーザーの表の綴りの打ちかけ (それ自体は綴りでない) ならその部分。無ければ null。</summary>
-    private string? CustomPrefixTail(string s, int i) => _custom!.IsOnlyPrefix(s, i) ? s[i..] : null;
+    private string? CustomPrefixTail(string s, int i) => _custom!.IsOnlyPrefix(s.AsSpan(i)) ? s[i..] : null;
 
     /// <summary>s の i から始まる、ユーザーの表のいちばん長い綴り。無ければ null。</summary>
     private RomajiToken? MatchCustom(string s, int i)
     {
+        var span = s.AsSpan(i);
         // 表の綴りの頭で入力が終わっている (kz の k だけ) なら、続きを待つ (組み込みの綴りで読まない)
-        if (_custom!.IsOnlyPrefix(s, i)) return null;
-        var (length, kana) = _custom.Longest(s, i);
+        if (_custom!.IsOnlyPrefix(span)) return null;
+        var (length, kana) = _custom.Longest(span);
         return kana is null ? null : new RomajiToken(s.Substring(i, length), kana);
     }
 

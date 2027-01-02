@@ -396,6 +396,19 @@ internal sealed class TipServer : IDisposable
     // 読めない要求のログ (続けて来ても、1 回目だけ詳しく書き、20 回で書くのをやめる)
     private int _requestErrors;
 
+    // つないできたプロセスのものでないスレッドを指定した要求のログ (同じく 20 回まで)
+    private int _foreignThreads;
+
+    // スレッドがそのプロセスのものか。調べられない (終了した・権限が無い) ときは false
+    private static bool ThreadBelongsTo(uint threadId, uint processId)
+    {
+        if (threadId == 0 || processId == 0) return false;
+        var thread = Native.OpenThread(Native.THREAD_QUERY_LIMITED_INFORMATION, false, threadId);
+        if (thread == IntPtr.Zero) return false;
+        try { return Native.GetProcessIdOfThread(thread) == processId; }
+        finally { Native.CloseHandle(thread); }
+    }
+
     // UI スレッド (Start を呼んだスレッド) の ID
     private uint _uiThread;
 
@@ -473,6 +486,13 @@ internal sealed class TipServer : IDisposable
                     {
                         reply = Inactive;
                     }
+                    else if (request.Thread != 0 && !host.OwnsThread(request.Thread))
+                    {
+                        // つないできたプロセスが持っていないスレッドを指定した要求は扱わない
+                        if (Interlocked.Increment(ref _foreignThreads) <= 20)
+                            Log.Warn($"Meltype IME: つながったプロセス (PID {host.ProcessId}) のものでないスレッド {request.Thread} の要求を断りました。");
+                        reply = Inactive;
+                    }
                     else if (request.WaitSince is { } since)
                     {
                         reply = $"{{\"generation\":{await _conversion.WaitAsync(since, ConversionWaitMs, _stop.Token).ConfigureAwait(false)}}}";
@@ -524,9 +544,18 @@ internal sealed class TipServer : IDisposable
         {
             pipe.Dispose();
             Interlocked.Decrement(ref _connections);
-            if (host.Host.SessionCount > 0 && !_stop.IsCancellationRequested)
+            if (!_stop.IsCancellationRequested)
             {
-                try { await InvokeAsync(() => { host.Host.CloseAll(); return ""; }).ConfigureAwait(false); } catch { }
+                try
+                {
+                    await InvokeAsync(() =>
+                    {
+                        ClearCaptures(host);
+                        if (host.Host.SessionCount > 0) host.Host.CloseAll();
+                        return "";
+                    }).ConfigureAwait(false);
+                }
+                catch { }
             }
         }
     }
@@ -563,12 +592,12 @@ internal sealed class TipServer : IDisposable
         var e = request.Event;
         if (e.Field is { } field) e = e with { Field = connection.WithFacts(field) };
         var output = connection.Host.Handle(e);
-        if (request.Thread != 0) _captures[request.Thread] = output.State.HandlesInput ? output.State.Capture : null;
+        var threadAccepted = request.Thread != 0 && SetCapture(connection, request.Thread, output.State.HandlesInput ? output.State.Capture : null);
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
         // 入力欄に入った知らせに DLL が位置を付けられなかったら、表示しない (常駐側でキャレットも探さない)。
         // 位置の無い知らせは入力欄でない所 (IME を使わない文書) からも来て、そこへ UI Automation・MSAA で問い合わせるとアプリが応答しなくなることがある (#2083)。
         // 入力欄かは FocusInspector の結果でも決められない。FocusInspector はフォーカスの移動を知らせより遅れて知ることがあり、そのときは直前の欄の結果が残っている
-        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0 && (request.Anchor is not null || e is not ImeEvent.WithCaret { Caret.FocusEntered: true }))
+        if (output.State.ModeIndicatorMs > 0 && threadAccepted && (request.Anchor is not null || e is not ImeEvent.WithCaret { Caret.FocusEntered: true }))
             _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
         var (scalePercent, font) = _composition.TipCandidateAppearance();
         return output.ToJson(scalePercent, font);
@@ -579,8 +608,67 @@ internal sealed class TipServer : IDisposable
     // そのため Meltype.exe の低レベルフックで見て、DLL の入力スレッドのメッセージ用のウィンドウに知らせる (DLL が本体に送り、答えを入力欄に反映する)。
     // Alt の単独押しかは本体が決める
 
-    // DLL の入力スレッド → 最後の状態で受け取るキー (本体が受け持っていなければ null)
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, ImeCapture?> _captures = new();
+    // DLL の入力スレッド → 最後の状態で受け取るキー (本体が受け持っていなければ null)。消すときは登録したつながりを見る
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, Capture> _captures = new();
+
+    // 1 つのつながりが登録できるスレッドの数と、全体で登録できるスレッドの数
+    private const int MaxCapturesPerConnection = 64;
+    private const int MaxCaptures = 4096;
+
+    private readonly record struct Capture(TipConnection Connection, ImeCapture? State);
+
+    // 入力スレッドのキャプチャを登録する。null なら消す (上限に達して登録できなければ false)
+    private bool SetCapture(TipConnection connection, uint thread, ImeCapture? capture)
+    {
+        if (capture is null)
+        {
+            if (_captures.TryRemove(thread, out var removed)) removed.Connection.RemoveCaptureThread(thread);
+            connection.RemoveCaptureThread(thread);
+            return true;
+        }
+        if (_captures.TryGetValue(thread, out var existing))
+        {
+            if (!ReferenceEquals(existing.Connection, connection))
+            {
+                if (!connection.TryAddCaptureThread(thread)) return false;
+                existing.Connection.RemoveCaptureThread(thread);
+            }
+            _captures[thread] = new Capture(connection, capture);
+            return true;
+        }
+        if (!connection.TryAddCaptureThread(thread)) return false;
+        if (_captures.Count >= MaxCaptures && !EvictStaleCaptures())
+        {
+            connection.RemoveCaptureThread(thread);
+            return false;
+        }
+        _captures[thread] = new Capture(connection, capture);
+        return true;
+    }
+
+    // 終わったスレッド・別のプロセスに再利用されたスレッドの登録を消す。1 つでも消したら true
+    private bool EvictStaleCaptures()
+    {
+        var removed = false;
+        foreach (var (thread, entry) in _captures)
+        {
+            if (ThreadBelongsTo(thread, entry.Connection.ProcessId)) continue;
+            if (_captures.TryRemove(thread, out var removedEntry))
+            {
+                removedEntry.Connection.RemoveCaptureThread(thread);
+                removed = true;
+            }
+        }
+        return removed;
+    }
+
+    // つながりが切れたら、そのつながりが登録したスレッドを消す
+    private void ClearCaptures(TipConnection connection)
+    {
+        foreach (var thread in connection.TakeCaptureThreads())
+            if (_captures.TryGetValue(thread, out var entry) && ReferenceEquals(entry.Connection, connection))
+                _captures.TryRemove(thread, out _);
+    }
     // ここから下はフックのスレッドだけが使う
     private readonly HashSet<int> _held = [];
     private readonly KeyInjector _injector = new();
@@ -619,8 +707,8 @@ internal sealed class TipServer : IDisposable
             if (!alt || repeat || _alt != 0) return false;
             var thread = FocusThread(foreground.Window);
             var window = MessageWindow(thread);
-            var skipped = !_captures.TryGetValue(thread, out var capture) ? $"フォーカスのあるスレッド {thread} から、Meltype IME の要求が来ていない"
-                : capture?.AltKeys != true ? "本体が受け持っていないか、設定「左 Alt で英数 / 右 Alt で日本語」が OFF"
+            var skipped = !_captures.TryGetValue(thread, out var entry) ? $"フォーカスのあるスレッド {thread} から、Meltype IME の要求が来ていない"
+                : entry.State?.AltKeys != true ? "本体が受け持っていないか、設定「左 Alt で英数 / 右 Alt で日本語」が OFF"
                 : !ForegroundTracker.CanSendInputTo(foreground) ? "管理者として動くアプリには、止めた解放を送り直せない"
                 : window is null ? $"スレッド {thread} に Meltype IME のメッセージ用のウィンドウが無い"
                 : null;
@@ -670,9 +758,9 @@ internal sealed class TipServer : IDisposable
         var modifiers = (IsDown(VirtualKeys.Shift) ? ShortcutModifiers.Shift : 0) | (IsDown(VirtualKeys.Control) ? ShortcutModifiers.Control : 0) |
             (IsDown(VirtualKeys.Menu) ? ShortcutModifiers.Alt : 0) | (IsDown(VirtualKeys.LWin) || IsDown(VirtualKeys.RWin) ? ShortcutModifiers.Win : 0);
         var thread = FocusThread(foreground.Window);
-        _captures.TryGetValue(thread, out var capture);
+        _captures.TryGetValue(thread, out var entry);
         // 登録していない CapsLock・本体が受け持たない入力欄は、ログを書かずに通す (ふつうの CapsLock)
-        if (capture?.Shortcuts.Any(s => s.Vk == ToggleShortcut.CapsLock && s.Modifiers == (int)modifiers) != true) return false;
+        if (entry.State?.Shortcuts.Any(s => s.Vk == ToggleShortcut.CapsLock && s.Modifiers == (int)modifiers) != true) return false;
         var window = MessageWindow(thread);
         // 管理者として動くアプリのウィンドウには、ふつうの権限から知らせを送れない (UIPI)
         var skipped = !ForegroundTracker.CanSendInputTo(foreground) ? "管理者として動くアプリには知らせを送れない"
@@ -820,6 +908,31 @@ internal sealed class TipServer : IDisposable
         public ImeHost Host { get; }
 
         public string? Process { get; }
+
+        internal uint ProcessId => _processId;
+
+        /// <summary>スレッドがこのつながりのクライアントのプロセスのものか。調べられないときは false。</summary>
+        internal bool OwnsThread(uint threadId) => ThreadBelongsTo(threadId, _processId);
+
+        // このつながりが登録した入力スレッド (UI スレッドからだけ触る)
+        private readonly HashSet<uint> _captureThreads = [];
+
+        internal bool TryAddCaptureThread(uint thread)
+        {
+            if (_captureThreads.Contains(thread)) return true;
+            if (_captureThreads.Count >= MaxCapturesPerConnection) return false;
+            _captureThreads.Add(thread);
+            return true;
+        }
+
+        internal void RemoveCaptureThread(uint thread) => _captureThreads.Remove(thread);
+
+        internal uint[] TakeCaptureThreads()
+        {
+            var threads = _captureThreads.ToArray();
+            _captureThreads.Clear();
+            return threads;
+        }
 
         /// <summary>DLL が読めない事実を足す。</summary>
         public ImeField WithFacts(ImeField field)

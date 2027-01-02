@@ -17,7 +17,6 @@ internal sealed class ProperNouns
 
     private readonly FrozenDictionary<string, string> _canonical;
     private readonly FrozenSet<string> _rare;
-    private readonly FrozenSet<string> _common;
     private readonly PackedWordSet _words;
 
     public ProperNouns() : this(new Dictionary<string, string>(StringComparer.Ordinal), [])
@@ -28,8 +27,7 @@ internal sealed class ProperNouns
     {
         _canonical = canonical.ToFrozenDictionary(StringComparer.Ordinal);
         _rare = rare.ToFrozenSet(StringComparer.Ordinal);
-        _common = canonical.Keys.Where(w => !_rare.Contains(w)).ToFrozenSet(StringComparer.Ordinal);
-        _words = PackedWordSet.FromWords(_common);
+        _words = PackedWordSet.FromWords(_canonical.Keys.Where(w => !_rare.Contains(w)));
     }
 
     private static ProperNouns LoadBuiltIn()
@@ -75,9 +73,9 @@ internal sealed class ProperNouns
     }
 
     /// <summary>小文字の綴り (英語辞書に足す用)。綴りが RARE の語は入れない。</summary>
-    public IEnumerable<string> LowercaseWords => _common;
+    public IEnumerable<string> LowercaseWords => _canonical.Keys.Where(w => !_rare.Contains(w));
 
-    public bool Contains(ReadOnlySpan<char> lower) => _common.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
+    public bool Contains(ReadOnlySpan<char> lower) => _words.Contains(lower);
 
     /// <summary>綴りが RARE の固有名詞か (日英の判定で重い英語の語にする)。</summary>
     public bool IsRare(ReadOnlySpan<char> lower) => _rare.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);

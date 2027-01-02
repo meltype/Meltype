@@ -153,7 +153,7 @@ internal static class Sentences
     /// </summary>
     internal static UtilityInput UtilityInputOf(CompositionTextState text, ConversionEnv env, string? reading, bool direct, string? selectionAtStart = null)
     {
-        var context = new UtilityContext(env.Settings, env.Sources.Now(), env.Clipboard, env.NowPlaying, env.Sources.GitHubTitles(), env.OtherTipVersion, env.Context().PrecedingText, env.Sources.UserDictionary, selectionAtStart);
+        var context = new UtilityContext(env.Settings, env.Sources.Now(), env.Utility, env.Context().PrecedingText, env.Sources.UserDictionary, selectionAtStart);
         return new UtilityInput(TypedText.Of(text, env), reading, direct, context);
     }
 
@@ -223,12 +223,17 @@ internal static class Sentences
     {
         Clause clause = new Clause.Japanese(reading, ClauseCandidates.JapaneseCandidates(env, reading, string.Concat(clauses.Select(c => c.First)), null, ConversionUse.Sentence)) { Raw = TypedText.Of(text, env).Raw };
         // 文の中の文節と同じく、文脈の手がかりか、前に選び直した語を最初の候補にする (ConvertWithEngine)
-        var before = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(text, env);
-        var following = env.Context().FollowingText ?? "";
-        var surrounding = before + following;
-        if ((env.Sources.ContextRules?.Choose(reading, surrounding, clause.First)
-            ?? env.ContextualLearnedConversion(reading, before, clause.First, following)
-            ?? env.LearnedConversion(reading, text)) is { } preferred)
+        var hasRules = env.Sources.ContextRules?.HasRulesFor(reading) == true;
+        var hasContextual = env.Sources.History?.HasContextualReading(reading) == true;
+        string? contextual = null;
+        if (hasRules || hasContextual)
+        {
+            var before = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(text, env);
+            var following = env.Context().FollowingText ?? "";
+            if (hasRules) contextual = env.Sources.ContextRules!.Choose(reading, before + following, clause.First);
+            if (contextual is null && hasContextual) contextual = env.ContextualLearnedConversion(reading, before, clause.First, following);
+        }
+        if ((contextual ?? env.LearnedConversion(reading, text)) is { } preferred)
             clause = ClauseCandidates.Prefer(clause, preferred);
         return ClauseCandidates.WithTypedCandidates(text, env, EngineClauses.KeepTypedSymbols(text, clause, reading));
     }

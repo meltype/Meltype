@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# V2 変換エンジン (Meltype.Engine) 用の辞書 meltype.dic。
+# 変換エンジン MeltCore 用の辞書 meltype.dic。
 # Mozc のデータ (native/mozc/MOZC_COMMIT)・Mozc-UT 辞書 (native/mozc/UT_DICTIONARIES)・
 # Meltype の辞書 (dictionaries/) から meltype-devtools --build-dictionary で生成する。
 {
@@ -86,7 +86,7 @@ stdenvNoCC.mkDerivation {
   '';
 
   meta = {
-    description = "Meltype V2 変換エンジン用辞書 (meltype.dic)";
+    description = "Meltype の変換エンジン MeltCore 用の辞書 (meltype.dic)";
     homepage = "https://github.com/meltype/Meltype";
     license = with lib.licenses; [
       gpl3Plus

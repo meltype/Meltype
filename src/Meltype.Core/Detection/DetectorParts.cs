@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Engine.Detection;
-using Meltype.Engine.Romaji;
+using MeltCore.Detection;
+using MeltCore.Romaji;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Detection;

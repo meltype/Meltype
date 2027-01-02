@@ -181,8 +181,14 @@ internal static class KeyLayer
         _ => throw new InvalidOperationException(),
     };
 
+    private static readonly ImmutableArray<Stroke> SingleThrough = [new Stroke.Through()];
+
     public static (KeyLayerState State, ImmutableArray<Stroke> Strokes) Step(KeyLayout layout, KeyLayerState state, KeyFact fact)
     {
+        if (layout is KeyLayout.None && state.Typing is not KeyLayerState.Partial.Chord)
+            return (KeyLayerState.Empty, SingleThrough);
+        if (layout is KeyLayout.Table fastTable && state == KeyLayerState.Empty && IsPassThrough(fastTable.Keys, fact))
+            return (state, SingleThrough);
         var strokes = ImmutableArray.CreateBuilder<Stroke>();
         var next = layout switch
         {
@@ -200,6 +206,14 @@ internal static class KeyLayer
         };
         return (next, strokes.ToImmutable());
     }
+
+    private static bool IsPassThrough(KeyTable table, KeyFact fact) => fact switch
+    {
+        KeyFact.Press press => !press.Plain || !table.Contains(press.Position),
+        KeyFact.Release release => !table.Contains(release.Position),
+        KeyFact.Flush => true,
+        _ => false,
+    };
 
     /// <summary>保留していた文字キーを単打で出し、打ちかけを捨てる。</summary>
     private static KeyLayerState Flush(KeyLayerState state, ImmutableArray<Stroke>.Builder strokes)

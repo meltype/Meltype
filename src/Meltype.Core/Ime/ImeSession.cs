@@ -25,12 +25,15 @@ internal static class ImeSession
 
     private static SessionStates NewStates() => new(RawPipeline.NewStates(), KeyLayerState.Empty, Pipeline.NewStates());
 
-    private static TurnOutput Run(SessionStates states, RawTurn turn) => RawPipeline.Run(states.Raw, turn, raw =>
+    private static TurnOutput Run(SessionStates states, RawTurn turn) => states.RawLast(turn);
+
+    /// <summary>キー入力層で 1 出来事処理し、後ろの段を next で呼ぶ。層の状態は入力欄 (<paramref name="states"/>) に置く。</summary>
+    internal static TurnOutput KeyLayer(SessionStates states, RawTurn turn, Next<Turn> next)
     {
-        var (layer, output) = KeyInput.Handle(states.Layer, raw, typed => Pipeline.Run(states.Typed, typed, SessionCore.Dispatch));
+        var (layer, output) = KeyInput.Handle(states.Layer, turn, next);
         states.Layer = layer;
         return output;
-    });
+    }
 
     /// <summary>入力欄 1 つ分の状態を作る。</summary>
     public static ImeSessionState Create(ImeEnv env)

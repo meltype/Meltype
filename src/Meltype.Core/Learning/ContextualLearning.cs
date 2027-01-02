@@ -38,6 +38,8 @@ internal sealed class ContextualLearning
     private readonly FileStamp _stamp;
     private bool _forceWrite;
     private Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> _exact = new();
+    private HashSet<string> _readings = new(StringComparer.Ordinal);
+    private volatile bool _hasEntries;
 
     internal sealed class ContextualEntry
     {
@@ -112,6 +114,7 @@ internal sealed class ContextualLearning
         lock (_gate)
         {
             _exact = loaded;
+            RebuildReadingsLocked();
             Version++;
         }
     }
@@ -164,13 +167,25 @@ internal sealed class ContextualLearning
             }
             if (modified)
             {
-                PruneIfNeeded(_exact);
+                if (PruneIfNeeded(_exact)) RebuildReadingsLocked();
+                else
+                {
+                    _readings.Add(reading);
+                    _hasEntries = _exact.Count > 0;
+                }
                 Version++;
             }
         }
 
         if (modified) _saver.Request();
         return modified;
+    }
+
+    /// <summary>読み reading に紐づく文脈学習エントリが 1 件以上あるか (ExtractAllCues 前の高速スキップ用)。</summary>
+    public bool HasReading(string reading)
+    {
+        if (!_hasEntries || string.IsNullOrEmpty(reading)) return false;
+        lock (_gate) return _readings.Contains(reading);
     }
 
     /// <summary>
@@ -181,6 +196,11 @@ internal sealed class ContextualLearning
     {
         _ = engineText;
         if (string.IsNullOrEmpty(reading) || (string.IsNullOrEmpty(preceding) && string.IsNullOrEmpty(following))) return [];
+        if (!_hasEntries) return [];
+        lock (_gate)
+        {
+            if (!_readings.Contains(reading)) return [];
+        }
         var cues = ExtractAllCues(preceding, following, surfaceCost);
         if (cues.Count == 0) return [];
 
@@ -220,7 +240,12 @@ internal sealed class ContextualLearning
                     _exact.Remove(key);
                     removed = true;
                 }
-                if (removed) Version++;
+                if (removed)
+                {
+                    _readings.Remove(reading);
+                    _hasEntries = _exact.Count > 0;
+                    Version++;
+                }
             }
             if (removed) _forceWrite = true;
         }
@@ -248,7 +273,11 @@ internal sealed class ContextualLearning
                     }
                     if (candidates.Count == 0) _exact.Remove(key);
                 }
-                if (removed) Version++;
+                if (removed)
+                {
+                    RebuildReadingsLocked();
+                    Version++;
+                }
             }
             if (removed) _forceWrite = true;
         }
@@ -265,7 +294,11 @@ internal sealed class ContextualLearning
             lock (_gate)
             {
                 removed = RemoveSince(_exact, sinceUtc);
-                if (removed > 0) Version++;
+                if (removed > 0)
+                {
+                    RebuildReadingsLocked();
+                    Version++;
+                }
             }
             if (removed > 0) _forceWrite = true;
         }
@@ -284,6 +317,8 @@ internal sealed class ContextualLearning
             {
                 hadData = _exact.Count > 0;
                 _exact.Clear();
+                _readings.Clear();
+                _hasEntries = false;
                 Version++;
             }
             write = hadData || _path is not null && File.Exists(_path);
@@ -400,9 +435,16 @@ internal sealed class ContextualLearning
         return count;
     }
 
-    private static void PruneIfNeeded(Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> table)
+    private void RebuildReadingsLocked()
     {
-        if (table.Count <= MaxCueReadings) return;
+        _readings.Clear();
+        foreach (var (_, reading) in _exact.Keys) _readings.Add(reading);
+        _hasEntries = _exact.Count > 0;
+    }
+
+    private static bool PruneIfNeeded(Dictionary<(string Cue, string Reading), Dictionary<string, ContextualEntry>> table)
+    {
+        if (table.Count <= MaxCueReadings) return false;
         var removeCount = table.Count - MaxCueReadings * 9 / 10;
         var oldest = table
             .OrderBy(kv => kv.Value.Values.Max(e => e.Used))
@@ -410,6 +452,7 @@ internal sealed class ContextualLearning
             .Select(kv => kv.Key)
             .ToList();
         foreach (var key in oldest) table.Remove(key);
+        return true;
     }
 
     private static readonly ImmutableArray<string> Particles =
