@@ -18,8 +18,8 @@ struct GuideView: View {
         NavigationStack {
             Form {
                 Section("キーボードを追加する") {
-                    Text("1. 下のボタンで「設定」を開き、「キーボード」をタップします。")
-                    Text("2. 「Meltype」をオンにします。「フルアクセスを許可」は要りません。")
+                    Text("1. 「設定」アプリで「一般」→「キーボード」→「キーボード」→「新しいキーボードを追加」の順にタップします。")
+                    Text("2. 「Meltype」を選びます。「フルアクセスを許可」は要りません。")
                     Text("3. 文字を打つ画面で地球儀のキーを長押しして、「Meltype」を選びます。")
                     Button("設定を開く") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }

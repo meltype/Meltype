@@ -27,27 +27,20 @@ final class TypingUITests: XCTestCase {
         print("MEMORY 拡張: \(app.staticTexts["bar-message"].firstMatch.label)")
     }
 
-    /// アプリの画面に書いた手順どおりに、キーボードをオンにする。
+    /// アプリの画面に書いた手順どおりに、キーボードを追加する。
     private func addKeyboardInSettings() {
-        app.launch()
-        app.buttons["設定を開く"].tap()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        let keyboards = settings.staticTexts["Keyboards"]
-        let opened = keyboards.waitForExistence(timeout: 20)
-        attach("settings")
-        add(XCTAttachment(string: settings.debugDescription))
-        XCTAssertTrue(opened)
-        keyboards.tap()
-        let toggle = settings.switches["Meltype"]
-        let listed = toggle.waitForExistence(timeout: 10)
-        attach("settings-keyboards")
-        XCTAssertTrue(listed)
-        if toggle.value as? String != "1" {
-            // 行の中央では切り替わらないので、右端のスイッチを押す
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        settings.launch()
+        for (index, title) in ["General", "Keyboard", "Keyboards", "Add New Keyboard", "Meltype"].enumerated() {
+            // 「Keyboard」と「Keyboards, 2」を取り違えないように、後ろに付くのは件数か「…」だけにする
+            let row = settings.cells.containing(NSPredicate(format: "label MATCHES %@", "\(title)(…|\\.\\.\\.|, .*)?")).firstMatch
+            for _ in 0..<6 where !(row.waitForExistence(timeout: 3) && row.isHittable) { settings.swipeUp(velocity: .slow) }
+            attach("settings-\(index)")
+            add(XCTAttachment(string: settings.debugDescription))
+            XCTAssertTrue(row.isHittable, title)
+            row.tap()
         }
-        attach("settings-on")
-        XCTAssertEqual(toggle.value as? String, "1")
+        attach("settings-added")
     }
 
     private func typeMixedText(in field: XCUIElement, name: String) {

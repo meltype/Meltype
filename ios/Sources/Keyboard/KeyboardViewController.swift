@@ -18,8 +18,20 @@ final class KeyboardViewController: UIInputViewController {
         // アプリの中の入力欄に出すときは、どちらも無いと高さが 0 になる (拡張では iOS が高さを決めてから、下の制約で広げる)
         inputView?.allowsSelfSizing = true
         view.frame.size.height = keyboardHeight
-        view.addSubview(bar)
-        view.addSubview(keys)
+        for part in [bar, keys] {
+            part.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(part)
+        }
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: view.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: Self.barHeight),
+            keys.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            keys.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 3),
+            keys.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -3),
+            keys.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -3),
+        ])
         bar.chosen = { [weak self] in self?.session.chooseCandidate($0) }
         keys.handler = { [weak self] in self?.handle($0) }
         session.changed = { [weak self] in self?.refresh() }
@@ -47,8 +59,6 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         height?.constant = keyboardHeight
-        bar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: Self.barHeight)
-        keys.frame = CGRect(x: 3, y: Self.barHeight, width: view.bounds.width - 6, height: max(0, view.bounds.height - Self.barHeight - 3))
     }
 
     private var keyboardHeight: CGFloat {
