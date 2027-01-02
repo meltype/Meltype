@@ -27,7 +27,7 @@ internal static class TextReadings
 
     /// <summary>
     /// 打ったものの並び (Keys) ごとの読んだ結果。表示の形だけが違う打ったものも、同じ並びの読みと区間分けを使う。
-    /// Replayed は、打ったものを読んで英数字の間の - を決める前。Typed は決めた後。Reads は、表示の形・提案の受け入れ・打ち間違いを直すかごとの、仕上げた読み (<see cref="TypoFixes"/>・<see cref="KeyReader.Finish"/>)。
+    /// Replayed は、打ったものを読んで英数字の間の - を決める前。Typed は決めた後。Reads は、表示の形・提案の受け入れ・打ち間違いを直すかごとの、仕上げた読み (<see cref="TypoFixes"/>・<see cref="KeyReader.FinishOrShare"/>)。
     /// Segments は、その並びを読んだ単位の区間分け (<see cref="TextSegments"/>)。
     /// </summary>
     public sealed class KeysReading(ReadingKey key, CompositionTextState template, TextReading replayed, TextReading typed)
@@ -38,7 +38,7 @@ internal static class TextReadings
         public TextReading Typed { get; } = typed;
         public Recent<(DisplayMode Mode, bool SuggestionAccepted, bool FixTypos), TextReading> Reads { get; } = new(3, EqualityComparer<(DisplayMode, bool, bool)>.Default);
         // 打ったものを読んだだけの単位・仕上げた単位・確定・変換に進んだ範囲を含む単位で、区切り方が 3 つ以上になることがある
-        public Recent<string, SegmentsReading> Segments { get; } = new(4, StringComparer.Ordinal);
+        public Recent<SegmentsCacheKey, SegmentsReading> Segments { get; } = new(4, EqualityComparer<SegmentsCacheKey>.Default);
     }
 
     /// <summary>カーソルの無い打ったもの state を、読んだだけの読みと仕上げた読みにしたもの。</summary>
@@ -59,8 +59,8 @@ internal static class TextReadings
             }
             else
             {
-                read = keys.Typed.Clone(state);
-                KeyReader.Finish(read, env);
+                read = KeyReader.FinishOrShare(keys.Typed, state, env);
+                read.Freeze();
             }
             keys.Reads.Set(mode, read);
         }
@@ -97,11 +97,14 @@ internal static class TextReadings
         else
         {
             // 確定・変換に進んだ範囲は、進んだときの読みから続ける
-            replayed = state.Settled is { } settled ? SettledReading(state, settled, env).Clone(state) : new TextReading(state);
-            foreach (var typedKey in state.Keys.Skip(state.Settled?.Count ?? 0)) typedKey.ReadInto(replayed, env);
+            var settled = state.Settled?.Count ?? 0;
+            replayed = state.Settled is { } settledReading ? SettledReading(state, settledReading, env).Clone(state) : new TextReading(state);
+            for (var i = settled; i < state.Keys.Count; i++) state.Keys[i].ReadInto(replayed, env);
         }
-        var typed = replayed.Clone(state);
-        KeyReader.JoinHyphens(typed, env);
+        var typed = KeyReader.JoinHyphensOrShare(replayed, env);
+        // 書き換え終えた読みは、作った文字 (入力途中の子音・打った英字) を残して、キーごとに何度も読む表示に使い回す
+        replayed.Freeze();
+        typed.Freeze();
         var reading = new KeysReading(key, state, replayed, typed);
         cache.Set(state.Keys, reading);
         return reading;
@@ -117,8 +120,20 @@ internal static class TextReadings
     {
         public static readonly KeysComparer Instance = new();
 
-        public bool Equals(ImmutableList<TypedKey>? x, ImmutableList<TypedKey>? y) =>
-            ReferenceEquals(x, y) || x is not null && y is not null && x.Count == y.Count && x.SequenceEqual(y);
+        // 打ったものの並びは 1 キーで何度も引くので、SequenceEqual (列挙子を箱に入れる) を使わずに自前で回す
+        public bool Equals(ImmutableList<TypedKey>? x, ImmutableList<TypedKey>? y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x is null || y is null || x.Count != y.Count) return false;
+            using var left = x.GetEnumerator();
+            using var right = y.GetEnumerator();
+            var comparer = EqualityComparer<TypedKey>.Default;
+            while (left.MoveNext())
+            {
+                if (!right.MoveNext() || !comparer.Equals(left.Current, right.Current)) return false;
+            }
+            return true;
+        }
 
         public int GetHashCode(ImmutableList<TypedKey> keys) => keys.Count;
     }
@@ -127,8 +142,9 @@ internal static class TextReadings
 /// <summary>最近入れた count 個だけを持つキャッシュ。古いものから捨てる。</summary>
 internal sealed class Recent<TKey, TValue>(int count, IEqualityComparer<TKey> comparer) where TKey : notnull where TValue : class
 {
-    private readonly TKey?[] keys = new TKey?[count];
-    private readonly TValue?[] values = new TValue?[count];
+    // 1 つしか入れないことが多いので、2 つ目を入れるまで count 個の配列を作らない
+    private TKey?[] keys = [];
+    private TValue?[] values = [];
     private int next;
 
     private int IndexOf(TKey key)
@@ -153,7 +169,13 @@ internal sealed class Recent<TKey, TValue>(int count, IEqualityComparer<TKey> co
         if (i < 0)
         {
             i = next;
-            next = (next + 1) % keys.Length;
+            if (i == keys.Length)
+            {
+                var length = i == 0 ? 1 : count;
+                Array.Resize(ref keys, length);
+                Array.Resize(ref values, length);
+            }
+            next = (next + 1) % count;
         }
         (keys[i], values[i]) = (key, value);
     }

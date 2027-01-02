@@ -1,7 +1,7 @@
 oemnopasokonn	OEMのパソコン
 ciochiteru	ci落ちてる
 issuekakuka	issue書くか
-# V2: かな/漢字表記差 (上げる/あげる・とき/時) および同音異義差 (chi/血・行けた/池田) として受け入れ
+# MeltCore: かな/漢字表記差 (上げる/あげる・とき/時) および同音異義差 (chi/血・行けた/池田) として受け入れ
 tugiveragerunoitunisuru?	次ver上げるのいつにする？
 .jsonnikakikondatoki	.jsonに書き込んだとき
 chiwotukau	chiを使う

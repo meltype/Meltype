@@ -11,7 +11,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meltype.Windows.Tests", "sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meltype.Core", "src\Meltype.Core\Meltype.Core.csproj", "{1902D57B-8540-4A1C-B957-3C0CE4728E1F}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meltype.Engine", "src\Meltype.Engine\Meltype.Engine.csproj", "{5D0E3C1A-7B42-4F0D-9C6E-2A8F41B7D356}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MeltCore", "src\MeltCore\MeltCore.csproj", "{5D0E3C1A-7B42-4F0D-9C6E-2A8F41B7D356}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Meltype.Core.Tests", "src\Meltype.Core.Tests\Meltype.Core.Tests.csproj", "{33945929-5A8A-4997-9676-C5CB183585C0}"
 EndProject

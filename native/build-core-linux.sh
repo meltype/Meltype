@@ -37,8 +37,9 @@ if [[ ! -f "$dic" ]]; then
     echo "変換の辞書 (meltype.dic) がありません ($dic)。MELTYPE_DIC を指定するか native/dictionary/meltype.dic に生成してください。" >&2
     exit 1
 fi
-if [[ ! -x "$llama/llama-server" ]]; then
-    echo "Zenzai の llama-server ($LLAMA_BUILD) がありません。先に native/zenzai/build-llama-server.sh を実行してください。" >&2
+# libggml-vulkan.so が無いのは、Vulkan を足す前の build-llama-server.sh のビルド
+if [[ ! -x "$llama/llama-server" || ! -f "$llama/libggml-vulkan.so" ]]; then
+    echo "Zenzai の llama-server ($LLAMA_BUILD) と libggml-vulkan.so がありません。先に native/zenzai/build-llama-server.sh を実行してください。" >&2
     exit 1
 fi
 

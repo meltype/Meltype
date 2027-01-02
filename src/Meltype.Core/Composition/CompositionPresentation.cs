@@ -13,12 +13,13 @@ internal static class CompositionPresentation
     /// </summary>
     internal static void UpdateView(CompositionState state, CompositionEnv env)
     {
-        var view = state.Scene.Match(new CompositionScene.Cases<ComposedView?>
+        var view = state.Scene switch
         {
-            Idle = _ => null,
-            Typing = typing => TypingView(state, typing, env),
-            Converting = converting => ConvertingPresentation.ConvertingView(Expanded(state, converting, env), env),
-        });
+            CompositionScene.Idle => null,
+            CompositionScene.Typing typing => TypingView(state, typing, env),
+            CompositionScene.Converting converting => ConvertingPresentation.ConvertingView(Expanded(state, converting, env), env),
+            _ => throw new InvalidOperationException(),
+        };
         if (view is null) CompositionOutput.Hide(env);
         else CompositionOutput.Show(env, view);
     }

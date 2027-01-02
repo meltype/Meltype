@@ -314,14 +314,8 @@ impl Ime {
 
 /// 確定の応答から、旧欄に入れる文字を取り出す。入れるものが無ければ None。旧欄への反映ではキャレットを動かさない
 pub(super) fn commit_text(result: &Outcome) -> Option<Wide> {
-    if result.commits.is_empty() {
-        return None;
-    }
-    let mut text = Wide::default();
-    for commit in &result.commits {
-        text = Wide::concat(&[&text, &commit.text]);
-    }
-    Some(text)
+    let commits = &result.commits;
+    (!commits.is_empty()).then(|| Wide::concat(commits.iter().map(|commit| &commit.text)))
 }
 
 /// 変換中の文字の下線を消す (その変換中の文字がある入力欄で)

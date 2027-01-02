@@ -20,7 +20,7 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 - このリポジトリから GitHub-hosted runner でビルドした Meltype だけを署名します。
 - 現在の SignPath テストで署名するのは Meltype 自身のファイル (`Meltype.exe`・`Meltype.dll`・`Meltype.Core.dll`) です。
-- 同梱する .NET・Visual C++ のランタイムや、上流の Mozc のバイナリを Meltype の証明書で一括署名しません。
+- 同梱する .NET・Visual C++ のランタイムを Meltype の証明書で一括署名しません。
 
 ## 役割
 

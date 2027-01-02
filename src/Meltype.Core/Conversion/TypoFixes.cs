@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
-using Meltype.Engine.Detection;
+using MeltCore.Detection;
 
 namespace Meltype.Conversion;
 

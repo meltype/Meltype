@@ -27,7 +27,7 @@ class NativeBoundaryTests(unittest.TestCase):
         os.environ["MELTYPE_DATA_DIR"] = cls.data.name
         data = Path(cls.data.name)
         (data / "config.json").write_text(
-            json.dumps({"SpaceAroundEnglish": True, "LiveConversion": False}), encoding="utf-8")
+            json.dumps({"SpaceAroundEnglish": True, "LiveConversion": False, "EnglishMentions": True}), encoding="utf-8")
         # 学習データはプロセスで初回だけ読む（#558）。meltype_ime_create より前に置く。
         (data / "languages.json").write_text(
             json.dumps({

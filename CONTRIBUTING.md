@@ -63,7 +63,7 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 
 数語の追加は、Issue の「[変換・判定の間違い](https://github.com/meltype/Meltype/issues/new?template=2-misdetection.yml)」でお送りください。
 
-分野ごとの辞書は、次の 3 段階で作ります。1 つの段階だけの参加もできます。特に 1・2 の Issue を歓迎します (「[改善・機能の提案](https://github.com/meltype/Meltype/issues/new?template=4-idea.yml)」でお送りください)。
+分野ごとの辞書は、次の 3 段階で作ります。1 つの段階だけの参加もできます。特に 1・2 の Issue を歓迎します (「[分野の辞書の提案・調査](https://github.com/meltype/Meltype/issues/new?template=3-field-dictionary.yml)」でお送りください)。
 
 1. **欲しい分野の提案** (Issue)
 2. **分野の調査** (Issue): 分野に含める範囲、単語を集める元の資料とそのライセンス、分野で使う単語を調べます。単語は、次のものも含めて、できるだけ網羅してください。
@@ -201,7 +201,7 @@ Issue・Pull Request のコメントの行の先頭に書くと、bot が GitHub
 |---|---|---|
 | `/repro <打ったキー> [space\|enter\|none]` | 最新のコード (と最新のリリース) で、Mozc だけと Mozc + Zenzai で打ってみて、結果を返す | だれでも |
 | `/repro <SHA> <打ったキー> [space\|enter\|none]` | Pull Request の前・Pull Request・main のコードで打ち、Pull Request で結果が変わったかを返す | メンテナー |
-| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を出す (最新のコードと最新のリリース) | だれでも |
+| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を、Mozc だけと Mozc + Zenzai で出す (最新のコードと最新のリリース) | だれでも |
 | `/learn <打ったキー> [→ <確定した語>]` | 同じコメントの `/repro`・`/ca` の前に、別の入力欄で打って確定し、学習させる。確定した語を書くと、Space で変換して候補から選ぶ。5 行まで | だれでも |
 | `/context <前の文>` | 同じコメントの `/repro`・`/ca` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。200 文字まで | だれでも |
 | `/test <SHA>` | Pull Request のコードでテストを流す | メンテナー |

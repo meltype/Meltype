@@ -71,6 +71,8 @@ public static class TypoTests
         foreach (var keys in new[] { "@oneagishimasu", "https://example.com/oneagishimasu", "user_oneagishimasu" })
         {
             var k = new Keyboard();
+            // 既定の OFF では、@ の後ろのローマ字も日本語にする
+            k.Settings.EnglishMentions = true;
             k.Type(keys + "\n");
             Assert.Equal(keys, k.Host.Document.TrimEnd('\n'));
         }
