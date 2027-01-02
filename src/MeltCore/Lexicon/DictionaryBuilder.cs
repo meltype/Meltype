@@ -658,7 +658,10 @@ public sealed partial class DictionaryBuilder
             if (!seen.Add((word, cue))) continue;
             bool isDefault = contentWordCost.TryGetValue((reading, surface), out var cc) && minContentCost.TryGetValue(reading, out var bestContent) && cc <= bestContent;
             if (isDefault && nonDefaultTargets.Contains(cue) && !(targetCues.TryGetValue(cue, out var reverse) && reverse.Contains(word)))
+            {
+                _weights.Remove(WordWeights.Near(word, cue));
                 continue;
+            }
             int cost = wordCost.GetValueOrDefault((reading, surface), 0);
             int gap = cost > 0 && minCost.TryGetValue(reading, out var best) ? Math.Max(0, cost - best) : 0;
             int weight = cost >= 8000 && gap > 2000 ? -(gap + 500) : WordWeights.Cue;

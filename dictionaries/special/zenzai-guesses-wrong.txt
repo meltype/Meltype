@@ -108,6 +108,7 @@
 五線に音符	CLASS NOUN	READING ごせんにおんぷ
 三拍子のワルツ	CLASS NOUN	READING さんびょうしのわるつ
 転調が多い曲	CLASS NOUN	READING てんちょうがおおいきょく
+拍子が変わる曲	CLASS NOUN	READING ひょうしがかわるきょく
 強拍と弱拍	CLASS NOUN	READING きょうはくとじゃくはく
 強進行と弱進行	CLASS NOUN	READING きょうしんこうとじゃくしんこう
 2拍子の曲	CLASS NOUN	READING 2びょうしのきょく

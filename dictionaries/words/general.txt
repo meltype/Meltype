@@ -124,3 +124,4 @@ cf.	CLASS PROPER_NOUN	SPELLING cf.
 司会席	CLASS NOUN	READING しかいせき
 # クリスマスのネットスラング。RARE でないと、先生の六時間 が 線性の6時間 になる
 性の6時間	CLASS NOUN	READING せいのろくじかん RARE
+五戦	CLASS NOUN	READING ごせん RARE
