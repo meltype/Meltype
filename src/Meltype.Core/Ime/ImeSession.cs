@@ -16,8 +16,9 @@ internal static class ImeSession
     /// <summary>
     /// キー入力層 (<see cref="KeyInput"/>) より前の段のミドルウェア。生の打鍵を読む。登録順に呼ぶ。
     /// 貼り付けは、キー入力層と後ろの段より前 (それらが処理を終えた出来事の確定も、貼り付けで入れる)。
+    /// 実行ダイアログは、モードのキーより前 (入ったときのキーで切り替える前のモードを、戻す先として覚える)。
     /// </summary>
-    internal static readonly SessionPipeline<RawTurn> RawPipeline = new([new GameChat(), new PasteCommits(), new KeyNormalization()]);
+    internal static readonly SessionPipeline<RawTurn> RawPipeline = new([new GameChat(), new RunDialog(), new PasteCommits(), new KeyNormalization()]);
 
     /// <summary>キー入力層より後ろの段のミドルウェア。層の出力だけを読む。登録順に呼び、最後に <see cref="SessionCore.Dispatch"/> を呼ぶ。</summary>
     internal static readonly SessionPipeline<Turn> Pipeline = new(
