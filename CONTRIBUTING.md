@@ -32,7 +32,7 @@
 <img src="docs/images/headings/contributing/s08.svg" alt="やらないこと" height="40">
 
 
-- 変換エンジンを一から作らない (Mozc・Zenzai を利用する)
+- MeltCore・Zenzai 以外の変換エンジンは使わない
 - クラウドの変換は使わない。AI の変換 (Zenzai) は PC の中で動かし、打った文字を外へ送らない (Zenzai は既定で ON。同梱のモデルを手元で使う)
 - 有料版は作らない。広告はできるだけ避け、やむを得ないときは前もって知らせる
 
@@ -199,9 +199,9 @@ Issue・Pull Request のコメントの行の先頭に書くと、bot が GitHub
 
 | コマンド | すること | 使える人 |
 |---|---|---|
-| `/repro <打ったキー> [space\|enter\|none]` | 最新のコード (と最新のリリース) で、Mozc だけと Mozc + Zenzai で打ってみて、結果を返す | だれでも |
+| `/repro <打ったキー> [space\|enter\|none]` | 最新のコード (と最新のリリース) で、MeltCore だけと MeltCore + Zenzai で打ってみて、結果を返す | だれでも |
 | `/repro <SHA> <打ったキー> [space\|enter\|none]` | Pull Request の前・Pull Request・main のコードで打ち、Pull Request で結果が変わったかを返す | メンテナー |
-| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を、Mozc だけと Mozc + Zenzai で出す (最新のコードと最新のリリース) | だれでも |
+| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を、MeltCore だけと MeltCore + Zenzai で出す (最新のコードと最新のリリース) | だれでも |
 | `/learn <打ったキー> [→ <確定した語>]` | 同じコメントの `/repro`・`/ca` の前に、別の入力欄で打って確定し、学習させる。確定した語を書くと、Space で変換して候補から選ぶ。5 行まで | だれでも |
 | `/context <前の文>` | 同じコメントの `/repro`・`/ca` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。200 文字まで | だれでも |
 | `/test <SHA>` | Pull Request のコードでテストを流す | メンテナー |
