@@ -311,7 +311,7 @@ internal sealed class Predictor
         var result = new List<string>(MaxPredictions);
         TakeMatching(result, common, lower, MaxPredictions, skip: null);
         if (result.Count < MaxPredictions)
-            TakeMatching(result, DictionarySource.EnglishWords, lower, MaxPredictions - result.Count, skip: common);
+            TakeMatching(result, DictionarySource.CommonEnglishWords, lower, MaxPredictions - result.Count, skip: common, extra: DictionarySource.ExtraEnglishWords);
         for (var i = 0; i < result.Count; i++) result[i] = MatchCase(result[i], raw);
         return result;
     }
@@ -366,19 +366,29 @@ internal sealed class Predictor
             .Select(parts => (parts[0], parts[1], parts[2])).ToArray();
 
     /// <summary>prefix より長い一致を短い順 (同じ長さは一覧の順) に足す。skip の語は足さない。</summary>
-    private static void TakeMatching(List<string> result, PackedWordSet sorted, ReadOnlySpan<char> prefix, int max, PackedWordSet? skip)
+    private static void TakeMatching(List<string> result, PackedWordSet sorted, ReadOnlySpan<char> prefix, int max, PackedWordSet? skip, PackedWordSet? extra = null)
     {
-        // 候補に残らなかった語を文字列にしないよう、索引の番号だけで並べる。
+        // 同じ長さの候補は綴り順に残すので、両方の一覧を併合しながら重複を除く。
+        // 追加の一覧の番号はビット反転して負にし、候補に残った語だけを文字列にする。
+        extra ??= PackedWordSet.Empty;
+        ReadOnlySpan<char> Word(int index) => index >= 0 ? sorted.Word(index) : extra.Word(~index);
+
         Span<int> best = stackalloc int[MaxPredictions];
         var count = 0;
-        for (var i = sorted.LowerBound(prefix); i < sorted.Count; i++)
+        var left = sorted.LowerBound(prefix);
+        var right = extra.LowerBound(prefix);
+        while (left < sorted.Count || right < extra.Count)
         {
-            var word = sorted.Word(i);
+            var order = right >= extra.Count ? -1 : left >= sorted.Count ? 1
+                : sorted.Word(left).SequenceCompareTo(extra.Word(right));
+            var i = order <= 0 ? left++ : ~right;
+            if (order >= 0) right++;
+            var word = Word(i);
             if (!word.StartsWith(prefix, StringComparison.Ordinal)) break;
-            if (word.Length <= prefix.Length || (count == max && word.Length >= sorted.Word(best[count - 1]).Length) ||
+            if (word.Length <= prefix.Length || (count == max && word.Length >= Word(best[count - 1]).Length) ||
                 word.ContainsAnyExceptInRange('a', 'z') || skip?.Contains(word) == true) continue;
             var at = Math.Min(count, max - 1);
-            while (at > 0 && word.Length < sorted.Word(best[at - 1]).Length)
+            while (at > 0 && word.Length < Word(best[at - 1]).Length)
             {
                 best[at] = best[at - 1];
                 at--;
@@ -386,7 +396,7 @@ internal sealed class Predictor
             best[at] = i;
             count = Math.Min(count + 1, max);
         }
-        foreach (var index in best[..count]) result.Add(sorted.Word(index).ToString());
+        foreach (var index in best[..count]) result.Add(Word(index).ToString());
     }
 
     private static string MatchCase(string word, string typed)

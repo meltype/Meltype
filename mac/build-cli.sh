@@ -28,9 +28,8 @@ Options:
   -h, --help    Show this help.
 
 Before building:
-  --build, --install, and --all (the default) need the Mozc conversion helper.
-  Put it in native/mozc/bin/mac/ by following "ビルドする" in mac/README.md.
-  --test alone does not need the helper. --setup does not prepare the helper.
+  --build, --install, and --all (the default) need meltype.dic (set MELTYPE_DIC or place it
+  at native/dictionary/meltype.dic). --setup does not prepare meltype.dic.
 
 Examples:
   mac/build-cli.sh --setup --all
@@ -69,17 +68,6 @@ done
 if [[ $all -eq 1 ]]; then
     test_core=1
     install=1
-fi
-
-# テストや SDK のセットアップを始める前に、ビルドに必要な mozc_server を確かめる (#1918)。
-# mozc.patch・MOZC_COMMIT は build-mozc.sh が隣に置く写しで、今のものと違えば別の Mozc からビルドしたもの (build.sh と同じ確認)
-if [[ $build_only -eq 1 || $install -eq 1 ]]; then
-    mozc="$root/native/mozc/bin/mac"
-    if [[ ! -x "$mozc/mozc_server" ]] ||
-        ! cmp -s "$root/native/mozc/mozc.patch" "$mozc/mozc.patch" || ! cmp -s "$root/native/mozc/MOZC_COMMIT" "$mozc/MOZC_COMMIT"; then
-        echo 'Mozc (mozc_server) が無いか、今の mozc.patch・MOZC_COMMIT からビルドしたものではありません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置いてください。' >&2
-        exit 1
-    fi
 fi
 
 if [[ $setup -eq 1 ]]; then

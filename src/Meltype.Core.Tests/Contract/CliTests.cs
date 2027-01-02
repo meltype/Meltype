@@ -49,7 +49,7 @@ public static class CliTests
     {
         public string? Before { get; private set; }
 
-        public override IReadOnlyList<Meltype.Conversion.Engines.ConversionClause>? ConvertClauses(string hiragana, string? before)
+        public override IReadOnlyList<Meltype.Engines.ConversionClause>? ConvertClauses(string hiragana, string? before)
         {
             if (before is not null) Before = before;
             return null;

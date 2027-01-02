@@ -81,3 +81,7 @@ KonomiTV	CLASS PROPER_NOUN	SPELLING konomitv
 # 改造版のアプリ
 ReVanced	CLASS PROPER_NOUN	SPELLING revanced
 Vencord	CLASS PROPER_NOUN	SPELLING vencord	READING べんこーど	READING ゔぇんこーど
+Vesktop	CLASS PROPER_NOUN	SPELLING vesktop	READING べすくとっぷ	READING ゔぇすくとっぷ
+Equicord	CLASS PROPER_NOUN	SPELLING equicord
+Legcord	CLASS PROPER_NOUN	SPELLING legcord
+BetterDiscord	CLASS PROPER_NOUN	SPELLING betterdiscord

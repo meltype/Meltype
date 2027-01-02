@@ -16,14 +16,14 @@ pachi	ぱち
 kosupa	こすぱ
 taipa	たいぱ
 # 日本語の語のあいだの英単語 (cube・sha・time・rate・dome) と、英単語 1 語は英語のまま
+rate	rate
+dome	dome
 kicube	きcube
 konocubekudasai	このcubeください
 koreshasuru	これshaする
 zenbutimenisuru	ぜんぶtimeにする
 sonoratehatakai	そのrateはたかい
 kinoudomenikita	きのうdomeにきた
-rate	rate
-dome	dome
 # 外来語の表記に無い小書きの母音 (すぁ・ぇ・ぉ) になる英単語は英語のまま
 swapiretai	swapいれたい
 ledaru	ledある

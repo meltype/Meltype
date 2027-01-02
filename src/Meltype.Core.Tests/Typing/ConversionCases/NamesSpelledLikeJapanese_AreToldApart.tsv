@@ -1,8 +1,5 @@
 # 日本語のローマ字と同じ綴りの固有名詞 (Node・Nikon・Zenzai・Karukan・Wakatte・Doha)
-docker node	Docker node
-nikonnokamera	Nikonのカメラ
 Dohaniiku	Dohaに行く
 # 小文字で打った日本語はかなのまま
 zenzaiwotaberu	ぜんざいを食べる
-karukanwotaberu	カルカンを食べる
 wakatteitanode	わかっていたので

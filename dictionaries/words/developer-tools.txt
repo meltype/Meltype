@@ -9,6 +9,7 @@ WezTerm	CLASS PROPER_NOUN	SPELLING wezterm	READING うぇずたーむ
 Alacritty	CLASS PROPER_NOUN	SPELLING alacritty	READING あらくりてぃ
 Kitty	CLASS PROPER_NOUN	SPELLING kitty
 Zellij	CLASS PROPER_NOUN	SPELLING zellij	READING ぜりーじ	READING ぜりじ
+tmux	CLASS PROPER_NOUN	SPELLING tmux	READING てぃーまっくす
 a-Shell	CLASS PROPER_NOUN	SPELLING a-shell
 # エディター
 Zed	CLASS PROPER_NOUN	SPELLING zed
@@ -114,6 +115,16 @@ UIKit	CLASS PROPER_NOUN	SPELLING uikit
 Xamarin	CLASS PROPER_NOUN	SPELLING xamarin
 Electron	CLASS PROPER_NOUN	SPELLING electron	READING えれくとろん
 Tauri	CLASS PROPER_NOUN	SPELLING tauri	READING たうり
+# avalonia が あvalonia、winui が ウィ縫い、elysiatohono が elyシア徒歩の になっていた
+Avalonia	CLASS PROPER_NOUN	SPELLING avalonia	READING あゔぁろにあ
+WPF	CLASS PROPER_NOUN	SPELLING wpf
+WinUI	CLASS PROPER_NOUN	SPELLING winui
+# RARE でないと、麦の穂の色 が 麦のHono色 になる。Hono は Space の候補から選ぶ
+Hono	CLASS PROPER_NOUN	SPELLING hono RARE
+Elysia	CLASS PROPER_NOUN	SPELLING elysia
+# starfolio が starフォぃ尾 になっていた
+Starfolio	CLASS PROPER_NOUN	SPELLING starfolio	READING すたーふぉりお
+Fastify	CLASS PROPER_NOUN	SPELLING fastify
 # バンドラー・トランスパイラー
 Webpack	CLASS PROPER_NOUN	SPELLING webpack	READING うぇぶぱっく
 Vite	CLASS PROPER_NOUN	SPELLING vite
@@ -157,6 +168,15 @@ ngrok	CLASS PROPER_NOUN	SPELLING ngrok
 VMware	CLASS PROPER_NOUN	SPELLING vmware
 # proxmox が proxもx になっていた (#3279)
 Proxmox	CLASS PROPER_NOUN	SPELLING proxmox	READING ぷろっくすもっくす
+# esxino が えsぃの、truenasno が trueなsの、unraidno が うんraidの、immichno が いっ身chの になっていた
+ESXi	CLASS PROPER_NOUN	SPELLING esxi
+TrueNAS	CLASS PROPER_NOUN	SPELLING truenas
+Unraid	CLASS PROPER_NOUN	SPELLING unraid
+OPNsense	CLASS PROPER_NOUN	SPELLING opnsense
+Synology	CLASS PROPER_NOUN	SPELLING synology
+Portainer	CLASS PROPER_NOUN	SPELLING portainer
+Jellyfin	CLASS PROPER_NOUN	SPELLING jellyfin
+Immich	CLASS PROPER_NOUN	SPELLING immich
 Vagrant	CLASS PROPER_NOUN	SPELLING vagrant
 # クラウド・ホスティング
 AWS	CLASS PROPER_NOUN	SPELLING aws
