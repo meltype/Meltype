@@ -77,7 +77,8 @@ public sealed class MeltypeRuntime : IDisposable
             Misspellings = MisspellingDictionary.Load(_userDirectory),
             Languages = Learning.LanguageMemory,
             Translations = TranslationDictionary.Load(),
-            Meanings = MeaningDictionary.Load(),
+            // 大きいので、起動を待たせないよう裏で読む
+            Meanings = Task.Run(MeaningDictionary.Load),
             Lexicon = JapaneseLexicon.Load(Detector.Romaji),
             TranslationHistory = Learning.Translations,
             UtilityFormats = Learning.UtilityFormats,

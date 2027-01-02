@@ -235,6 +235,13 @@ const dictionaries: Record<string, Config> = {
         : `品詞「${kind}」が n / na / i / v / adv でない`,
     ]),
   },
+  "meanings.txt": {
+    format: tabbed(3, 3, ([, reading]) => [
+      reading === "" || hiragana.test(reading)
+        ? null
+        : `読み「${reading}」がひらがなでない`,
+    ]),
+  },
   "meanings.generated.txt": {
     format: tabbed(3, 3, ([, reading]) => [
       reading === "" || hiragana.test(reading)
