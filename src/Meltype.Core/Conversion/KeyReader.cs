@@ -200,10 +200,11 @@ internal static class KeyReader
         }
         // 記号・数字の前で、途中の n は ん に、読めない子音は英字のまま確定させる。
         Normalize(state, env, final: true);
-        // 文章の入力欄で打ち始めに打った / は ・ (Microsoft IME と同じ)。Space で / にできる。
+        // 「記号の形」が自動なら、文章の打ち始めの / は ・。Space で / にできる。
         if (c == '/' && state.Units.Count == 0 && state.SlashAtStart)
         {
-            state.Units.Add(new CompositionUnit("・", "/"));
+            var form = state.State.Options.Symbols.Fixed(c, closing: false) ?? '・';
+            state.Units.Add(new CompositionUnit(form.ToString(), "/"));
             return;
         }
         // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は JoinHyphens、, . は TypedMarks が決める。
