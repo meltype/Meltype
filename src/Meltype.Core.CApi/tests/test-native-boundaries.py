@@ -12,6 +12,7 @@ import ctypes
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -229,6 +230,22 @@ class NativeBoundaryTests(unittest.TestCase):
             self.assertEqual("sushi", self.key(0, vk=0x0D, host=other)["commits"][0]["text"])
         finally:
             self.lib.meltype_ime_destroy(other)
+
+    def test_status_shows_the_usage_of_this_machine(self):
+        # macOS の読み取りは、ここでだけ実際に動く (Core のテストは CI の macOS で流さない)
+        self.type_text("sute-tasu")
+        self.key(0, vk=0x1C)  # 変換
+        deadline = time.monotonic() + 10
+        while True:
+            candidates = self.send({"type": "ConversionFinished"})["view"]["candidates"]
+            usage = [c for c in candidates if c.startswith("CPU")]
+            if usage or time.monotonic() > deadline:
+                break
+            time.sleep(0.1)
+        print(usage)
+        self.assertEqual("ステータス", candidates[0])
+        self.assertRegex("".join(usage), r"^CPU (\d{1,2}|100)%・メモリ [\d.]+/[\d.]+ GB \((\d{1,2}|100)%\)$")
+        self.key(0, vk=0x0D)
 
     def typed_reading(self, text, directory=None):
         """meltype_typed_reading: Android の設定画面のユーザー辞書の読み。"""

@@ -13,6 +13,7 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Conversion.Utility.NowPlaying;
+using Meltype.Conversion.Utility.SystemStatus;
 
 namespace Meltype.Ime;
 
@@ -26,6 +27,7 @@ public sealed class MeltypeRuntime : IDisposable
     private readonly string _userDirectory;
     private readonly CompositionServices _shared;
     private readonly INowPlayingSource? _nowPlaying;
+    private readonly SystemStatusSource? _systemStatus;
     private readonly List<IDisposable> _converters = [];
     // 入力していない間も、ほかのプロセス (設定アプリ・エディター) による config.json・学習データの書き換えを読む
     // (config.json を読み直したら SettingsChanged を出す)
@@ -88,6 +90,7 @@ public sealed class MeltypeRuntime : IDisposable
         SnippetMigration.Run(Path.Combine(dataDirectory, "snippets.json"), UserDictionary);
         ConnectUserDictionary();
         if (nowPlaying) _nowPlaying = NowPlayingSource.Create(() => Settings.Current.NowPlayingCandidates);
+        _systemStatus = SystemStatusSource.Create(() => ConversionReady?.Invoke());
         _settingsCheck = _time.CreateTimer(_ =>
         {
             _ = Settings.Current;
@@ -142,6 +145,7 @@ public sealed class MeltypeRuntime : IDisposable
         var converter = CreateConverter(appDirectory);
         // 入力欄どうしで、答えの控えを共有する
         _conversion = new ConversionService(converter);
+        _conversion.ResultReady += () => ConversionReady?.Invoke();
         // 変換エンジンより先に止める (答えていない要求を取り消してから変換エンジンを止める)
         _converters.Insert(0, _conversion);
     }
@@ -150,12 +154,8 @@ public sealed class MeltypeRuntime : IDisposable
 
     private ConversionService Conversion => _conversion ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 
-    /// <summary>変換エンジンの答えが後から届いた (入力欄に refresh を送る)。thread pool のスレッドで呼ぶ。<see cref="StartConverter"/> の後に登録する。</summary>
-    public event Action? ConversionReady
-    {
-        add => Conversion.ResultReady += value;
-        remove => Conversion.ResultReady -= value;
-    }
+    /// <summary>変換エンジンの答えか、候補に出す値 (CPU・メモリの使用率) が後から届いた (入力欄に refresh を送る)。thread pool のスレッドで呼ぶ。</summary>
+    public event Action? ConversionReady;
 
     /// <summary>
     /// 入力欄 1 つの本体を作る。辞書・学習データ・変換エンジンは、ほかの入力欄と共有する。
@@ -227,7 +227,7 @@ public sealed class MeltypeRuntime : IDisposable
         };
         return new SessionParts(Detector, conversion, services)
         {
-            Utility = new() { NowPlaying = () => _nowPlaying?.Read(), GitHubTitles = () => GitHubTitles },
+            Utility = new() { NowPlaying = () => _nowPlaying?.Read(), SystemUsage = () => _systemStatus?.Read(), GitHubTitles = () => GitHubTitles },
             Time = _time,
         };
     }
