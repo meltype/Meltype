@@ -105,9 +105,8 @@ if ($Portable -and $ReuseBuild) {
         Sort-Object { [version]$_.Name } | Select-Object -Last 1
     if (-not $installedRuntime) { throw '通常版のビルドに同梱された .NET ランタイムが見つかりません。' }
     $version = $installedRuntime.Name
-    # ポータブル版は Meltype キーボード固定。IME 登録スクリプトは持たせない。
+    # ポータブル版は Meltype キーボード固定。IME の DLL は持たせない。
     Remove-Item -LiteralPath (Join-Path $app 'tip') -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $app 'meltype-ime.ps1'), (Join-Path $app 'setup-ime.ps1') -Force -ErrorAction SilentlyContinue
     Write-Host '通常版のビルド済みアプリを再利用し、ポータブル版を作ります。'
 }
 else {
@@ -245,11 +244,9 @@ if (-not $Portable) {
         New-Item -ItemType Directory -Force -Path (Join-Path $tip $arch) | Out-Null
         Copy-Item -LiteralPath ('MeltypeTip.dll', 'MeltypeTip.dll.sha256', 'MeltypeTipImpl.dll', 'MeltypeTipImpl.dll.sha256' | ForEach-Object { Join-Path $root "native\tip\bin\$arch\$_" }) -Destination (Join-Path $tip $arch)
     }
-    Copy-Item -LiteralPath (Join-Path $root 'native\tip\Register-Tip.ps1') -Destination $tip
     # IME の同梱元バージョンを記録し、「ばーじょん」の変換候補に使用する。
     # バージョン変更だけで DLL の再登録が発生しないよう、DLL には埋め込まない (MeltypeTip.rc)。
     [IO.File]::WriteAllText((Join-Path $tip 'version.txt'), (Get-Item -LiteralPath (Join-Path $app 'Meltype.exe')).VersionInfo.ProductVersion)
-    Copy-Item -LiteralPath (Join-Path $root 'packaging\meltype-ime.ps1'), (Join-Path $root 'packaging\setup-ime.ps1') -Destination $app
 }
 }
 if ($Step -eq 'Build') {

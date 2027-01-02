@@ -134,9 +134,6 @@ jobs:
 
       # ダミーの配布物でセットアップを作り、インストール・更新・削除を検査する。
       # 実際の IME 登録とネット経由の自動更新は対象外。必須チェック test の中で失敗を検出する。
-      - name: Test setup IME registration launcher
-        shell: powershell
-        run: .\packaging\Test-SetupIme.ps1
       - name: Test install, update and uninstall
         shell: powershell
         run: .\packaging\Test-InstallLifecycle.ps1

@@ -48,13 +48,14 @@ public static class Installer
     public static IReadOnlyList<string> Steps { get; } =
         ["ファイルを展開", "動いている Meltype を終了", "新しい版に入れ替え", "Meltype IME を登録", "スタートメニューに追加", "Windows の起動時に起動", "アプリの一覧に登録"];
 
-    private const int ExtractStep = 0, StopStep = 1, ReplaceStep = 2, ImeStep = 3, ShortcutStep = 4, StartupStep = 5, RegisterStep = 6;
+    private const int ExtractStep = 0, StopStep = 1, ReplaceStep = 2, ShortcutStep = 4, StartupStep = 5, RegisterStep = 6;
+    public const int ImeStep = 3;
 
     /// <summary>
-    /// setup (setup.exe) の中身を入れる。silent: 画面を出していない (Meltype IME の UAC の前に説明を出す)。
+    /// setup (setup.exe) の中身を入れる。
     /// 入れられなければ <see cref="InstallException"/>。前の版が入っていれば、そのまま使えるように起動し直す。
     /// </summary>
-    public static void Install(string setup, InstallChoice choice, bool silent, SetupLog log, SetupReport report)
+    public static void Install(string setup, InstallChoice choice, SetupLog log, SetupReport report)
     {
         var staging = AppDirectory + ".new";
         var old = AppDirectory + ".old";
@@ -81,7 +82,7 @@ public static class Installer
             report.Run(ReplaceStep, () => Replace(staging, old, log));
             try
             {
-                RegisterIme(info!.HasIme, choice.Ime, silent, log, report);
+                RegisterIme(setup, info!.HasIme, choice.Ime, log, report);
             }
             catch
             {
@@ -122,7 +123,7 @@ public static class Installer
     ///   使っていない: 本体は入れる (Meltype キーボードで動く)。ほかのユーザーが登録した PC で、このユーザーのインストール・更新を止めないため
     /// IME の DLL は PC 全体の Program Files にある。使用中の版と新しい本体を揃えられないときは呼び出し側で本体を戻す。
     /// </summary>
-    private static void RegisterIme(bool hasIme, bool selected, bool silent, SetupLog log, SetupReport report)
+    private static void RegisterIme(string setup, bool hasIme, bool selected, SetupLog log, SetupReport report)
     {
         var inUse = hasIme && MeltypeIme.IsInUse();
         if (!inUse && !selected || !hasIme)
@@ -131,7 +132,7 @@ public static class Installer
             return;
         }
         report.Set(ImeStep, StepState.Running);
-        if (MeltypeIme.Register(AppDirectory, explain: silent, log))
+        if (MeltypeIme.Register(setup, Path.Combine(AppDirectory, "tip"), log))
         {
             report.Set(ImeStep, StepState.Done);
             return;
@@ -139,7 +140,7 @@ public static class Installer
         if (inUse)
         {
             throw new InstallException("Meltype IME を更新できなかったので、Meltype を更新しませんでした。前の版のまま使えます。" +
-                $"{Environment.NewLine}記録: {Path.Combine(Path.GetTempPath(), "Meltype-setup-ime.log")}");
+                $"{Environment.NewLine}記録: {log.Path}");
         }
         // 登録を断っても、Meltype キーボードで使える。あとから設定アプリで動作モードを Meltype IME にすると登録できる
         report.Set(ImeStep, StepState.Failed);

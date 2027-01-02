@@ -24,7 +24,8 @@ public abstract record UpdateResult
 
 /// <summary>
 /// Windows のインストール版の更新。新しい版のインストーラー (setup.exe) を directory にダウンロードしておき、
-/// 次に Meltype を起動したとき (Windows へのサインイン時) か、設定アプリ・更新の通知から、インストーラーを /VERYSILENT で実行する。
+/// 次に Meltype を起動したとき (Windows へのサインイン時) は /VERYSILENT で、
+/// 設定アプリ・更新の通知からユーザーが選んだときは /SILENT (進み具合の窓だけ) でインストーラーを実行する。
 /// ファイルの場所と ready.txt の形式 (版 TAB インストーラーの場所) は前の版と同じにして、前の版がダウンロードしておいたインストーラーもそのまま使う。
 /// </summary>
 public sealed class WindowsUpdate(string directory, string currentVersion)
@@ -171,10 +172,18 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
     }
 
     /// <summary>
+    /// 更新時にインストーラーへ渡す引数。
+    /// interactive なら進み具合の窓だけ (/SILENT) を出し、そうでなければ画面なし (/VERYSILENT) で入れ替えて自動で新しい版を起動する。
+    /// </summary>
+    internal static string[] SetupArguments(string logPath, bool interactive) =>
+        [interactive ? "/SILENT" : "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", $"/LOG={logPath}"];
+
+    /// <summary>
     /// ダウンロード済みの新しい版のインストールを始める。インストーラーが動いている Meltype・設定アプリを終了させてから入れ替え、Meltype を起動する。
     /// 登録済みの Meltype IME を更新できなければ (UAC を断った・失敗した)、インストーラーは本体も入れ替えず、前の版を起動し直す。
+    /// interactive が true のとき (設定アプリや更新通知からの手動更新) は進み具合の窓 (/SILENT) を出す。
     /// </summary>
-    public bool Apply(bool allowPrerelease)
+    public bool Apply(bool allowPrerelease, bool interactive = false)
     {
         if (Staged(allowPrerelease) is not { } staged) return false;
         try
@@ -182,7 +191,7 @@ public sealed class WindowsUpdate(string directory, string currentVersion)
             File.WriteAllText(ApplyingFile, staged.Version);
             // インストーラーが Meltype を止めるため、ここでは終了を待たない。失敗の内容は、Meltype を再起動したあとでも確認できるようにログに残す
             var start = new ProcessStartInfo(staged.Setup) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() };
-            foreach (var arg in new[] { "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", $"/LOG={InstallLog}" }) start.ArgumentList.Add(arg);
+            foreach (var arg in SetupArguments(InstallLog, interactive)) start.ArgumentList.Add(arg);
             Process.Start(start)?.Dispose();
             Log.Info($"Meltype {staged.Version} に更新します。");
             return true;

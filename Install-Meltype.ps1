@@ -12,8 +12,9 @@ $ErrorActionPreference = 'Stop'
 
 # この PC に必要なアーキテクチャの IME DLL のみをビルドする。
 # -NoIme 指定時も、登録済み IME の更新・アンインストールに必要なためビルドする。
-. (Join-Path $PSScriptRoot 'packaging\meltype-ime.ps1')
-& (Join-Path $PSScriptRoot 'Build-Package.ps1') -ImeArchitectures (Get-MeltypeImeArchitectures)
+$nativeArch = [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment', 'PROCESSOR_ARCHITECTURE', '')
+$imeArchitectures = if ($nativeArch -eq 'ARM64') { 'arm64', 'x86' } else { 'x64', 'x86' }
+& (Join-Path $PSScriptRoot 'Build-Package.ps1') -ImeArchitectures $imeArchitectures
 $setup = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'dist') -Filter 'Meltype-test-*-setup.exe' -File | Sort-Object LastWriteTime | Select-Object -Last 1
 $arguments = @('/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
 if ($NoIme) { $arguments += '/MERGETASKS="!meltypeime"' }

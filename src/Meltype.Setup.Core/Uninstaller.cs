@@ -21,18 +21,18 @@ public static class Uninstaller
     private const int StopStep = 0, ImeStep = 1, StartupStep = 2, ShortcutStep = 3, FilesStep = 4, RegisterStep = 5, DataStep = 6;
 
     /// <summary>
-    /// silent: 画面を出していない (Meltype IME の登録を外す UAC の前に説明を出す)。deleteData: データのフォルダーも消す。
+    /// setup: 昇格に使う uninstall.exe。deleteData: データのフォルダーも消す。
     /// 消せなければ IOException など (途中まで消したまま)。
     /// </summary>
-    public static void Uninstall(bool silent, bool deleteData, SetupLog log, SetupReport report)
+    public static void Uninstall(string setup, bool deleteData, SetupLog log, SetupReport report)
     {
         var app = Installer.AppDirectory;
         log.Write($"アンインストール: {app} (データも消す: {deleteData})");
         try
         {
             report.Run(StopStep, () => MeltypeProcesses.Stop(app, log));
-            // インストール先を消す前に外す (setup-ime.ps1 はインストール先にある)。画面の無いアンインストール (winget uninstall) でも外す
-            if (File.Exists(Path.Combine(app, "setup-ime.ps1"))) report.Run(ImeStep, () => MeltypeIme.Unregister(app, explain: silent, log));
+            // インストール先を消す前に外す。画面の無いアンインストール (winget uninstall) でも外す
+            if (Directory.Exists(Path.Combine(app, "tip")) || MeltypeIme.IsRegistered()) report.Run(ImeStep, () => MeltypeIme.Unregister(setup, log));
             else report.Skip(ImeStep);
             // Windows の起動時に起動する登録: タスク・スタートアップのフォルダー・Run (Meltype.Core の WindowsStartup が作るもの)
             report.Run(StartupStep, () =>

@@ -80,7 +80,7 @@ internal sealed class TipServer : IDisposable
     public static bool IsKnownUnusable => Registration() == false || (InstalledBuild() == true && UserLanguageList() == false);
 
     /// <summary>
-    /// 登録済みの impl がこの Meltype.exe と別ビルドなら、その Meltype IME を同梱した Meltype の版 (Register-Tip.ps1 が置く version.txt。1.5.1+abc1234)。
+    /// 登録済みの impl がこの Meltype.exe と別ビルドなら、その Meltype IME を同梱した Meltype の版 (Meltype.Setup.MeltypeIme が置く version.txt。1.5.1+abc1234)。
     /// version.txt が無い (置く前の Meltype が登録した)・読めなければ "?"。同じビルド・登録されていなければ null。
     /// </summary>
     public static string? OtherRegisteredVersion => RegisteredTipFolder() is { } folder && !TipBuild.Shipped.IsInstalled(folder) ? ReadVersion(folder) : null;

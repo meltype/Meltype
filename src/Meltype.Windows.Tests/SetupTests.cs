@@ -22,8 +22,7 @@ public static class SetupTests
         File.Copy(Engine, Path.Combine(app, "Meltype.exe"));
         foreach (var name in Payload.WizardFiles) root.Write($"app/{name}", name);
         root.Write("app/dotnet/shared/日本語の名前 と 空白.txt", new string('x', 1000));
-        root.Write("app/tip/x64/MeltypeTipImpl.dll", new string('t', 300));
-        if (ime) root.Write("app/setup-ime.ps1", "# setup-ime");
+        if (ime) root.Write("app/tip/x64/MeltypeTipImpl.dll", new string('t', 300));
         var setup = root.File("setup.exe");
         Payload.Pack(Engine, setup, [app, root.Write("THIRD-PARTY-NOTICES.txt", "notices")]);
         return setup;
@@ -42,7 +41,7 @@ public static class SetupTests
         Assert.True(info.HasIme);
         // 「入るもの」の欄に出す大きさ: 直下のファイル (uninstall.exe を含む) と、フォルダーごと
         var engine = new FileInfo(Engine).Length;
-        var top = engine * 2 + Payload.WizardFiles.Sum(name => (long)name.Length) + "# setup-ime".Length + "notices".Length;
+        var top = engine * 2 + Payload.WizardFiles.Sum(name => (long)name.Length) + "notices".Length;
         Assert.Equal([(Payload.RootPart, top), ("dotnet", 1000L), ("tip", 300L)], info.Parts.OrderBy(part => part.Name == Payload.RootPart ? "" : part.Name));
         Assert.Equal(info.Parts.Sum(part => part.Size), info.Size);
     }
@@ -67,7 +66,7 @@ public static class SetupTests
     }
 
     [Fact]
-    public static void Pack_WithoutTheImeSetupScript_HasNoIme()
+    public static void Pack_WithoutTipFolder_HasNoIme()
     {
         using var root = new TempDirectory();
         using var payload = Payload.Open(NewSetup(root, ime: false))!;
@@ -125,6 +124,8 @@ public static class SetupTests
 
     [Theory]
     // 自動更新 (WindowsUpdate.Apply) が渡すもの
+    [InlineData("/SILENT /SUPPRESSMSGBOXES /NORESTART /LOG=\"C:\\t\\setup.log\"", SetupMode.Progress, false, "C:\\t\\setup.log", null, null)]
+    // 画面を出さないインストール (winget --silent など)
     [InlineData("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG=\"C:\\t\\setup.log\"", SetupMode.Silent, false, "C:\\t\\setup.log", null, null)]
     // Install-Meltype.ps1 -NoIme
     [InlineData("/SILENT /MERGETASKS=\"!meltypeime\"", SetupMode.Progress, false, null, false, null)]
@@ -158,5 +159,27 @@ public static class SetupTests
 
         Assert.Equal([StepState.Done, StepState.Skipped, StepState.Failed], states);
         Assert.Contains("[Failed] 入れ替え", File.ReadAllText(log.Path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public static void MeltypeIme_ValidatesArchitecturesFilesAndArguments()
+    {
+        Assert.Equal(["x64", "x86"], MeltypeIme.Architectures(arm64: false));
+        Assert.Equal(["arm64", "x86"], MeltypeIme.Architectures(arm64: true));
+        Assert.True(MeltypeIme.IsSha256Hex(new string('A', 64)));
+        Assert.False(MeltypeIme.IsSha256Hex("not-a-hash"));
+        Assert.Equal("\"C:\\app with spaces\\tip\"", MeltypeIme.QuoteArgument(@"C:\app with spaces\tip"));
+        Assert.Equal("\"C:\\trailing\\\\\"", MeltypeIme.QuoteArgument(@"C:\trailing\"));
+
+        using var root = new TempDirectory();
+        var tip = root.File("tip");
+        Assert.False(MeltypeIme.HasRequiredFiles(tip, ["x64", "x86"]));
+        foreach (var arch in new[] { "x64", "x86" })
+        {
+            root.Write($"tip/{arch}/MeltypeTip.dll", "stub");
+            root.Write($"tip/{arch}/MeltypeTipImpl.dll", "impl");
+            root.Write($"tip/{arch}/MeltypeTipImpl.dll.sha256", new string('0', 64));
+        }
+        Assert.True(MeltypeIme.HasRequiredFiles(tip, ["x64", "x86"]));
     }
 }

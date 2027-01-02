@@ -127,9 +127,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         Diagnostics.Log.Info("Meltype IME が入っているので、動作モードを Meltype IME にしました。");
     }
 
-    /// <summary>Meltype IME をインストール先の setup-ime.ps1 で登録できるか (ポータブル版・tip フォルダーの無い Meltype.exe では登録できない)。</summary>
+    /// <summary>Meltype IME をインストール先の uninstall.exe (MeltypeSetup) で登録できるか (ポータブル版・tip フォルダーの無い Meltype.exe では登録できない)。</summary>
     private static bool CanRegisterTsf => !AppPaths.IsPortable &&
-        File.Exists(Path.Combine(AppContext.BaseDirectory, "setup-ime.ps1")) && Directory.Exists(Path.Combine(AppContext.BaseDirectory, "tip"));
+        File.Exists(Path.Combine(AppContext.BaseDirectory, Setup.Payload.Uninstaller)) && Directory.Exists(Path.Combine(AppContext.BaseDirectory, "tip"));
 
     /// <summary>Meltype IME を登録するかを聞き、使えるようになったら動作モードを Meltype IME にする。</summary>
     private async void EnableTsf(string question)
@@ -152,42 +152,43 @@ internal sealed class TrayApplicationContext : ApplicationContext
         UpdateStatus();
     }
 
-    /// <summary>聞いて「はい」なら、インストール先の setup-ime.ps1 で Meltype IME を登録する (UAC の確認が出る)。Meltype IME を使えるようになったら true。</summary>
+    /// <summary>聞いて「はい」なら、インストール先の uninstall.exe (MeltypeSetup) で Meltype IME を登録する (UAC の確認が出る)。Meltype IME を使えるようになったら true。</summary>
     private async Task<bool> OfferRegisterTsf(string question)
     {
         // 起動したときにも出すので、ほかのウィンドウの後ろに隠れないように最前面にする
         using var owner = new Form { TopMost = true };
-        var answer = MessageBox.Show(owner, question + "\n\n次に「Windows PowerShell」の管理者権限の確認が出ます。",
+        var answer = MessageBox.Show(owner, question + "\n\n次に管理者権限の確認が出ます。",
             "Meltype IME", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         // 出したまま Meltype が終了する (更新のインストーラーが終了させるなど) と、答えていなくても MessageBox は Yes を返す (#3656)。
         // ExitThreadCore は MessageBox が返る前に _invoker を破棄している
         if (answer != DialogResult.Yes || _invoker.IsDisposed) return false;
-        await RegisterTsf();
+        var logPath = Path.Combine(Path.GetTempPath(), "Meltype-setup-ime.log");
+        await RegisterTsf(logPath);
         // 登録できても、キーボードの一覧に足せなければ Win + Space で選べない
         if (Tip.TipServer.IsUsable) return true;
-        MessageBox.Show(owner, $"Meltype IME を使えるようにできませんでした。今の動作モードのまま使えます。\n\n記録: {Path.Combine(Path.GetTempPath(), "Meltype-setup-ime.log")}",
+        MessageBox.Show(owner, $"Meltype IME を使えるようにできませんでした。今の動作モードのまま使えます。\n\n記録: {logPath}",
             "Meltype IME", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         return false;
     }
 
-    /// <summary>setup-ime.ps1 で Meltype IME を登録する (UAC の確認が出る)。</summary>
-    private static async Task RegisterTsf()
+    /// <summary>uninstall.exe (MeltypeSetup) を昇格させて Meltype IME を登録する (UAC の確認が出る)。</summary>
+    private static Task RegisterTsf(string logPath)
     {
         var directory = AppContext.BaseDirectory;
-        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe")) { UseShellExecute = false, CreateNoWindow = true };
-        foreach (var arg in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(directory, "setup-ime.ps1"), "-Source", Path.Combine(directory, "tip") })
+        var setupExe = Path.Combine(directory, Setup.Payload.Uninstaller);
+        var tipSource = Path.Combine(directory, "tip");
+        return Task.Run(() =>
         {
-            start.ArgumentList.Add(arg);
-        }
-        try
-        {
-            using var process = Process.Start(start)!;
-            await process.WaitForExitAsync();
-        }
-        catch (Exception ex)
-        {
-            Diagnostics.Log.Warn($"Meltype IME を登録できませんでした: {ex.Message}");
-        }
+            try
+            {
+                var log = new Setup.SetupLog(logPath);
+                Setup.MeltypeIme.Register(setupExe, tipSource, log);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Diagnostics.Log.Warn($"Meltype IME を登録できませんでした: {ex.Message}");
+            }
+        });
     }
 
     /// <summary>新しい版をダウンロードし終えた: 通知する (クリックで今すぐ更新)。</summary>
@@ -260,8 +261,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void ApplyUpdate()
     {
-        // インストーラーが Meltype を終了させてから入れ替え、新しい版を起動する。
-        if (!WindowsUpdate.Installed.Apply(Prerelease)) MessageBox.Show("更新を始められませんでした。ログを確認してください。", "Meltype", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        // インストーラーの進み具合の窓 (/SILENT) を出し、Meltype を終了させて入れ替え、新しい版を起動する。
+        if (!WindowsUpdate.Installed.Apply(Prerelease, interactive: true)) MessageBox.Show("更新を始められませんでした。ログを確認してください。", "Meltype", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void OnKeyboardModeChanged()

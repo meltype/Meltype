@@ -22,6 +22,7 @@
     <InternalsVisibleTo Include="Meltype.Windows.Tests" />
     <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
     <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
+    <ProjectReference Include="..\Meltype.Setup.Core\Meltype.Setup.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- タスクトレイのアイコン。ApplicationIcon は Win32 リソースなので、16px などトレイの大きさの画像を選んで読むために埋め込む -->

@@ -54,7 +54,7 @@ internal sealed class SetupWindow : Window
         _options = options;
         _info = info;
         _imeInUse = info is { HasIme: true } && MeltypeIme.IsInUse();
-        Title = options.Uninstall ? "Meltype のアンインストール" : "Meltype のインストール";
+        Title = options.Uninstall ? "Meltype のアンインストール" : _installed is null ? "Meltype のインストール" : "Meltype の更新";
         Width = 600;
         Height = 760;
         CanResize = false;
@@ -238,7 +238,7 @@ internal sealed class SetupWindow : Window
     {
         var app = Installer.AppDirectory;
         var items = new List<(string Label, string? Note)> { ("Meltype の本体と設定アプリ", $"{app} ({Size(DirectorySize(app))})"), ("スタートメニューの「Meltype」", null), ("Windows の起動時の起動", null) };
-        if (File.Exists(System.IO.Path.Combine(app, "setup-ime.ps1"))) items.Add(("Meltype IME の登録 (登録していれば。管理者の確認が出ます)", null));
+        if (Directory.Exists(System.IO.Path.Combine(app, "tip")) || MeltypeIme.IsRegistered()) items.Add(("Meltype IME の登録 (登録していれば。管理者の確認が出ます)", null));
         var rows = new StackPanel { Spacing = 8 };
         rows.Children.Add(new TextBlock { Text = "消すもの", FontWeight = FontWeight.Bold });
         foreach (var (label, note) in items)
@@ -311,9 +311,8 @@ internal sealed class SetupWindow : Window
         string? error = null;
         try
         {
-            var silent = _options.Mode != SetupMode.Wizard;
-            if (_options.Uninstall) await Task.Run(() => Uninstaller.Uninstall(silent, deleteData, log, report));
-            else await Task.Run(() => Installer.Install(_setup, choice, silent, log, report));
+            if (_options.Uninstall) await Task.Run(() => Uninstaller.Uninstall(_setup, deleteData, log, report));
+            else await Task.Run(() => Installer.Install(_setup, choice, log, report));
             _exitCode = 0;
         }
         catch (Exception ex) when (ex is InstallException or IOException or UnauthorizedAccessException)
@@ -358,8 +357,8 @@ internal sealed class SetupWindow : Window
         }
         else
         {
-            // 手順 1 は IME の登録 (Installer.Steps)。使っていない IME の登録は、失敗しても入れるのは続ける
-            if (states[1] == StepState.Failed) parts.Add(Muted("Meltype IME は登録できませんでした。Meltype キーボードで動きます (あとから「動作モード」で登録できます)。"));
+            // 使っていない IME の登録は、失敗しても入れるのは続ける
+            if (states[Installer.ImeStep] == StepState.Failed) parts.Add(Muted("Meltype IME は登録できませんでした。Meltype キーボードで動きます (あとから「動作モード」で登録できます)。"));
             parts.Add(Muted("タスクトレイに Meltype のアイコンが出たら、いつもどおりローマ字で打つだけです。設定・辞書は、スタートメニューの「Meltype」で開けます。"));
             var start = new CheckBox { Content = "Meltype を起動する", IsChecked = true };
             parts.Add(start);

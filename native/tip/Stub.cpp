@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // ロードする impl は、stub と同じフォルダーの MeltypeTipImpl.dll.sha256 (impl の SHA-256) で決まり、
-// impl は impl\<SHA-256>\MeltypeTipImpl.dll にある (どちらも Register-Tip.ps1 が配置する)。Meltype.exe からは指定させない
+// impl は impl\<SHA-256>\MeltypeTipImpl.dll にある (どちらも Meltype.Setup.Core の MeltypeIme が配置する)。Meltype.exe からは指定させない
 // (パイプのサーバーを偽装したプロセスによる、古い impl へのダウングレードを防ぐ)。
 // impl の中身の SHA-256 は照合しない。改竄は、置き場所 (Program Files) の ACL で防ぐ。管理者以外が書けるフォルダーに置くなら、中身を照合する。
 // TextService を生成した impl は FreeLibrary しない。
@@ -117,7 +117,7 @@ public:
     STDMETHODIMP Activate(ITfThreadMgr* threadMgr, TfClientId clientId) override { return ActivateEx(threadMgr, clientId, 0); }
     STDMETHODIMP ActivateEx(ITfThreadMgr* threadMgr, TfClientId clientId, DWORD flags) override {
         if (inner_ == nullptr) {
-            // Register-Tip.ps1 が impl を配置している途中に生成された
+            // MeltypeIme.RegisterMachine が impl を配置している途中に生成された
             loaded_ = CurrentImpl();
             inner_ = CreateInner(loaded_, window_);
         }

@@ -39,7 +39,7 @@ fn module_path(module: Option<HMODULE>) -> String {
     String::from_utf16_lossy(&buffer[..length.min(buffer.len())])
 }
 
-/// この impl があるフォルダーの名前。Register-Tip.ps1 が impl の SHA-256 にし、Meltype.exe (TipBuild) が同梱の impl と照合する
+/// この impl があるフォルダーの名前。Meltype.Setup.Core の MeltypeIme が impl の SHA-256 にし、Meltype.exe (TipBuild) が同梱の impl と照合する
 pub fn implementation_id() -> &'static str {
     static ID: OnceLock<String> = OnceLock::new();
     ID.get_or_init(|| {

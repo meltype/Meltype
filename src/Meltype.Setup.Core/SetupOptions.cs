@@ -9,16 +9,16 @@ public enum SetupMode
     /// <summary>ウィザードを出す (ダウンロードした setup.exe を開いたとき)。</summary>
     Wizard,
 
-    /// <summary>進み具合の窓だけを出し、聞かずに入れる (/SILENT: Install-Meltype.ps1・winget の既定)。</summary>
+    /// <summary>進み具合の窓だけを出し、聞かずに入れる (/SILENT: 手動更新・Install-Meltype.ps1・winget の既定)。</summary>
     Progress,
 
-    /// <summary>何も出さない (/VERYSILENT: 自動更新・winget の --silent)。</summary>
+    /// <summary>何も出さない (/VERYSILENT: 起動時の自動更新・winget の --silent)。</summary>
     Silent,
 }
 
 /// <summary>
 /// setup.exe・uninstall.exe の引数。Meltype の自動更新 (WindowsUpdate.Apply・1.6.0 以前の install.ps1) は Inno Setup の引数で
-/// 実行するので、同じ書き方を受け付ける (/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=…)。
+/// 実行するので、同じ書き方を受け付ける (/SILENT /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=…)。
 /// Ime・Startup は /MERGETASKS で選んだもの (null なら既定。<see cref="Installer"/> を参照)。
 /// </summary>
 public sealed record SetupOptions(SetupMode Mode, bool Uninstall, string? LogPath, bool? Ime, bool? Startup)

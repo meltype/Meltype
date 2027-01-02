@@ -155,8 +155,8 @@ public sealed class Payload : IDisposable
         if (missing.Count > 0) throw new FileNotFoundException($"ウィザードの画面に要るファイルがありません: {string.Join(", ", missing)}");
         var meltype = files.GetValueOrDefault("Meltype.exe") ?? throw new FileNotFoundException("Meltype.exe がありません。");
         var version = FileVersionInfo.GetVersionInfo(meltype).ProductVersion ?? throw new InvalidDataException("Meltype.exe に版がありません。");
-        // setup-ime.ps1 は、tip フォルダー (Meltype IME の DLL) と一緒に Build-Package.ps1 が置く
-        var hasIme = files.ContainsKey("setup-ime.ps1") && files.Keys.Any(name => name.StartsWith("tip/", StringComparison.Ordinal));
+        // tip フォルダー (Meltype IME の DLL) は Build-Package.ps1 が置く
+        var hasIme = files.Keys.Any(name => name.StartsWith("tip/", StringComparison.Ordinal));
         var size = files.Values.Sum(file => new FileInfo(file).Length);
 
         var tar = output + ".tar";

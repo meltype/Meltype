@@ -17,7 +17,7 @@ internal sealed class TipBuild(string folder, Architecture os)
 {
     public static TipBuild Shipped { get; } = new(Path.Combine(AppContext.BaseDirectory, "tip"), RuntimeInformation.OSArchitecture);
 
-    // この PC に登録する impl のアーキテクチャ (packaging/meltype-ime.ps1 の Get-MeltypeImeArchitectures と同じ)。
+    // この PC に登録する impl のアーキテクチャ (Meltype.Setup.MeltypeIme.Architectures と同じ)。
     // ARM64 の Windows では、64 ビットは ARM64 と x64 のアプリのどちらにも読み込める ARM64X の DLL (arm64) を登録する
     private static string[] Architectures(Architecture os) => [os == Architecture.Arm64 ? "arm64" : "x64", "x86"];
 
