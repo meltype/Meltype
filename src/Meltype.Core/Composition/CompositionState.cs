@@ -17,7 +17,25 @@ namespace Meltype.Composition;
 internal sealed record CompositionEnv(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services, Config.Settings Settings)
     : ConversionEnv(Detector, Conversion, Services, Settings)
 {
-    public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns, Detector.Engine.Converter.Dictionary.MinSurfaceCost);
+    /// <summary>
+    /// 確定したときの学習。打っている間の打鍵では使わないので、使うときに作る (1 打鍵ごとに作らない)。
+    /// with で複製した env が古い値を使い回さないよう、持ち主と LogTypedText を確認する。
+    /// </summary>
+    public CompositionLearning Learning
+    {
+        get
+        {
+            var logTypedText = Settings.LogTypedText;
+            if (_learning is { } cached && ReferenceEquals(cached.Owner, this) && cached.LogTypedText == logTypedText) return cached.Value;
+            var built = new CompositionLearning(Services, logTypedText, Detector.ProperNouns, Detector.Engine.SurfaceCost);
+            _learning = new(this, logTypedText, built);
+            return built;
+        }
+    }
+
+    private sealed record LearningMemo(CompositionEnv Owner, bool LogTypedText, CompositionLearning Value);
+
+    private LearningMemo? _learning;
 
     /// <summary>キーの働き。設定を読み直したときに作ったものを渡す。渡さなければ、使うときに Settings から作る。</summary>
     public Keymap Keymap { get => field ??= Keymap.FromSettings(Settings); init; }
@@ -213,5 +231,21 @@ internal sealed class CompositionState
     public bool Direct;
 
     /// <summary>直前の確定 (出来事をまたいで残す)。</summary>
-    public OwnCommit? Last;
+    public OwnCommit? Last
+    {
+        get => _last;
+        set
+        {
+            _last = value;
+            ContextVersion++;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Last"/> を書いた回数。1 つの出来事の中で文脈 (<see cref="Conversion.TextContext"/>) を作り直すかの判定に使う。
+    /// <see cref="Last"/> を書く所が数えるので、書き忘れが無い。
+    /// </summary>
+    public int ContextVersion { get; private set; }
+
+    private OwnCommit? _last;
 }

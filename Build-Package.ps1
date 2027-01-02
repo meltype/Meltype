@@ -133,7 +133,7 @@ if (-not $Portable) {
     if ($LASTEXITCODE -ne 0) { throw "インストーラーのエンジンのビルドに失敗しました (exit code $LASTEXITCODE)。" }
 }
 
-# V2 変換エンジン用の単一辞書 meltype.dic を同梱する (DevTools の --build-dictionary で生成)。
+# 変換エンジン MeltCore 用の単一辞書 meltype.dic を同梱する (DevTools の --build-dictionary で生成)。
 if (-not (Test-Path -LiteralPath $dicPath)) {
     throw "変換の辞書 (meltype.dic) がありません ($dicPath)。MELTYPE_DIC を指定するか native\dictionary\meltype.dic に生成してください。"
 }

@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Frozen;
-using System.Text;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Notation;
@@ -11,6 +10,81 @@ namespace Meltype.Conversion;
 
 /// <summary>区間分けのキャッシュ。Reasons は区切りを選んだ理由 (確定のログ用)。</summary>
 internal sealed record SegmentsReading(LanguageMemory? Memory, IReadOnlyList<CompositionSegment> Segments, List<Func<bool, string>> Reasons);
+
+/// <summary>
+/// 区間分けの結果を決めるもの: 打った単位・入力途中の子音・前後・自動判定を使うか・学習した語とユーザー辞書の版。
+/// 1 キーで何度も引くので、つないだ文字列を作らずに値で比べる (比べる順は、安い真偽値から。単位の並びは最後に参照で比べる)。
+/// </summary>
+internal readonly struct SegmentsCacheKey : IEquatable<SegmentsCacheKey>
+{
+    private readonly IReadOnlyList<CompositionUnit> _units;
+    private readonly string _pending;
+    private readonly string _precedingText;
+    private readonly bool? _followingEnglish;
+    private readonly bool _endsWithEnglishAndSpace;
+    private readonly bool _precedingEnglishName;
+    private readonly string _symbolsKey;
+    private readonly bool _effectiveManual;
+    private readonly int _learnedVersion;
+    private readonly int _userWordsVersion;
+
+    public SegmentsCacheKey(IReadOnlyList<CompositionUnit> units, string pending, string precedingText, bool? followingEnglish,
+        bool endsWithEnglishAndSpace, bool precedingEnglishName, string symbolsKey, bool effectiveManual, int learnedVersion, int userWordsVersion)
+    {
+        _units = units;
+        _pending = pending;
+        _precedingText = precedingText;
+        _followingEnglish = followingEnglish;
+        _endsWithEnglishAndSpace = endsWithEnglishAndSpace;
+        _precedingEnglishName = precedingEnglishName;
+        _symbolsKey = symbolsKey;
+        _effectiveManual = effectiveManual;
+        _learnedVersion = learnedVersion;
+        _userWordsVersion = userWordsVersion;
+    }
+
+    public bool Equals(SegmentsCacheKey other) =>
+        _effectiveManual == other._effectiveManual && _endsWithEnglishAndSpace == other._endsWithEnglishAndSpace &&
+        _precedingEnglishName == other._precedingEnglishName && _followingEnglish == other._followingEnglish &&
+        _learnedVersion == other._learnedVersion && _userWordsVersion == other._userWordsVersion &&
+        string.Equals(_pending, other._pending, StringComparison.Ordinal) &&
+        string.Equals(_precedingText, other._precedingText, StringComparison.Ordinal) &&
+        string.Equals(_symbolsKey, other._symbolsKey, StringComparison.Ordinal) &&
+        // 同じ入力の単位の並びなら、中身を見ない
+        (ReferenceEquals(_units, other._units) || SameUnits(other));
+
+    public override bool Equals(object? obj) => obj is SegmentsCacheKey other && Equals(other);
+
+    // 単位の並びが別のインスタンスでも中身が同じなら同じ値なので、中身 (の数) だけで混ぜる
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(_units.Count);
+        hash.Add(_pending, StringComparer.Ordinal);
+        hash.Add(_precedingText, StringComparer.Ordinal);
+        hash.Add(_symbolsKey, StringComparer.Ordinal);
+        hash.Add(_followingEnglish);
+        hash.Add(_endsWithEnglishAndSpace);
+        hash.Add(_precedingEnglishName);
+        hash.Add(_effectiveManual);
+        hash.Add(_learnedVersion);
+        hash.Add(_userWordsVersion);
+        return hash.ToHashCode();
+    }
+
+    private bool SameUnits(SegmentsCacheKey other)
+    {
+        var units = _units;
+        var theirs = other._units;
+        if (units.Count != theirs.Count) return false;
+        for (var i = 0; i < units.Count; i++)
+        {
+            if (!string.Equals(units[i].Kana, theirs[i].Kana, StringComparison.Ordinal) ||
+                !string.Equals(units[i].Raw, theirs[i].Raw, StringComparison.Ordinal)) return false;
+        }
+        return true;
+    }
+}
 
 /// <summary>未確定の入力の英日の区切り (表示と確定・変換で同じ区切り) と、保護区間 (メンション・URL・パス)。</summary>
 internal static class TextSegments
@@ -24,10 +98,10 @@ internal static class TextSegments
         return CachedSegments(text, key) is { } cached ? cached.Segments : ComputeSegmentsKept(text, key).Segments;
     }
 
-    private static SegmentsReading? CachedSegments(TypedText text, string key) =>
+    private static SegmentsReading? CachedSegments(TypedText text, SegmentsCacheKey key) =>
         text.SegmentsCache is { } cache && cache.TryGetValue(key, out var cached) && ReferenceEquals(cached.Memory, text.Env.LearnedLanguages) ? cached : null;
 
-    private static SegmentsReading ComputeSegmentsKept(TypedText text, string key)
+    private static SegmentsReading ComputeSegmentsKept(TypedText text, SegmentsCacheKey key)
     {
         // 区切りを選んだ理由も、区切りと同じ計算から取る (確定のログが、実際に確定した区切りと食い違わないように。issue #1644)
         var reasons = new List<Func<bool, string>>();
@@ -42,14 +116,39 @@ internal static class TextSegments
     /// </summary>
     private static IReadOnlyList<CompositionSegment> Adjusted(TypedText text, IReadOnlyList<CompositionSegment> result, List<Func<bool, string>> reasons)
     {
+        // 直すのは、形を設定で決めた対になる記号 (と英語を囲む <>) の英語の区間だけ。無ければ区間を直さない
+        // (AnglesAroundEnglish が HashSet と Stack を作るので、先に安く調べる)
+        var fixes = false;
+        for (var i = 0; i < result.Count; i++)
+        {
+            var s = result[i];
+            if (s.IsEnglish && s.Raw is [var c] && (NotationRules.IsPairedSymbol(c) || c is '<' or '>') && text.Symbols.IsFixed(c))
+            {
+                fixes = true;
+                break;
+            }
+        }
+        if (!fixes) return result;
         var angles = AnglesAroundEnglish(result, OpensAngle(text.Env.Context().PrecedingText));
         bool Fixes(CompositionSegment s, int i) => s.IsEnglish && s.Raw is [var c] && (NotationRules.IsPairedSymbol(c) || angles.Contains(i)) && text.Symbols.IsFixed(c);
-        if (result.Where(Fixes).Any())
+        var any = false;
+        for (var i = 0; i < result.Count; i++)
         {
-            result = [.. result.Select((s, i) => Fixes(s, i) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
-            reasons.Add(_ => "設定「記号の形」で形を決めた記号を日本語に");
+            if (Fixes(result[i], i))
+            {
+                any = true;
+                break;
+            }
         }
-        return result;
+        if (!any) return result;
+        var replaced = new CompositionSegment[result.Count];
+        for (var i = 0; i < result.Count; i++)
+        {
+            var s = result[i];
+            replaced[i] = Fixes(s, i) ? new CompositionSegment(false, s.Raw, s.Raw) : s;
+        }
+        reasons.Add(_ => "設定「記号の形」で形を決めた記号を日本語に");
+        return replaced;
     }
 
     /// <summary>
@@ -100,19 +199,14 @@ internal static class TextSegments
         return string.Join("; ", reasons.Select(r => r(text.Env.Settings.LogTypedText)));
     }
 
-    /// <summary>区間分けの結果を決めるもの (打った単位・入力途中の子音・前後・自動判定を使うか・学習した語とユーザー辞書の版) をつないだもの。</summary>
-    private static string SegmentsKey(TypedText text)
+    /// <summary>区間分けの結果を決めるもの (打った単位・入力途中の子音・前後・自動判定を使うか・学習した語とユーザー辞書の版)。</summary>
+    private static SegmentsCacheKey SegmentsKey(TypedText text)
     {
         var env = text.Env;
         var context = env.Context();
-        var key = new StringBuilder();
-        foreach (var unit in text.Units) key.Append(unit.Kana).Append('\u0001').Append(unit.Raw).Append('\u0002');
-        key.Append('\u0003').Append(text.Pending).Append('\u0003').Append(context.PrecedingText).Append('\u0003')
-            .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
-            .Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key)
-            .Append(text.EffectiveManual ? 'M' : '-')
-            .Append(env.LearnedLanguages?.Version ?? -1).Append(':').Append(env.Detector.Engine.UserWords.Version);
-        return key.ToString();
+        return new(text.Units, text.Pending, context.PrecedingText ?? "", context.FollowingEnglish, context.EndsWithEnglishAndSpace,
+            context.PrecedingEnglishName, text.Symbols.Key, text.EffectiveManual,
+            env.LearnedLanguages?.Version ?? -1, env.Detector.Engine.UserWords.Version);
     }
 
     /// <summary>打った文字の from 番目から to 番目までを区切る条件。</summary>
@@ -141,8 +235,11 @@ internal static class TextSegments
     private static bool IsNameInEnglishSentence(TypedText text)
     {
         var context = text.Env.Context();
-        return context.PrecedingEnglishName && context.FollowingEnglish != false && !text.EffectiveManual &&
-            text.Raw is { Length: > 0 } raw && raw.All(char.IsAsciiLetter) && text.Env.LearnedLanguages?.Get(raw.ToLowerInvariant()) != false;
+        // 前が名前を言う英文でなければ、打った英字 (原文) を作らない
+        if (!context.PrecedingEnglishName || context.FollowingEnglish == false || text.EffectiveManual) return false;
+        if (text.Raw is not { Length: > 0 } raw) return false;
+        for (var i = 0; i < raw.Length; i++) if (!char.IsAsciiLetter(raw[i])) return false;
+        return text.Env.LearnedLanguages?.Get(raw.ToLowerInvariant()) != false;
     }
 
     /// <summary>
@@ -174,7 +271,7 @@ internal static class TextSegments
     {
         var env = text.Env;
         var spans = text.ProtectedSpans();
-        if (spans.Count == 0) return env.Detector.SegmentAlternatives(units, text.Pending, text.Conditions(), count, reasons);
+        if (spans.Count == 0) return env.Detector.SegmentAlternatives(text.PreparedOf(units), text.Pending, text.Conditions(), count, reasons);
         var raw = text.Raw;
         var result = new List<CompositionSegment>();
         var start = 0;
@@ -237,30 +334,50 @@ internal static class TextSegments
     /// すぐ後ろが英語なら半角にする (・repro: issue #1736)。半角にする単位の番号を返す。
     /// ほかの記号 (*excel の *) の形は、表示・確定するときに決める (<see cref="NotationRules.Show"/>)。
     /// </summary>
-    private static HashSet<int> HalfWidthWordPrefixes(TypedText text, IReadOnlyList<CompositionSegment> segments)
+    private static HashSet<int>? HalfWidthWordPrefixes(TypedText text, IReadOnlyList<CompositionSegment> segments)
     {
         var units = text.Units;
-        if (!units.Any(IsSlashAsDot)) return [];
-        // 打った英字の 1 文字ずつが英語の区間か
-        var english = new List<bool>();
-        foreach (var segment in segments) foreach (var _ in segment.Raw) english.Add(segment.IsEnglish);
-        var offsets = new int[units.Count];
-        for (int i = 0, offset = 0; i < units.Count; offset += units[i].Raw.Length, i++) offsets[i] = offset;
-        bool IsWordPrefix(int i) => IsSlashAsDot(units[i]) && (i == 0 || units[i - 1].Raw == " ");
-        // i 番目の単位 (最後の単位の後ろなら入力途中の子音) が英語の区間の英字で始まるか
-        bool StartsEnglish(int i) => i < units.Count ? offsets[i] < english.Count && english[offsets[i]] && char.IsAsciiLetter(units[i].Raw[0])
-            : text.Pending.Length > 0 && segments.Count > 0 && segments[^1].IsEnglish;
+        var slashAsDot = false;
+        for (var i = 0; i < units.Count; i++) if (IsSlashAsDot(units[i])) { slashAsDot = true; break; }
+        if (!slashAsDot) return null;
 
-        var halfWidth = new HashSet<int>();
+        HashSet<int>? halfWidth = null;
+        var offset = 0;
         for (var i = 0; i < units.Count; i++)
         {
-            if (!IsWordPrefix(i)) continue;
+            offset += units[i].Raw.Length;
+            if (!IsSlashAsDot(units[i]) || (i > 0 && units[i - 1].Raw != " ")) continue;
             var next = i + 1;
-            while (next < units.Count && units[next].Raw == units[i].Raw) next++;
-            if (StartsEnglish(next)) halfWidth.UnionWith(Enumerable.Range(i, next - i));
+            var nextOffset = offset;
+            while (next < units.Count && units[next].Raw == units[i].Raw)
+            {
+                nextOffset += units[next].Raw.Length;
+                next++;
+            }
+            var startsEnglish = next < units.Count
+                ? IsEnglishAt(segments, nextOffset) && char.IsAsciiLetter(units[next].Raw[0])
+                : text.Pending.Length > 0 && segments.Count > 0 && segments[^1].IsEnglish;
+            if (startsEnglish)
+            {
+                halfWidth ??= [];
+                for (var k = i; k < next; k++) halfWidth.Add(k);
+            }
             i = next - 1;
+            offset = nextOffset;
         }
         return halfWidth;
+    }
+
+    private static bool IsEnglishAt(IReadOnlyList<CompositionSegment> segments, int offset)
+    {
+        var pos = 0;
+        for (var s = 0; s < segments.Count; s++)
+        {
+            var end = pos + segments[s].Raw.Length;
+            if (offset < end) return segments[s].IsEnglish;
+            pos = end;
+        }
+        return false;
     }
 
     private static bool IsSlashAsDot(CompositionUnit unit) => unit is { Raw: "/", Kana: not "/" };

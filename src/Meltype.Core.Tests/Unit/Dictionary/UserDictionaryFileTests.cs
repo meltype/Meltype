@@ -89,6 +89,20 @@ public static class UserDictionaryFileTests
     }
 
     [Fact]
+    public static void Export_KeepsCategory()
+    {
+        // #3107: 書き出して取り込み直しても、語ごとの分類が残る
+        List<UserWord> words = [new("ほしの", "星野", UserWord.Noun, "配信者"), new("ゆきしろ", "雪代"), new("ぐぐる", "ググる", "動詞ラ行五段", "個人")];
+        var bytes = UserDictionaryFile.Export(words);
+        Assert.Equal(string.Join("|", words), string.Join("|", UserDictionaryFile.Parse(bytes).Words));
+        Assert.True(Encoding.Unicode.GetString(bytes).Split("\r\n").Contains("ゆきしろ\t雪代\t名詞"), "分類の無い語は今までと同じ 3 列");
+
+        // ほかの日本語入力の一覧の 4 列目は分類にしない
+        var other = "!Microsoft IME Dictionary Tool\r\n!User Dictionary Name: other.dic\r\n\r\nほしの\t星野\t人名\tコメント\r\n";
+        Assert.Equal("", UserDictionaryFile.Parse(Encoding.Unicode.GetBytes(other)).Words.Single().Category);
+    }
+
+    [Fact]
     public static void PartOfSpeech_IsKeptInUserdictAndExport()
     {
         using var directory = new TempDirectory();

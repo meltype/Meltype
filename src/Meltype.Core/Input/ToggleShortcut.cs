@@ -95,10 +95,11 @@ public sealed record ToggleShortcut
     public static ImmutableArray<int> SelectableKeys { get; } =
         [Hankaku, Grave, CapsLock, VirtualKeys.OemAttn, VirtualKeys.Kana, 0x1C, 0x1D, 0x20, .. Enumerable.Range(0x41, 26), .. Enumerable.Range(0x30, 10), .. Enumerable.Range(0x70, 24)];
 
-    // デフォルトの切り替えキー
-    public static List<ToggleShortcut> Defaults() =>
-    [
+    // 毎回新規割り当てしない読み取り専用の既定リスト
+    internal static readonly IReadOnlyList<ToggleShortcut> DefaultList = ImmutableArray.Create<ToggleShortcut>(
         new() { Key = Hankaku },
-        new() { Key = Grave, Modifiers = ShortcutModifiers.Alt },
-    ];
+        new() { Key = Grave, Modifiers = ShortcutModifiers.Alt });
+
+    // デフォルトの切り替えキー
+    public static List<ToggleShortcut> Defaults() => [.. DefaultList];
 }
