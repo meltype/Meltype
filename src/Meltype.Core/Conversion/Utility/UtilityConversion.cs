@@ -140,6 +140,7 @@ internal static class UtilityConversions
         new NowConversion(),
         new TimestampConversion(),
         new ClockConversion(),
+        new AnnualEventConversion(),
         new SeasonalGreetingConversion(),
         new OmikujiConversion(),
         new TraditionalUnitConversion(),
