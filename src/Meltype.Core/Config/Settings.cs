@@ -332,6 +332,10 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("Tab で変換")]
     public bool TabConversion { get; set; } = true;
 
+    [Category("キー操作"), DisplayName("↓ ↑ で予測変換の候補を選ぶ"),
+     Description("OFF と、予測変換の候補が出ていないときは、↓ ↑ で変換を始めます。")]
+    public bool ArrowKeysSelectPredictions { get; set; }
+
     [Category("キー操作"), DisplayName("変換中の数字キーで候補を選ぶ")]
     public bool NumberKeysSelectCandidates { get; set; } = true;
 

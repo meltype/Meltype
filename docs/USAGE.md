@@ -34,6 +34,8 @@ kyouhagoogledekensaku  →  今日はGoogleで検索
 
 変換中の <kbd>F6</kbd>〜<kbd>F10</kbd> は入力全体の形を変えます。文節の区切りを変えた後は、選んだ文節だけに効きます。同じ働きの <kbd>Ctrl</kbd> のキー (<kbd>Ctrl</kbd> + <kbd>U</kbd> / <kbd>I</kbd> / <kbd>O</kbd> / <kbd>P</kbd> など) も同じです。区切りを変える前から選んだ文節だけに効かせるには、設定「変換中の F6〜F10 は選んだ文節だけに効かせる」を ON にします。
 
+設定「↓ ↑ で予測変換の候補を選ぶ」を ON にすると、予測変換の候補が出ているときの <kbd>↓</kbd> / <kbd>↑</kbd> が <kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd> と同じ働きになります。候補が出ていないときは、OFF のときと同じく変換を始めます。
+
 設定「変換中の矢印キーを ATOK と同じにする」を ON にすると、<kbd>←</kbd> <kbd>→</kbd> で区切りを変え、<kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> で文節を選び、<kbd>↓</kbd> で選んだ文節までを確定します。残りの文節は変換中のままなので、<kbd>↓</kbd> を続けて押すと 1 文節ずつ確定できます。
 
 ローマ字の綴りは Microsoft IME と同じです。
