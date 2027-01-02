@@ -3,8 +3,10 @@
 
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Input;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
 using Meltype.Config;
 using Meltype.Ime;
 using Meltype.Dictionary;
@@ -110,6 +112,17 @@ internal static class UserDictionaryPage
             UpdateWord();
         };
 
+        // フォーカスをボタンに移すと、欄に見えていても Text にまだ入っていない未確定文字が消える (#3672)。
+        // IME に確定を任せ、確定前の文字列で登録・更新しない。
+        static bool Composing(TextBox box) => box.FindDescendantOfType<TextPresenter>()?.PreeditText is { Length: > 0 };
+
+        bool AwaitingCommit()
+        {
+            if (!Composing(reading) && !Composing(word)) return false;
+            Pages.Show(message, "入力中の文字を確定してから、もう一度押してください。");
+            return true;
+        }
+
         void RefreshButtons()
         {
             edit.IsEnabled = list.SelectedItems?.Count == 1;
@@ -138,7 +151,7 @@ internal static class UserDictionaryPage
 
         void UpdateWord()
         {
-            if (editing is not { } target) return;
+            if (editing is not { } target || AwaitingCommit()) return;
             var kana = typed.ToHiragana(reading.Text ?? "").Trim();
             var text = word.Text ?? "";
             if (!CanUpdate(target, kana, text)) return;
@@ -170,6 +183,7 @@ internal static class UserDictionaryPage
 
         void Register()
         {
+            if (AwaitingCommit()) return;
             var kana = typed.ToHiragana(reading.Text ?? "");
             if (Open().Add(kana, word.Text ?? "", category.Text ?? "") is { } error)
             {
@@ -231,9 +245,14 @@ internal static class UserDictionaryPage
         filter.TextChanged += (_, _) => Reload();
         foreach (var box in new[] { reading, word })
         {
+            box.LosingFocus += (_, e) =>
+            {
+                if ((e.NewFocusedElement == register || e.NewFocusedElement == update) && Composing(box))
+                    e.TryCancel();
+            };
             box.KeyDown += (_, e) =>
             {
-                if (e.Key != Key.Enter) return;
+                if (e.Key != Key.Enter || Composing(box)) return;
                 e.Handled = true;
                 Register();
             };
