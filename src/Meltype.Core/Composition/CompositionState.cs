@@ -203,6 +203,8 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
 
     public string? ZenzaiText => Clause.ZenzaiText;
 
+    public ImmutableDictionary<string, Dictionary.CandidateNote> Reasons => Clause.Reasons;
+
     public IReadOnlyList<string?>? Colors => Clause.Colors;
 
     public ImmutableHashSet<string> NotLearned => Clause.NotLearned;

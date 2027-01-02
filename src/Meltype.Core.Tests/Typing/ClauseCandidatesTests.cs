@@ -329,6 +329,32 @@ public static class ClauseCandidatesTests
         }
     }
     [Fact]
+    public static void CandidatesBeforeTheZenzaiAnswer_ShowWhy()
+    {
+        // #3639: Zenzai の答えより前に並ぶ候補に、前に並んだ理由を付ける
+        static CompositionView Convert(string typed, string reading, string answer, bool zenzai, Action<ConversionHistory>? learn = null)
+        {
+            var history = new ConversionHistory(null);
+            learn?.Invoke(history);
+            var session = new TestSession(() => new Settings { LiveConversion = false }, new SplitConverter(new() { [reading] = [new(reading, answer, zenzai)] }),
+                new CompositionServices { History = history });
+            return SessionFacadeTests.Type(session, typed + " ")[^1].View!;
+        }
+        static CandidateNote Note(CompositionView view, string candidate) => view.Notes?[view.Candidates.ToList().IndexOf(candidate)] ?? CandidateNote.None;
+
+        var learned = Convert("sou", "そう", "そう", zenzai: true, h => h.Remember("そう", "層"));
+        Assert.Equal("層", learned.Candidates[0]);
+        Assert.Equal(CandidateNote.Learned, Note(learned, "層"));
+        Assert.Equal(CandidateNote.Zenzai, Note(learned, "そう"));
+
+        var corrected = Convert("gatide", "がちで", "勝ちで", zenzai: true);
+        Assert.Equal("ガチで", corrected.Candidates[0]);
+        Assert.Equal(CandidateNote.Corrected, Note(corrected, "ガチで"));
+
+        var mozc = Convert("sou", "そう", "そう", zenzai: false, h => h.Remember("そう", "層"));
+        Assert.Equal(CandidateNote.None, Note(mozc, "層"), "Zenzai の答えが無ければ付けない");
+    }
+    [Fact]
     public static void Loanwords_OfferLatinSpelling()
     {
         // リナックス を変換しても Linux が出なかった

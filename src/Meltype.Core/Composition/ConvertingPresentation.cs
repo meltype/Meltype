@@ -16,15 +16,19 @@ internal static class ConvertingPresentation
 
     /// <summary>
     /// 候補の右に小さく出す注記: Zenzai の答え、英訳 (complex)、半角 / 全角 (同じ記号・英数字の半角と全角が両方候補にあるとき。# と ＃ は見分けにくい)。
+    /// Zenzai の答えより前に別の候補が並ぶときは、その候補に前に出した理由 (学習・文脈・補正) を付ける (誤変換を、学習を消して直すのか報告するのかが分かるように: #3639)。
     /// 注記が 1 つも無ければ null。
     /// </summary>
     private static List<CandidateNote>? CandidateNotes(ChosenClause clause)
     {
-        var notes = clause.Candidates.Select(c =>
+        var candidates = clause.Candidates;
+        var zenzai = clause.ZenzaiText is { } answer ? candidates.ToList().IndexOf(answer) : -1;
+        var notes = candidates.Select((c, i) =>
         {
-            if (c == clause.ZenzaiText) return CandidateNote.Zenzai;
+            if (i == zenzai) return CandidateNote.Zenzai;
+            if (i < zenzai && clause.Reasons.TryGetValue(c, out var reason)) return reason;
             if (clause.Translations.Contains(c)) return CandidateNote.Translation;
-            return ClauseCandidates.WidthNote(clause.Candidates, c);
+            return ClauseCandidates.WidthNote(candidates, c);
         }).ToList();
         return notes.Any(n => n != CandidateNote.None) ? notes : null;
     }

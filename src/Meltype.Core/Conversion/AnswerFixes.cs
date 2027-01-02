@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Text;
+using Meltype.Dictionary;
 using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
@@ -80,6 +82,23 @@ internal static class AnswerFixes
         return context.TypedLetterOrDigit ? KeepTypedSymbols(clauses, kana) : clauses;
     }
 
+    /// <summary>変換エンジンの答えの決まった誤りを直した文字。直さなければ null。</summary>
+    private static string? Correction<TContext>(TContext context, List<FixedAnswer> clauses, int i)
+        where TContext : IAnswerContext
+    {
+        var clause = clauses[i];
+        // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
+        // 変換エンジンがユーザー辞書の語にした記号 (なかてん → ・) はそのまま
+        if (IsSymbolOnly(clause.Text) && IsHiraganaOnly(clause.Reading) && !clause.UserWord) return clause.Reading;
+        // カタカナの語の後ろの「っ」で始まる文節 (スパイダーマ + っ！) は、カタカナの「ッ」にする (スパイダーマッ！)。
+        if (i > 0 && clause.Text.StartsWith('っ') && clauses[i - 1].Text is [.., var last] && last is >= 'ァ' and <= 'ヺ' or 'ー') return "ッ" + clause.Text[1..];
+        // 文頭・記号の後ろの「え、」「え？」(聞き返し) を、変換エンジンは 得 にしてしまう (得、知らん)。かなのまま
+        if (IsInterjection(context, clauses, i)) return clause.Reading;
+        // がち (ガチで) を、変換エンジンは 勝ち にしてしまう (勝ちでやばい)。勝ち の読みは かち なので、がち は ガチ にする
+        return clause.Reading.StartsWith("がち", StringComparison.Ordinal) && clause.Text.StartsWith("勝ち", StringComparison.Ordinal)
+            ? "ガチ" + clause.Text["勝ち".Length..] : null;
+    }
+
     /// <summary>
     /// 文節 clauses[i] の最初の候補を決める。beforeClauses・afterClauses はほかの文節とキャレットの後ろの文字、
     /// others は自分以外の文節の文字 (文脈の手がかりに渡す)。
@@ -91,22 +110,12 @@ internal static class AnswerFixes
         var clause = clauses[i];
         var ranked = needsContextual ? context.ContextualRankedFor(clause.Reading, beforeClauses, clause.Text, afterClauses) ?? [] : [];
         var contextualTop = Learning.ContextualLearning.ShouldPromoteFirst(ranked) ? ranked[0].Text : null;
-        var preferred = (needsRule ? context.RuleFor(clause.Reading, surrounding + others + context.FollowingText, clause.Text) : null)
-            ?? contextualTop
+        var cued = needsRule ? context.RuleFor(clause.Reading, surrounding + others + context.FollowingText, clause.Text) : null;
+        var learned = cued is not null ? null : contextualTop
             ?? (needsContextual ? context.ContextualLearnedFor(clause.Reading, beforeClauses, clause.Text) : null)
             ?? context.LearnedFor(clause.Reading);
-        // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
-        // 変換エンジンがユーザー辞書の語にした記号 (なかてん → ・) はそのまま
-        preferred ??= IsSymbolOnly(clause.Text) && IsHiraganaOnly(clause.Reading) && !clause.UserWord ? clause.Reading : null;
-        // カタカナの語の後ろの「っ」で始まる文節 (スパイダーマ + っ！) は、カタカナの「ッ」にする (スパイダーマッ！)。
-        preferred ??= i > 0 && clause.Text.StartsWith('っ') && clauses[i - 1].Text is [.., var last] && last is >= 'ァ' and <= 'ヺ' or 'ー'
-            ? "ッ" + clause.Text[1..] : null;
-        // 文頭・記号の後ろの「え、」「え？」(聞き返し) を、変換エンジンは 得 にしてしまう (得、知らん)。かなのまま
-        preferred ??= IsInterjection(context, clauses, i) ? clause.Reading : null;
-        // がち (ガチで) を、変換エンジンは 勝ち にしてしまう (勝ちでやばい)。勝ち の読みは かち なので、がち は ガチ にする
-        preferred ??= clause.Reading.StartsWith("がち", StringComparison.Ordinal) && clause.Text.StartsWith("勝ち", StringComparison.Ordinal)
-            ? "ガチ" + clause.Text["勝ち".Length..] : null;
-        if (preferred is not null) clause = Prefer(clause, preferred);
+        var preferred = cued ?? learned ?? Correction(context, clauses, i);
+        if (preferred is not null) clause = Prefer(clause, preferred, cued is not null ? CandidateNote.Context : learned is not null ? CandidateNote.Learned : CandidateNote.Corrected);
         // 1 位を奪わない文脈候補 (例: 一般名詞で 1 回だけ選ばれた表記や次点表記) を 2 位以降にスコア順で繰り上げる
         if (ranked.Count > 0) clause = PromoteRunnerUps(clause, ranked);
         return clause;
@@ -127,17 +136,18 @@ internal static class AnswerFixes
         for (var i = 0; i < fixedAnswers.Length; i++)
         {
             var answer = answers[i];
-            fixedAnswers[i] = kept[i] == answer.Text ? answer : Prefer(answer, kept[i]) with { Zenzai = answer.Zenzai == answer.Text ? kept[i] : answer.Zenzai };
+            fixedAnswers[i] = kept[i] == answer.Text ? answer : Prefer(answer, kept[i], answer.Reasons.GetValueOrDefault(answer.Text)) with { Zenzai = answer.Zenzai == answer.Text ? kept[i] : answer.Zenzai };
         }
         return fixedAnswers;
     }
 
-    private static FixedAnswer Prefer(FixedAnswer answer, string text)
+    /// <param name="reason">text を最初の候補にした理由 (無ければ None)。</param>
+    private static FixedAnswer Prefer(FixedAnswer answer, string text, CandidateNote reason)
     {
         var candidates = new List<string>(answer.Candidates);
         candidates.Remove(text);
         candidates.Insert(0, text);
-        return answer with { Candidates = candidates };
+        return answer with { Candidates = candidates, Reasons = reason == CandidateNote.None ? answer.Reasons : answer.Reasons.SetItem(text, reason) };
     }
 
     private static FixedAnswer PromoteRunnerUps(FixedAnswer answer, IReadOnlyList<(string Text, double Score)> ranked)
@@ -156,7 +166,7 @@ internal static class AnswerFixes
             var existing = answer.Candidates[i];
             if (!candidates.Contains(existing)) candidates.Add(existing);
         }
-        return answer with { Candidates = candidates };
+        return answer with { Candidates = candidates, Reasons = answer.Reasons.SetItems(boosted.Select(text => KeyValuePair.Create(text, CandidateNote.Learned))) };
     }
 
     /// <summary>
@@ -366,6 +376,9 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
 
     /// <summary>変換エンジンがユーザー辞書の語を含む候補にした文節 (<see cref="ConversionClause.UserWord"/>)。</summary>
     public bool UserWord { get; init; }
+
+    /// <summary>変換エンジンの答えより前に出した候補と、その理由。</summary>
+    public ImmutableDictionary<string, CandidateNote> Reasons { get; init; } = ImmutableDictionary<string, CandidateNote>.Empty;
 
     public string Text => Candidates[0];
 }

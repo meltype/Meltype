@@ -47,6 +47,9 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         /// <summary>変換エンジンが、ユーザー辞書の語を含む候補にした文節か (<see cref="Engines.ConversionClause.UserWord"/>)。</summary>
         public bool UserWord { get; init; }
 
+        /// <summary>変換エンジンの答えより前に出した候補と、その理由 (<see cref="FixedAnswer.Reasons"/>)。</summary>
+        public ImmutableDictionary<string, CandidateNote> PromotionReasons { get; init; } = ImmutableDictionary<string, CandidateNote>.Empty;
+
         internal override T Match<T>(Cases<T> cases) => cases.Japanese(this);
     }
 
@@ -104,6 +107,9 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
 
     /// <summary>日本語の文節の Zenzai の答え。ほかの種類は null。</summary>
     public string? ZenzaiText => (this as Japanese)?.Zenzai;
+
+    /// <summary>日本語の文節の、変換エンジンの答えより前に出した候補と、その理由。ほかの種類は空。</summary>
+    public ImmutableDictionary<string, CandidateNote> Reasons => (this as Japanese)?.PromotionReasons ?? ImmutableDictionary<string, CandidateNote>.Empty;
 
     /// <summary>英語の文節をローマ字として読んだかな。ほかの種類は null。</summary>
     public string? Kana => (this as English)?.RomajiKana;
