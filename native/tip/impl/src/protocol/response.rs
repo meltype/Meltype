@@ -73,6 +73,8 @@ pub enum LanguageMode {
 #[serde(rename_all = "camelCase")]
 pub struct Capture {
     pub printable_ascii: bool,
+    /// テンキーの文字も受け取るか
+    pub numpad: bool,
     /// Windows のスキャンコード (set 1、拡張キーでないもの)
     pub layout_keys: Vec<u32>,
     pub shortcuts: Vec<Shortcut>,

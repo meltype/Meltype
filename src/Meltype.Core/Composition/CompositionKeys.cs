@@ -45,8 +45,8 @@ internal static class CompositionKeys
             return;
         }
         // 何も打っていないときのテンキーの数字・記号は、変換ボックスに入れず、そのまま通す (半角で入る。Excel・CAD などで数値を打つとき: issue #460)。
-        // 入力中なら今までどおり変換ボックスに入れる (3 + ji → 3時 のように続けて変換できる)
-        if (state.Scene is not CompositionScene.WithInput && !key.Control && !key.Modifier && vk is >= 0x60 and <= 0x6F)
+        // 入力中なら今までどおり変換ボックスに入れる (3 + ji → 3時 のように続けて変換できる)。設定「テンキーの数字も変換する」が ON なら、上の段の数字と同じ
+        if (!env.Settings.NumpadStartsComposition && state.Scene is not CompositionScene.WithInput && !key.Control && !key.Modifier && vk is >= 0x60 and <= 0x6F)
         {
             CompositionOutput.PassCurrent(env);
             return;

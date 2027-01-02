@@ -54,6 +54,7 @@ internal static class ImeStates
         return new ImeCapture
         {
             PrintableAscii = !direct,
+            Numpad = japanese && settings.NumpadStartsComposition,
             LayoutKeys = japanese ? KeyLayer.WindowsScans(KeyLayout.Of(settings.InputLayout)) : [],
             Shortcuts = keys,
             CtrlKeysWhileComposing = ctrlKeys,

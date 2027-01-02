@@ -273,6 +273,23 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void Numpad_StartsCompositionWhenSettingIsOn()
+    {
+        // #3743: 設定が ON なら、テンキーの数字も上の段の数字と同じく変換ボックスに入れる。英数では受け取らない
+        var front = new Front();
+        Assert.True(!Capture(front.Event("StateRequested")).GetProperty("numpad").GetBoolean(), "既定は受け取らない");
+        front = new Front();
+        front.Settings.NumpadStartsComposition = true;
+        Assert.True(Capture(front.Event("StateRequested")).GetProperty("numpad").GetBoolean(), front.Trace);
+        Assert.True(Consumed(front.Key(0x61, '1')) && Consumed(front.Key(0x69, '9')), front.Trace);
+        Assert.Equal("19", front.Composition["t1"], front.Trace);
+        front = new Front();
+        front.Settings.NumpadStartsComposition = true;
+        Assert.True(!Capture(front.Event("AlphanumericModeSelected")).GetProperty("numpad").GetBoolean(), front.Trace);
+        Assert.True(!Consumed(front.Key(0x61, '1')), "英数ではそのまま通す\n" + front.Trace);
+    }
+
+    [Fact]
     public static void BackSpace_And_Esc()
     {
         var front = new Front();
