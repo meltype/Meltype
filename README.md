@@ -97,7 +97,7 @@ Windows のコード署名の方針は [Code signing policy](docs/CODE-SIGNING.m
 
 | 項目 | 扱い |
 | --- | --- |
-| 日英判定・かな漢字変換・学習 | 端末内で処理。デスクトップ・TTY は Mozc と Zenzai、Android は Mozc |
+| 日英判定・かな漢字変換・学習 | 端末内で処理。デスクトップ・TTY は MeltCore と Zenzai、Android は MeltCore |
 | 自動更新 | Windows のインストール版が GitHub へ確認。設定で停止可能。どの OS も「今すぐ更新を確認」を押したときは GitHub へ確認 (Mac・Linux でソースからビルドした版は確認しない) |
 | 不具合の報告 | 自分で開き、内容を確認して送信 |
 | 任意の連携 | 設定した GitHub のリポジトリ・番号の照会、ON にした Discord の打鍵数表示 (Windows・Mac・Linux) など |
@@ -208,6 +208,9 @@ General Public License for more details.
   <a href="https://github.com/flcYtb"><img src="https://github.com/flcYtb.png?size=120" width="60" alt="@flcYtb" title="@flcYtb"></a>
   <a href="https://github.com/leeneely744"><img src="https://github.com/leeneely744.png?size=120" width="60" alt="@leeneely744" title="@leeneely744"></a>
   <a href="https://github.com/tyamori"><img src="https://github.com/tyamori.png?size=120" width="60" alt="@tyamori" title="@tyamori"></a>
+  <a href="https://github.com/oogatta"><img src="https://github.com/oogatta.png?size=120" width="60" alt="@oogatta" title="@oogatta"></a>
+  <a href="https://github.com/godeater7141"><img src="https://github.com/godeater7141.png?size=120" width="60" alt="@godeater7141" title="@godeater7141"></a>
+  <a href="https://github.com/mahito1594"><img src="https://github.com/mahito1594.png?size=120" width="60" alt="@mahito1594" title="@mahito1594"></a>
 </p>
 <!-- sponsors:end -->
 <sub>名前を公開にして応援してくださった方を載せています。</sub>

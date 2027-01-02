@@ -18,6 +18,9 @@ public static class SessionFacadeTests
 {
     private static TestSession Create() => new(() => new Settings { LiveConversion = false });
 
+    /// <summary>設定「@ の後ろを英語にする」が ON。</summary>
+    private static TestSession CreateWithMentions() => new(() => new Settings { LiveConversion = false, EnglishMentions = true });
+
     /// <summary>文字を 1 つずつ打つ (英字は大文字なら Shift 付き)。</summary>
     internal static List<SessionResult> Type(TestSession session, string text, string? before = null)
     {
@@ -1239,6 +1242,16 @@ public static class SessionFacadeTests
     }
 
     [Fact]
+    public static void SigilWord_AtSignIsOrdinaryTextOutsideCode()
+    {
+        // 既定では、@ の後ろもふつうの文として判定する。コードの入力欄の @ (上のテスト) はそのまま
+        var session = Create();
+        Assert.Equal("@うんえい", Type(session, "@unnei", new Field())[^1].View?.Text);
+        Assert.True(Type(Create(), "/review", new Field("$ "))[^1].Consumed, "空白の後の / は ・ で始まる入力");
+        Assert.True(Type(Create(), "$skill", new Field()).All(r => !r.Consumed), "$skill は変わらない");
+    }
+
+    [Fact]
     public static void CodeInput_HashCommentsDoNotLeakIntoTheNextLine()
     {
         foreach (var newline in new[] { "\n", "\r\n" })
@@ -1556,13 +1569,13 @@ public static class SessionFacadeTests
     {
         // #193: 先頭の @review は打つたびにアプリへ渡し (補完を選べるように)、空白の後は日本語に戻る。
         // 文章の入力欄の先頭の / は ・ として変換ボックスに入れる ので、@ で確かめる。
-        var session = Create();
+        var session = CreateWithMentions();
         var field = new Field();
         Assert.True(Type(session, "@review", field).All(r => !r.Consumed && r.View is null), "@review はそのままアプリへ");
         Assert.True(!Type(session, " ", field)[0].Consumed, "空白もアプリへ");
         Assert.Equal("きょう", Type(session, "kyou", field)[^1].View?.Text);
         // google を確定した後の空白に続く @ も。
-        session = Create();
+        session = CreateWithMentions();
         field = new Field();
         Type(session, "google ", field);
         Assert.True(Type(session, "@file", field).All(r => !r.Consumed), "空白の後の @file はアプリへ");
@@ -1616,15 +1629,15 @@ public static class SessionFacadeTests
         // @xyz の後の空白・改行はキャレットの前の文字で分かるので、そこで普通の入力に戻る (ずっと素通しにならない)
         foreach (var before in new[] { "@xyz ", "@xyz\r\n", "@xyz\n" })
         {
-            var session = Create();
+            var session = CreateWithMentions();
             Assert.True(Type(session, "@xyz", new Field()).All(r => !r.Consumed), "@xyz はアプリへ");
             Assert.Equal("きょう", Type(session, "kyou", before)[^1].View?.Text, before);
         }
         // 名前の途中 (前が名前の文字) なら今までどおりアプリへ
-        var typing = Create();
+        var typing = CreateWithMentions();
         Assert.True(!Type(typing, "z", before: "@xy")[0].Consumed, "名前の続きはアプリへ");
         // 空白の後の 2 つ目の @file も、そのままアプリへ
-        typing = Create();
+        typing = CreateWithMentions();
         Assert.True(!Type(typing, "@", before: "@xyz ")[0].Consumed, "空白の後の @ はアプリへ");
     }
 
@@ -1632,13 +1645,13 @@ public static class SessionFacadeTests
     public static void SigilWord_UsesTextBeforeCaret()
     {
         // キャレットの前の文字を教えてもらえば、それで決める (taro@ は対象外、"> " の後は対象)。
-        var session = Create();
+        var session = CreateWithMentions();
         Assert.True(Type(session, "@", before: "taro")[0].Consumed, "前が英字なら @ は変換ボックスへ");
-        session = Create();
+        session = CreateWithMentions();
         session.HandleKey(VirtualKeys.Left, null, false, false, false, false);
         Assert.True(!Type(session, "@", before: "> ")[0].Consumed, "前が空白なら @ はアプリへ");
         // 打ったキーは覚えず、フロントが渡す前の文字だけで決める (空は入力欄の先頭)
-        session = Create();
+        session = CreateWithMentions();
         session.Direct = true;
         Type(session, "taro");
         session.Direct = false;

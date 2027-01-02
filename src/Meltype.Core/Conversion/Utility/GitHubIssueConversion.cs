@@ -19,7 +19,7 @@ internal sealed class GitHubIssueConversion : IUtilityConversion
         var settings = input.Context.Settings;
         var repository = GitHubIssueTitles.Normalize(settings.GitHubRepository);
         List<string> candidates = [raw];
-        if (TextChars.CandidateLine(input.Context.GitHubTitles?.Lookup(repository, int.Parse(digits, CultureInfo.InvariantCulture))) is { } title)
+        if (TextChars.CandidateLine(input.Context.Sources.GitHubTitles()?.Lookup(repository, int.Parse(digits, CultureInfo.InvariantCulture))) is { } title)
             candidates.AddRange([$"{raw} {title}", $"{title} ({raw})", $"{repository}{raw}"]);
         candidates.Add(TextChars.ToFullWidth(raw));
         return new(candidates, UtilityPlacement.Replace);

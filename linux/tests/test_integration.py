@@ -33,7 +33,7 @@ class IntegrationTests(unittest.TestCase):
         cls.addClassCleanup(cls.data.cleanup)
         os.environ["MELTYPE_DATA_DIR"] = cls.data.name
         (Path(cls.data.name) / "config.json").write_text(json.dumps({
-            "SpaceAroundEnglish": True, "LiveConversion": False, "SigilWordsDirect": False,
+            "SpaceAroundEnglish": True, "LiveConversion": False, "SigilWordsDirect": False, "EnglishMentions": True,
             "ModeIndicator": "OnSwitchAndFocus", "AltKeysSwitchKeyboard": True, "SettingsVersion": 10}),
             encoding="utf-8")
         loader = importlib.machinery.SourceFileLoader(
@@ -455,6 +455,9 @@ class IntegrationTests(unittest.TestCase):
         # 入力欄に入ったときの表示は、入ったあとアプリがキャレットの位置を知らせてから出す
         self.assertIsNone(self.engine.aux)
         self.engine.do_set_cursor_location(100, 100, 1, 20)
+        self.assertEqual("あ", self.engine.aux)
+        # 前の入力の変換の結果が遅れて届いても、変換中でなければ表示を消さない
+        self.product._refresh_focused()
         self.assertEqual("あ", self.engine.aux)
         self.special(IBus.KEY_Eisu_toggle)
         self.assertEqual(("A", "A"), (self.engine.panel_mode, self.engine.aux))

@@ -102,7 +102,7 @@ internal static class ZenzaiHybridBench
         var engine = new LanguageEngine(lexicon, romaji);
         var dir = Path.Combine(Path.GetTempPath(), "meltype-hybrid-bench-" + Environment.ProcessId);
         Directory.CreateDirectory(dir);
-        using var zenzai = new ZenzaiConverter(serverPath, modelPath, dir);
+        using var zenzai = new ZenzaiConverter(serverPath, modelPath, new ZenzaiDevice.Cpu(), dir);
         zenzai.WarmUp();
         var swWait = Stopwatch.StartNew();
         while (!zenzai.IsReady && swWait.Elapsed < TimeSpan.FromSeconds(30)) Thread.Sleep(50);

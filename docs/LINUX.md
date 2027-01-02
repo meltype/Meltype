@@ -146,7 +146,7 @@ IBus と fcitx5 は依存に入れていないので、使う方 (`ibus` か `fc
 
 このリポジトリの flake の overlay を当てて、NixOS の `i18n.inputMethod` に足します。overlay は利用者の nixpkgs でビルドするので、nixpkgs は nixos-unstable を使います (安定版の channel では、.NET の式が古くてビルドできないことがあります)。
 
-Mozc と llama.cpp はビルドに 30 分ほどかかるので、ビルド済みのものを Cachix の `meltype` から取れるようにしておきます。
+llama.cpp などのビルドには時間がかかるので、ビルド済みのものを Cachix の `meltype` から取れるようにしておきます。
 
 ```nix
 # flake.nix の inputs (リリースの版に固定するときは github:meltype/Meltype/v<version>)
@@ -314,7 +314,7 @@ flatpak remote-delete meltype-pre
 
 設定は、アプリの一覧の「Meltype」か、IBus のパネル・fcitx5 のトレイのメニューの「Meltype の設定…」で変えられます。
 
-かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。CPU の負荷が気になるときは、設定の「Zenzai を使う」を OFF にしてください。自分の llama-server・モデルを使うときは、`config.json` の `"ZenzaiServerPath"`・`"ZenzaiModelPath"` に場所を書きます。
+かな漢字変換は、同梱の変換エンジン MeltCore で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON)。GPU があれば Vulkan で計算し、遅いときは GPU と CPU の速い方に切り替えます。設定の「Zenzai: 計算に使うデバイス」に `CPU` と書くといつも CPU で、`Vulkan0` のように書くとその GPU だけで計算します。GPU で計算するには、Vulkan のドライバーと `libvulkan.so.1` (Debian・Ubuntu の `libvulkan1`、Fedora の `vulkan-loader`、Arch の `vulkan-icd-loader`) が必要です。負荷が気になるときは、設定の「Zenzai を使う」を OFF にしてください。自分の llama-server・モデルを使うときは、`config.json` の `"ZenzaiServerPath"`・`"ZenzaiModelPath"` に場所を書きます。
 
 設定「カッコを打ったら中にカーソルを移動」が ON のとき、`「」`・`（）`・`()`・`“”`・`''` などの空の括弧・引用符を <kbd>Enter</kbd> で確定すると、改行せず括弧の中へ移ります。
 

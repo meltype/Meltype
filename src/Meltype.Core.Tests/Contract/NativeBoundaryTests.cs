@@ -17,10 +17,12 @@ public static unsafe class NativeBoundaryTests
     /// <summary>入力欄 1 つの本体 (ImeHost) を、C ABI の meltype_ime_handle で呼ぶ。応答の result を返す。</summary>
     private sealed class NativeSession : IDisposable, IImeEnvironment
     {
-        private readonly GCHandle _handle;
+        private readonly IntPtr _handle;
 
         public NativeSession() =>
-            _handle = GCHandle.Alloc(new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new Conversion.ConversionService(new TypingHarness.FakeConverter()), new CompositionServices()), () => Settings));
+            _handle = Exports.RegisterHost(new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new Conversion.ConversionService(new TypingHarness.FakeConverter()), new CompositionServices()), () => Settings));
+
+        public IntPtr Handle => _handle;
 
         public Settings Settings { get; } = new() { SpaceAroundEnglish = true, LiveConversion = false };
 
@@ -46,7 +48,7 @@ public static unsafe class NativeBoundaryTests
             delegate* unmanaged<IntPtr, byte*, byte*> handle = &Exports.ImeHandle;
             var json = Marshal.StringToCoTaskMemUTF8($"{{\"version\":{ImeHost.Version},\"type\":\"KeyPressed\",\"instance\":\"t\",\"field\":{field},\"key\":{key}}}");
             byte* pointer;
-            try { pointer = handle(GCHandle.ToIntPtr(_handle), (byte*)json); }
+            try { pointer = handle(_handle, (byte*)json); }
             finally { Marshal.FreeCoTaskMem(json); }
             Assert.True(pointer != null, "C ABI が有効な JSON を返す");
             try
@@ -71,7 +73,11 @@ public static unsafe class NativeBoundaryTests
             }
         }
 
-        public void Dispose() => _handle.Free();
+        public void Dispose()
+        {
+            delegate* unmanaged<IntPtr, void> destroy = &Exports.ImeDestroy;
+            destroy(_handle);
+        }
     }
 
     [Fact]
@@ -82,7 +88,7 @@ public static unsafe class NativeBoundaryTests
                  {
                      ("e", "\u0301\u0300", false, "e"), ("ka", "\u3099\uFE0F", false, "か"), ("ka", "\U000E0100\U000E0101", false, "か"),
                      ("e", "\u0301\u0300", true, "え"), ("ka", "👩‍👩‍👧‍👦", false, "か "), ("ka", "e\u0301", false, "か "),
-                     ("@kuraido", "\u0301\u0300", false, "@kuraido"), ("", "\u0301\u0300", false, null),
+                     ("taro@example.com", "\u0301\u0300", false, "taro@example.com"), ("", "\u0301\u0300", false, null),
                  })
         {
             using var native = new NativeSession();
@@ -209,6 +215,43 @@ public static unsafe class NativeBoundaryTests
             Assert.Equal(0, result.RootElement.GetProperty("commits").GetArrayLength());
             Assert.Equal(view, result.RootElement.GetProperty("view").GetRawText());
             Assert.True(native.IsComposing, "未確定の内容を変えない");
+        }
+    }
+
+    [Fact]
+    public static void Native_HandleDestroyRejectsDoubleFreeInvalidAndStaleHandles()
+    {
+        delegate* unmanaged<IntPtr, byte*, byte*> handle = &Exports.ImeHandle;
+        delegate* unmanaged<IntPtr, void> destroy = &Exports.ImeDestroy;
+        delegate* unmanaged<byte*, void> free = &Exports.Free;
+        var eventJson = Marshal.StringToCoTaskMemUTF8($"{{\"version\":{ImeHost.Version},\"type\":\"KeyPressed\",\"instance\":\"t\",\"field\":{{\"composing\":false}},\"key\":{{\"ch\":{(int)'a'}}}}}");
+        try
+        {
+            // NULL や未登録のハンドル (生の GCHandle を含む) は例外やクラッシュを起こさずに拒否する
+            destroy(IntPtr.Zero);
+            destroy((IntPtr)0x7FFF_1234);
+            Assert.True(handle(IntPtr.Zero, (byte*)eventJson) == null);
+            Assert.True(handle((IntPtr)0x7FFF_1234, (byte*)eventJson) == null);
+
+            var first = new NativeSession();
+            var h1 = first.Handle;
+            destroy(h1);
+            // 二重破棄しても安全で、破棄済みハンドルは拒否される
+            destroy(h1);
+            Assert.True(handle(h1, (byte*)eventJson) == null);
+
+            // 新しいハンドルは単調に別の ID になり、古いハンドルの再破棄に影響されない (ABA 防止)
+            using var second = new NativeSession();
+            var h2 = second.Handle;
+            Assert.NotEqual(h1, h2);
+            destroy(h1);
+            var ptr = handle(h2, (byte*)eventJson);
+            Assert.True(ptr != null, "古いハンドルの再破棄で新しいハンドルが壊れない");
+            free(ptr);
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(eventJson);
         }
     }
 }

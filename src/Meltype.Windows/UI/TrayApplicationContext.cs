@@ -153,13 +153,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
     }
 
     /// <summary>聞いて「はい」なら、インストール先の setup-ime.ps1 で Meltype IME を登録する (UAC の確認が出る)。Meltype IME を使えるようになったら true。</summary>
-    private static async Task<bool> OfferRegisterTsf(string question)
+    private async Task<bool> OfferRegisterTsf(string question)
     {
         // 起動したときにも出すので、ほかのウィンドウの後ろに隠れないように最前面にする
         using var owner = new Form { TopMost = true };
         var answer = MessageBox.Show(owner, question + "\n\n次に「Windows PowerShell」の管理者権限の確認が出ます。",
             "Meltype IME", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (answer != DialogResult.Yes) return false;
+        // 出したまま Meltype が終了する (更新のインストーラーが終了させるなど) と、答えていなくても MessageBox は Yes を返す (#3656)。
+        // ExitThreadCore は MessageBox が返る前に _invoker を破棄している
+        if (answer != DialogResult.Yes || _invoker.IsDisposed) return false;
         await RegisterTsf();
         // 登録できても、キーボードの一覧に足せなければ Win + Space で選べない
         if (Tip.TipServer.IsUsable) return true;

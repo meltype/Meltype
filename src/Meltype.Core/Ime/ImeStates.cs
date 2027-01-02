@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Config;
 using Meltype.Input;
 
@@ -32,28 +33,36 @@ internal static class ImeStates
         };
     }
 
-    internal static ImeCapture Capture(bool active, bool direct, bool japanese, Settings settings, IEnumerable<int> composingControlKeys)
+    internal static ImeCapture Capture(bool active, bool direct, bool japanese, Settings settings, ImmutableArray<int> composingControlKeys)
     {
         if (!active) return new ImeCapture();
         // 修飾キー単独の割り当ては使えない (設定の読み込みで外す)。左右の Alt の単独押しは AltKeys
-        var keys = settings.EffectiveToggleShortcuts.Where(shortcut => !ToggleShortcut.IsModifier(shortcut.Key))
-            .Select(shortcut => new ImeShortcut(shortcut.Key, (int)shortcut.Modifiers))
-            .Concat(InputModes.ModeKeys.Select(key => new ImeShortcut(key, 0)))
-            .ToList();
+        // 作る数が少ないので、Distinct の集合を作らずに、入れる前に重なりを見る (打った順は変えない)
+        var keys = new List<ImeShortcut>();
+        foreach (var shortcut in settings.EffectiveToggleShortcuts)
+            if (!ToggleShortcut.IsModifier(shortcut.Key)) Add(new ImeShortcut(shortcut.Key, (int)shortcut.Modifiers));
+        foreach (var key in InputModes.ModeKeys) Add(new ImeShortcut(key, 0));
         // 使わない Shift+Space を受け取ると、TSF では送り直しも PreserveKey で受け取り、アプリに届かない (#1883)。
         // 英数でも、コードの行でも、全角スペースにしないので受け取らない
         if (japanese)
         {
-            keys.Add(new ImeShortcut(VirtualKeys.Space, (int)ShortcutModifiers.Shift));
-            if (settings.SpaceWidth == SpaceWidth.FullWidth) keys.Add(new ImeShortcut(VirtualKeys.Space, 0));
+            Add(new ImeShortcut(VirtualKeys.Space, (int)ShortcutModifiers.Shift));
+            if (settings.SpaceWidth == SpaceWidth.FullWidth) Add(new ImeShortcut(VirtualKeys.Space, 0));
         }
+        var ctrlKeys = new List<ImeShortcut>(composingControlKeys.Length);
+        foreach (var key in composingControlKeys) ctrlKeys.Add(new ImeShortcut(key, (int)ShortcutModifiers.Control));
         return new ImeCapture
         {
             PrintableAscii = !direct,
             LayoutKeys = japanese ? KeyLayer.WindowsScans(KeyLayout.Of(settings.InputLayout)) : [],
-            Shortcuts = keys.Distinct().ToList(),
-            CtrlKeysWhileComposing = composingControlKeys.Select(key => new ImeShortcut(key, (int)ShortcutModifiers.Control)).ToList(),
+            Shortcuts = keys,
+            CtrlKeysWhileComposing = ctrlKeys,
             AltKeys = settings.AltKeysSwitchKeyboard,
         };
+
+        void Add(ImeShortcut key)
+        {
+            if (!keys.Contains(key)) keys.Add(key);
+        }
     }
 }

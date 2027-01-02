@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Collections.Frozen;
+using System.Text.RegularExpressions;
 
 namespace Meltype.Ime;
 
@@ -21,7 +22,7 @@ internal enum CodeFocus
 /// コードエディター・ターミナル (アプリの種類が「コード」) の入力欄の種類と、ターミナルのパスワードのプロンプトの判定。
 /// キャレットの位置の種類 (コメント・文字列の中か) は <see cref="Libraries.CodeText.CodeText"/> が決める。
 /// </summary>
-internal static class LineContext
+internal static partial class LineContext
 {
     /// <summary>
     /// キャレットより前の文字列の最後の行が、パスワードを尋ねるプロンプトか。コロン (日本語・中国語の訳は全角) で終わり、次のどちらかに当たる。
@@ -87,15 +88,29 @@ internal static class LineContext
         return false;
     }
 
-
     /// <summary>ウィンドウのタイトルが文章のファイル (README.md など) を開いているか。コードエディターでも文章なら「一般」として扱う。</summary>
     public static bool IsDocumentTitle(string title)
     {
-        foreach (var extension in (ReadOnlySpan<string>)[".md", ".markdown", ".txt", ".rst", ".adoc", ".org", ".tex"])
-        {
-            var index = title.IndexOf(extension, StringComparison.OrdinalIgnoreCase);
-            if (index > 0 && (index + extension.Length == title.Length || !char.IsLetterOrDigit(title[index + extension.Length]))) return true;
-        }
-        return false;
+        var parts = title.Split([" - ", " — ", " – "], StringSplitOptions.None);
+        // Zed (—) と JetBrains の IDE (–) は「プロジェクト — ファイル」の順。「 - 」で区切るほかのエディターはファイルが先
+        if (parts.Length > 1 && title[parts[0].Length + 1] != '-') parts = parts[1..];
+        // ファイル名に区切りと同じ「 - 」があると (2026 - notes.md)、最初の部分には拡張子が無い
+        var file = parts.FirstOrDefault(part => FileExtension.IsMatch(part)) ?? "";
+        return DocumentExtension.IsMatch(EditorNote.Replace(file, "")) || DocumentName.IsMatch(EditorNote.Replace(parts[0], ""));
     }
+
+    // エディターがファイル名の後ろに足すフォルダーなどの情報 (main.ts (~/example.org)、README.md [docs])
+    [GeneratedRegex(@"(?: [(\[][^()\[\]]*[)\]])+$")]
+    private static partial Regex EditorNote { get; }
+
+    [GeneratedRegex(@"\.[A-Za-z]")]
+    private static partial Regex FileExtension { get; }
+
+    // 後ろに . / \ が続くものは、ファイル名の途中 (a.md.ts) かフォルダー (example.org/main.ts)
+    [GeneratedRegex(@"[^\s/\\]\.(?:md|markdown|mdx|mdc|mkd|mkdn|mdown|markdn|mdwn|mdtxt|mdtext|qmd|rmd|mdoc|markdoc|livemd|txt|text|rst|adoc|asciidoc|org|tex|ltx|typ|textile|wiki|mediawiki|srt|vtt)(?![\w./\\])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DocumentExtension { get; }
+
+    // 拡張子の無いファイルは Makefile・Dockerfile などコードが多いので、文章と分かる名前だけ。前の ● * は未保存の印
+    [GeneratedRegex(@"^(?:● |\*)?(?:.*[/\\])?(?:README|LICENSE|CHANGELOG|CONTRIBUTING|COPYING|NOTICE|AUTHORS|COMMIT_EDITMSG|MERGE_MSG|TAG_EDITMSG)$")]
+    private static partial Regex DocumentName { get; }
 }

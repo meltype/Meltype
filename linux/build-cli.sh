@@ -90,19 +90,19 @@ if [[ $setup -eq 1 ]]; then
     case "$distro" in
         apt)
             sudo apt-get update
-            # fcitx5-modules-dev・libfcitx5*-dev は fcitx5 のアドオンのビルドに使う
+            # glslc・libvulkan-dev・spirv-headers は Zenzai の llama-server、fcitx5-modules-dev・libfcitx5*-dev は fcitx5 のアドオンのビルドに使う
             sudo apt-get install -y \
                 build-essential cmake clang lld curl git ibus libibus-1.0-dev pkg-config python3 python3-gi \
                 gir1.2-ibus-1.0 zlib1g-dev libdbus-1-dev libglib2.0-dev libgtk-3-dev \
-                libxcb-xfixes0-dev qt6-base-dev \
+                libxcb-xfixes0-dev qt6-base-dev glslc libvulkan-dev spirv-headers \
                 fcitx5-modules-dev libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev
             ;;
         dnf)
-            # rpm-build は --install、cmake は Zenzai の llama-server と fcitx5 のアドオン、fcitx5-devel は fcitx5 のアドオンのビルドに使う
+            # rpm-build は --install、glslc・Vulkan と SPIR-V のヘッダーは Zenzai の llama-server、cmake は llama-server と fcitx5 のアドオン、fcitx5-devel は fcitx5 のアドオンのビルドに使う
             sudo dnf install -y \
                 gcc gcc-c++ make clang lld curl git ibus ibus-devel pkgconf-pkg-config python3 python3-gobject \
                 zlib-ng-compat-devel dbus-devel glib2-devel gtk3-devel libxcb-devel qt6-qtbase-devel \
-                cmake fcitx5-devel rpm-build
+                cmake glslc vulkan-headers vulkan-loader-devel spirv-headers-devel fcitx5-devel rpm-build
             ;;
     esac
     if ! command -v dotnet >/dev/null 2>&1; then
@@ -131,8 +131,9 @@ if [[ $package -eq 1 ]]; then
     # llama-server は、zenzai.env の版のビルドが無いときだけビルドする (native/zenzai/build-llama-server.sh を直接流すと作り直す)
     # shellcheck source=../native/zenzai/zenzai.env
     source "$root/native/zenzai/zenzai.env"
-    if [[ ! -x "$root/native/zenzai/bin/linux-$LLAMA_BUILD/llama-server" ]]; then
+    if [[ ! -f "$root/native/zenzai/bin/linux-$LLAMA_BUILD/libggml-vulkan.so" ]]; then
         need cmake
+        need glslc
         bash "$root/native/zenzai/build-llama-server.sh"
     fi
     bash "$root/linux/build.sh"
