@@ -27,6 +27,7 @@ public static class ImeEventJsonTests
         ("""{"index":0}""", new ImeEvent.CandidateClicked(0)),
         ("""{"index":1,"commitThroughClause":true}""", new ImeEvent.CandidateClicked(1) { CommitThroughClause = true }),
         ("""{"index":2}""", new ImeEvent.CandidateHighlighted(2)),
+        ("{}", new ImeEvent.LastKeyUndone()),
         ("{}", new ImeEvent.ConversionFinished()),
         ("""{"caret":{"moved":true,"passedKey":0}}""", new ImeEvent.CaretMoved(Clicked)),
         ("""{"caret":{"moved":false}}""", new ImeEvent.CaretMoved(new ImeCaret())),

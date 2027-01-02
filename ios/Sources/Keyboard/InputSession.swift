@@ -40,6 +40,15 @@ final class InputSession {
         }
     }
 
+    /// 直前に打った 1 文字を取り消して、character を打つ。
+    func replaceLast(with character: Character) {
+        core.whenReady { [self] in
+            // 本体が戻せないのは、変換中にならずに入力欄に入った文字 (英数・パスワード欄など)
+            if !send("LastKeyUndone") { edit { editor.deleteBackward() } }
+            type(character)
+        }
+    }
+
     func press(_ key: VirtualKey, shift: Bool = false) {
         core.whenReady { [self] in
             if send("KeyPressed", ["key": ["vk": key.rawValue, "shift": shift]]) { return }

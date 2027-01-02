@@ -39,6 +39,9 @@ internal sealed class ImeSessionState
     // ---- 変換ボックスへの入力 (コードの行・/command・英数状態) ----
     public readonly CompositionState Composition = new();
 
+    /// <summary>直前のキーを打つ前の場面 (<see cref="ImeEvent.LastKeyUndone"/> で戻す)。戻せなければ null。</summary>
+    public CompositionScene? BeforeLastKey;
+
     /// <summary>
     /// コードの入力欄 (コードの入力欄でなければ null)。コードの入力欄ではコメント・文字列以外を直接入力する。コメント・文字列の中かは、
     /// フロントが渡すキャレットの前の文字 (before) だけで決め、打ったキーから行を追いかけない。

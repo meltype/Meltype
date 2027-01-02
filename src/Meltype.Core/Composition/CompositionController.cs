@@ -29,6 +29,14 @@ internal static class CompositionController
         return CompositionOutput.Result(env, consumed);
     }
 
+    /// <summary>前の場面 (直前のキーを打つ前) に戻して、表示を作り直す。</summary>
+    public static SessionResult Restore(CompositionState state, CompositionEnv env, CompositionScene scene)
+    {
+        CompositionLifecycle.Restore(state, scene);
+        CompositionPresentation.UpdateView(state, env);
+        return CompositionOutput.Result(env, consumed: true);
+    }
+
     /// <summary>かなの配列で打ったかな。最後の未確定の読みの 1 文字 (無ければ null) を rewrite で書き換える (か + ゛ → が・な + か → なか)。</summary>
     public static SessionResult TypeKana(CompositionState state, CompositionEnv env, Func<char?, string> rewrite)
     {

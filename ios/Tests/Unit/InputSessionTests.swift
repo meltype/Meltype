@@ -51,6 +51,30 @@ final class InputSessionTests: XCTestCase {
         XCTAssertEqual(editor.text, "kyou@example.com")
     }
 
+    /// 長押しで選んだ記号は、触れたときに入れた文字だけと入れ替わる (ka の a なら k が残る)。
+    @MainActor
+    func testReplaceLast_LeavesEarlierKeys() {
+        type("k@")
+        let expected = editor.marked
+        session.focusLeft()
+        editor = FakeEditor()
+        session = InputSession(editor: editor)
+        session.focusEntered()
+        type("ka")
+        session.replaceLast(with: "@")
+        XCTAssertEqual(editor.marked, expected)
+        XCTAssertEqual(editor.text, "")
+    }
+
+    @MainActor
+    func testReplaceLast_ReplacesTextAlreadyInTheField() {
+        editor.traits = ["Email"]
+        session.focusEntered()
+        type("ka")
+        session.replaceLast(with: "@")
+        XCTAssertEqual(editor.text, "k@")
+    }
+
     /// 自分の書き換えの知らせが遅れて届いても、打っている文字を確定しない。
     @MainActor
     func testLateNotification_KeepsComposition() {

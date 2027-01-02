@@ -8,7 +8,7 @@ import UIKit
 final class KeyTiming {
     static let shared = KeyTiming()
 
-    /// 直近の打鍵の、指を離してから処理を始めるまでと、処理そのもの (ミリ秒)
+    /// 直近の打鍵の、キーに触れてから処理を始めるまでと、処理そのもの (ミリ秒)
     private var recent: [(wait: Double, work: Double)] = []
 
     func measure(_ event: UIEvent, _ action: () -> Void) {

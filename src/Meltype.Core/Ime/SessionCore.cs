@@ -135,6 +135,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         ImeEvent.CandidateClicked clicked => clicked.CommitThroughClause && !active ? core.Unchanged()
             : core.Candidate(clicked.Index, clicked.CommitThroughClause ? new CandidateAction.ChooseAndCommit() : new CandidateAction.Choose()),
         ImeEvent.CandidateHighlighted highlighted => core.Candidate(highlighted.Index, new CandidateAction.Highlight()),
+        ImeEvent.LastKeyUndone => active && core.UndoLastKey() is { } undone ? undone : core.Unchanged(),
         ImeEvent.ConversionFinished => active && core.RefreshConversion() is { } refreshed ? refreshed : core.Unchanged(),
         ImeEvent.CaretMoved or ImeEvent.StateRequested or ImeEvent.InstanceDestroyed => core.Unchanged(),
         _ => throw new InvalidOperationException(),
@@ -173,11 +174,14 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         if (Direct || !settings.Enabled) return Unchanged();
         var now = Env.NowMs;
         RefreshUserDictionary(now);
+        var before = State.Composition.Scene;
         var press = new KeyPress(key.Vk, key.Char, key.Shift, key.Ctrl, key.Alt, key.Command, now);
         var result = Call(CompositionEnvFor(slashAtStart), (State.Composition, press), static (c, arg) => CompositionController.Press(arg.Composition, c, arg.press));
         // アプリに渡したキー (変換していないときの BackSpace・矢印・Enter など) はキャレットを動かすかもしれない。
         // 直前の確定を次の語の文脈に使わない
         if (!result.Consumed && !IsComposing) ForgetLastCommit();
+        // キーが前の入力を確定したときは、そのキーから新しい入力が始まっている
+        if (result.Consumed && IsComposing) State.BeforeLastKey = result.Commits.Count > 0 ? CompositionScene.Idle.Instance : before;
         return result;
     }
 
@@ -261,6 +265,14 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     /// <summary>キーをアプリに通さず、何もしない。入力中の表示は今のまま返す (view が null だと、クライアントは変換中の表示を消す)。</summary>
     public SessionResult ConsumeKey() => Unchanged() with { Consumed = true };
+
+    /// <summary>直前のキーを打つ前に戻す。戻せなければ null。</summary>
+    public SessionResult? UndoLastKey()
+    {
+        if (State.BeforeLastKey is not { } before) return null;
+        State.BeforeLastKey = null;
+        return Call(CompositionEnvFor(), c => CompositionController.Restore(State.Composition, c, before));
+    }
 
     /// <summary>背景の変換の結果が届いたとき (変換エンジンの ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
     public SessionResult? RefreshConversion() => Call(CompositionEnvFor(), c => CompositionController.RefreshConversion(State.Composition, c));

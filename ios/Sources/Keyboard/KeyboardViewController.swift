@@ -107,6 +107,7 @@ final class KeyboardViewController: UIInputViewController {
     private func handle(_ event: KeyboardView.Event) {
         switch event {
         case .character(let character, let shift): session.type(character, shift: shift)
+        case .replaceLast(let character): session.replaceLast(with: character)
         case .key(let key): session.press(key)
         case .space: session.type(" ")
         case .language(let language): session.select(language)

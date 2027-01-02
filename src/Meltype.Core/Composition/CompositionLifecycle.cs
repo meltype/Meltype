@@ -96,6 +96,9 @@ internal static class CompositionLifecycle
         if (input.Text.IsEmpty) Finish(state);
     }
 
+    /// <summary>前の場面 (直前のキーを打つ前) に戻す。</summary>
+    internal static void Restore(CompositionState state, CompositionScene scene) => state.Scene = scene;
+
     /// <summary>入力を終える (確定した・取り消した)。</summary>
     internal static void Finish(CompositionState state) => state.Scene = CompositionScene.Idle.Instance;
 

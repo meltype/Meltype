@@ -63,6 +63,8 @@ internal static class ImeSession
         state.Field = field;
         var active = ImeFields.IsActive(env.Environment, env.Settings, state.Field);
         SessionCore.ApplyFacts(state, e, env.Settings);
+        // 変換の結果はキーを押している間にも届く。ほかの出来事のあとは、直前のキーだけを取り消せない
+        if (e is not (ImeEvent.ConversionFinished or ImeEvent.LastKeyUndone)) state.BeforeLastKey = null;
         var core = new SessionCore(state, env, CodeLines.LineBefore(state, e.Field));
         var output = Run(state.Features, new RawTurn(e, core) { Active = active });
         CodeLines.TrackLine(state, e, output.Result);

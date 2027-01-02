@@ -36,7 +36,11 @@ final class TypingUITests: XCTestCase {
         attach("english")
         // 数字と記号は、文字の画面のまま打てる
         for character in "ok3" { key(String(character)).tap() }
-        key("a").press(forDuration: 0.8)
+        // press は離すまで戻らないので、押している間の画面は別のスレッドで撮る
+        for second in 1...3 {
+            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(second)) { self.attach("held-\(second)") }
+        }
+        key("a").press(forDuration: 4)
         XCTAssertEqual(field.value as? String, "今日はGoogleok3@")
         print("MEMORY 拡張: \(app.staticTexts["bar-message"].firstMatch.label)")
     }

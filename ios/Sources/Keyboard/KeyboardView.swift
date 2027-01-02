@@ -7,6 +7,8 @@ import UIKit
 final class KeyboardView: UIView {
     enum Event {
         case character(Character, shift: Bool)
+        /// 長押しで記号を選んだ。触れたときに入れた文字と入れ替える
+        case replaceLast(Character)
         case key(InputSession.VirtualKey)
         case space
         case language(LanguageMode)
@@ -23,11 +25,15 @@ final class KeyboardView: UIView {
 
     private enum Shift { case off, once, locked }
 
-    /// 文字のキーか空白キーを押している間の状態。長押しで別の働きをするので、離したときに入れる。
+    /// 文字のキーか空白キーを押している間の状態
     private enum Press {
         case none
-        /// 離す前に次のキーを押したら、先に入れる (速く打つと、前のキーを離すより次のキーのほうが先に届く)
-        case pending(KeyButton, start: CGPoint)
+        /// 文字は触れた瞬間に入れてある。長押しすると記号を出す
+        case typed(KeyButton)
+        /// 空白は長押しで別の働きをするので、離したときに入れる。離す前に次のキーを押したら、先に入れる
+        /// (速く打つと、前のキーを離すより次のキーのほうが先に届く)
+        case space(start: CGPoint)
+        case symbol(SymbolPopup)
         /// 空白キーの長押しで、カーソルか文節の区切りを動かしている
         case dragging(origin: CGFloat)
         case choosing(LanguageMenu)
@@ -50,11 +56,9 @@ final class KeyboardView: UIView {
     private var press = Press.none
     /// press のキー。次のキーを押したあとに届く、前のキーを離した知らせと区別する
     private var pressed: KeyButton?
-    private let preview = KeyPreview()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        addSubview(preview)
         refresh()
     }
 
@@ -121,7 +125,7 @@ final class KeyboardView: UIView {
         case .text, .space:
             button.addTarget(self, action: #selector(pressDown), for: .touchDown)
             button.addTarget(self, action: #selector(pressMoved), for: [.touchDragInside, .touchDragOutside])
-            // iOS が画面の端の操作のためにタッチを取り消しても、打った文字は落とさない
+            // iOS が画面の端の操作のためにタッチを取り消しても、空白は落とさない
             button.addTarget(self, action: #selector(pressUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         default:
             button.addTarget(self, action: #selector(down), for: .touchDown)
@@ -181,27 +185,29 @@ final class KeyboardView: UIView {
     @objc private func pressDown(_ button: KeyButton, event: UIEvent) {
         finishPress()
         pressed = button
-        press = .pending(button, start: position(button, event) ?? button.center)
+        if case .text(let text) = button.key.action {
+            press = .typed(button)
+            #if PREVIEW
+            KeyTiming.shared.measure(event) { type(text) }
+            #else
+            type(text)
+            #endif
+        } else {
+            press = .space(start: position(button, event) ?? button.center)
+        }
         holdTimer = .scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in self?.held() }
-        if case .text = button.key.action { showPreview(shift == .off ? button.key.label : button.key.label.uppercased(), on: button) }
     }
 
     private func held() {
-        guard case .pending(let button, let start) = press else { return }
-        if button.key.action == .space {
-            spaceHeld(start)
-        } else if let symbol = button.key.held {
-            press = .none
-            showPreview(symbol, on: button)
-            type(symbol)
+        switch press {
+        case .space(let start): spaceHeld(start)
+        case .typed(let button):
+            guard let symbol = button.key.held else { return }
+            let popup = SymbolPopup(symbol, above: button.frame, in: bounds.width)
+            addSubview(popup)
+            press = .symbol(popup)
+        case .none, .symbol, .dragging, .choosing: break
         }
-    }
-
-    private func showPreview(_ text: String, on button: KeyButton) {
-        // iPad はキーが大きく指に隠れないので、標準のキーボードも吹き出しを出さない
-        guard traitCollection.userInterfaceIdiom == .phone else { return }
-        bringSubviewToFront(preview)
-        preview.show(text, above: button.frame, in: bounds.width)
     }
 
     /// 文字のページでは言語のメニューを出す。変換中と記号のページでは、カーソルか文節の区切りを動かす (Android 版と同じ)。
@@ -223,8 +229,10 @@ final class KeyboardView: UIView {
     @objc private func pressMoved(_ button: KeyButton, event: UIEvent) {
         guard button === pressed, let position = position(button, event) else { return }
         switch press {
-        case .none, .pending:
+        case .none, .typed, .space:
             break
+        case .symbol(let popup):
+            popup.hover(convert(position, to: popup))
         case .dragging(var origin):
             let step: CGFloat = 12
             while abs(position.x - origin) >= step {
@@ -238,23 +246,18 @@ final class KeyboardView: UIView {
         }
     }
 
-    @objc private func pressUp(_ button: KeyButton, event: UIEvent) {
-        guard button === pressed else { return }
-        #if PREVIEW
-        KeyTiming.shared.measure(event) { finishPress() }
-        #else
-        finishPress()
-        #endif
+    @objc private func pressUp(_ button: KeyButton) {
+        if button === pressed { finishPress() }
     }
 
     private func finishPress() {
         let finished = press
         cancelHold()
         switch finished {
-        case .pending(let button, _):
-            if case .text(let text) = button.key.action { type(text) } else { handler?(.space) }
+        case .space: handler?(.space)
+        case .symbol(let popup): if popup.isChosen, let symbol = popup.symbol.first { handler?(.replaceLast(symbol)) }
         case .choosing(let menu): if let language = menu.chosen { handler?(.language(language)) }
-        case .none, .dragging: break
+        case .none, .typed, .dragging: break
         }
     }
 
@@ -271,8 +274,11 @@ final class KeyboardView: UIView {
 
     private func cancelHold() {
         holdTimer?.invalidate()
-        preview.isHidden = true
-        if case .choosing(let menu) = press { menu.removeFromSuperview() }
+        switch press {
+        case .symbol(let popup): popup.removeFromSuperview()
+        case .choosing(let menu): menu.removeFromSuperview()
+        case .none, .typed, .space, .dragging: break
+        }
         press = .none
         pressed = nil
     }

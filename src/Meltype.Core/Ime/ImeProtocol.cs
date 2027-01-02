@@ -33,6 +33,7 @@ namespace Meltype.Ime;
 [JsonDerivedType(typeof(CommittedByApp), nameof(CommittedByApp))]
 [JsonDerivedType(typeof(CandidateClicked), nameof(CandidateClicked))]
 [JsonDerivedType(typeof(CandidateHighlighted), nameof(CandidateHighlighted))]
+[JsonDerivedType(typeof(LastKeyUndone), nameof(LastKeyUndone))]
 [JsonDerivedType(typeof(ConversionFinished), nameof(ConversionFinished))]
 [JsonDerivedType(typeof(CaretMoved), nameof(CaretMoved))]
 [JsonDerivedType(typeof(StateRequested), nameof(StateRequested))]
@@ -84,6 +85,7 @@ public abstract record ImeEvent
             public required Func<CommittedByApp, T> CommittedByApp { get; init; }
             public required Func<CandidateClicked, T> CandidateClicked { get; init; }
             public required Func<CandidateHighlighted, T> CandidateHighlighted { get; init; }
+            public required Func<LastKeyUndone, T> LastKeyUndone { get; init; }
             public required Func<ConversionFinished, T> ConversionFinished { get; init; }
             public required Func<CaretMoved, T> CaretMoved { get; init; }
             public required Func<StateRequested, T> StateRequested { get; init; }
@@ -160,6 +162,16 @@ public abstract record ImeEvent
     public sealed record CandidateHighlighted(int Index) : NonKey
     {
         internal override T Match<T>(Cases<T> cases) => cases.CandidateHighlighted(this);
+    }
+
+    /// <summary>
+    /// 直前に押したキーを打たなかったことにして、変換中の文字をその前に戻す。画面のキーボードが、触れた瞬間に入れた文字を、長押しと分かったときに取り消す。
+    /// BackSpace は 1 音ずつ消すので、ka の a だけを取り消せない。
+    /// 戻せなければ (変換中の文字にならずにアプリに入った・押したあとにほかの出来事があった) consumed は false。
+    /// </summary>
+    public sealed record LastKeyUndone : NonKey
+    {
+        internal override T Match<T>(Cases<T> cases) => cases.LastKeyUndone(this);
     }
 
     /// <summary>背景の変換の結果が届いた。</summary>
