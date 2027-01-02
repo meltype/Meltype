@@ -36,6 +36,8 @@ kyouhagoogledekensaku  →  今日はGoogleで検索
 
 設定「変換中の矢印キーを ATOK と同じにする」を ON にすると、<kbd>←</kbd> <kbd>→</kbd> で区切りを変え、<kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> で文節を選び、<kbd>↓</kbd> で選んだ文節までを確定します。残りの文節は変換中のままなので、<kbd>↓</kbd> を続けて押すと 1 文節ずつ確定できます。
 
+変換中は、候補の一覧の番号を <kbd>1</kbd>〜<kbd>9</kbd> で選べます。設定「変換中の A S D F G H J K L で候補を選ぶ」を ON にすると、<kbd>A</kbd> で 1 番目、<kbd>S</kbd> で 2 番目 … <kbd>L</kbd> で 9 番目も選べます (一覧の表示は数字のままです。かなの配列では使えません)。ON の間は、変換中にこれらのキーで次の文を打ち始められないので、先に <kbd>Enter</kbd> で確定します。
+
 ローマ字の綴りは Microsoft IME と同じです。
 
 <a name="設定の開き方"></a>

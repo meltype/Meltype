@@ -110,7 +110,7 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
     /// hint は操作ガイドの設定を反映した案内、typed は text と違うときだけの、打ったもの、
     /// 一覧は 1 つだけ (変換中で候補が 2 つ以上なら変換の候補、変換していなければ予測変換の候補)。
     /// </summary>
-    /// <param name="numberKeysSelect">設定「変換中の数字キーで候補を選ぶ」。番号は、数字キーで選べる変換中の候補だけに出す。</param>
+    /// <param name="numberKeysSelect">設定「変換中の数字キーで候補を選ぶ」か「変換中の A S D F G H J K L で候補を選ぶ」。番号は、キーで選べる変換中の候補だけに出す。</param>
     internal static CompositionView ForFront(CompositionView view, bool showGuide, bool numberKeysSelect)
     {
         var predictions = !view.Converting && view.Predictions is { Count: > 0 };

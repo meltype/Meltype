@@ -13,13 +13,14 @@ internal readonly record struct Chord(int Vk, ShortcutModifiers Modifiers);
 
 /// <summary>
 /// 場面ごとの「キー → 動作」の表。変換中は Converting の行、無いか使わなかったら Typing の行を引き、どちらも無いキーは文字なら打ち、文字でなければ確定してアプリに通す。
-/// Typed は変換中に文字を打ったとき、Digits は変換中の 1〜9 (null なら普通に打った数字)。
+/// Typed は変換中に文字を打ったとき、Digits は変換中の 1〜9 (null なら普通に打った数字)、HomeRow は変換中の A S D F G H J K L (null なら普通に打った英字)。
 /// </summary>
 internal sealed record Keymap(
     IReadOnlyDictionary<Chord, TypingAction> Typing,
     IReadOnlyDictionary<Chord, ConvertingAction> Converting,
     TypedAction Typed,
-    DigitsAction? Digits)
+    DigitsAction? Digits,
+    DigitsAction? HomeRow)
 {
     /// <summary>
     /// Ctrl を押して ; か : を打ったキー。配列によって同じ仮想キーが = などになるので、記号は実際の文字で見る。
@@ -43,12 +44,12 @@ internal sealed record Keymap(
     private sealed record KeySettings(
         bool SeparateKeyRoles, bool NonConvertCyclesKana, bool AlphanumericKeyStartsAsTyped, bool TabConversion, bool EscStepsBack,
         bool AtokConversionKeys, bool PartialCommit, bool FunctionKeysAffectSelectedClause, bool EscRevertsSelectedClause,
-        bool ContinueAfterConversion, bool NumberKeysSelectCandidates, ControlKeyLayout ControlKeys, string ControlKeyBindings)
+        bool ContinueAfterConversion, bool NumberKeysSelectCandidates, bool HomeRowKeysSelectCandidates, ControlKeyLayout ControlKeys, string ControlKeyBindings)
     {
         public static KeySettings Of(Settings settings) => new(
             settings.SeparateKeyRoles, settings.NonConvertCyclesKana, settings.AlphanumericKeyStartsAsTyped, settings.TabConversion, settings.EscStepsBack,
             settings.AtokConversionKeys, settings.PartialCommit, settings.FunctionKeysAffectSelectedClause, settings.EscRevertsSelectedClause,
-            settings.ContinueAfterConversion, settings.NumberKeysSelectCandidates, settings.ControlKeys, settings.ControlKeyBindings);
+            settings.ContinueAfterConversion, settings.NumberKeysSelectCandidates, settings.HomeRowKeysSelectCandidates, settings.ControlKeys, settings.ControlKeyBindings);
     }
 
     private KeySettings? Source { get; init; }
@@ -137,7 +138,8 @@ internal sealed record Keymap(
         AddControlKeys(settings, typing, converting);
         return new(typing, converting,
             settings.ContinueAfterConversion ? new TypedAction.KeepTyping() : new TypedAction.CommitAndType(),
-            settings.NumberKeysSelectCandidates ? new DigitsAction.SelectCandidate() : null)
+            settings.NumberKeysSelectCandidates ? new DigitsAction.SelectCandidate() : null,
+            settings.HomeRowKeysSelectCandidates ? new DigitsAction.SelectCandidate() : null)
         { Source = settings };
     }
 

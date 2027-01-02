@@ -335,6 +335,11 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("変換中の数字キーで候補を選ぶ")]
     public bool NumberKeysSelectCandidates { get; set; } = true;
 
+    // ON の間は、変換中にこのキーで次の文を打ち始められない (先に Enter で確定する) ので、慣れている人だけが選ぶ
+    [Category("キー操作"), DisplayName("変換中の A S D F G H J K L で候補を選ぶ"),
+     Description("A が 1 番目、L が 9 番目です。かなの配列では使えません。")]
+    public bool HomeRowKeysSelectCandidates { get; set; }
+
     [Category("キー操作"), DisplayName("変換したあとに続けて打っても確定しない")]
     public bool ContinueAfterConversion { get; set; }
 
