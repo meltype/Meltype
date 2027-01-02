@@ -37,7 +37,8 @@ final class KeyboardView: UIView {
     /// 地球儀のキー。長押しの一覧を iOS が出すので、タッチをそのまま渡す
     var nextKeyboard: (target: Any, action: Selector)?
     var status = Status() {
-        didSet { if status != oldValue { refresh() } }
+        // isComposing は長押しの働きだけを決め、見た目は変えない
+        didSet { if status.language != oldValue.language || status.returnKey != oldValue.returnKey { refresh() } }
     }
 
     private var page = KeyPage.letters
@@ -49,9 +50,11 @@ final class KeyboardView: UIView {
     private var press = Press.none
     /// press のキー。次のキーを押したあとに届く、前のキーを離した知らせと区別する
     private var pressed: KeyButton?
+    private let preview = KeyPreview()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        addSubview(preview)
         refresh()
     }
 
@@ -180,6 +183,7 @@ final class KeyboardView: UIView {
         pressed = button
         press = .pending(button, start: position(button, event) ?? button.center)
         holdTimer = .scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in self?.held() }
+        if case .text = button.key.action { showPreview(shift == .off ? button.key.label : button.key.label.uppercased(), on: button) }
     }
 
     private func held() {
@@ -188,8 +192,16 @@ final class KeyboardView: UIView {
             spaceHeld(start)
         } else if let symbol = button.key.held {
             press = .none
+            showPreview(symbol, on: button)
             type(symbol)
         }
+    }
+
+    private func showPreview(_ text: String, on button: KeyButton) {
+        // iPad はキーが大きく指に隠れないので、標準のキーボードも吹き出しを出さない
+        guard traitCollection.userInterfaceIdiom == .phone else { return }
+        bringSubviewToFront(preview)
+        preview.show(text, above: button.frame, in: bounds.width)
     }
 
     /// 文字のページでは言語のメニューを出す。変換中と記号のページでは、カーソルか文節の区切りを動かす (Android 版と同じ)。
@@ -226,8 +238,13 @@ final class KeyboardView: UIView {
         }
     }
 
-    @objc private func pressUp(_ button: KeyButton) {
-        if button === pressed { finishPress() }
+    @objc private func pressUp(_ button: KeyButton, event: UIEvent) {
+        guard button === pressed else { return }
+        #if PREVIEW
+        KeyTiming.shared.measure(event) { finishPress() }
+        #else
+        finishPress()
+        #endif
     }
 
     private func finishPress() {
@@ -254,6 +271,7 @@ final class KeyboardView: UIView {
 
     private func cancelHold() {
         holdTimer?.invalidate()
+        preview.isHidden = true
         if case .choosing(let menu) = press { menu.removeFromSuperview() }
         press = .none
         pressed = nil

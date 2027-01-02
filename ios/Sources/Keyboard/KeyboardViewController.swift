@@ -48,6 +48,12 @@ final class KeyboardViewController: UIInputViewController {
         enterDocument()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // iOS は画面の端のスワイプと見分けるために、端のキーのタッチを遅らせて届ける。キーボードでは打鍵が遅れるだけなので、待たせない
+        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         session.focusLeft()
@@ -56,6 +62,8 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         height?.constant = keyboardHeight
+        keys.status = .init(language: session.language, isComposing: session.isComposing, returnKey: textDocumentProxy.returnKeyType ?? .default)
+        bar.show(session.view?.candidates, message: message)
     }
 
     private var keyboardHeight: CGFloat {
@@ -106,15 +114,13 @@ final class KeyboardViewController: UIInputViewController {
         }
     }
 
-    private func refresh() {
-        keys.status = .init(language: session.language, isComposing: session.isComposing, returnKey: textDocumentProxy.returnKeyType ?? .default)
-        bar.show(session.view?.candidates, message: message)
-    }
+    /// 1 打の中で何度も呼ばれるので、画面を描く直前に 1 回だけ表示を合わせる (viewWillLayoutSubviews)。
+    private func refresh() { view.setNeedsLayout() }
 
     private var message: String? {
         if MeltypeCore.shared.hasFailed { return "変換の準備ができませんでした。打った文字をそのまま入れます。" }
         #if PREVIEW
-        return MemoryUse.summary
+        return KeyTiming.shared.summary + "・" + MemoryUse.summary
         #else
         return nil
         #endif

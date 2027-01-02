@@ -41,7 +41,7 @@ struct CompositionView: Decodable {
     let candidates: CandidateList?
 }
 
-struct CandidateList: Decodable {
+struct CandidateList: Decodable, Equatable {
     let items: [String]
     let selected: Int
 }

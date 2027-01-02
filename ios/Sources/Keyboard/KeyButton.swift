@@ -37,7 +37,7 @@ final class KeyButton: UIControl {
         icon.preferredSymbolConfiguration = .init(pointSize: 18)
         mark.textColor = Palette.muted
         mark.textAlignment = .right
-        mark.font = .systemFont(ofSize: 11)
+        mark.font = .systemFont(ofSize: key.action == .space ? 11 : 9)
         [label, icon, mark].forEach(face.addSubview)
         isAccessibilityElement = true
         accessibilityIdentifier = key.identifier

@@ -14,6 +14,7 @@ final class InputSession {
     private let core: MeltypeCore
     /// 入力欄に出している変換中の文字 (無ければ空)
     private var shown = ""
+    private var shownSelection = NSRange()
     /// 自分で書き換えたあとにキャレットの前にあるはずの文字。iOS は書き換えを遅れて知らせるので、知らせに追いつくまで残す
     private var expected: [String] = []
 
@@ -152,8 +153,10 @@ final class InputSession {
                 if commit.moveCaretBack > 0 { editor.moveCaret(by: -commit.moveCaretBack) }
             }
             if let view = output.result.view, !view.text.isEmpty {
-                editor.setMarked(view.text, selected: Self.selectedRange(view))
-                shown = view.text
+                // 背景の変換が終わるたびに同じ表示が返ることがある。入力欄の書き換えはアプリとの通信になるので、変わらなければ送らない
+                let selection = Self.selectedRange(view)
+                if view.text != shown || selection != shownSelection { editor.setMarked(view.text, selected: selection) }
+                (shown, shownSelection) = (view.text, selection)
             } else if isComposing {
                 editor.setMarked("", selected: NSRange(location: 0, length: 0))
                 editor.unmark()
