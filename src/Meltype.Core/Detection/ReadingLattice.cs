@@ -822,11 +822,13 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         var hasLoanwordSound = false;
         for (var k = u; k < units.Count && prepared.RawOffsets[k + 1] - start <= MaxSpan && IsKanaUnit(units[k]) && !units[k].Raw.Any(char.IsAsciiLetterUpper); k++)
         {
-            reading += units[k].Kana;
-            if (!hasLoanwordSound)
-                hasLoanwordSound = LoanwordSounds.Any(sound => reading.Contains(sound, StringComparison.Ordinal));
-            // 外来語の表記に無い小書きの母音 (nebula の ぶぁ・swap の すぁ・log の ぉ) は、英単語の綴りをローマ字で読んだもの
-            if (!hasLoanwordSound && reading.AsSpan().IndexOfAny(SmallVowels) >= 0) continue;
+            var unit = units[k].Kana;
+            reading += unit;
+            var endsWithLoanwordSound = LoanwordSounds.Any(sound => reading.EndsWith(sound, StringComparison.Ordinal));
+            // 外来語の表記に無い小書きの母音 (nebula の ぶぁ・swap の すぁ・log の ぉ・myinfo の みぃ) は、英単語の綴りをローマ字で読んだもの。
+            // 後ろに外来語の音 (ふぉ など) が続いても、途中にその小書きの母音を含む並びは語にしない (myinfo が みぃんふぉ にならない)
+            if (unit.AsSpan().IndexOfAny(SmallVowels) >= 0 && !endsWithLoanwordSound) break;
+            hasLoanwordSound |= endsWithLoanwordSound;
             if (!hasLoanwordSound && englishAfterJapanese.Any(word => start < word.End && word.Start < prepared.RawOffsets[k + 1])) continue;
             list.AddLoanword(prepared.RawOffsets[k + 1], reading,
                 Math.Max(UnknownKanaCost, LoanwordMoraCost * reading.Count(c => !KanaChars.IsSmallKana(c))) + (hasLoanwordSound ? 0 : PlainLoanwordCost));
