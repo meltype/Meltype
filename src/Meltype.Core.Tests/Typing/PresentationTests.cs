@@ -73,7 +73,7 @@ public static class PresentationTests
         Assert.True(meanings.Lookup("持って", "もって") is not null, "活用した形 (持って → 持つ)");
         Assert.True(meanings.Lookup("美しかった", "うつくしかった") is not null, "い形容詞の活用");
         Assert.True(meanings.Lookup("齟齬", "そご") is not null, "よく使う語でなくても出す");
-        Assert.True(meanings.Lookup("会った", "あった")?.Contains("顔") == true, "手書きの意味");
+        Assert.True(meanings.Lookup("会った", "あった")?.Contains('顔') == true, "手書きの意味");
         Assert.Equal(null, meanings.Lookup("はし", "はし"), "かなだけの候補には出さない");
     }
     [Fact]
