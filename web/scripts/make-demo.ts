@@ -63,8 +63,10 @@ function repro(keys: string, last: "none" | "enter", context: string): Repro {
   const result = JSON.parse(
     execFileSync("dotnet", args, { cwd: root, encoding: "utf8" }),
   );
-  if (result.engine !== "Mozc")
-    throw new Error(`Mozc で変換できていません (engine: ${result.engine})`);
+  if (result.engine !== "同梱の辞書")
+    throw new Error(
+      `同梱の辞書 (MeltCore) で変換できていません (engine: ${result.engine})`,
+    );
   return result;
 }
 

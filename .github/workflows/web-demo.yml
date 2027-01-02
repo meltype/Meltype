@@ -1,0 +1,103 @@
+name: web-demo
+
+# トップの見本 (打ったキーと、出てくる文字) を、リリースのタグのソースにある変換エンジンと、そのリリースの zip に入っている辞書で作り直す。
+# 表示が変われば web/public/assets/demo.generated.json を更新する Pull Request を作る (main には直接 push しない)。
+# release.yml が配布物をリリースに付けて公開したあとに呼ぶ (release.yml はリリースを GITHUB_TOKEN で公開するので、release イベントでは起動しない)。
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      BOT_APP_PRIVATE_KEY:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 作り直すリリースのタグ (v2.0.0 など)
+        required: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: web-demo
+  cancel-in-progress: false
+
+# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: meltype.dic
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          asset="Meltype-${version}-linux.zip"
+          dir="$RUNNER_TEMP/web-demo"
+          mkdir -p "$dir/dic"
+          gh release download "$TAG" --repo "$REPO" --pattern "$asset" --dir "$dir"
+          unzip -q "$dir/$asset" 'Meltype-linux/meltype.dic' -d "$dir/dic"
+          dic="$dir/dic/Meltype-linux/meltype.dic"
+          test -s "$dic"
+          echo "MELTYPE_DIC=$dic" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Rebuild the top demo
+        run: |
+          set -euo pipefail
+          git fetch --quiet --depth=1 origin main
+          # リリースのタグには、まだ新しい変換エンジンに対応した make-demo.ts が入っていないことがあるので main のものを使う
+          git show FETCH_HEAD:web/scripts/make-demo.ts > web/scripts/make-demo.ts
+          node web/scripts/make-demo.ts
+          git restore web/scripts/make-demo.ts
+      - id: app-token
+        if: vars.BOT_APP_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          branch=bot/web-demo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --quiet -C "$branch"
+          if git diff --quiet -- web/public/assets/demo.generated.json; then
+            echo "$RELEASE_TAG の変換結果とトップの見本は同じです。"
+            exit 0
+          fi
+          git add web/public/assets/demo.generated.json
+          git commit -m "Web: トップの見本を最新のリリースで更新する" -- web/public/assets/demo.generated.json
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$branch"
+          if [[ -z "$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[].number')" ]]; then
+            gh pr create --repo "$REPO" --base main --head "$branch" \
+              --title "Web: トップの見本を最新のリリースで更新する" \
+              --body "リリースの変換エンジンと辞書で、トップの見本の表示を打ち直しました。web-demo ワークフローがリリースの公開直後に確認して、表示が変わったときに更新します。"
+          fi

@@ -33,6 +33,8 @@ pnpm run guide
 node web/scripts/make-demo.ts
 ```
 
+`.github/workflows/web-demo.yml` が、リリースの公開後に `release.yml` から呼ばれて (pre-release を除く)、そのリリースのタグのソースと zip に入っている `meltype.dic` で作り直し、表示が変わっていれば Pull Request を作ります。手で作り直すときは、`web-demo` を tag を指定して実行します。
+
 ## 画像を作り直す
 
 リンクを貼ったときの画像 (`public/og.png`) は `scripts/og.html` をブラウザーで 1200x630 に描いて作ります。文字は Google Fonts の Zen Maru Gothic なので、ネットにつながった状態で実行してください。
