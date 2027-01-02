@@ -337,7 +337,8 @@ internal sealed class MainWindow : Window
         if (controls.Count == 0) return;
         var control = (target.Name is null ? null : controls.FirstOrDefault(c => c.Name == target.Name))
             ?? controls[Math.Min(target.Index, controls.Count - 1)];
-        control.Focus(NavigationMethod.Tab);
+        // Tab で移ったことにすると、マウスで操作していたときもフォーカスの枠が出たり、1 行の入力欄の文字が全部選ばれたりする
+        control.Focus(NavigationMethod.Unspecified);
     }
 
     /// <summary>
