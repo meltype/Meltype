@@ -237,7 +237,7 @@ class NativeBoundaryTests(unittest.TestCase):
         self.key(0, vk=0x1C)  # 変換
         deadline = time.monotonic() + 10
         while True:
-            candidates = self.send({"type": "ConversionFinished"})["view"]["candidates"]
+            candidates = self.send({"type": "ConversionFinished"})["view"]["candidates"]["items"]
             usage = [c for c in candidates if c.startswith("CPU")]
             if usage or time.monotonic() > deadline:
                 break
