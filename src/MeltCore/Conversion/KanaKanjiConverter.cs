@@ -828,7 +828,7 @@ public sealed partial class KanaKanjiConverter
             inDigits = reading.AsSpan().IndexOfAnyInRange('0', '9') >= 0;
             var lat = BuildSlice(reading, user, startsAtSentenceStart: before.IsNothing, endsAtSentenceEnd: true, inDigits, scratch);
             path = Search(lat, before, 1)[0].Words;
-            if (written is not null) path = TakeOver(written, path, lat);
+            if (written is not null) path = TakeOver(written, path, lat, before);
             for (int i = 0; i < path.Count; i++) Identify(path[i]);
             // words that together are one of the dictionary (地位 and 側 for ちいかわ) stay in one bunsetsu, which then has that word among
             // its candidates

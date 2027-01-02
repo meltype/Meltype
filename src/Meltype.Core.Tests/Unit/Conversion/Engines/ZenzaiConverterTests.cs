@@ -187,16 +187,16 @@ public static class ZenzaiConverterTests
     }
 
     [Theory]
-    [InlineData("GitHubに付いて話す</s>", "に付いて話す", true)]
-    [InlineData("GitHub に付いて話す</s>", "に付いて話す", true)]
-    [InlineData("ＧｉｔＨｕｂに付いて話す</s>", "に付いて話す", true)]
-    [InlineData("別の答え</s>", "について話す", false)]
+    [InlineData("GitHubを治す</s>", "を治す", true)]
+    [InlineData("GitHub を治す</s>", "を治す", true)]
+    [InlineData("ＧｉｔＨｕｂを治す</s>", "を治す", true)]
+    [InlineData("別の答え</s>", "を直す", false)]
     public static void EngineConverter_StripsEnglishPrefixFromZenzaiAnswer(string answer, string expected, bool fromZenzai)
     {
         using var server = new FakeServer { Answer = _ => answer };
         using var zenzai = Zenzai(server);
         var converter = new EngineConverter(Detection.CompositionDetector.CreateDefault().Engine, () => zenzai, new FakeTimeProvider());
-        var clauses = converter.ConvertAsync("についてはなす", "昨日はgithub", CancellationToken.None).GetAwaiter().GetResult();
+        var clauses = converter.ConvertAsync("をなおす", "昨日はgithub", CancellationToken.None).GetAwaiter().GetResult();
         Assert.Equal(expected, Text(clauses));
         Assert.Equal(fromZenzai, clauses!.All(c => c.Zenzai));
     }
@@ -209,8 +209,8 @@ public static class ZenzaiConverterTests
             Answer = p => ReadingIn(p) switch
             {
                 "きょうはあめなので、" => "今日は雨なので、</s>",
-                "いえにいます" => "家に居ます</s>",
-                "いえにいますよ" => "家に居ますよ</s>",
+                "いえでみます" => "家で観ます</s>",
+                "いえでみますよ" => "家で観ますよ</s>",
                 var r => r + "</s>",
             },
         };
@@ -219,14 +219,14 @@ public static class ZenzaiConverterTests
         // 読点までを先に変換してキャッシュに入った状態で後ろを打ち続けると、前半を再推論せず後半だけ Zenzai に渡す
         var prefix = converter.ConvertAsync("きょうはあめなので、", "", CancellationToken.None).GetAwaiter().GetResult();
         Assert.Equal("今日は雨なので、", Text(prefix));
-        var first = converter.ConvertAsync("きょうはあめなので、いえにいます", "", CancellationToken.None).GetAwaiter().GetResult();
-        Assert.Equal("今日は雨なので、家に居ます", Text(first));
-        var second = converter.ConvertAsync("きょうはあめなので、いえにいますよ", "", CancellationToken.None).GetAwaiter().GetResult();
-        Assert.Equal("今日は雨なので、家に居ますよ", Text(second));
+        var first = converter.ConvertAsync("きょうはあめなので、いえでみます", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("今日は雨なので、家で観ます", Text(first));
+        var second = converter.ConvertAsync("きょうはあめなので、いえでみますよ", "", CancellationToken.None).GetAwaiter().GetResult();
+        Assert.Equal("今日は雨なので、家で観ますよ", Text(second));
         lock (server.Prompts)
         {
             Assert.Equal(1, server.Prompts.Count(p => ReadingIn(p) == "きょうはあめなので、"), "読点までの前半は 2 回目以降キャッシュを使い回す");
-            Assert.Contains(server.Prompts, p => ReadingIn(p) == "いえにいますよ" && p.Contains("今日は雨なので、" + (char)0xEE00, StringComparison.Ordinal));
+            Assert.Contains(server.Prompts, p => ReadingIn(p) == "いえでみますよ" && p.Contains("今日は雨なので、" + (char)0xEE00, StringComparison.Ordinal));
         }
     }
 
