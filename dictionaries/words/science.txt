@@ -1,6 +1,6 @@
 # Meltype 語の辞書: 化学・医学・数学 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
-# 化学式・指数・検査値・定数。
+# 化学式・指数・検査値・定数と、製薬会社の名前。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
 # 化学
 pH	CLASS PROPER_NOUN	SPELLING ph
@@ -9,5 +9,28 @@ N2O	CLASS PROPER_NOUN	SPELLING n2o
 H2S	CLASS PROPER_NOUN	SPELLING h2s
 # 医学
 HbA1c	CLASS PROPER_NOUN	SPELLING hba1c
+# 製薬会社
+# もでるな は モデルな、ろっしゅ は 六種 に譲る。Sanofi は綴りが サノフィ のローマ字と同じなので、小文字なら サノフィ にする
+# Pfizer製薬 の ふぁいざーせいやく は、RARE でないと ファイザー製薬 より前に出る。pfizerせいやく の読みが無いと Pfizer制約 になる
+Pfizer	CLASS PROPER_NOUN	SPELLING pfizer	READING ふぁいざー
+Pfizer製薬	CLASS PROPER_NOUN	READING ふぁいざーせいやく RARE	READING pfizerせいやく
+AstraZeneca	CLASS PROPER_NOUN	SPELLING astrazeneca	READING あすとらぜねか
+Bayer	CLASS PROPER_NOUN	SPELLING bayer	READING ばいえる
+Moderna	CLASS PROPER_NOUN	SPELLING moderna	READING もでるな RARE
+Novartis	CLASS PROPER_NOUN	SPELLING novartis	READING のばるてぃす	READING のばるちす MISSPELLED
+ノバルティス	CLASS PROPER_NOUN	READING のばるちす MISSPELLED
+Merck	CLASS PROPER_NOUN	SPELLING merck	READING めるく
+Roche	CLASS PROPER_NOUN	SPELLING roche	READING ろしゅ	READING ろっしゅ RARE
+Sanofi	CLASS PROPER_NOUN	SPELLING sanofi RARE	READING さのふぃ
+Gilead	CLASS PROPER_NOUN	SPELLING gilead	READING ぎりあど
+AbbVie	CLASS PROPER_NOUN	SPELLING abbvie	READING あっゔぃ
+Eli Lilly	CLASS PROPER_NOUN	SPELLING eli lilly	READING いーらいりりー
+Novo Nordisk	CLASS PROPER_NOUN	SPELLING novo nordisk	READING のぼのるでぃすく
+# 社 を付けた名前。アストラゼネカ者・メルク者 になっていた
+アストラゼネカ社	CLASS PROPER_NOUN	READING あすとらぜねかしゃ
+メルク社	CLASS PROPER_NOUN	READING めるくしゃ
+ロシュ社	CLASS PROPER_NOUN	READING ろしゅしゃ
+サノフィ社	CLASS PROPER_NOUN	READING さのふぃしゃ
+イーライリリー社	CLASS PROPER_NOUN	READING いーらいりりーしゃ
 # 数学
 アペリー定数	CLASS NOUN	READING あぺりーていすう
