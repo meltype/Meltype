@@ -11,3 +11,4 @@ bot 3200
 rate 4000
 hide 4000
 dome 4200
+zenz 2500

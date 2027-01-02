@@ -625,15 +625,24 @@ public sealed partial class DictionaryBuilder
         var minContentCost = new Dictionary<string, int>(StringComparer.Ordinal);
         var wordCost = new Dictionary<(string Reading, string Surface), int>();
         var contentWordCost = new Dictionary<(string Reading, string Surface), int>();
+        // With the weight of the word alone, which the search adds too: how far a cue must pull. Which pairs are left out goes by the
+        // cost of the dictionary, as that also removes what the weights have learned (変位 for 測る).
+        var minEffectiveCost = new Dictionary<string, int>(StringComparer.Ordinal);
+        var effectiveWordCost = new Dictionary<(string Reading, string Surface), int>();
         foreach (var item in _items)
         {
             minCost[item.Reading] = Math.Min(minCost.GetValueOrDefault(item.Reading, int.MaxValue), item.Cost);
             var key = (item.Reading, item.Surface);
             wordCost[key] = Math.Min(wordCost.GetValueOrDefault(key, int.MaxValue), item.Cost);
-            if (pos.Kind(item.Lid) is not (PosKind.Suffix or PosKind.Particle or PosKind.AuxVerb))
+            var kind = pos.Kind(item.Lid);
+            if (kind is not (PosKind.Suffix or PosKind.Particle or PosKind.AuxVerb))
             {
+                var stem = WordNames.Stem(item.Surface, pos.Row(item.Lid));
+                int eff = item.Cost + _weights.GetValueOrDefault(WordWeights.Next(0, WordWeights.Id(stem, WordNames.Letter(kind))));
                 minContentCost[item.Reading] = Math.Min(minContentCost.GetValueOrDefault(item.Reading, int.MaxValue), item.Cost);
                 contentWordCost[key] = Math.Min(contentWordCost.GetValueOrDefault(key, int.MaxValue), item.Cost);
+                minEffectiveCost[item.Reading] = Math.Min(minEffectiveCost.GetValueOrDefault(item.Reading, int.MaxValue), eff);
+                effectiveWordCost[key] = Math.Min(effectiveWordCost.GetValueOrDefault(key, int.MaxValue), eff);
             }
         }
         var entries = WordWeights.ReadCueEntries(path).ToList();
@@ -664,7 +673,10 @@ public sealed partial class DictionaryBuilder
             }
             int cost = wordCost.GetValueOrDefault((reading, surface), 0);
             int gap = cost > 0 && minCost.TryGetValue(reading, out var best) ? Math.Max(0, cost - best) : 0;
-            int weight = cost >= 8000 && gap > 2000 ? -(gap + 500) : WordWeights.Cue;
+            int effGap = effectiveWordCost.TryGetValue((reading, surface), out var effC) && minEffectiveCost.TryGetValue(reading, out var effBest) ? Math.Max(0, effC - effBest) : 0;
+            int weight = cost >= 8000 && gap > 2000 ? -(gap + 500)
+                : effGap > -WordWeights.Cue - 200 ? -Math.Min(3500, effGap + 400)
+                : WordWeights.Cue;
             AddNear(word, cue, weight);
             // A multi-word Meltype phrase (e.g. 長調から短調) collapses its ending cue word (短調) into one node,
             // so also link phrases ending with the cue text so 長調から短調に転調 still fires the cue for 転調.

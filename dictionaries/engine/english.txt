@@ -301,3 +301,5 @@ xelatex etex initex texinfo
 daw vst vsti lfo adsr ott sidechain
 # 辞書追加リクエストのメモの語 (abseil が abせil、mingw が みんgw になっていた)
 abseil abseil-cpp gguf
+# 一般的な英語スラング (gatifucksugiru が gatifuckすぎる になっていた)
+fuck

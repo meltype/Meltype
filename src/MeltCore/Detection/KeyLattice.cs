@@ -566,16 +566,17 @@ internal ref struct KeyLattice
         if (_raw[i] == '.')
             foreach (int stop in VerbatimWords.EndsOfName(_raw, i, limit))
                 if (i == 0 && _isStart || !IsKanaTo(i + 1, stop, limit)) Add(i, stop, SpanKind.English, KeyPos.English, (_words.Lexicon.Word(_lower[(i + 1)..stop]).Cost ?? UnknownFileName + Spelling(i + 1, stop)) + EndingAlone);
-        if (_raw[i] != '-') return;
+        if (_raw[i] is not ('-' or '_')) return;
         Add(i, i + 1, SpanKind.English, KeyPos.EnglishHyphen, 0);
         if (PrevChar(i) is var prev && (prev != '\0' ? prev == ' ' : _isStart))
         {
             var node = Rent();
-            node.Begin = i; node.End = end; node.Kind = SpanKind.Literal;
+            node.Begin = i; node.End = end; node.Kind = _raw[i] == '_' ? SpanKind.English : SpanKind.Literal;
             node.Lid = _words.Symbol; node.Rid = _words.Connections.IdOf(KeyPos.EnglishHyphen);
             node.Cost = OptionHyphen; node.Word = NoWord;
             Add(node);
         }
+        if (_raw[i] != '-') return;
         // next to a digit it is no long vowel (10-20, -5)
         if (!typed && !(PrevChar(i) is var p && char.IsAsciiDigit(p) || i + 1 < limit && char.IsAsciiDigit(_raw[i + 1]))) JapaneseWords(i, limit);
     }
@@ -627,7 +628,7 @@ internal ref struct KeyLattice
         char prev = PrevChar(i);
         bool typed = i < _typed, afterNumber = char.IsAsciiDigit(prev);
         // English text does not begin in the middle of letters
-        bool text = prev == '\0' || !char.IsAsciiLetter(prev), afterHyphen = prev == '-';
+        bool text = prev == '\0' || !char.IsAsciiLetter(prev), afterHyphen = prev is '-' or '_', afterUnderscore = prev == '_';
         // up to where the letters are whole kana, how unusual they are, what they cost as the letters of a word, and how many are capitals
         int kana = i, unusual = 0, state = LetterCosts.Start, spelling = 0, capitals = 0;
         uint hWord = unchecked((2166136261u ^ 'n') * 16777619u), hContent = 2166136261u;
@@ -715,10 +716,11 @@ internal ref struct KeyLattice
                 && ((marks & EnglishMarks.Prefix) != 0 || word.Length <= s_longestCompoundPrefix && s_compoundPrefixes.GetAlternateLookup<ReadOnlySpan<char>>().Contains(word))
                 && (capitals == 0 || capitals == 1 && char.IsAsciiLetterUpper(_raw[i]) || capitals == j - i);
             bool unfinished = j == _raw.Length;
+            bool endsName = afterUnderscore && j - i >= 2 && (j == limit || !char.IsAsciiLetter(_raw[j]));
             // A lone letter and an unfinished word can have a cost even without a listing.
             if (index < 0 && chosen is null && capitals == 0 && asKana == Kanas.Whole && unusual == 0
-                && j > i + 1 && !unfinished && !mixedReading && !compound) continue;
-            var known = lexicon.Word(word, index, beforeHyphen: j < limit && _raw[j] == '-');
+                && j > i + 1 && !unfinished && !mixedReading && !compound && !endsName) continue;
+            var known = lexicon.Word(word, index, beforeHyphen: j < limit && _raw[j] is '-' or '_');
             // the last word may go on (meetin)
             if (unfinished && i == 0 && _isStart && index >= 0) known = known with { Cost = known.Cost - Alone };
             if (unfinished && !(isKana && beginsJapanese)) known = known.OrCheaper(lexicon.Cheapest(listed).Plus(UnfinishedWord));
@@ -737,7 +739,7 @@ internal ref struct KeyLattice
                 while (start > 0 && char.IsAsciiLetter(_raw[start - 1])) start--;
                 if (i - 1 - start >= 3 && lexicon.Listed.Find(_lower.AsSpan(start, i - 1 - start)) >= 0) cost -= TechnicalWordBonus;
             }
-            bool needsIds = cost != int.MaxValue || chosen == SpanKind.English || compound || known.InText is not null;
+            bool needsIds = cost != int.MaxValue || chosen == SpanKind.English || compound || endsName || known.InText is not null;
             if (!needsIds && !mixedReading) continue;
             var (id, content) = needsIds ? _words.Dictionary.English.IdsFast(index, hWord, hContent) : default;
             if (chosen == SpanKind.English)
@@ -768,7 +770,18 @@ internal ref struct KeyLattice
                 node.Cost = prefixCost; node.Word = id; node.Content = content; node.IsEnglish = true;
                 Add(node);
             }
-            if (cost == int.MaxValue && known.InText is null) continue;
+            if (cost == int.MaxValue && known.InText is null)
+            {
+                if (endsName)
+                {
+                    var node = Rent();
+                    node.Begin = i; node.End = j; node.Kind = SpanKind.English;
+                    node.Lid = _words.Connections.IdOf(KeyPos.Hyphened); node.Rid = _words.Connections.IdOf(KeyPos.English);
+                    node.Cost = UnknownInEnglishText + unknown; node.Word = id; node.Content = content; node.IsEnglish = true;
+                    Add(node);
+                }
+                continue;
+            }
             // it begins with A, not a: a alone is あ
             if (!text || i == 0 && j == 1 && capitals == 0) continue;
             cost = Math.Min(cost, known.InText ?? UnknownInEnglishText + unknown) - (i == 0 && _isStart && (j < _raw.Length ? !char.IsAsciiLetterOrDigit(_raw[j]) : _options.BeforeEnglish) ? TextAtStart : 0);
