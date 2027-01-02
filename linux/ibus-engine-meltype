@@ -246,6 +246,9 @@ class MeltypeEngine(IBus.Engine):
 
     def do_process_key_event(self, keyval, keycode, state):
         released = bool(state & IBus.ModifierType.RELEASE_MASK)
+        repeat = keycode in self._held
+        if not released and not repeat:
+            self._hide_mode()
         vk, character = virtual_key(keyval)
         if vk in ALT_KEYS:
             return self._alt_key(vk, keyval, keycode, state, released)
@@ -257,7 +260,6 @@ class MeltypeEngine(IBus.Engine):
             pressed_vk, passed = held
             self.send("KeyReleased", key={"vk": pressed_vk, "interrupted": False, "physical": self._physical(keycode)})
             return not passed
-        repeat = keycode in self._held
         if self._alt_down:
             self._alt_interrupted = True
         if vk is None:
@@ -317,6 +319,7 @@ class MeltypeEngine(IBus.Engine):
         表示中の preedit は IBus がそのまま確定する (COMMIT モード)。エンジンがここで送る文字はフォーカスが外れたあとで
         届かないうえ、届いても順序が壊れるので、本体には「表示のまま確定された」と伝える。
         """
+        self._hide_mode()
         # Alt + Tab などでフォーカスが移ると、キーを離したことはこのエンジンに届かない。本体には、押していたキーを割り込まれて離したと伝える。
         # Reset (Enter のたびに来るクライアントがある) では、キーを離したことがこのあと届くので、押しているキーを忘れない
         if focus_out:
@@ -344,6 +347,7 @@ class MeltypeEngine(IBus.Engine):
     def do_focus_in(self):
         global _focused
         _focused = self
+        self._hide_mode()
         self.register_properties(self._properties)
         self._defer_mode = True
         try:
@@ -352,7 +356,6 @@ class MeltypeEngine(IBus.Engine):
             self._defer_mode = False
 
     def do_focus_out(self):
-        self._pending_mode = None
         self._leave(focus_out=True)
         self._password_seen = False
 
@@ -416,6 +419,9 @@ class MeltypeEngine(IBus.Engine):
             self._hide_candidates()
 
     def _show_preedit(self, view):
+        # 補助テキストを変換中の案内に切り替える。前のモード表示のタイマーに案内を消させない。
+        self._mode_shown = None
+        self._pending_mode = None
         # caretBack は末尾から戻す UTF-16 の数。IBus のカーソルは文字 (コードポイント) の位置
         text = view["text"]
         attributes = IBus.AttrList()
@@ -449,7 +455,15 @@ class MeltypeEngine(IBus.Engine):
         if self._preedit_visible:
             self.update_preedit_text_with_mode(IBus.Text.new_from_string(""), 0, False, IBus.PreeditFocusMode.CLEAR)
             self._preedit_visible = False
-        self.hide_auxiliary_text()
+        # キー解放などの view が無い応答は、変換中の案内だけを消す (#3679)。
+        if self._mode_shown is None:
+            self.hide_auxiliary_text()
+
+    def _hide_mode(self):
+        self._pending_mode = None
+        if self._mode_shown is not None:
+            self._mode_shown = None
+            self.hide_auxiliary_text()
 
     def _show_mode(self, japanese, milliseconds):
         """入力モードを切り替えたとき、補助テキストに「あ / A」を本体が決めた時間だけ出す。"""
@@ -458,8 +472,8 @@ class MeltypeEngine(IBus.Engine):
         self.update_auxiliary_text(IBus.Text.new_from_string("あ" if japanese else "A"), True)
 
         def hide():
-            if self._mode_shown is token and not self._preedit_visible:
-                self.hide_auxiliary_text()
+            if self._mode_shown is token:
+                self._hide_mode()
             return False
 
         GLib.timeout_add(milliseconds, hide)

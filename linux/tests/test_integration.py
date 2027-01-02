@@ -17,6 +17,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import gi
 
@@ -463,6 +464,64 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(("A", "A"), (self.engine.panel_mode, self.engine.aux))
         self.special(IBus.KEY_Hiragana_Katakana)
         self.assertEqual(("あ", "あ"), (self.engine.panel_mode, self.engine.aux))
+
+    def test_mode_indicator_survives_key_release_and_uses_latest_timeout(self):
+        key, keycode = IBus.KEY_Zenkaku_Hankaku, 41
+        release = IBus.ModifierType.RELEASE_MASK
+        timers = []
+
+        def schedule(milliseconds, callback):
+            timers.append((milliseconds, callback))
+
+        with patch.object(GLib, "timeout_add", side_effect=schedule):
+            for label in ("A", "あ"):
+                self.assertTrue(self.engine.do_process_key_event(key, keycode, 0))
+                self.assertEqual(label, self.engine.aux)
+                self.engine.do_process_key_event(key, keycode, release)
+                self.assertEqual(label, self.engine.aux)
+
+        self.assertEqual([1200, 1200], [milliseconds for milliseconds, _ in timers])
+        timers[0][1]()
+        self.assertEqual("あ", self.engine.aux)
+        timers[1][1]()
+        self.assertIsNone(self.engine.aux)
+
+    def test_mode_indicator_yields_to_typing_and_conversion(self):
+        with patch.object(GLib, "timeout_add") as schedule:
+            self.special(IBus.KEY_Eisu_toggle)
+            self.assertEqual("A", self.engine.aux)
+            self.scalar("a")
+            self.assertIsNone(self.engine.aux)
+
+            self.special(IBus.KEY_Hiragana_Katakana)
+            self.assertEqual("あ", self.engine.aux)
+            self.type_text("kyou")
+            self.assertNotIn(self.engine.aux, ("あ", "A"))
+            self.assertTrue(self.special(IBus.KEY_space))
+            self.assertTrue(self.engine.visible_candidates)
+            guide = self.engine.aux
+            self.assertTrue(guide)
+            for call in schedule.call_args_list:
+                call.args[1]()
+            self.assertEqual(guide, self.engine.aux)
+
+    def test_mode_indicator_is_cleared_when_input_ends(self):
+        for end_input in (self.engine.do_focus_out, self.engine.do_disable, self.engine.do_reset):
+            with self.subTest(event=end_input.__name__):
+                self.engine.do_focus_in()
+                self.engine.do_set_cursor_location(100, 100, 1, 20)
+                self.assertIn(self.engine.aux, ("あ", "A"))
+                end_input()
+                self.assertIsNone(self.engine.aux)
+
+    def test_pending_mode_indicator_is_discarded_when_input_ends(self):
+        for end_input in (self.engine.do_focus_out, self.engine.do_disable, self.engine.do_reset):
+            with self.subTest(event=end_input.__name__):
+                self.engine.do_focus_in()
+                self.assertIsNone(self.engine.aux)
+                end_input()
+                self.engine.do_set_cursor_location(100, 100, 1, 20)
+                self.assertIsNone(self.engine.aux)
 
     def test_app_comes_from_the_client_name(self):
         for client, app in (("gtk4-im:gnome-text-editor", "gnome-text-editor"), ("gnome-shell", "gnome-shell"), ("fake", None), ("", None)):
