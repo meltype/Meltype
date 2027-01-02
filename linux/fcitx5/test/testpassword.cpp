@@ -80,7 +80,7 @@ int main() {
         instance.globalConfig().load(allowIme, true);
 
         // パスワード欄は focusIn〜keyEvent〜focusOut の全イベントで周辺文字列を送らない
-        for (const auto &[program, flag] : {std::pair{"pwfield", CapabilityFlag::Password}, std::pair{"kscreenlocker_greet", CapabilityFlag::Sensitive}}) {
+        for (const auto &[program, flag] : {std::pair{"pwfield", CapabilityFlag::Password}, std::pair{"kscreenlocker_greet", CapabilityFlag::Sensitive}, std::pair{"quickshell", CapabilityFlag::Sensitive}, std::pair{"qs", CapabilityFlag::Sensitive}, std::pair{"omarchy-shell", CapabilityFlag::Sensitive}}) {
             clearLog();
             auto uuid = frontend->call<ITestFrontend::createInputContext>(program);
             auto *ic = instance.inputContextManager().findByUUID(uuid);

@@ -674,11 +674,14 @@ private:
     }
 
     static bool isPassword(fcitx::InputContext *ic, fcitx::CapabilityFlags flags) {
-        // ワークアラウンド: KDE Plasma のロック画面のパスワード欄は、qtdeclarative の TextInput が echoMode: Password で ImhHiddenText を外すので
-        // (qt/qtdeclarative@b74e821906)、Password でなく Sensitive で届く。Sensitive は Chromium のシークレットなど学習しないだけの欄にも付くので、アプリ名で絞る。
-        // ロック画面のキーが fcitx5 に届くのは QT_IM_MODULE=fcitx のとき (program() は kscreenlocker_greet) だけで、KWin の入力メソッドで動かすとロック中のキーは届かない
+        // ワークアラウンド: KDE Plasma (kscreenlocker_greet) や Omarchy の Quickshell (quickshell / qs / omarchy-shell) のロック画面のパスワード欄は、
+        // qtdeclarative の TextInput が echoMode: Password で ImhHiddenText を外すので (qt/qtdeclarative@b74e821906)、Password でなく Sensitive で届く (#3668)。
+        // Sensitive は Chromium のシークレットなど学習しないだけの欄にも付くので、アプリ名で絞る。
+        // ロック画面のキーが fcitx5 に届くのは QT_IM_MODULE=fcitx のときだけで、KWin の入力メソッドで動かすとロック中のキーは届かない
+        const auto &program = ic->program();
+        const bool isQtLockScreen = program == "kscreenlocker_greet" || program == "quickshell" || program == "qs" || program == "omarchy-shell";
         return flags.test(fcitx::CapabilityFlag::Password) ||
-            (flags.test(fcitx::CapabilityFlag::Sensitive) && ic->program() == "kscreenlocker_greet");
+            (flags.test(fcitx::CapabilityFlag::Sensitive) && isQtLockScreen);
     }
 
     // 入力欄の事実 (ImeField)
