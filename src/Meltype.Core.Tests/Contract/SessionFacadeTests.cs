@@ -578,6 +578,58 @@ public static class SessionFacadeTests
     }
 
     [Fact]
+    public static void CodeInput_JudgesLettersRightAfterJapanese()
+    {
+        foreach (var before in new[] { "<p>今日は", "    今日は、", "合計", "x = データ", "<p>「はい」" })
+        {
+            var session = Create();
+            session.CodeInput = true;
+            Assert.True(!session.CodeEnglishAt(before), before + ": 表示も日本語");
+            Assert.True(!session.State.Capture.Shortcuts.Any(s => s.Vk == VirtualKeys.Space), before + ": Shift+Space はアプリに届く");
+            Assert.Equal("いま", Type(session, "ima", before)[^1].View?.Text, before);
+            Type(session, "\n", before);
+            // 記号・数字・空白・Ctrl との組み合わせは、コードとしてアプリに通す
+            foreach (var key in new[] { "<", ".", "=", "(", ";", "/", "\"", "1", " " })
+                Assert.True(!Type(session, key, before).Single().Consumed, before + key);
+            Assert.True(!session.HandleKey('S', 's', false, true, false, false, before).Consumed, before + " Ctrl+S");
+        }
+        foreach (var before in new[] { "", "合計.", "今日は ", "今日は\n", "<p>" })
+        {
+            var session = Create();
+            session.CodeInput = true;
+            Assert.True(session.CodeEnglishAt(before), before + ": 直前が日本語でなければ英数");
+            Assert.True(Type(session, "ima", before).All(r => !r.Consumed), before);
+        }
+    }
+
+    [Fact]
+    public static void CodeInput_ToggleRightAfterJapaneseTurnsEnglish()
+    {
+        var session = Create();
+        session.CodeInput = true;
+        Type(session, ".", "合計");
+        session.Toggle("合計");
+        Assert.True(!session.Direct && session.CodeEnglishAt("合計") && Type(session, "count", "合計").All(r => !r.Consumed), "表示が あ なので、切り替えキーは英数にする (IME は開いたまま)");
+        Assert.True(!session.CodeEnglishAt("// "), "コメントの中は判定する");
+        session.CaretMoved(VirtualKeys.Left);
+        Assert.True(!session.CodeEnglishAt("合計"), "キャレットを動かすと、また判定する");
+        session.Toggle("合計");
+        session.Toggle("合計");
+        Assert.True(!session.CodeEnglishAt("合計 = "), "もう一度押すと、コードの行を日本語にする");
+        session.Toggle("合計");
+        Assert.True(session.CodeEnglishAt("合計"), "日本語にしたのをやめたときも、直前の日本語によらず英数");
+    }
+
+    [Fact]
+    public static void CodeInput_KanaLayoutKeepsCodeAfterJapanese()
+    {
+        // かなの配列では、コードの記号 (;) のキーでもかなを打つので、日本語の直後でもコードのまま
+        var session = new TestSession(() => new Settings { LiveConversion = false, InputLayout = InputLayout.Jis }) { CodeInput = true };
+        Assert.True(session.CodeEnglishAt("合計"));
+        Assert.True(Type(session, "a;", "合計").All(r => !r.Consumed));
+    }
+
+    [Fact]
     public static void Terminal_GeneralProfileAllowsJapaneseInput()
     {
         var settings = new Settings
@@ -854,7 +906,7 @@ public static class SessionFacadeTests
         Type(manual, "ima\n", comment);
         Assert.Equal("// いま", comment.Text, "手動で日本語にして入力できる");
         manual.CaretMoved(VirtualKeys.Left);
-        Assert.True(manual.CodeEnglishAt(comment.Text), "キャレットを移動すると英数に戻る");
+        Assert.True(manual.CodeEnglishAt(comment.Text + " "), "キャレットを移動すると英数に戻る");
     }
 
     [Fact]
@@ -971,7 +1023,7 @@ public static class SessionFacadeTests
         [
             ("#", true, false), ("#foo", false, false), ("#region ", true, true),
             ("#error ", true, true), ("#warning ", true, true),
-            ("kome #TODO ", false, false), ("kome#コメント", true, false), ("#コメント", true, true), ("# ", true, true),
+            ("kome #TODO ", false, false), ("kome#コメント ", true, false), ("#コメント ", true, true), ("# ", true, true),
             ("r#type", false, false), ("#![", false, false), ("#include ", false, false),
         ];
         foreach (var terminal in new[] { false, true })
@@ -1129,7 +1181,7 @@ public static class SessionFacadeTests
     [Fact]
     public static void CodeInput_ExistingDirectivesRemainCode()
     {
-        foreach (var before in new[] { "#include <stdio.h>", "#include<stdio.h>", "#if(FOO)", "#define NAME", "#TODO ", "#foo", "r#type", "#include日本語", "kome #TODO " })
+        foreach (var before in new[] { "#include <stdio.h>", "#include<stdio.h>", "#if(FOO)", "#define NAME", "#TODO ", "#foo", "r#type", "#include日本語 ", "kome #TODO " })
         {
             var session = Create();
             session.CodeInput = true;
@@ -1214,7 +1266,7 @@ public static class SessionFacadeTests
     [Fact]
     public static void CodeInput_DashOptionsAndDecrementsRemainCode()
     {
-        foreach (var before in new[] { "kome--kome", "kome-- kome", "kome--コメント", "kome-- コメント", "kome--\tコメント", "kome --count", "kome\t--count", "--count", "x--;", "x-- 日本語" })
+        foreach (var before in new[] { "kome--kome", "kome-- kome", "kome--コメント ", "kome-- コメント ", "kome--\tコメント ", "kome --count", "kome\t--count", "--count", "x--;", "x-- 日本語 " })
         {
             var session = Create();
             session.CodeInput = true;

@@ -4,6 +4,7 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Input;
+using Meltype.Libraries.Chars;
 using Meltype.Libraries.CodeText;
 
 namespace Meltype.Ime;
@@ -84,7 +85,7 @@ internal static class CodeLines
 
     /// <summary>
     /// コードの入力欄で、コードの行を日本語にする (japanese) / 英数に戻す。半角/全角 を押したとき。
-    /// コードの行 (コメント・文字列の外) を日本語にしたとき、日本語にしていたのを英数に戻したときに true。
+    /// コードの行 (コメント・文字列の外) を日本語にしたとき、日本語にしていたか日本語の直後なのを英数にしたときに true。
     /// コメント・文字列の中、コードの入力欄でないときは何もせずに false (IME の ON/OFF を切り替える)。
     /// </summary>
     internal static bool SetCodeLine(ImeSessionState state, bool japanese, string? before, Settings settings)
@@ -92,26 +93,42 @@ internal static class CodeLines
         if (state.Code is not { } code || CompositionController.IsDirect(state.Composition) || CompositionController.IsComposing(state.Composition)) return false;
         if (!japanese)
         {
-            if (!code.JapaneseLine) return false;
-            state.Code = code with { JapaneseLine = false };
+            if (!code.JapaneseLine && !(CodeLineAt(state, before, settings) && ContinuesJapanese(state, before, settings))) return false;
+            state.Code = code with { JapaneseLine = false, English = true };
             Diagnostics.Log.Info("コードの行: 英数に戻す");
             return true;
         }
         if (code.JapaneseLine || CodeLineKind(state, before, settings) != LineKind.Code) return false;
-        state.Code = code with { JapaneseLine = true };
+        state.Code = code with { JapaneseLine = true, English = false };
         Diagnostics.Log.Info("コードの行: 日本語で入力 (改行しても続ける。キャレットが別の場所に移るか、もう一度押すまで)");
         return true;
     }
 
     /// <summary>
-    /// 次に打つキーが、コードの行なので英数のままアプリに通るか (入力モードの表示に使う)。
+    /// 次に打つ英字が、コードの行なので英数のままアプリに通るか (入力モードの表示に使う)。
     /// before はキャレットの前。
     /// </summary>
-    internal static bool CodeEnglishAt(ImeSessionState state, string? before, Settings settings)
+    internal static bool CodeEnglishAt(ImeSessionState state, string? before, Settings settings) =>
+        CodeLineAt(state, before, settings) && !ContinuesJapanese(state, before, settings);
+
+    /// <summary>コードの行の日本語が OFF のコードの行か。英字のほかのキー (記号・数字・空白) は、直前が日本語でもアプリに通る。</summary>
+    internal static bool CodeLineAt(ImeSessionState state, string? before, Settings settings)
     {
         if (state.Code is not { } code || CompositionController.IsDirect(state.Composition) || CompositionController.IsComposing(state.Composition)) return false;
         return !code.JapaneseLine && CodeLineKind(state, before, settings) == LineKind.Code;
     }
+
+    /// <summary>
+    /// コードの行でも、打った英字の日英を判定する所か: キャレットの直前の文字が日本語 (書きかけの日本語の続き)。
+    /// かなの配列・ローマ字の配列は、記号のキーでも文字を打つので対象にしない (記号のキーは、コードの記号としてアプリに通す)。
+    /// </summary>
+    internal static bool ContinuesJapanese(ImeSessionState state, string? before, Settings settings) =>
+        state.Code is { English: false } && EndsInJapanese(before, settings);
+
+    /// <summary>キャレットの前が日本語で終わるか (<see cref="ContinuesJapanese"/>)。</summary>
+    internal static bool EndsInJapanese(string? before, Settings settings) =>
+        settings.InputLayout == InputLayout.Qwerty && before is { Length: > 0 } &&
+        (KanaChars.IsJapanese(before[^1]) || before[^1] is >= '、' and <= '】' or '！' or '？' or '（' or '）');
 
     /// <summary>
     /// キャレットが動いた (passedVk はアプリに通したキー。0 ならクリックなど、control は Ctrl を押していたか)。
@@ -122,17 +139,17 @@ internal static class CodeLines
     /// </summary>
     public static void CaretMoved(ImeSessionState state, int passedVk, bool control)
     {
-        if (state.Code is not { JapaneseLine: true }) return;
+        if (state.Code is not ({ JapaneseLine: true } or { English: true })) return;
         var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) || !CodeTerminal(state) && passedVk == 0;
         if (moved) ForgetCodeLine(state);
     }
 
-    /// <summary>コードの行を日本語にしていたのをやめる (キャレットが別の場所に移った・フォーカスが外れた)。</summary>
+    /// <summary>コードの行を手で日本語・英数にしていたのをやめる (キャレットが別の場所に移った・フォーカスが外れた)。</summary>
     public static void ForgetCodeLine(ImeSessionState state)
     {
-        if (state.Code is not { JapaneseLine: true } code) return;
-        state.Code = code with { JapaneseLine = false };
-        Diagnostics.Log.Info("コードの行: キャレットが別の場所に移ったので英数に戻す");
+        if (state.Code is not { } code) return;
+        if (code.JapaneseLine) Diagnostics.Log.Info("コードの行: キャレットが別の場所に移ったので英数に戻す");
+        state.Code = code with { JapaneseLine = false, English = false };
     }
 
     /// <summary>キーを処理するときの、キャレットの位置の種類。コードの入力欄で入力していないときだけ。ほかは null。</summary>

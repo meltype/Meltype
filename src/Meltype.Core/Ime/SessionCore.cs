@@ -56,7 +56,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     // ==== 入力モード ====
 
-    /// <summary>表示するモードが日本語か。コードの行で英数のまま通す位置なら英数。</summary>
+    /// <summary>表示するモードが日本語か。コードの行で英字を英数のまま通す位置なら英数。</summary>
     public bool ShowsJapanese() => !Direct && !CodeLines.CodeEnglishAt(State, Before, Settings);
 
     /// <summary>
@@ -70,7 +70,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         if (japanese)
         {
             SetDirect(false);
-            if (CodeLines.CodeEnglishAt(State, Before, Settings)) CodeLines.SetCodeLine(State, true, Before, Settings);
+            CodeLines.SetCodeLine(State, true, Before, Settings);
         }
         else
         {
@@ -156,7 +156,8 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             ImeOpen = !Direct,
             LanguageMode = active && japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && indicate && result.View is null ? ImeStates.ModeIndicatorMs : 0,
-            Capture = State.Capture.For(active, Direct, japanese, settings, ComposingControlKeys()),
+            // コードの行では、日本語の直後でも Space・Shift+Space をアプリに通すので受け取らない
+            Capture = State.Capture.For(active, Direct, japanese && !CodeLines.CodeLineAt(State, Before, settings), settings, ComposingControlKeys()),
             Revision = rev,
         };
     }
