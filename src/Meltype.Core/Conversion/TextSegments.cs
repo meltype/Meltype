@@ -220,6 +220,7 @@ internal static class TextSegments
             Manual = text.EffectiveManual,
             EnglishMentions = text.EnglishMentions,
             SlashAsDot = from == 0 && text.Units is [{ Kana: "・", Raw: "/" }, ..],
+            ZSymbols = text.Env.Settings.ZSymbols,
             AfterEnglish = from == 0 && context.PrecedingEnglish == true,
             // キャレットの前が空白で終わる英語なら英文の続きなので、英単語のすぐ後ろの , . も半角のまま
             PunctuateAfterEnglish = !context.EndsWithEnglishAndSpace,

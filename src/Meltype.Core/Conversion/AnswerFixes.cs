@@ -258,11 +258,15 @@ internal static class AnswerFixes
     private static bool NeedsKatakana(ConversionClause clause) =>
         HasStrandedSmallKana(clause.Text) || clause.Text == clause.Reading && HasForeignSmallVowel(clause.Text);
 
+    /// <summary>外来音の組があるか。前のかなの母音をのばした音 (ふぅ・やってぇ・てぇてぇ) は、日本語の語にも使うので数えない。</summary>
     private static bool HasForeignSmallVowel(string text)
     {
         for (int i = 1; i < text.Length; i++)
         {
-            if (text[i] is 'ぁ' or 'ぃ' or 'ぅ' or 'ぇ' or 'ぉ' && text[i - 1] is 'う' or 'く' or 'ぐ' or 'す' or 'ず' or 'つ' or 'て' or 'で' or 'と' or 'ど' or 'ふ' or 'ゔ')
+            if ((text[i - 1], text[i]) is
+                ('う' or 'く' or 'ぐ' or 'す' or 'ず' or 'つ' or 'ふ' or 'ゔ', 'ぁ' or 'ぃ' or 'ぇ' or 'ぉ')
+                or ('て' or 'で', 'ぁ' or 'ぃ' or 'ぅ' or 'ぉ')
+                or ('と' or 'ど', 'ぁ' or 'ぃ' or 'ぅ' or 'ぇ'))
                 return true;
         }
         return false;
