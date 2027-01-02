@@ -53,6 +53,9 @@ internal static partial class Program
 
     private static int InstallSilently(string self, SetupOptions options)
     {
+        // 先に排他ロックを取り、進行中の別インストーラーの install.log を上書きしない (issue #3811)
+        using var setupLock = SetupLock.TryAcquire();
+        if (setupLock is null) return 1;
         var log = new SetupLog(options.Log);
         try
         {
@@ -74,6 +77,14 @@ internal static partial class Program
     /// </summary>
     private static int InstallWithWindow(string self, string[] args, SetupOptions options)
     {
+        using (var probe = SetupLock.TryAcquire())
+        {
+            if (probe is null)
+            {
+                if (options.Mode == SetupMode.Wizard) Show(SetupLock.BusyMessage, MessageBoxIconError);
+                return 1;
+            }
+        }
         var temp = Directory.CreateTempSubdirectory("Meltype-setup-");
         try
         {
@@ -153,13 +164,15 @@ internal static partial class Program
 
     private static int UninstallSilently(SetupOptions options)
     {
+        using var setupLock = SetupLock.TryAcquire();
+        if (setupLock is null) return 1;
         var log = new SetupLog(options.Log);
         try
         {
             Uninstaller.Uninstall(silent: true, deleteData: false, log, new SetupReport(log, Uninstaller.Steps));
             return 0;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InstallException or IOException or UnauthorizedAccessException)
         {
             return 1;
         }

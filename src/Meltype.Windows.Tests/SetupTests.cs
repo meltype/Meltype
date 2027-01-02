@@ -159,4 +159,51 @@ public static class SetupTests
         Assert.Equal([StepState.Done, StepState.Skipped, StepState.Failed], states);
         Assert.Contains("[Failed] 入れ替え", File.ReadAllText(log.Path), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public static void SetupLock_RejectsConcurrentAcquisitionFromAnotherThread()
+    {
+        var name = $@"Local\Meltype.Setup.Test.{Guid.NewGuid():N}";
+        using (var first = SetupLock.TryAcquire(name))
+        {
+            Assert.NotNull(first);
+            using var second = Task.Run(() => SetupLock.TryAcquire(name)).GetAwaiter().GetResult();
+            Assert.Null(second);
+        }
+        using var afterRelease = Task.Run(() => SetupLock.TryAcquire(name)).GetAwaiter().GetResult();
+        Assert.NotNull(afterRelease);
+    }
+
+    [Fact]
+    public static void RollbackReplace_RestoresPreviousVersionEvenWhenStagingAlreadyExists()
+    {
+        using var root = new TempDirectory();
+        var app = Path.Combine(root.Path, "Meltype");
+        var staging = app + ".new";
+        var old = app + ".old";
+        root.Write("Meltype/version.txt", "2.0.0-broken");
+        root.Write("Meltype.new/version.txt", "2.0.0-concurrent");
+        root.Write("Meltype.old/version.txt", "1.9.1");
+        var log = new SetupLog(root.File("setup.log"));
+
+        Installer.RollbackReplace(app, staging, old, log);
+
+        Assert.Equal("1.9.1", File.ReadAllText(Path.Combine(app, "version.txt")));
+        Assert.False(Directory.Exists(old));
+    }
+
+    [Fact]
+    public static void Replace_RestoresPreviousVersionWhenMovingStagingFails()
+    {
+        using var root = new TempDirectory();
+        var app = Path.Combine(root.Path, "Meltype");
+        var missingStaging = app + ".new";
+        var old = app + ".old";
+        root.Write("Meltype/version.txt", "1.9.1");
+        var log = new SetupLog(root.File("setup.log"));
+
+        Assert.Throws<DirectoryNotFoundException>(() => Installer.Replace(app, missingStaging, old, log));
+        Assert.Equal("1.9.1", File.ReadAllText(Path.Combine(app, "version.txt")));
+        Assert.False(Directory.Exists(old));
+    }
 }

@@ -13,4 +13,7 @@
     <RootNamespace>Meltype.Setup</RootNamespace>
     <Product>Meltype</Product>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meltype.Windows.Tests" />
+  </ItemGroup>
 </Project>

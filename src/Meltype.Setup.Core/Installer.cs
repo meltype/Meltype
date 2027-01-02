@@ -56,6 +56,13 @@ public static class Installer
     /// </summary>
     public static void Install(string setup, InstallChoice choice, bool silent, SetupLog log, SetupReport report)
     {
+        // 別のインストール・更新が進行中なら、staging / old に触れず Meltype も起動し直さずに終了する (issue #3811)
+        using var setupLock = SetupLock.TryAcquire();
+        if (setupLock is null)
+        {
+            log.Write("別のインストールまたは更新が進行中のため中止しました。");
+            throw new InstallException(SetupLock.BusyMessage);
+        }
         var staging = AppDirectory + ".new";
         var old = AppDirectory + ".old";
         try
@@ -86,8 +93,7 @@ public static class Installer
             catch
             {
                 // フォルダーを移せない場合は IME の登録に進まない。登録で止まった場合は本体も前の版に戻す。
-                Retry(() => Directory.Move(AppDirectory, staging), log);
-                if (Directory.Exists(old)) Retry(() => Directory.Move(old, AppDirectory), log);
+                RollbackReplace(AppDirectory, staging, old, log);
                 throw;
             }
             // 新しい本体と IME が揃ってから、退避した前の版を消す。
@@ -149,18 +155,37 @@ public static class Installer
     /// 展開したフォルダーを、インストール先と入れ替える。入れ替えられなければ前の版に戻す。
     /// 止めた直後は、ウイルス対策ソフトがファイルを開いていて名前を変えられないことがあるので、少し待ってやり直す。
     /// </summary>
-    private static void Replace(string staging, string old, SetupLog log)
+    private static void Replace(string staging, string old, SetupLog log) => Replace(AppDirectory, staging, old, log);
+
+    internal static void Replace(string app, string staging, string old, SetupLog log)
     {
-        if (Directory.Exists(AppDirectory)) Retry(() => Directory.Move(AppDirectory, old), log);
+        if (Directory.Exists(app)) Retry(() => Directory.Move(app, old), log);
         try
         {
-            Retry(() => Directory.Move(staging, AppDirectory), log);
+            Retry(() => Directory.Move(staging, app), log);
         }
         catch
         {
-            if (Directory.Exists(old)) Retry(() => Directory.Move(old, AppDirectory), log);
+            if (Directory.Exists(old)) Retry(() => Directory.Move(old, app), log);
             throw;
         }
+    }
+
+    /// <summary>
+    /// 入れ替え後に失敗したとき、新しい本体を退避して前の版 (old) を戻す。
+    /// staging が既に残っていても退避に失敗しないよう、先に消すか別名に退避してから前の版を戻す (issue #3811)。
+    /// </summary>
+    internal static void RollbackReplace(string app, string staging, string old, SetupLog log)
+    {
+        string? alternate = null;
+        if (Directory.Exists(app))
+        {
+            DeleteDirectory(staging, log);
+            var target = Directory.Exists(staging) ? (alternate = $"{staging}.{Guid.NewGuid():N}") : staging;
+            Retry(() => Directory.Move(app, target), log);
+        }
+        if (Directory.Exists(old)) Retry(() => Directory.Move(old, app), log);
+        if (alternate is not null) DeleteDirectory(alternate, log);
     }
 
     private static void CreateStartMenuShortcut()

@@ -74,10 +74,22 @@ internal static class UpdateItem
                         break;
                     }
                     Pages.Show(message, $"Meltype {staged.Version} を準備しました。更新すると、Meltype とこの画面を閉じてから入れ替え、Meltype を起動し直します。");
-                    result.Children.Add(Pages.Row(SettingEditors.Button($"Meltype {staged.Version} に更新", () =>
+                    Button? apply = null;
+                    apply = SettingEditors.Button($"Meltype {staged.Version} に更新", () =>
                     {
-                        if (!update.Apply(prerelease)) Pages.Show(message, "更新を始められませんでした。ログを確認してください。", error: true);
-                    })));
+                        // 二重押下でインストーラーが多重起動するのを防ぐ (issue #3811)
+                        apply!.IsEnabled = false;
+                        if (update.Apply(prerelease))
+                        {
+                            Pages.Show(message, $"Meltype {staged.Version} への更新を始めています。まもなく Meltype とこの画面を閉じます。");
+                        }
+                        else
+                        {
+                            apply.IsEnabled = true;
+                            Pages.Show(message, "更新を始められませんでした。ログを確認してください。", error: true);
+                        }
+                    });
+                    result.Children.Add(Pages.Row(apply));
                     break;
                 default: throw new InvalidOperationException();
             }
