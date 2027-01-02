@@ -99,7 +99,8 @@ fn class_is(window: HWND, name: &str) -> bool {
     }
     let mut buffer = [0u16; 32];
     let length = unsafe { GetClassNameW(window, &mut buffer) } as usize;
-    length > 0 && String::from_utf16_lossy(&buffer[..length]) == name
+    // String を作らずに比べる (タスクバーの判定で打鍵のたびに調べる)
+    length > 0 && buffer[..length].iter().copied().eq(name.encode_utf16())
 }
 
 /// このスレッドで Win32 のメニューを開いている (右クリックのメニュー・メニューバーなど: #862)。

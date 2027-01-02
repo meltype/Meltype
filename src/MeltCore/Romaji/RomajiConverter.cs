@@ -44,70 +44,63 @@ public sealed class RomajiConverter
         int at = 0;
         for (; (loneNs.Contains(at) ? new RomajiUnit(at, at + 1, "ん", true) : UnitAt(lower, at)) is { } unit; at = unit.RawEnd)
             units.Add(unit.IsKana ? unit : unit with { Text = raw.Slice(at, 1).ToString() });
-        if (flush && at < lower.Length) at += FlushRest(units, at, lower[at..], raw);
+        while (flush && at < lower.Length)
+        {
+            var next = FlushUnit(lower.AsSpan(at), at);
+            units.Add(next.IsKana ? next : next with { Text = raw.Slice(at, 1).ToString() });
+            at = next.RawEnd;
+        }
         return new RomajiResult { Units = units, Pending = raw[at..].ToString() };
     }
 
     /// <summary>The unit that begins at <paramref name="start"/>, or null when there are no keys or more of them could still
     /// change it.</summary>
     /// <param name="lower">Small letters.</param>
-    public RomajiUnit? UnitAt(ReadOnlySpan<char> lower, int start)
-    {
-        // the longest rule, once no longer one can begin like the keys
-        RomajiRule? longest = null;
-        for (int end = start + 1; end <= lower.Length; end++)
-        {
-            var typed = lower[start..end];
-            if (_table.TryGet(typed, out var rule)) longest = rule;
-            if (_table.IsPrefix(typed)) continue;
-            return longest is { } r ? Unit(start, r) : new RomajiUnit(start, start + 1, lower.Slice(start, 1).ToString(), false);
-        }
-        return null;
-    }
+    public RomajiUnit? UnitAt(ReadOnlySpan<char> lower, int start) => _table.MatchUnit(lower, start);
 
-    private int FlushRest(List<RomajiUnit> units, int start, string rest, ReadOnlySpan<char> raw)
+    private RomajiUnit FlushUnit(ReadOnlySpan<char> rest, int start)
     {
-        int pos = 0;
-        while (pos < rest.Length)
-        {
-            var sub = rest[pos..];
-            if (_table.TryGet(sub, out var rule) && rule.Remain.Length == 0)
-            {
-                units.Add(Unit(start + pos, rule));
-                return rest.Length;
-            }
-            if (sub == "n")
-            {
-                units.Add(new RomajiUnit(start + pos, start + pos + 1, "ん", true));
-                return rest.Length;
-            }
-            // try the longest complete rule
-            bool found = false;
-            for (int len = sub.Length - 1; len >= 1; len--)
-            {
-                if (_table.TryGet(sub.AsSpan(0, len), out var r2))
-                {
-                    units.Add(Unit(start + pos, r2));
-                    pos += len - r2.Remain.Length;
-                    found = true;
-                    break;
-                }
-            }
-            if (!found)
-            {
-                units.Add(new RomajiUnit(start + pos, start + pos + 1, raw.Slice(start + pos, 1).ToString(), false));
-                pos++;
-            }
-        }
-        return rest.Length;
+        if (_table.TryGet(rest, out var rule) && rule.Remain.Length == 0) return RomajiTable.ToUnit(start, rule);
+        if (rest is "n") return new RomajiUnit(start, start + 1, "ん", true);
+        for (int len = rest.Length - 1; len > 0; len--)
+            if (_table.TryGet(rest[..len], out rule)) return RomajiTable.ToUnit(start, rule);
+        return new RomajiUnit(start, start + 1, "", false);
     }
-
-    // the keys that remain are the first of the next unit
-    private static RomajiUnit Unit(int start, RomajiRule rule) => new(start, start + rule.Input.Length - rule.Remain.Length, rule.Output, true);
 
     /// <summary>True when the whole of <paramref name="raw"/> reads as romaji.</summary>
     public bool IsRomaji(ReadOnlySpan<char> raw) => Convert(raw, flush: true).Units.All(u => u.IsKana);
 
     /// <summary>Converts all of it. Keys that are not romaji stay as typed.</summary>
-    public string ToKana(ReadOnlySpan<char> raw) => Convert(raw, flush: true).Kana;
+    public string ToKana(ReadOnlySpan<char> raw)
+    {
+        Span<char> buffer = raw.Length <= 128 ? stackalloc char[256] : new char[raw.Length];
+        int length = ToKana(raw, buffer);
+        if (length > buffer.Length)
+        {
+            buffer = new char[length];
+            ToKana(raw, buffer);
+        }
+        return new string(buffer[..length]);
+    }
+
+    /// <summary>Returns the required length even when the destination is too short.</summary>
+    internal int ToKana(ReadOnlySpan<char> raw, Span<char> destination)
+    {
+        Span<char> lower = raw.Length <= 256 ? stackalloc char[raw.Length] : new char[raw.Length];
+        raw.ToLowerInvariant(lower);
+        int written = 0;
+        bool flushing = false;
+        for (int at = 0; at < raw.Length;)
+        {
+            // Once a prefix is pending, flush the entire remainder by longest complete rule.
+            var matched = flushing ? null : _table.MatchUnit(lower, at, keepRaw: false);
+            flushing = matched is null;
+            var unit = matched ?? FlushUnit(lower[at..], at);
+            var text = unit.IsKana ? unit.Text.AsSpan() : raw.Slice(at, 1);
+            if (text.Length <= destination.Length - written) text.CopyTo(destination[written..]);
+            written = checked(written + text.Length);
+            at = unit.RawEnd;
+        }
+        return written;
+    }
 }

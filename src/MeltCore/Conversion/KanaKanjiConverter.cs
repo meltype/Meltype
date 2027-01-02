@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
+using System.Runtime.CompilerServices;
 using MeltCore.Lexicon;
 using MeltCore.Text;
 
@@ -13,6 +14,9 @@ public interface IUserWords
 
     /// <summary>The user does not want this word of the dictionary.</summary>
     bool IsUnwanted(ReadOnlySpan<char> reading, string surface);
+
+    /// <summary>True when <see cref="IsUnwanted"/> can ever return true.</summary>
+    bool HasUnwanted => true;
 
     /// <summary>The user registered a word under these letters, as they are typed (mtg).</summary>
     bool IsRegistered(ReadOnlySpan<char> letters);
@@ -56,7 +60,7 @@ public sealed partial class KanaKanjiConverter
     /// <summary>With other weights than those of the dictionary.</summary>
     internal KanaKanjiConverter(SystemDictionary dict, WordWeights weights)
     {
-        (_dict, _weights, English) = (dict, weights, new EnglishConnections(dict));
+        (_dict, _weights, English) = (dict, weights, EnglishConnections.For(dict));
         var pos = dict.Pos;
         int F(string p, int fallback) { int id = pos.FindFirst(p); return id < 0 ? fallback : id; }
         _nounId = F("名詞,一般", 1);
@@ -79,14 +83,33 @@ public sealed partial class KanaKanjiConverter
 
     private int Weight(ulong key) => _more is null ? _weights[key] : _weights[key] + _more.GetValueOrDefault(key);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int Weight(in WordWeights.Reader weights, ulong key) =>
+        _more is null ? weights.Get(key) : weights.Get(key) + _more.GetValueOrDefault(key);
+
     public SystemDictionary Dictionary => _dict;
     internal EnglishConnections English { get; }
 
     internal class Node
     {
+        private string? _surface = "";
+        private SystemDictionary? _lazyDict;
+        private UInt24 _lazySurface;
+        private string? _lazyReading;
+        private int _lazyStart;
+        private int _lazyLen;
+
         public int Begin;
         public int End;
-        public virtual string Surface { get; set; } = "";
+        // N-best writes alpha in BeginAt order and reads it in EndAt order.
+        public int EndIndex;
+        internal virtual bool IsSurfaceMaterialized => _surface is not null;
+
+        public virtual string Surface
+        {
+            get => _surface ??= MaterializeSurface();
+            set { _surface = value; _lazyDict = null; _lazyReading = null; }
+        }
         /// <summary>The other way to write a word with a number: 25 for 二十五, 8日 for 八日.</summary>
         public string? InDigits;
         public int Lid;
@@ -100,6 +123,7 @@ public sealed partial class KanaKanjiConverter
         public int Total = int.MaxValue;
         public Node? Prev;
         // Search
+        public int EntryIndex = -1;
         public int Rest;
         public uint Word;
         public uint Content;
@@ -115,6 +139,42 @@ public sealed partial class KanaKanjiConverter
         /// <summary>What the word is weighed as with those near it, or 0.</summary>
         public uint Near => Content != 0 ? Content : Leans ? Word : 0;
 
+        public void SetLazySurface(SystemDictionary dict, UInt24 surface, string reading, int start, int length)
+        {
+            _surface = null;
+            _lazyDict = dict;
+            _lazySurface = surface;
+            _lazyReading = reading;
+            _lazyStart = start;
+            _lazyLen = length;
+        }
+
+        private string MaterializeSurface()
+        {
+            var dict = _lazyDict!;
+            var reading = _lazyReading!;
+            var surface = dict.Surface(_lazySurface, reading.AsSpan(_lazyStart, _lazyLen));
+            _lazyDict = null;
+            _lazyReading = null;
+            return surface;
+        }
+
+        public virtual void Reset()
+        {
+            _surface = ""; _lazyDict = null; _lazySurface = default; _lazyReading = null; _lazyStart = 0; _lazyLen = 0;
+            Begin = 0; End = 0; EndIndex = 0; InDigits = null; Lid = 0; Rid = 0; Cost = 0;
+            Source = WordSource.Dictionary; Flags = WordFlags.None; OtherReading = null;
+            Total = int.MaxValue; Prev = null; EntryIndex = -1; Rest = 0;
+            Word = 0; Content = 0; Counter = 0; IsEnglish = false; Leans = false;
+        }
+
+        public Node Clone()
+        {
+            var copy = (Node)MemberwiseClone();
+            copy.Prev = null;
+            return copy;
+        }
+
         public Node From(WordSource source)
         {
             var copy = (Node)MemberwiseClone();
@@ -128,6 +188,8 @@ public sealed partial class KanaKanjiConverter
         public required string Reading;
         /// <summary>A number was typed in digits: the others are wanted so too (2泊3日).</summary>
         public bool InDigits;
+        /// <summary>Subsequent searches must reset the totals left by earlier runs.</summary>
+        public bool NeedsReset;
         public required List<Node>[] BeginAt;
         public required List<Node>[] EndAt;
         /// <summary>The left side of what comes after the reading: 0 when that is nothing.</summary>
@@ -165,19 +227,31 @@ public sealed partial class KanaKanjiConverter
     private const int NumberCost = 1350, DigitCost = 1150;
 
     internal Lattice Build(string reading, IUserWords? user, TextBefore before) =>
-        BuildSlice(reading, user, startsAtSentenceStart: before.IsNothing, endsAtSentenceEnd: true, inDigits: reading.Any(Kana.IsAsciiDigit));
+        BuildSlice(reading, user, startsAtSentenceStart: before.IsNothing, endsAtSentenceEnd: true, inDigits: reading.AsSpan().IndexOfAnyInRange('0', '9') >= 0, scratch: null);
 
-    private Lattice BuildSlice(string reading, IUserWords? user, bool startsAtSentenceStart, bool endsAtSentenceEnd, bool inDigits)
+    private Lattice BuildSlice(string reading, IUserWords? user, bool startsAtSentenceStart, bool endsAtSentenceEnd, bool inDigits, LatticeScratch? scratch)
     {
         int n = reading.Length;
-        var begin = new List<Node>[n + 1];
-        var end = new List<Node>[n + 1];
-        for (int i = 0; i <= n; i++)
+        List<Node>[] begin;
+        List<Node>[] end;
+        if (scratch is not null)
         {
-            begin[i] = [];
-            end[i] = [];
+            scratch.Prepare(n);
+            begin = scratch.Begin;
+            end = scratch.End;
+        }
+        else
+        {
+            begin = new List<Node>[n + 1];
+            end = new List<Node>[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                begin[i] = [];
+                end[i] = [];
+            }
         }
         int maxLen = Math.Max(MaxWordLength, user?.MaxExtraReadingLength ?? 0);
+        bool hasUnwanted = user is not null && user.HasUnwanted;
         for (int i = 0; i < n; i++)
         {
             int limit = Math.Min(n, i + maxLen);
@@ -186,25 +260,41 @@ public sealed partial class KanaKanjiConverter
             for (int j = i + 1; j <= limit; j++)
             {
                 var sub = reading.AsSpan(i, j - i);
-                readings = _dict.Readings.GoingOnWith(readings, j - 1 - i, AsListed(reading[j - 1]));
-                int ri = readings.First < readings.End && _dict.Readings.Length(readings.First) == sub.Length ? readings.First : -1;
+                readings = _dict.Readings.GoingOnWith(readings, j - 1 - i, AsListed(reading[j - 1]), out int firstLength);
+                int ri = firstLength == sub.Length ? readings.First : -1;
                 string? subStr = null;
                 if (ri >= 0)
                 {
                     var (s, e) = _dict.EntryRange(ri);
+                    bool cacheable = !sub.ContainsAnyInRange('A', 'Z') && !sub.Contains('＝');
+                    bool endsWithTsu = endsAtSentenceEnd && j == n && reading[^1] == 'っ';
                     for (int k = s; k < e; k++)
                     {
-                        var flags = _dict.Flags(k);
+                        var (lid, rid, cost, flags, written) = _dict.LoadEntry(k);
                         if ((flags & WordFlags.Symbol) != 0) continue;
                         if ((flags & WordFlags.Misspelled) != 0) continue;
-                        var surface = _dict.Surface(k, sub);
-                        if (user?.IsUnwanted(sub, surface) == true) continue;
-                        var lid = _dict.Lid(k);
-                        var digits = _dict.Pos.Kind(lid) == PosKind.Number || (flags & WordFlags.InDigits) != 0 ? NumberNotation.KanjiToDigits(surface) : null;
+                        bool isNum = _dict.Pos.Kind(lid) == PosKind.Number || (flags & WordFlags.InDigits) != 0;
+                        string? surface = null;
+                        if (hasUnwanted)
+                        {
+                            surface = _dict.Surface(written, sub);
+                            if (user!.IsUnwanted(sub, surface)) continue;
+                        }
+                        else if (isNum || endsWithTsu)
+                        {
+                            surface = _dict.Surface(written, sub);
+                        }
+                        var digits = isNum ? NumberNotation.KanjiToDigits(surface!) : null;
                         string? otherReading = null;
                         if ((flags & WordFlags.OtherReading) != 0) otherReading = subStr ??= sub.ToString();
-                        var word = new Node { Begin = i, End = j, Surface = surface, InDigits = digits, Lid = lid, Rid = _dict.Rid(k), Cost = _dict.Cost(k), Flags = flags, OtherReading = otherReading };
-                        word.Cost += Loose(word, reading, starts: i == 0 && startsAtSentenceStart, ends: j == n && endsAtSentenceEnd);
+                        var word = scratch is not null ? scratch.Rent() : new Node();
+                        word.Begin = i; word.End = j; word.InDigits = digits; word.Lid = lid; word.Rid = rid;
+                        word.Cost = cost; word.Flags = flags; word.OtherReading = otherReading;
+                        if (cacheable) word.EntryIndex = k;
+                        if (surface is not null) word.Surface = surface;
+                        else word.SetLazySurface(_dict, written, reading, i, j - i);
+                        bool starts = i == 0 && startsAtSentenceStart, ends = j == n && endsAtSentenceEnd;
+                        if (starts || ends) word.Cost += Loose(word, reading, starts, ends);
                         Add(begin, end, word);
                         if (j == i + 1) hasOneChar = true;
                     }
@@ -215,7 +305,10 @@ public sealed partial class KanaKanjiConverter
                     subStr ??= sub.ToString();
                     foreach (var w in user!.ExtraWords(subStr))
                     {
-                        Add(begin, end, new Node { Begin = i, End = j, Surface = w.Surface, Lid = w.Lid, Rid = w.Rid, Cost = w.Cost, Source = WordSource.UserDictionary });
+                        var word = scratch is not null ? scratch.Rent() : new Node();
+                        word.Begin = i; word.End = j; word.Surface = w.Surface; word.Lid = w.Lid; word.Rid = w.Rid;
+                        word.Cost = w.Cost; word.Source = WordSource.UserDictionary;
+                        Add(begin, end, word);
                         if (j == i + 1) hasOneChar = true;
                     }
                 }
@@ -225,11 +318,14 @@ public sealed partial class KanaKanjiConverter
             foreach (var (stop, kanji, digits, length) in SpokenNumbers.At(reading, i))
             {
                 if (stop > limit) continue;
-                Add(begin, end, new Node { Begin = i, End = stop, Surface = kanji, InDigits = digits, Lid = _kanjiNumberId, Rid = _kanjiNumberId, Cost = NumberCost + DigitCost * length });
+                var word = scratch is not null ? scratch.Rent() : new Node();
+                word.Begin = i; word.End = stop; word.Surface = kanji; word.InDigits = digits;
+                word.Lid = _kanjiNumberId; word.Rid = _kanjiNumberId; word.Cost = NumberCost + DigitCost * length;
+                Add(begin, end, word);
             }
-            AddOthers(begin, end, reading, i, hasOneChar);
+            AddOthers(begin, end, reading, i, hasOneChar, scratch);
         }
-        return new Lattice { Reading = reading, InDigits = inDigits, BeginAt = begin, EndAt = end, Connect = (_, left) => English.After(left) };
+        return new Lattice { Reading = reading, InDigits = inDigits, BeginAt = begin, EndAt = end, Connect = English.Connect };
     }
 
     /// <summary>What the dictionary has for a character of a reading: small letters (iggそがいやく) and = (み=ご).</summary>
@@ -237,7 +333,7 @@ public sealed partial class KanaKanjiConverter
 
     /// <summary>The words at <paramref name="i"/> that no dictionary lists: digits and Latin letters in a row, and any other character
     /// that is no word by itself.</summary>
-    private void AddOthers(List<Node>[] begin, List<Node>[] end, string reading, int i, bool hasOneChar)
+    private void AddOthers(List<Node>[] begin, List<Node>[] end, string reading, int i, bool hasOneChar, LatticeScratch? scratch = null)
     {
         int n = reading.Length;
         // runs of digits / ASCII form one node
@@ -246,14 +342,18 @@ public sealed partial class KanaKanjiConverter
         {
             int j = i;
             while (j < n && (Kana.IsAsciiDigit(reading[j]) || reading[j] is >= '０' and <= '９' or '.' or ',')) j++;
-            Add(begin, end, new Node { Begin = i, End = j, Surface = reading[i..j], Lid = _numberId, Rid = _numberId, Cost = 1500 });
+            var word = scratch is not null ? scratch.Rent() : new Node();
+            word.Begin = i; word.End = j; word.Surface = reading[i..j]; word.Lid = _numberId; word.Rid = _numberId; word.Cost = 1500;
+            Add(begin, end, word);
             hasOneChar |= j == i + 1;
         }
         else if (c < 0x80 && char.IsAsciiLetter(c))
         {
             int j = i;
             while (j < n && char.IsAsciiLetterOrDigit(reading[j])) j++;
-            Add(begin, end, new Node { Begin = i, End = j, Surface = reading[i..j], Lid = _alphabetId, Rid = _alphabetId, Cost = 2000 });
+            var word = scratch is not null ? scratch.Rent() : new Node();
+            word.Begin = i; word.End = j; word.Surface = reading[i..j]; word.Lid = _alphabetId; word.Rid = _alphabetId; word.Cost = 2000;
+            Add(begin, end, word);
             hasOneChar |= j == i + 1;
         }
         else if (c == '.')
@@ -261,12 +361,16 @@ public sealed partial class KanaKanjiConverter
             int j = i;
             while (j < n && reading[j] == '.') j++;
             int id = _dict.Pos.SentenceEnd(reading.AsSpan(i, j - i));
-            Add(begin, end, new Node { Begin = i, End = j, Surface = reading[i..j], Lid = id, Rid = id, Cost = 500 });
+            var word = scratch is not null ? scratch.Rent() : new Node();
+            word.Begin = i; word.End = j; word.Surface = reading[i..j]; word.Lid = id; word.Rid = id; word.Cost = 500;
+            Add(begin, end, word);
         }
         if (!hasOneChar)
         {
             var (id, cost) = SymbolPos(c);
-            Add(begin, end, new Node { Begin = i, End = i + 1, Surface = c.ToString(), Lid = id, Rid = id, Cost = cost });
+            var word = scratch is not null ? scratch.Rent() : new Node();
+            word.Begin = i; word.End = i + 1; word.Surface = c.ToString(); word.Lid = id; word.Rid = id; word.Cost = cost;
+            Add(begin, end, word);
         }
     }
 
@@ -284,36 +388,40 @@ public sealed partial class KanaKanjiConverter
     private static void Add(List<Node>[] begin, List<Node>[] end, Node node)
     {
         begin[node.Begin].Add(node);
+        node.EndIndex = end[node.End].Count;
         end[node.End].Add(node);
     }
 
     /// <summary>Thread-local reusable flat stamp-indexed scratch arrays for Viterbi and CostOfRest (avoids Dictionary hashing and per-call allocations).</summary>
-    private sealed class SearchScratch
+    private sealed class SearchScratch(int posCount)
     {
         public int Stamp;
         public int[] RidStamp = [];
         public Node[] RidNode = [];
         public int[] RidCost = [];
-        public int[] ActiveRids = [];
+        public int[] ActiveIds = [];
+        public readonly ConnectionTable.Batch Batch = new();
         public int[] LidStamp = [];
         public int[] LidTotal = [];
         public Node?[] LidPrev = [];
-        public int[] ActiveLids = [];
         public Hypothesis[] Beam = [];
         public int[] BeamCount = [];
+        public int[] BeamConnections = new int[16 * BeamWidth];
+        // Reused per Viterbi call; callers walk Prev chains synchronously before any subsequent Viterbi on this thread.
+        public readonly Node StartNode = new();
 
         public void EnsurePosCapacity(int id)
         {
-            if (id < RidStamp.Length) return;
-            int size = Math.Max(id + 64, RidStamp.Length == 0 ? 4096 : RidStamp.Length * 2);
+            if ((uint)id < (uint)RidStamp.Length) return;
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)id, (uint)UInt24.MaxValue, nameof(id));
+            int size = Math.Max(id + 64, posCount + 64);
             Array.Resize(ref RidStamp, size);
             Array.Resize(ref RidNode, size);
             Array.Resize(ref RidCost, size);
-            Array.Resize(ref ActiveRids, size);
+            Array.Resize(ref ActiveIds, size);
             Array.Resize(ref LidStamp, size);
             Array.Resize(ref LidTotal, size);
             Array.Resize(ref LidPrev, size);
-            Array.Resize(ref ActiveLids, size);
         }
 
         public void NextStamp()
@@ -334,20 +442,232 @@ public sealed partial class KanaKanjiConverter
         }
     }
 
-    [ThreadStatic]
-    private static SearchScratch? t_scratch;
+    // A single long conversion should not size the thread's pools for its lifetime.
+    private const int MaxRetainedNodes = 1024;
 
-    private static SearchScratch Scratch => t_scratch ??= new SearchScratch();
+    /// <summary>Thread-local reusable lattice lists and nodes for <see cref="BuildSlice"/> when nodes do not escape.</summary>
+    internal sealed class LatticeScratch
+    {
+        public bool InUse;
+        public List<Node>[] Begin = [];
+        public List<Node>[] End = [];
+        public Node[] Pool = [];
+        public int UsedNodes;
+        private int MaxUsedLength;
+
+        public void Prepare(int length)
+        {
+            int slots = length + 1;
+            if (Begin.Length < slots)
+            {
+                int old = Begin.Length;
+                int next = Math.Max(slots, old == 0 ? 64 : old * 2);
+                Array.Resize(ref Begin, next);
+                Array.Resize(ref End, next);
+                for (int i = old; i < next; i++) (Begin[i], End[i]) = ([], []);
+            }
+            // 解放までに短い区間を組み立て直しても、長い区間の末尾まで参照を消す。
+            MaxUsedLength = Math.Max(MaxUsedLength, slots);
+        }
+
+        public Node Rent()
+        {
+            if (UsedNodes >= Pool.Length)
+                Array.Resize(ref Pool, Pool.Length == 0 ? 256 : Pool.Length * 2);
+            var node = Pool[UsedNodes] ??= new Node();
+            UsedNodes++;
+            return node;
+        }
+
+        public void Release()
+        {
+            for (int i = 0; i < MaxUsedLength; i++) { Begin[i].Clear(); End[i].Clear(); }
+            for (int i = 0; i < UsedNodes; i++) Pool[i].Reset();
+            UsedNodes = 0;
+            MaxUsedLength = 0;
+            InUse = false;
+            if (Pool.Length > MaxRetainedNodes) Array.Resize(ref Pool, MaxRetainedNodes);
+            if (Begin.Length > MaxRetainedNodes) t_latticeScratch = null;
+        }
+    }
+
+    private readonly record struct PathEntry(Node Node, int Prev);
+
+    /// <summary>Thread-local reusable flat buffers for A* <see cref="NBest"/>.</summary>
+    private sealed class NBestScratch : IDisposable
+    {
+        internal struct HeapItem
+        {
+            public int F, PathIdx, G;
+        }
+
+        // 長文の探索で広がった配列を各スレッドに残さないよう、経路プールの初期容量の 4 倍まで保持する。
+        private const int MaxRetainedPaths = 2048;
+        private const int MaxRetainedFlatNodes = 8192;
+        private int MaxUsedPaths;
+        private bool _inUse;
+        private int _flatCount;
+        private Node[] FlatNodes = [];
+        private (int Offset, int Count, int Cost)[] FlatPaths = [];
+        public int Count { get; private set; }
+        public int[] EndOffsets = [];
+        public int[] Alpha = [];
+        public PathEntry[] PathPool = [];
+        private HeapItem[] _heap = [];
+        private int _heapCount;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Push(int pathIdx, int g, int f)
+        {
+            int idx = _heapCount++;
+            if (idx == _heap.Length) Array.Resize(ref _heap, _heap.Length == 0 ? 128 : _heap.Length * 2);
+            var heap = _heap;
+            // Match PriorityQueue tie order: equal priorities never move above their parent.
+            while (idx > 0)
+            {
+                int parent = (idx - 1) >> 2;
+                if (heap[parent].F <= f) break;
+                heap[idx] = heap[parent];
+                idx = parent;
+            }
+            heap[idx] = new HeapItem { F = f, PathIdx = pathIdx, G = g };
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public bool Pop(out HeapItem item)
+        {
+            int count = _heapCount;
+            if (count == 0) { item = default; return false; }
+            var heap = _heap;
+            item = heap[0];
+            count--;
+            _heapCount = count;
+            if (count == 0) return true;
+            var last = heap[count];
+            int f = last.F;
+            int idx = 0;
+            while (true)
+            {
+                int c0 = (idx << 2) + 1;
+                if (c0 >= count) break;
+                int bestChild = c0;
+                int bestF = heap[c0].F;
+                int cEnd = Math.Min(c0 + 4, count);
+                for (int c = c0 + 1; c < cEnd; c++)
+                {
+                    if (heap[c].F < bestF) { bestF = heap[c].F; bestChild = c; }
+                }
+                if (f <= bestF) break;
+                heap[idx] = heap[bestChild];
+                idx = bestChild;
+            }
+            heap[idx] = last;
+            return true;
+        }
+
+        public static NBestScratch Borrow()
+        {
+            var scratch = t_nbestScratch ??= new NBestScratch();
+            if (scratch._inUse) return new NBestScratch();
+            scratch._inUse = true;
+            return scratch;
+        }
+
+        public void AddResult(int path, int cost)
+        {
+            int offset = _flatCount;
+            for (int i = path; i >= 0; i = PathPool[i].Prev)
+            {
+                if (_flatCount == FlatNodes.Length)
+                    Array.Resize(ref FlatNodes, Math.Max(128, FlatNodes.Length * 2));
+                FlatNodes[_flatCount++] = PathPool[i].Node;
+            }
+            if (Count == FlatPaths.Length)
+                Array.Resize(ref FlatPaths, Math.Max(64, FlatPaths.Length * 2));
+            FlatPaths[Count++] = (offset, _flatCount - offset, cost);
+        }
+
+        public ReadOnlySpan<Node> Words(int index)
+        {
+            var path = FlatPaths[index];
+            return FlatNodes.AsSpan(path.Offset, path.Count);
+        }
+
+        public int Cost(int index) => FlatPaths[index].Cost;
+
+        public void EnsureOffsets(int length)
+        {
+            if (EndOffsets.Length < length) EndOffsets = new int[Math.Max(length, EndOffsets.Length == 0 ? 64 : EndOffsets.Length * 2)];
+        }
+
+        public void EnsureAlpha(int length)
+        {
+            if (Alpha.Length < length) Alpha = new int[Math.Max(length, Alpha.Length == 0 ? 256 : Alpha.Length * 2)];
+        }
+
+        public int AddPath(Node node, int prev)
+        {
+            if (MaxUsedPaths >= PathPool.Length)
+                Array.Resize(ref PathPool, PathPool.Length == 0 ? 512 : PathPool.Length * 2);
+            int idx = MaxUsedPaths++;
+            PathPool[idx] = new PathEntry(node, prev);
+            return idx;
+        }
+
+        public void Dispose()
+        {
+            // Heap items contain only integers. Reset the live range without touching unused slots.
+            _heapCount = 0;
+            Array.Clear(PathPool, 0, MaxUsedPaths);
+            Array.Clear(FlatNodes, 0, _flatCount);
+            MaxUsedPaths = _flatCount = Count = 0;
+            _inUse = false;
+            if (this == t_nbestScratch && (PathPool.Length > MaxRetainedPaths || Alpha.Length > MaxRetainedPaths
+                || EndOffsets.Length > MaxRetainedPaths || FlatNodes.Length > MaxRetainedFlatNodes
+                || FlatPaths.Length > MaxRetainedPaths || _heap.Length > MaxRetainedPaths))
+                t_nbestScratch = null;
+        }
+    }
+
+    // Unpooled nodes in the beam can point back to their dictionary through lazy surfaces.
+    [ThreadStatic]
+    private static ConditionalWeakTable<SystemDictionary, SearchScratch>? t_scratch;
+
+    [ThreadStatic]
+    private static LatticeScratch? t_latticeScratch;
+
+    private static LatticeScratch? BorrowLattice()
+    {
+        var scratch = t_latticeScratch ??= new LatticeScratch();
+        if (scratch.InUse) return null;
+        scratch.InUse = true;
+        return scratch;
+    }
+
+    [ThreadStatic]
+    private static NBestScratch? t_nbestScratch;
+
+    private SearchScratch Scratch => (t_scratch ??= new()).GetValue(_dict, static dict => new SearchScratch(dict.Pos.Count));
 
     /// <summary>Forward Viterbi from <paramref name="from"/> to <paramref name="to"/>; returns the best path's last node.</summary>
-    private Node? Viterbi(Lattice lat, int from, int to, int leftRid, int rightLid)
+    internal Node? Viterbi(Lattice lat, int from, int to, int leftRid, int rightLid)
     {
-        for (int i = from; i <= to; i++)
-            foreach (var nd in lat.BeginAt[i]) { nd.Total = int.MaxValue; nd.Prev = null; }
+        if (lat.NeedsReset)
+        {
+            for (int i = from; i <= to; i++)
+                foreach (var nd in lat.BeginAt[i]) { nd.Total = int.MaxValue; nd.Prev = null; }
+        }
+        lat.NeedsReset = true;
         // the words are thousands and their parts of speech a few dozen: only the cheapest word of each counts
         var scratch = Scratch;
-        scratch.EnsurePosCapacity(Math.Max(Math.Max(leftRid, rightLid), _dict.Pos.Count));
-        var startNode = new Node { Begin = from, End = from, Rid = leftRid, Total = 0 };
+        int posCount = _dict.Pos.Count;
+        scratch.EnsurePosCapacity(Math.Max(Math.Max(leftRid, rightLid), posCount));
+        var startNode = scratch.StartNode;
+        startNode.Reset();
+        startNode.Begin = from;
+        startNode.End = from;
+        startNode.Rid = leftRid;
+        startNode.Total = 0;
         for (int i = from; i <= to; i++)
         {
             scratch.NextStamp();
@@ -358,7 +678,8 @@ public sealed partial class KanaKanjiConverter
                 scratch.EnsurePosCapacity(leftRid);
                 scratch.RidStamp[leftRid] = stamp;
                 scratch.RidNode[leftRid] = startNode;
-                scratch.ActiveRids[activeRids++] = leftRid;
+                scratch.RidCost[leftRid] = 0;
+                scratch.ActiveIds[activeRids++] = leftRid;
             }
             else
             {
@@ -373,16 +694,19 @@ public sealed partial class KanaKanjiConverter
                     {
                         scratch.RidStamp[rid] = stamp;
                         scratch.RidNode[rid] = node;
-                        scratch.ActiveRids[activeRids++] = rid;
+                        scratch.RidCost[rid] = node.Total;
+                        scratch.ActiveIds[activeRids++] = rid;
                     }
-                    else if (node.Total < scratch.RidNode[rid].Total)
+                    else if (node.Total < scratch.RidCost[rid])
                     {
                         scratch.RidNode[rid] = node;
+                        scratch.RidCost[rid] = node.Total;
                     }
                 }
             }
-            if (i == to) return Best(rightLid).Prev;
             if (activeRids == 0) continue;
+            scratch.Batch.PrepareRows(_dict.Connections, scratch.ActiveIds.AsSpan(0, activeRids), scratch.RidCost);
+            if (i == to) return Best(rightLid).Prev;
             var begins = lat.BeginAt[i];
             for (int b = 0; b < begins.Count; b++)
             {
@@ -409,35 +733,121 @@ public sealed partial class KanaKanjiConverter
 
             (int Total, Node? Prev) Best(int lid)
             {
-                int bestTotal = int.MaxValue;
-                Node? bestPrev = null;
-                var rids = scratch.ActiveRids;
-                var ridNodes = scratch.RidNode;
-                for (int r = 0; r < activeRids; r++)
-                {
-                    int rid = rids[r];
-                    var node = ridNodes[rid];
-                    int total = node.Total + Connect(lat, rid, lid);
-                    if (total < bestTotal) (bestTotal, bestPrev) = (total, node);
-                }
-                return (bestTotal, bestPrev);
+                var (total, rid) = scratch.Batch.BestForColumn(_dict.Connections, lid, lat.Connect);
+                return (total, rid >= 0 ? scratch.RidNode[rid] : null);
             }
         }
         return null;
+    }
+
+    /// <summary>Computes pruning costs without retaining predecessors for the beam search.</summary>
+    internal int ViterbiCost(Lattice lat, int from, int to, int leftRid, int rightLid)
+    {
+        if (lat.NeedsReset)
+            for (int i = from; i <= to; i++)
+                foreach (var node in lat.BeginAt[i]) node.Total = int.MaxValue;
+        lat.NeedsReset = true;
+
+        var scratch = Scratch;
+        scratch.EnsurePosCapacity(Math.Max(Math.Max(leftRid, rightLid), _dict.Pos.Count + 64));
+        var ridStamp = scratch.RidStamp;
+        var ridCost = scratch.RidCost;
+        var activeIds = scratch.ActiveIds;
+        var lidStamp = scratch.LidStamp;
+        var lidTotal = scratch.LidTotal;
+        for (int i = from; i <= to; i++)
+        {
+            scratch.NextStamp();
+            int stamp = scratch.Stamp;
+            int activeRids = 0;
+            if (i == from)
+            {
+                ridCost[leftRid] = 0;
+                activeIds[activeRids++] = leftRid;
+            }
+            else
+            {
+                var ends = lat.EndAt[i];
+                for (int e = 0; e < ends.Count; e++)
+                {
+                    var node = ends[e];
+                    if (node.Begin < from || node.Total == int.MaxValue) continue;
+                    int rid = node.Rid;
+                    if ((uint)rid >= (uint)ridStamp.Length)
+                    {
+                        scratch.EnsurePosCapacity(rid);
+                        ridStamp = scratch.RidStamp; ridCost = scratch.RidCost; activeIds = scratch.ActiveIds;
+                        lidStamp = scratch.LidStamp; lidTotal = scratch.LidTotal;
+                    }
+                    if (ridStamp[rid] != stamp)
+                    {
+                        ridStamp[rid] = stamp;
+                        ridCost[rid] = node.Total;
+                        activeIds[activeRids++] = rid;
+                    }
+                    else if (node.Total < ridCost[rid]) ridCost[rid] = node.Total;
+                }
+            }
+            if (activeRids == 0) continue;
+            scratch.Batch.PrepareRows(_dict.Connections, activeIds.AsSpan(0, activeRids), ridCost);
+            if (i == to) return scratch.Batch.BestCostForColumn(_dict.Connections, rightLid, lat.Connect);
+            var begins = lat.BeginAt[i];
+            for (int b = 0; b < begins.Count; b++)
+            {
+                var node = begins[b];
+                if (node.End > to) continue;
+                int lid = node.Lid;
+                if ((uint)lid >= (uint)lidStamp.Length)
+                {
+                    scratch.EnsurePosCapacity(lid);
+                    ridStamp = scratch.RidStamp; ridCost = scratch.RidCost; activeIds = scratch.ActiveIds;
+                    lidStamp = scratch.LidStamp; lidTotal = scratch.LidTotal;
+                }
+                if (lidStamp[lid] != stamp)
+                {
+                    lidTotal[lid] = scratch.Batch.BestCostForColumn(_dict.Connections, lid, lat.Connect);
+                    lidStamp[lid] = stamp;
+                }
+                int best = lidTotal[lid];
+                if (best != int.MaxValue) node.Total = best + node.Cost;
+            }
+        }
+        return int.MaxValue;
     }
 
     /// <summary>Converts the whole reading. <paramref name="written"/> is what a model wrote for the reading or its beginning.</summary>
     internal List<Segment> Convert(string reading, IUserWords? user, int candidateLimit, TextBefore before, WrittenSentence? written = null)
     {
         if (reading.Length == 0) return [];
-        var lat = Build(reading, user, before);
-        var path = Search(lat, before, 1)[0].Words;
-        if (written is not null) path = TakeOver(written, path, lat);
+        var scratch = BorrowLattice();
+        List<Node> path;
+        bool inDigits;
+        bool isWord;
+        try
+        {
+            inDigits = reading.AsSpan().IndexOfAnyInRange('0', '9') >= 0;
+            var lat = BuildSlice(reading, user, startsAtSentenceStart: before.IsNothing, endsAtSentenceEnd: true, inDigits, scratch);
+            path = Search(lat, before, 1)[0].Words;
+            if (written is not null) path = TakeOver(written, path, lat);
+            for (int i = 0; i < path.Count; i++) Identify(path[i]);
+            // words that together are one of the dictionary (地位 and 側 for ちいかわ) stay in one bunsetsu, which then has that word among
+            // its candidates
+            isWord = false;
+            var startNodes = lat.BeginAt[0];
+            for (int i = 0; i < startNodes.Count; i++)
+                if (startNodes[i].End == reading.Length) { isWord = true; break; }
+            if (isWord)
+                for (int i = 0; i < path.Count; i++)
+                    if (_dict.Pos.Kind(path[i].Lid) is PosKind.Particle or PosKind.AuxVerb) { isWord = false; break; }
+            // Detach winning nodes before releasing the pool because candidate closures capture follows/after.
+            if (scratch is not null)
+                for (int i = 0; i < path.Count; i++) path[i] = path[i].Clone();
+        }
+        finally
+        {
+            scratch?.Release();
+        }
         var segments = new List<Segment>();
-        path.ForEach(Identify);
-        // words that together are one of the dictionary (地位 and 側 for ちいかわ) stay in one bunsetsu, which then has that word among
-        // its candidates
-        bool isWord = lat.BeginAt[0].Exists(w => w.End == reading.Length) && !path.Exists(w => _dict.Pos.Kind(w.Lid) is PosKind.Particle or PosKind.AuxVerb);
         // group into bunsetsu
         var spans = new List<(int Start, int End, int Lid, int Rid)>();
         for (int i = 0; i < path.Count; i++)
@@ -450,17 +860,45 @@ public sealed partial class KanaKanjiConverter
         {
             var (start, endPos, lid, rid) = spans[s];
             int rightLid = s == spans.Count - 1 ? 0 : spans[s + 1].Lid;
-            var words = path.Where(p => p.Begin >= start && p.End <= endPos).ToList();
-            var source = words.Select(p => p.Source).LastOrDefault(s => s != WordSource.Dictionary);
-            var follows = s == 0 ? before : Following([.. path.TakeWhile(p => p.End <= start)], before.Content);
-            var after = path.Where(p => p.Begin >= endPos).Take(WordsAfter).ToList();
-            var best = new Candidate(TextOf(words, lat.InDigits, follows.Last, after.FirstOrDefault()), 0, source);
+            var words = new List<Node>();
+            var source = WordSource.Dictionary;
+            for (int i = 0; i < path.Count; i++)
+            {
+                var p = path[i];
+                if (p.Begin >= start && p.End <= endPos)
+                {
+                    words.Add(p);
+                    if (p.Source != WordSource.Dictionary) source = p.Source;
+                }
+            }
+            TextBefore follows;
+            if (s == 0) follows = before;
+            else
+            {
+                var prefix = new List<Node>();
+                for (int i = 0; i < path.Count && path[i].End <= start; i++) prefix.Add(path[i]);
+                follows = Following(prefix, before.Content);
+            }
+            var after = new List<Node>(WordsAfter);
+            for (int i = 0; i < path.Count && after.Count < WordsAfter; i++)
+                if (path[i].Begin >= endPos) after.Add(path[i]);
+            var best = new Candidate(TextOf(words, inDigits, follows.Last, after.Count > 0 ? after[0] : null), 0, source);
             var clauseReading = reading[start..endPos];
             bool startsAtStart = start == 0 && before.IsNothing;
             bool endsAtEnd = endPos == reading.Length;
-            bool inDigits = lat.InDigits;
             // the lattice is not kept for the candidates: only this clause's slice is rebuilt on demand
-            segments.Add(new Segment(clauseReading, best, () => Candidates(BuildSlice(clauseReading, user, startsAtStart, endsAtEnd, inDigits), user, 0, clauseReading.Length, follows, rightLid, candidateLimit, best, after)));
+            segments.Add(new Segment(clauseReading, best, () =>
+            {
+                var candScratch = BorrowLattice();
+                try
+                {
+                    return Candidates(BuildSlice(clauseReading, user, startsAtStart, endsAtEnd, inDigits, candScratch), user, 0, clauseReading.Length, follows, rightLid, candidateLimit, best, after);
+                }
+                finally
+                {
+                    candScratch?.Release();
+                }
+            }));
         }
         return segments;
     }
@@ -475,30 +913,65 @@ public sealed partial class KanaKanjiConverter
     /// <summary>The candidates of a bunsetsu are weighed with the words after it, as far as one of them can be near it.</summary>
     private const int WordsAfter = 4;
 
+    private readonly record struct CandidatePath(string Surface, int Cost, int OrigIdx, bool NotBest, bool HasInDigits);
+
     /// <param name="best">What the search found with the real neighbours: it comes first.</param>
     private List<Candidate> Candidates(Lattice lat, IUserWords? user, int start, int end, TextBefore before, int rightLid, int limit, Candidate best, List<Node> after)
     {
         var result = new List<Candidate>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var reading = lat.Reading[start..end];
-        string Text(List<Node> words, bool inDigits) => TextOf(words, inDigits, before.Last, after.FirstOrDefault());
-        var paths = NBest(lat, start, end, before.Last.Rid, rightLid, limit * 3)
-            .Select(p => (p.Words, Surface: Text(p.Words, lat.InDigits), Cost: p.Cost + Weigh(p.Words.Concat(after), before))).ToList();
-        int bestCost = paths.Select(p => p.Cost).DefaultIfEmpty().Min();
-        foreach (var (words, surface, cost) in paths.OrderBy(p => p.Surface != best.Surface).ThenBy(p => p.Cost))
+        Node? afterFirst = after.Count > 0 ? after[0] : null;
+        using var nbest = NBestScratch.Borrow();
+        NBestFlat(lat, start, end, before.Last.Rid, rightLid, limit * 3, nbest);
+        Span<AfterWeight> memo = after.Count == 0 ? default : stackalloc AfterWeight[16];
+        memo.Clear();
+        var paths = new List<CandidatePath>(nbest.Count);
+        int bestCost = nbest.Count == 0 ? 0 : int.MaxValue;
+        ReadOnlySpan<Node> bestWords = default;
+        for (int i = 0; i < nbest.Count; i++)
         {
-            var source = words.Exists(n => n.Source == WordSource.UserDictionary) ? WordSource.UserDictionary : WordSource.Dictionary;
+            var words = nbest.Words(i);
+            bool hasInDigits = false;
+            for (int w = 0; w < words.Length; w++)
+                if (words[w].InDigits is not null) { hasInDigits = true; break; }
+            string surface = TextOf(words, lat.InDigits, before.Last, afterFirst);
+            int cost = nbest.Cost(i) + Weigh(words, after, before, memo);
+            if (cost < bestCost) bestCost = cost;
+            bool notBest = !string.Equals(surface, best.Surface, StringComparison.Ordinal);
+            if (!notBest && bestWords.IsEmpty) bestWords = words;
+            paths.Add(new CandidatePath(surface, cost, i, notBest, hasInDigits));
+        }
+        paths.Sort(static (a, b) =>
+        {
+            int cmp = a.NotBest.CompareTo(b.NotBest);
+            if (cmp != 0) return cmp;
+            cmp = a.Cost.CompareTo(b.Cost);
+            return cmp != 0 ? cmp : a.OrigIdx.CompareTo(b.OrigIdx);
+        });
+        for (int i = 0; i < paths.Count; i++)
+        {
+            var p = paths[i];
+            var words = nbest.Words(p.OrigIdx);
+            var source = WordSource.Dictionary;
+            for (int w = 0; w < words.Length; w++)
+                if (words[w].Source == WordSource.UserDictionary) { source = WordSource.UserDictionary; break; }
             // splits far costlier than the best (胃う, 位雨 for いう) are noise: they push real words, emoji and
             // keigo off the first pages. A few candidates are always kept.
-            if (words.Count >= 2 && cost - bestCost > JunkSplitMargin && result.Count >= MinCandidates && source == WordSource.Dictionary) continue;
+            if (words.Length >= 2 && p.Cost - bestCost > JunkSplitMargin && result.Count >= MinCandidates && source == WordSource.Dictionary) continue;
             // 二十五 and 25
-            foreach (var text in (IEnumerable<string>)[surface, Text(words, !lat.InDigits)])
-                if (seen.Add(text)) result.Add(new Candidate(text, cost, source));
+            if (seen.Add(p.Surface)) result.Add(new Candidate(p.Surface, p.Cost, source));
+            if (p.HasInDigits)
+            {
+                var alt = TextOf(words, !lat.InDigits, before.Last, afterFirst);
+                if (seen.Add(alt)) result.Add(new Candidate(alt, p.Cost, source));
+            }
             if (result.Count >= limit) break;
         }
         if (seen.Add(best.Surface)) result.Insert(0, best);
         else result[0] = result[0] with { Source = best.Source };
-        int ri = _dict.Readings.Find(string.Concat(reading.Select(AsListed)));
+        int ri = FindReading(reading);
+        bool hasUnwanted = user is not null && user.HasUnwanted;
         if (ri >= 0)
         {
             // What is written down for exactly this reading (Σ, ℃, a name of a domain dictionary) comes before the
@@ -508,118 +981,228 @@ public sealed partial class KanaKanjiConverter
             var (s, e) = _dict.EntryRange(ri);
             for (int k = s; k < e; k++)
             {
-                if ((_dict.Flags(k) & (WordFlags.Symbol | WordFlags.Misspelled | WordFlags.Meltype)) == 0) continue;
-                var surface = _dict.Surface(k, reading);
-                if (user?.IsUnwanted(reading, surface) == true) continue;
+                var word = _dict.LoadEntry(k);
+                if ((word.Flags & (WordFlags.Symbol | WordFlags.Misspelled | WordFlags.Meltype)) == 0) continue;
+                var surface = _dict.Surface(word.Surface, reading);
+                if (hasUnwanted && user!.IsUnwanted(reading, surface)) continue;
                 bool isNew = seen.Add(surface);
-                if (early > 0 && (_dict.Flags(k) & (WordFlags.Emoji | WordFlags.Misspelled)) == 0)
+                if (early > 0 && (word.Flags & (WordFlags.Emoji | WordFlags.Misspelled)) == 0)
                 {
                     int at = isNew ? result.Count : result.FindIndex(c => c.Surface == surface);
                     if (at < unlikely) continue; // likely enough by itself
-                    var c = isNew ? new Candidate(surface, _dict.Cost(k), WordSource.Dictionary) : result[at];
+                    var c = isNew ? new Candidate(surface, word.Cost, WordSource.Dictionary) : result[at];
                     if (!isNew) result.RemoveAt(at);
                     result.Insert(unlikely++, c);
                     early--;
                 }
-                else if (isNew) result.Add(new Candidate(surface, _dict.Cost(k), WordSource.Dictionary));
+                else if (isNew) result.Add(new Candidate(surface, word.Cost, WordSource.Dictionary));
             }
             // and every other word of this reading, however unlikely: 妖狐 for ようこ is on none of the paths
             for (int k = s; k < e; k++)
-                if (_dict.Surface(k, reading) is var surface && user?.IsUnwanted(reading, surface) != true && seen.Add(surface)) result.Add(new Candidate(surface, _dict.Cost(k), WordSource.Dictionary));
+                if (_dict.Surface(k, reading) is var surface && (!hasUnwanted || !user!.IsUnwanted(reading, surface)) && seen.Add(surface)) result.Add(new Candidate(surface, _dict.Cost(k), WordSource.Dictionary));
         }
         // When a bunsetsu is a content word followed by particles (まいくらを, べーたを, かちで),
         // also surface Symbol/Misspelled/Meltype entries for the head word with the trailing particles kept.
-        if (paths.FirstOrDefault(p => p.Surface == best.Surface).Words is { Count: >= 2 } bestWords)
+        if (bestWords.Length >= 2)
         {
             int contentEnd = bestWords[0].End;
-            if (contentEnd > start && contentEnd < end
-                && bestWords.Skip(1).All(w => _dict.Pos.Kind(w.Lid) == PosKind.Particle))
+            bool allParticles = contentEnd > start && contentEnd < end;
+            if (allParticles)
+                for (int i = 1; i < bestWords.Length; i++)
+                    if (_dict.Pos.Kind(bestWords[i].Lid) != PosKind.Particle) { allParticles = false; break; }
+            if (allParticles)
             {
-                var head = lat.Reading[start..contentEnd];
-                var tail = string.Concat(bestWords.Skip(1).Select(w => w.Surface));
-                int hri = _dict.Readings.Find(string.Concat(head.Select(AsListed)));
+                var head = lat.Reading.AsSpan(start, contentEnd - start);
+                string tail;
+                if (bestWords.Length == 2) tail = bestWords[1].Surface;
+                else
+                {
+                    int tailLen = 0;
+                    for (int i = 1; i < bestWords.Length; i++) tailLen += bestWords[i].Surface.Length;
+                    tail = string.Create(tailLen, bestWords, static (dst, list) =>
+                    {
+                        int pos = 0;
+                        for (int i = 1; i < list.Length; i++)
+                        {
+                            var s = list[i].Surface;
+                            s.CopyTo(dst[pos..]);
+                            pos += s.Length;
+                        }
+                    });
+                }
+                int hri = FindReading(head);
                 if (hri >= 0)
                 {
                     var (hs, he) = _dict.EntryRange(hri);
                     for (int k = hs; k < he; k++)
                     {
-                        var flags = _dict.Flags(k);
+                        var (_, _, cost, flags, written) = _dict.LoadEntry(k);
                         if ((flags & (WordFlags.Symbol | WordFlags.Misspelled | WordFlags.Meltype)) == 0 || (flags & WordFlags.Emoji) != 0) continue;
-                        var headSurface = _dict.Surface(k, head);
-                        if (user?.IsUnwanted(head, headSurface) == true) continue;
+                        var headSurface = _dict.Surface(written, head);
+                        if (hasUnwanted && user!.IsUnwanted(head, headSurface)) continue;
                         var combined = headSurface + tail;
-                        if (seen.Add(combined)) result.Add(new Candidate(combined, _dict.Cost(k), WordSource.Dictionary));
+                        if (seen.Add(combined)) result.Add(new Candidate(combined, cost, WordSource.Dictionary));
                     }
                 }
             }
         }
         // hiragana, katakana and half-width katakana go last, as in other IMEs
-        foreach (var kana in (IEnumerable<string>)[Kana.ToHiragana(reading), Kana.ToKatakana(reading), Kana.ToHalfWidthKatakana(reading)])
-            if (seen.Add(kana)) result.Add(new Candidate(kana, UnknownCost, WordSource.Dictionary));
+        var hira = Kana.ToHiragana(reading);
+        if (seen.Add(hira)) result.Add(new Candidate(hira, UnknownCost, WordSource.Dictionary));
+        var kata = Kana.ToKatakana(reading);
+        if (seen.Add(kata)) result.Add(new Candidate(kata, UnknownCost, WordSource.Dictionary));
+        var halfKata = Kana.ToHalfWidthKatakana(reading);
+        if (seen.Add(halfKata)) result.Add(new Candidate(halfKata, UnknownCost, WordSource.Dictionary));
         return result;
     }
 
-    /// <summary>A* N-best over the sub-lattice [start, end).</summary>
-    private IEnumerable<(int Cost, List<Node> Words)> NBest(Lattice lat, int start, int end, int leftRid, int rightLid, int maxPaths)
+    private int FindReading(ReadOnlySpan<char> reading)
     {
-        // forward costs restricted to the span
-        var alpha = new Dictionary<Node, int>(ReferenceEqualityComparer.Instance);
-        for (int i = start; i < end; i++)
+        Span<char> buf = reading.Length <= 128 ? stackalloc char[reading.Length] : new char[reading.Length];
+        for (int i = 0; i < reading.Length; i++) buf[i] = AsListed(reading[i]);
+        return _dict.Readings.Find(buf);
+    }
+
+    // Only the forward bound can merge equal parts of speech. A* needs each predecessor.
+    private void ComputeAlpha(Lattice lat, int start, int end, int leftRid, int[] offsets, int[] alpha)
+    {
+        foreach (var node in lat.BeginAt[start])
         {
-            foreach (var node in lat.BeginAt[i])
+            if (node.End > end) continue;
+            int first = Connect(lat, leftRid, node.Lid);
+            if (first != int.MaxValue) alpha[offsets[node.End - start] + node.EndIndex] = first + node.Cost;
+        }
+
+        var scratch = Scratch;
+        scratch.EnsurePosCapacity(_dict.Pos.Count);
+        for (int pos = start + 1; pos < end; pos++)
+        {
+            scratch.NextStamp();
+            int stamp = scratch.Stamp;
+            int count = 0;
+            var prevs = lat.EndAt[pos];
+            int offset = offsets[pos - start];
+            bool mayWrap = false;
+            for (int k = 0; k < prevs.Count; k++)
+            {
+                int cost = alpha[offset + k];
+                if (cost == int.MaxValue) continue;
+                int rid = prevs[k].Rid;
+                mayWrap |= cost < int.MinValue - short.MinValue || cost > int.MaxValue - short.MaxValue;
+                if (scratch.RidStamp[rid] != stamp)
+                {
+                    scratch.RidStamp[rid] = stamp;
+                    scratch.ActiveIds[count++] = rid;
+                    scratch.RidCost[rid] = cost;
+                }
+                else if (cost < scratch.RidCost[rid]) scratch.RidCost[rid] = cost;
+            }
+            if (count == 0) continue;
+            if (!mayWrap) scratch.Batch.PrepareRows(_dict.Connections, scratch.ActiveIds.AsSpan(0, count), scratch.RidCost);
+            foreach (var node in lat.BeginAt[pos])
             {
                 if (node.End > end) continue;
-                int best = int.MaxValue;
-                if (i == start) best = Connect(lat, leftRid, node.Lid);
-                else
+                int lid = node.Lid;
+                if (scratch.LidStamp[lid] != stamp)
                 {
-                    foreach (var p in lat.EndAt[i])
+                    int best = int.MaxValue;
+                    // Adding a connection can reverse signed order for extreme user costs.
+                    if (mayWrap)
                     {
-                        if (p.Begin < start || !alpha.TryGetValue(p, out var a)) continue;
-                        int t = a + _dict.Connection(p.Rid, node.Lid);
-                        if (t < best) best = t;
+                        var col = _dict.ConnectionColumn(lid);
+                        for (int k = 0; k < prevs.Count; k++)
+                            if (alpha[offset + k] != int.MaxValue)
+                                best = Math.Min(best, alpha[offset + k] + col[prevs[k].Rid]);
                     }
+                    else
+                    {
+                        best = scratch.Batch.BestCostForColumn(_dict.Connections, lid, lat.Connect);
+                    }
+                    scratch.LidStamp[lid] = stamp;
+                    scratch.LidTotal[lid] = best;
                 }
-                if (best == int.MaxValue) continue;
-                alpha[node] = best + node.Cost;
-            }
-        }
-        var queue = new PriorityQueue<(Node Node, int G, ImmutablePath? Path), int>();
-        foreach (var node in lat.EndAt[end])
-        {
-            if (node.Begin < start || !alpha.TryGetValue(node, out var a)) continue;
-            int g = _dict.Connection(node.Rid, rightLid);
-            queue.Enqueue((node, g, new ImmutablePath(node, null)), a + g);
-        }
-        int pops = 0;
-        int produced = 0;
-        while (queue.TryDequeue(out var item, out var f) && pops++ < 4000 && produced < maxPaths)
-        {
-            var (node, g, path) = item;
-            if (node.Begin == start)
-            {
-                produced++;
-                yield return (f, [.. path!.Nodes()]);
-                continue;
-            }
-            int g2 = g + node.Cost;
-            foreach (var p in lat.EndAt[node.Begin])
-            {
-                if (p.Begin < start || !alpha.TryGetValue(p, out var ap)) continue;
-                int gp = g2 + _dict.Connection(p.Rid, node.Lid);
-                queue.Enqueue((p, gp, new ImmutablePath(p, path)), ap + gp);
+                int total = scratch.LidTotal[lid];
+                if (total != int.MaxValue) alpha[offsets[node.End - start] + node.EndIndex] = total + node.Cost;
             }
         }
     }
 
-    private sealed class ImmutablePath(Node node, ImmutablePath? next)
+    internal List<(int Cost, List<Node> Words)> NBest(Lattice lat, int start, int end, int leftRid, int rightLid, int maxPaths)
     {
-        public Node Node { get; } = node;
-        public ImmutablePath? Next { get; } = next;
+        using var scratch = NBestScratch.Borrow();
+        NBestFlat(lat, start, end, leftRid, rightLid, maxPaths, scratch);
+        var results = new List<(int Cost, List<Node> Words)>(scratch.Count);
+        for (int i = 0; i < scratch.Count; i++) results.Add((scratch.Cost(i), [.. scratch.Words(i)]));
+        return results;
+    }
 
-        public IEnumerable<Node> Nodes()
+    /// <summary>A* N-best over the sub-lattice [start, end).</summary>
+    private void NBestFlat(Lattice lat, int start, int end, int leftRid, int rightLid, int maxPaths, NBestScratch scratch)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxPaths);
+        if (maxPaths == 0 || start >= end) return;
+        int spanLen = end - start + 1;
+        scratch.EnsureOffsets(spanLen + 1);
+        var offsets = scratch.EndOffsets;
+        int totalEnd = 0;
+        offsets[0] = 0;
+        for (int i = 0; i < spanLen; i++)
         {
-            for (var p = this; p is not null; p = p.Next) yield return p.Node;
+            totalEnd += lat.EndAt[start + i].Count;
+            offsets[i + 1] = totalEnd;
+        }
+        scratch.EnsureAlpha(totalEnd);
+        var alpha = scratch.Alpha;
+        // 区間の先頭から到達できないノードは加算と経路の復元から除く。
+        alpha.AsSpan(0, totalEnd).Fill(int.MaxValue);
+
+        ComputeAlpha(lat, start, end, leftRid, offsets, alpha);
+
+        var endList = lat.EndAt[end];
+        int endOff = offsets[end - start];
+        for (int e = 0; e < endList.Count; e++)
+        {
+            var node = endList[e];
+            if (node.Begin < start) continue;
+            int a = alpha[endOff + e];
+            if (a == int.MaxValue) continue;
+            int g = _dict.Connection(node.Rid, rightLid);
+            int idx = scratch.AddPath(node, -1);
+            scratch.Push(idx, g, a + g);
+        }
+
+        int pops = 0;
+        while (pops++ < 4000 && scratch.Count < maxPaths && scratch.Pop(out var item))
+        {
+            var entry = scratch.PathPool[item.PathIdx];
+            var node = entry.Node;
+            if (node.Begin == start)
+            {
+                scratch.AddResult(item.PathIdx, item.F);
+                continue;
+            }
+            int g2 = item.G + node.Cost;
+            int pPos = node.Begin;
+            var prevs = lat.EndAt[pPos];
+            int pOff = offsets[pPos - start];
+            var col = _dict.ConnectionColumn(node.Lid);
+            int lastRid = -1, lastConn = 0;
+            for (int k = 0; k < prevs.Count; k++)
+            {
+                var p = prevs[k];
+                if (p.Begin < start) continue;
+                int ap = alpha[pOff + k];
+                if (ap == int.MaxValue) continue;
+                int rid = p.Rid;
+                if (rid != lastRid || rid < 0)
+                {
+                    lastConn = col[rid];
+                    lastRid = rid;
+                }
+                int gp = g2 + lastConn;
+                int idx = scratch.AddPath(p, item.PathIdx);
+                scratch.Push(idx, gp, ap + gp);
+            }
         }
     }
 }

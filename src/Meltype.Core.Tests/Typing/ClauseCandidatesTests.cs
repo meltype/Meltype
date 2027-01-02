@@ -959,4 +959,25 @@ public static class ClauseCandidatesTests
         k.Type("\n");
         Assert.Equal("スシ", k.Host.Output.Single());
     }
+
+    [Fact]
+    public static void EnglishSplit_OffersMixedCandidateOnlyWhenMixedAndComplete()
+    {
+        // 純粋な日本語読み・純粋な英語・未確定子音終わりでは不要な分割候補を出さず、混在語では出す
+        var pureJapanese = new Keyboard();
+        pureJapanese.Type("konnnichiha ");
+        Assert.DoesNotContain(pureJapanese.Host.View!.Candidates, c => c.Any(char.IsAsciiLetter) && c.Any(KanaChars.IsKana));
+
+        var pureEnglish = new Keyboard();
+        pureEnglish.Type("github ");
+        Assert.Equal("GitHub ", pureEnglish.Host.Document);
+
+        var mixed = new Keyboard();
+        mixed.Type("midika ");
+        Assert.Contains("midiか", mixed.Host.View!.Candidates);
+
+        var pending = new Keyboard();
+        pending.Type("midik ");
+        Assert.DoesNotContain("midiか", pending.Host.View!.Candidates);
+    }
 }

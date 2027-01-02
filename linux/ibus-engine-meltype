@@ -73,7 +73,8 @@ _focused = None
 
 
 def _refresh_focused():
-    if _focused is not None:
+    # 確定したあとに遅れて届いた結果では、作り直す表示が無い。送ると、出したばかりの入力モードの表示 (あ / A) まで消える
+    if _focused is not None and _focused._preedit_visible:
         _focused.send("ConversionFinished")
     return False
 

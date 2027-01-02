@@ -18,23 +18,26 @@ internal static class FormKeys
             CompositionLifecycle.StopConverting(state, selected with { ModeByKey = true });
             return true;
         }
-        return action.Match(new FormAction.Cases<bool>
+        return action switch
         {
-            Form = form => Select(WithMode(scene, env, form.Mode)),
-            Alphanumeric = alphanumeric => Select(AlphanumericMode(scene, env, alphanumeric.Width, alphanumeric.FirstAsTyped)),
-            HalfWidth = halfWidth => HalfWidthMode(scene is CompositionScene.Converting { Conversion.SelectedClause: var selected } ? selected.Text : LiveConversion.CurrentDisplay(input.Text, env, final: false)) is var mode &&
+            FormAction.Form form => Select(WithMode(scene, env, form.Mode)),
+            FormAction.Alphanumeric alphanumeric => Select(AlphanumericMode(scene, env, alphanumeric.Width, alphanumeric.FirstAsTyped)),
+            FormAction.HalfWidth halfWidth => HalfWidthMode(scene is CompositionScene.Converting { Conversion.SelectedClause: var selected } ? selected.Text : LiveConversion.CurrentDisplay(input.Text, env, final: false)) is var mode &&
                 Select(mode == DisplayMode.HalfWidthKatakana ? WithMode(scene, env, mode) : AlphanumericMode(scene, env, mode, halfWidth.FirstAsTyped)),
-            ToggleJapaneseForm = _ =>
-            {
-                // 確定せずに日本語／英字へ切り替える
-                CompositionLifecycle.StopConverting(state, WithMode(scene, env, TypedText.Of(input.Text, env).IsAlphanumeric() ? DisplayMode.Hiragana : DisplayMode.HalfWidthAlphanumeric));
-                return true;
-            },
-            CycleKana = cycle => !CompositionLifecycle.IsProtectedInput(scene) ? Select(WithMode(scene, env, NextKanaCycleMode(scene, env)))
+            FormAction.ToggleJapaneseForm => ToggleJapaneseForm(state, scene, env, input),
+            FormAction.CycleKana cycle => !CompositionLifecycle.IsProtectedInput(scene) ? Select(WithMode(scene, env, NextKanaCycleMode(scene, env)))
                 : cycle.WhenProtected is { } protectedAction && Handle(state, scene, env, protectedAction),
             // 押すたびに ひらがな ⇔ カタカナ (漢字・英字の状態からは、まずひらがな)
-            ToggleHiraganaKatakana = _ => Select(WithMode(scene, env, input.Text.Mode == DisplayMode.Hiragana && scene is CompositionScene.Typing ? DisplayMode.Katakana : DisplayMode.Hiragana)),
-        });
+            FormAction.ToggleHiraganaKatakana => Select(WithMode(scene, env, input.Text.Mode == DisplayMode.Hiragana && scene is CompositionScene.Typing ? DisplayMode.Katakana : DisplayMode.Hiragana)),
+            _ => throw new InvalidOperationException(),
+        };
+    }
+
+    private static bool ToggleJapaneseForm(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, CompositionInput input)
+    {
+        // 確定せずに日本語／英字へ切り替える
+        CompositionLifecycle.StopConverting(state, WithMode(scene, env, TypedText.Of(input.Text, env).IsAlphanumeric() ? DisplayMode.Hiragana : DisplayMode.HalfWidthAlphanumeric));
+        return true;
     }
 
     /// <summary>表示 shown がかなだけなら半角カタカナ、それ以外は半角英数。</summary>

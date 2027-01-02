@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
-using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace MeltCore.Lexicon;
@@ -19,6 +19,25 @@ public sealed unsafe class WordWeights
         public uint Key;
         public short Weight;
     }
+
+    private const int CacheSize = 4096;
+    private const int CacheMask = CacheSize - 1;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CachedWeight
+    {
+        public ulong Key;
+        public short Weight;
+        public byte Valid;
+    }
+    internal static int CacheEntrySize => sizeof(CachedWeight);
+    [ThreadStatic] private static CachedWeight[]? t_cache;
+    [ThreadStatic] private static long t_cacheId;
+    private static long s_nextId;
+    private readonly long _id;
+
+    private const int BloomWords = 1 << 18; // 2 MiB shared across all sessions
+    private const int BloomMask = BloomWords - 1;
+    private ulong[]? _bloom;
 
     private readonly Slot* _slots;
     private readonly int _count;
@@ -42,6 +61,7 @@ public sealed unsafe class WordWeights
         _count = length / sizeof(Slot);
         if (_count < 2 || length % sizeof(Slot) != 0) throw new InvalidDataException("corrupt weight table");
         _slots = (Slot*)slots;
+        _id = Interlocked.Increment(ref s_nextId);
         // A miss in Find stops only at an empty slot.
         for (int i = 0; i < _count; i++) if (IsEmpty(_slots[i])) return;
         throw new InvalidDataException("corrupt weight table");
@@ -56,6 +76,17 @@ public sealed unsafe class WordWeights
         uint h = 2166136261;
         if (kind != '\0') h = (h ^ kind) * 16777619;
         foreach (char c in word) h = (h ^ c) * 16777619;
+        return Math.Max(1, h & int.MaxValue);
+    }
+
+    internal static uint IdWithReading(ReadOnlySpan<char> stem, ReadOnlySpan<char> readingOfStem, char kind = '\0')
+    {
+        uint h = 2166136261;
+        if (kind != '\0') h = (h ^ kind) * 16777619;
+        foreach (char c in stem) h = (h ^ c) * 16777619;
+        h = (h ^ '〈') * 16777619;
+        foreach (char c in readingOfStem) h = (h ^ c) * 16777619;
+        h = (h ^ '〉') * 16777619;
         return Math.Max(1, h & int.MaxValue);
     }
 
@@ -97,19 +128,37 @@ public sealed unsafe class WordWeights
 
     public int this[ulong key]
     {
-        get => _slots[Find(Mixed(key))].Weight;
+        get => GetReader().Get(key);
         set
         {
             if (_own is null) throw new InvalidOperationException("the weights in a dictionary file cannot be changed");
             ulong mixed = Mixed(key);
-            int i = Find(mixed);
-            if (IsEmpty(_slots[i]))
+            Slot* slot = Find(mixed);
+            if (IsEmpty(*slot))
             {
                 if (_free <= 0) throw new InvalidOperationException("the weight table is full");
                 _free--;
             }
-            _slots[i] = new Slot { Key = (uint)mixed, Weight = (short)Math.Clamp(value, short.MinValue, short.MaxValue) };
+            *slot = new Slot { Key = (uint)mixed, Weight = (short)Math.Clamp(value, short.MinValue, short.MaxValue) };
         }
+    }
+
+    // Only the low 32 bits are stored. All three probes must use those same bits.
+    private static ulong BloomBits(uint key) =>
+        (1UL << (int)(key >> 18)) | (1UL << (int)(key >> 24)) | (1UL << (int)((key >> 18) + (key >> 26)));
+
+    private ulong[] GetBloom() => Volatile.Read(ref _bloom) ?? BuildBloom();
+
+    private ulong[] BuildBloom()
+    {
+        var bloom = new ulong[BloomWords];
+        for (int i = 0; i < _count; i++)
+        {
+            Slot s = _slots[i];
+            if (IsEmpty(s)) continue;
+            bloom[s.Key & BloomMask] |= BloomBits(s.Key);
+        }
+        return Interlocked.CompareExchange(ref _bloom, bloom, null) ?? bloom;
     }
 
     private static bool IsEmpty(Slot slot) => slot.Key == 0 && slot.Weight == 0;
@@ -122,11 +171,52 @@ public sealed unsafe class WordWeights
         return key ^ key >> 31;
     }
 
+    internal readonly ref struct Reader
+    {
+        private readonly WordWeights _owner;
+        private readonly CachedWeight[]? _cache;
+        private readonly ulong[]? _bloom;
+
+        internal Reader(WordWeights owner)
+        {
+            _owner = owner;
+            if (owner._own is not null) return;
+            // A nested lookup can switch dictionaries while this reader is still in use.
+            if (t_cache is null || t_cacheId != owner._id)
+            {
+                t_cache = new CachedWeight[CacheSize];
+                t_cacheId = owner._id;
+            }
+            _cache = t_cache;
+            _bloom = owner.GetBloom();
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public int Get(ulong key)
+        {
+            ulong mixed = Mixed(key);
+            if (_cache is null) return _owner.Find(mixed)->Weight;
+            ref var entry = ref _cache[(int)mixed & CacheMask];
+            if (entry.Valid != 0 && entry.Key == key) return entry.Weight;
+            uint low = (uint)mixed;
+            ulong mask = BloomBits(low);
+            short weight = (_bloom![low & BloomMask] & mask) != mask ? (short)0 : _owner.Find(mixed)->Weight;
+            entry = new CachedWeight { Key = key, Weight = weight, Valid = 1 };
+            return weight;
+        }
+    }
+
+    internal Reader GetReader() => new(this);
+
     // the slot of the key, or the empty one where it belongs
-    private int Find(ulong mixed)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private Slot* Find(ulong mixed)
     {
         int i = (int)((mixed >> 32) * (uint)_count >> 32);
-        while (_slots[i] is var slot && slot.Key != (uint)mixed && !IsEmpty(slot)) i = i + 1 == _count ? 0 : i + 1;
-        return i;
+        Slot* slots = _slots, p = slots + i, end = slots + _count;
+        // Both constructors guarantee an empty slot before the probe can wrap twice.
+        while (p->Key != (uint)mixed && !IsEmpty(*p))
+            if (++p == end) p = slots;
+        return p;
     }
 }

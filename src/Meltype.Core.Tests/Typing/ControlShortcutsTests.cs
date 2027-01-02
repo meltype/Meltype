@@ -129,6 +129,49 @@ public static class ControlShortcutsTests
         Assert.True(k.Showing is { Length: > 0 }, "残りは未確定のまま");
     }
     [Fact]
+    public static void AtokConversionKeys_DownKeepsConvertingTheRest()
+    {
+        // #3584: ↓ で確定した後も残りの文節は変換中のまま (↓ を続けて押すと、文節ずつ確定する)
+        var k = new Keyboard();
+        k.Settings.AtokConversionKeys = true;
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        var clauses = k.Host.View!.Clauses!.ToList();
+        Assert.True(clauses.Count > 1, string.Join("|", clauses));
+        while (k.Host.View!.SelectedClause > 0) PressWithShift(k, VirtualKeys.Left);
+        // 2 番目の文節の候補を選び直してから、最初の文節を確定する
+        PressWithShift(k, VirtualKeys.Right);
+        k.Press(VirtualKeys.Space);
+        PressWithShift(k, VirtualKeys.Left);
+        clauses = [.. k.Host.View!.Clauses!];
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            Assert.True(k.Host.View is { Converting: true, SelectedClause: 0 }, $"{i}: 変換中のまま、次の文節を選ぶ");
+            Assert.Equal(string.Join("|", clauses.Skip(i)), string.Join("|", k.Host.View!.Clauses!), "区切りと選んだ候補を保つ");
+            k.Press(VirtualKeys.Down);
+            Assert.Equal(string.Concat(clauses.Take(i + 1)), k.Host.Document);
+        }
+        Assert.True(k.Host.View is null, "最後の文節で終わる");
+
+        k = new Keyboard();
+        k.Settings.AtokConversionKeys = true;
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        while (k.Host.View!.SelectedClause > 0) PressWithShift(k, VirtualKeys.Left);
+        k.Press(VirtualKeys.Down);
+        k.Press(VirtualKeys.Escape);
+        Assert.True(k.Host.View is { Converting: false }, "残りは Esc で変換前に戻る");
+    }
+
+    private static void PressWithShift(Keyboard k, int vk)
+    {
+        k.Host.PhysicalShift = true;
+        k.Key(VirtualKeys.LShift);
+        k.Press(vk);
+        k.Key(VirtualKeys.LShift, up: true);
+        k.Host.PhysicalShift = false;
+    }
+    [Fact]
     public static void BoundControlKey_ConfirmsCompositionWithoutSendingEnter()
     {
         var k = new Keyboard { ControlKeyBindings = "J=Enter" };

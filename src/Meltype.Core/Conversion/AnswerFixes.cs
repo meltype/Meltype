@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Frozen;
+using System.Text;
 using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
@@ -9,7 +10,7 @@ namespace Meltype.Conversion;
 
 /// <summary>
 /// 変換エンジンの答えの直し。変換エンジンの文節の並びと文脈を受け取り、文節ごとの候補 (先頭が最初に見せる文字) を返す。
-/// 辞書・学習・変換エンジンへの依頼は、<see cref="AnswerContext"/> の関数で受け取る。
+/// 辞書・学習は <see cref="IAnswerContext"/> から読む。
 /// </summary>
 internal static class AnswerFixes
 {
@@ -19,49 +20,96 @@ internal static class AnswerFixes
     ///   2. ユーザーが前に選び直した変換 (学習)
     ///   3. 変換エンジンの結果 (入力欄のキャレットの前の文字を文脈として渡している)
     /// </summary>
-    public static IReadOnlyList<FixedAnswer> Fix(IReadOnlyList<ConversionClause> parts, string kana, AnswerContext context)
+    public static IReadOnlyList<FixedAnswer> Fix<TContext>(IReadOnlyList<ConversionClause> parts, string kana, TContext context)
+        where TContext : IAnswerContext
     {
         // 読み全体が補助辞書・絵文字の辞書の語 (かんがえるかお → 🤔) なら、文節に分けずに 1 つの文節にして候補を出す。
-        if (parts.Count > 1 && context.IsListedReading(kana))
+        if (parts.Count > 1 && context.HasListedReading(kana))
         {
             // 注記は候補全体の出典を示すので、すべての文節が Zenzai の答えのときに引き継ぐ。
-            parts = [new ConversionClause(kana, string.Concat(parts.Select(p => p.Text)), Zenzai: parts.All(p => p.Zenzai))];
+            parts = [new ConversionClause(kana, JoinedTextOf(parts), Zenzai: AllZenzai(parts))];
         }
         parts = FixSmallKana(parts);
-        var clauses = parts.Select(p =>
+        var clauses = new List<FixedAnswer>(parts.Count);
+        for (var i = 0; i < parts.Count; i++)
         {
-            var text = TextChars.NormalizeHalfWidth(p.Text, p.Reading);
-            return new FixedAnswer(p.Reading, text, [text], p.Zenzai ? text : null) { EngineCandidates = p.Candidates, UserWord = p.UserWord };
-        }).ToList();
+            var part = parts[i];
+            var text = TextChars.NormalizeHalfWidth(part.Text, part.Reading);
+            clauses.Add(new FixedAnswer(part.Reading, text, [text], part.Zenzai ? text : null) { EngineCandidates = part.Candidates, UserWord = part.UserWord });
+        }
+        // 文脈ルールも文脈学習も該当しない文節では、連結文字列や周辺文脈を作らない
+        var single = clauses.Count == 1;
+        string? allText = null;
+        int[]? offsets = null;
+        string? surrounding = null;
+
+        void EnsureJoined()
+        {
+            if (allText is not null) return;
+            var joined = new StringBuilder();
+            for (var k = 0; k < clauses.Count; k++) joined.Append(clauses[k].Text);
+            allText = joined.ToString();
+            offsets = new int[clauses.Count + 1];
+            for (var k = 0; k < clauses.Count; k++) offsets[k + 1] = offsets[k] + clauses[k].Text.Length;
+        }
+
         for (var i = 0; i < clauses.Count; i++)
         {
-            var clause = clauses[i];
-            var beforeClauses = string.Concat(clauses.Take(i).Select(c => c.Text));
-            var afterClauses = string.Concat(clauses.Skip(i + 1).Select(c => c.Text)) + context.Following;
-            var others = string.Concat(clauses.Where((_, k) => k != i).Select(c => c.Text));
-            var ranked = context.ContextualRanked?.Invoke(clause.Reading, beforeClauses, clause.Text, afterClauses) ?? [];
-            var contextualTop = Learning.ContextualLearning.ShouldPromoteFirst(ranked) ? ranked[0].Text : null;
-            var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text)
-                ?? contextualTop
-                ?? context.ContextualLearned?.Invoke(clause.Reading, beforeClauses, clause.Text)
-                ?? context.Learned(clause.Reading);
-            // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
-            // 変換エンジンがユーザー辞書の語にした記号 (なかてん → ・) はそのまま
-            preferred ??= IsSymbolOnly(clause.Text) && clause.Reading.All(KanaChars.IsHiragana) && !clause.UserWord ? clause.Reading : null;
-            // カタカナの語の後ろの「っ」で始まる文節 (スパイダーマ + っ！) は、カタカナの「ッ」にする (スパイダーマッ！)。
-            preferred ??= i > 0 && clause.Text.StartsWith('っ') && clauses[i - 1].Text is [.., var last] && last is >= 'ァ' and <= 'ヺ' or 'ー'
-                ? "ッ" + clause.Text[1..] : null;
-            // 文頭・記号の後ろの「え、」「え？」(聞き返し) を、変換エンジンは 得 にしてしまう (得、知らん)。かなのまま
-            preferred ??= IsInterjection(context, clauses, i) ? clause.Reading : null;
-            // がち (ガチで) を、変換エンジンは 勝ち にしてしまう (勝ちでやばい)。勝ち の読みは かち なので、がち は ガチ にする
-            preferred ??= clause.Reading.StartsWith("がち", StringComparison.Ordinal) && clause.Text.StartsWith("勝ち", StringComparison.Ordinal)
-                ? "ガチ" + clause.Text["勝ち".Length..] : null;
-            if (preferred is not null) clause = Prefer(clause, preferred);
-            // 1 位を奪わない文脈候補 (例: 一般名詞で 1 回だけ選ばれた表記や次点表記) を 2 位以降にスコア順で繰り上げる
-            if (ranked.Count > 0) clause = PromoteRunnerUps(clause, ranked);
-            clauses[i] = clause;
+            var reading = clauses[i].Reading;
+            var needsRule = context.HasContextRuleFor(reading);
+            var needsContextual = context.HasContextualLearningOf(reading);
+            var beforeClauses = "";
+            var afterClauses = "";
+            var others = "";
+            if (needsRule || needsContextual)
+            {
+                if (!single) EnsureJoined();
+                if (needsContextual)
+                {
+                    beforeClauses = single ? "" : allText![..offsets![i]];
+                    afterClauses = single ? context.FollowingText : string.Concat(allText.AsSpan(offsets![i + 1]), context.FollowingText);
+                }
+                if (needsRule)
+                {
+                    others = single ? "" : string.Concat(allText.AsSpan(0, offsets![i]), allText.AsSpan(offsets[i + 1]));
+                    surrounding ??= context.SurroundingText();
+                }
+            }
+            clauses[i] = FixClause(clauses, i, beforeClauses, afterClauses, others, surrounding ?? "", needsRule, needsContextual, context);
         }
         return context.TypedLetterOrDigit ? KeepTypedSymbols(clauses, kana) : clauses;
+    }
+
+    /// <summary>
+    /// 文節 clauses[i] の最初の候補を決める。beforeClauses・afterClauses はほかの文節とキャレットの後ろの文字、
+    /// others は自分以外の文節の文字 (文脈の手がかりに渡す)。
+    /// </summary>
+    private static FixedAnswer FixClause<TContext>(List<FixedAnswer> clauses, int i, string beforeClauses, string afterClauses, string others,
+        string surrounding, bool needsRule, bool needsContextual, TContext context)
+        where TContext : IAnswerContext
+    {
+        var clause = clauses[i];
+        var ranked = needsContextual ? context.ContextualRankedFor(clause.Reading, beforeClauses, clause.Text, afterClauses) ?? [] : [];
+        var contextualTop = Learning.ContextualLearning.ShouldPromoteFirst(ranked) ? ranked[0].Text : null;
+        var preferred = (needsRule ? context.RuleFor(clause.Reading, surrounding + others + context.FollowingText, clause.Text) : null)
+            ?? contextualTop
+            ?? (needsContextual ? context.ContextualLearnedFor(clause.Reading, beforeClauses, clause.Text) : null)
+            ?? context.LearnedFor(clause.Reading);
+        // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
+        // 変換エンジンがユーザー辞書の語にした記号 (なかてん → ・) はそのまま
+        preferred ??= IsSymbolOnly(clause.Text) && IsHiraganaOnly(clause.Reading) && !clause.UserWord ? clause.Reading : null;
+        // カタカナの語の後ろの「っ」で始まる文節 (スパイダーマ + っ！) は、カタカナの「ッ」にする (スパイダーマッ！)。
+        preferred ??= i > 0 && clause.Text.StartsWith('っ') && clauses[i - 1].Text is [.., var last] && last is >= 'ァ' and <= 'ヺ' or 'ー'
+            ? "ッ" + clause.Text[1..] : null;
+        // 文頭・記号の後ろの「え、」「え？」(聞き返し) を、変換エンジンは 得 にしてしまう (得、知らん)。かなのまま
+        preferred ??= IsInterjection(context, clauses, i) ? clause.Reading : null;
+        // がち (ガチで) を、変換エンジンは 勝ち にしてしまう (勝ちでやばい)。勝ち の読みは かち なので、がち は ガチ にする
+        preferred ??= clause.Reading.StartsWith("がち", StringComparison.Ordinal) && clause.Text.StartsWith("勝ち", StringComparison.Ordinal)
+            ? "ガチ" + clause.Text["勝ち".Length..] : null;
+        if (preferred is not null) clause = Prefer(clause, preferred);
+        // 1 位を奪わない文脈候補 (例: 一般名詞で 1 回だけ選ばれた表記や次点表記) を 2 位以降にスコア順で繰り上げる
+        if (ranked.Count > 0) clause = PromoteRunnerUps(clause, ranked);
+        return clause;
     }
 
     /// <summary>
@@ -70,13 +118,23 @@ internal static class AnswerFixes
     /// </summary>
     public static IReadOnlyList<FixedAnswer> KeepTypedSymbols(IReadOnlyList<FixedAnswer> answers, string reading)
     {
-        if (KeptSymbols([.. answers.Select(a => a.Text)], reading) is not { } kept) return answers;
-        return [.. answers.Select((a, i) => kept[i] == a.Text ? a : Prefer(a, kept[i]) with { Zenzai = a.Zenzai == a.Text ? kept[i] : a.Zenzai })];
+        // 読みに記号が無ければ、打った記号も無い (戻す文字が無いので、答えも文字列も作らない)
+        if (!HasSymbol(reading)) return answers;
+        var texts = new string[answers.Count];
+        for (var i = 0; i < texts.Length; i++) texts[i] = answers[i].Text;
+        if (KeptSymbols(texts, reading) is not { } kept) return answers;
+        var fixedAnswers = new FixedAnswer[answers.Count];
+        for (var i = 0; i < fixedAnswers.Length; i++)
+        {
+            var answer = answers[i];
+            fixedAnswers[i] = kept[i] == answer.Text ? answer : Prefer(answer, kept[i]) with { Zenzai = answer.Zenzai == answer.Text ? kept[i] : answer.Zenzai };
+        }
+        return fixedAnswers;
     }
 
     private static FixedAnswer Prefer(FixedAnswer answer, string text)
     {
-        var candidates = answer.Candidates.ToList();
+        var candidates = new List<string>(answer.Candidates);
         candidates.Remove(text);
         candidates.Insert(0, text);
         return answer with { Candidates = candidates };
@@ -85,12 +143,17 @@ internal static class AnswerFixes
     private static FixedAnswer PromoteRunnerUps(FixedAnswer answer, IReadOnlyList<(string Text, double Score)> ranked)
     {
         var first = answer.Candidates[0];
-        var boosted = ranked.Where(r => r.Score >= 0.15 && r.Text != first).Select(r => r.Text).ToList();
+        var boosted = new List<string>(ranked.Count);
+        for (var i = 0; i < ranked.Count; i++)
+        {
+            if (ranked[i].Score >= 0.15 && ranked[i].Text != first) boosted.Add(ranked[i].Text);
+        }
         if (boosted.Count == 0) return answer;
         var candidates = new List<string>(answer.Candidates.Count + boosted.Count) { first };
         candidates.AddRange(boosted);
-        foreach (var existing in answer.Candidates.Skip(1))
+        for (var i = 1; i < answer.Candidates.Count; i++)
         {
+            var existing = answer.Candidates[i];
             if (!candidates.Contains(existing)) candidates.Add(existing);
         }
         return answer with { Candidates = candidates };
@@ -110,15 +173,43 @@ internal static class AnswerFixes
     public static IReadOnlyList<string>? KeptSymbols(IReadOnlyList<string> texts, string reading)
     {
         var words = Detection.CommonReadings.InAsciiKana(reading);
-        var typed = reading.Select((c, i) => (C: c, Word: words[i])).Where(t => IsSymbol(t.C)).ToList();
-        if (texts.Sum(t => t.Count(IsSymbol)) != typed.Count) return null;
+        var typed = new List<(char C, bool Word)>();
+        for (var i = 0; i < reading.Length; i++)
+        {
+            if (IsSymbol(reading[i])) typed.Add((reading[i], words[i]));
+        }
+        var symbols = 0;
+        for (var i = 0; i < texts.Count; i++)
+        {
+            var text = texts[i];
+            for (var k = 0; k < text.Length; k++)
+            {
+                if (IsSymbol(text[k])) symbols++;
+            }
+        }
+        if (symbols != typed.Count) return null;
+        var kept = new string[texts.Count];
         var next = 0;
-        return [.. texts.Select(text => string.Concat(text.Select(c => IsSymbol(c) ? Kept(c, typed[next++]) : c)))];
-
-        static char Kept(char answer, (char C, bool Word) typed) => typed.Word ? answer : typed.C;
-
-        // 絵文字 (サロゲートペア) は打った記号に当たらないので数えない (置き換えると壊れた文字になる)
-        static bool IsSymbol(char c) => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c) && !char.IsSurrogate(c);
+        for (var i = 0; i < kept.Length; i++)
+        {
+            var text = texts[i];
+            // 記号の無い文節は、そのまま
+            if (!HasSymbol(text))
+            {
+                kept[i] = text;
+                continue;
+            }
+            var chars = text.ToCharArray();
+            for (var k = 0; k < chars.Length; k++)
+            {
+                if (!IsSymbol(chars[k])) continue;
+                var symbol = typed[next++];
+                // 語の辞書の読みの記号 (み=ご の =) は、答えの文字のまま
+                if (!symbol.Word) chars[k] = symbol.C;
+            }
+            kept[i] = new string(chars);
+        }
+        return kept;
     }
 
     /// <summary>
@@ -130,18 +221,42 @@ internal static class AnswerFixes
     /// </summary>
     private static IReadOnlyList<ConversionClause> FixSmallKana(IReadOnlyList<ConversionClause> parts)
     {
-        var joined = new List<(ConversionClause Clause, bool Joined)>();
-        foreach (var part in parts)
+        // つなぐ文節も、カタカナにする文節も無ければ、並びを作り直さない
+        var needsFix = false;
+        for (var i = 0; i < parts.Count; i++)
         {
+            var part = parts[i];
+            if ((i > 0 && part.Reading.Length > 0 && KanaChars.IsSmallKana(part.Reading[0])) || NeedsKatakana(part))
+            {
+                needsFix = true;
+                break;
+            }
+        }
+        if (!needsFix) return parts;
+        var joined = new List<(ConversionClause Clause, bool Joined)>(parts.Count);
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var part = parts[i];
             if (joined.Count > 0 && part.Reading.Length > 0 && KanaChars.IsSmallKana(part.Reading[0]))
                 joined[^1] = (new ConversionClause(joined[^1].Clause.Reading + part.Reading, joined[^1].Clause.Text + part.Text), true);
             else joined.Add((part, false));
         }
         // カタカナにした文節は変換エンジンの答えを捨てるので、候補も Zenzai の注記も引き継がない。
-        // 外来音の組 (うぃ・くぉ・てぃ など) を含む未変換のひらがな (こうぃ → コウィ) は、辞書に無い外来語なのでカタカナにする
-        return [.. joined.Select(x => HasStrandedSmallKana(x.Clause.Text) || x.Clause.Text == x.Clause.Reading && HasForeignSmallVowel(x.Clause.Text)
-            ? new ConversionClause(x.Clause.Reading, KanaChars.ToKatakana(x.Clause.Reading)) : x.Clause)];
+        var fixedClauses = new ConversionClause[joined.Count];
+        for (var i = 0; i < fixedClauses.Length; i++)
+        {
+            var clause = joined[i].Clause;
+            fixedClauses[i] = NeedsKatakana(clause) ? new ConversionClause(clause.Reading, KanaChars.ToKatakana(clause.Reading)) : clause;
+        }
+        return fixedClauses;
     }
+
+    /// <summary>
+    /// 外来音の組 (うぃ・くぉ・てぃ など) を含む未変換のひらがな (こうぃ → コウィ) は、辞書に無い外来語なのでカタカナにする。
+    /// かなでない文字の後ろに小書きのかなが残る文節 (光ぃ) も、変換し損ねた語なのでカタカナにする。
+    /// </summary>
+    private static bool NeedsKatakana(ConversionClause clause) =>
+        HasStrandedSmallKana(clause.Text) || clause.Text == clause.Reading && HasForeignSmallVowel(clause.Text);
 
     private static bool HasForeignSmallVowel(string text)
     {
@@ -154,8 +269,14 @@ internal static class AnswerFixes
     }
 
     /// <summary>文字の 2 文字目以降に、かなでない文字 (漢字・英字) の後ろの小書きのかな (光ぃ の ぃ) があるか。</summary>
-    private static bool HasStrandedSmallKana(string text) =>
-        Enumerable.Range(1, Math.Max(0, text.Length - 1)).Any(i => KanaChars.IsSmallKana(text[i]) && !KanaChars.IsKana(text[i - 1]));
+    private static bool HasStrandedSmallKana(string text)
+    {
+        for (var i = 1; i < text.Length; i++)
+        {
+            if (KanaChars.IsSmallKana(text[i]) && !KanaChars.IsKana(text[i - 1])) return true;
+        }
+        return false;
+    }
 
     private static readonly FrozenSet<char> SentencePunctuation = ['、', '。', '，', '．', ',', '.', '！', '？', '!', '?', '…', '‥', '「', '」', '(', ')', '（', '）', ' ', '　'];
 
@@ -163,17 +284,78 @@ internal static class AnswerFixes
     /// 文節が「え」だけ (後ろに記号が付いていてもよい) で、文の頭か記号の後ろにあり、後ろが記号か文の終わりか。
     /// こういう「え」は聞き返し・驚き (え、しらん) で、絵 や 得 ではない。
     /// </summary>
-    private static bool IsInterjection(AnswerContext context, List<FixedAnswer> clauses, int i)
+    private static bool IsInterjection<TContext>(TContext context, List<FixedAnswer> clauses, int i)
+        where TContext : IAnswerContext
     {
         var reading = clauses[i].Reading;
-        if (reading.Length == 0 || reading[0] != 'え' || !reading.Skip(1).All(SentencePunctuation.Contains) || clauses[i].Text == reading) return false;
+        if (reading.Length == 0 || reading[0] != 'え' || !AllPunctuation(reading) || clauses[i].Text == reading) return false;
         var before = i > 0 ? clauses[i - 1].Text : context.PrecedingText;
         if (before.Length > 0 && !SentencePunctuation.Contains(before[^1])) return false;
         if (reading.Length > 1) return true;
         return i + 1 == clauses.Count || clauses[i + 1].Text is [var next, ..] && SentencePunctuation.Contains(next);
     }
 
-    private static bool IsSymbolOnly(string text) => text.Length > 0 && !text.Any(char.IsLetterOrDigit);
+    /// <summary>読みが「え」と記号だけか。</summary>
+    private static bool AllPunctuation(string reading)
+    {
+        for (var i = 1; i < reading.Length; i++)
+        {
+            if (!SentencePunctuation.Contains(reading[i])) return false;
+        }
+        return true;
+    }
+
+    private static bool IsSymbolOnly(string text)
+    {
+        if (text.Length == 0) return false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsLetterOrDigit(text[i])) return false;
+        }
+        return true;
+    }
+
+    /// <summary>読みがひらがなだけか (外字・記号・英数字を含まない)。</summary>
+    private static bool IsHiraganaOnly(string reading)
+    {
+        for (var i = 0; i < reading.Length; i++)
+        {
+            if (!KanaChars.IsHiragana(reading[i])) return false;
+        }
+        return true;
+    }
+
+    /// <summary>文節の文字をつないだもの。</summary>
+    private static string JoinedTextOf(IReadOnlyList<ConversionClause> parts)
+    {
+        if (parts.Count == 1) return parts[0].Text;
+        var text = new StringBuilder();
+        for (var i = 0; i < parts.Count; i++) text.Append(parts[i].Text);
+        return text.ToString();
+    }
+
+    /// <summary>文節すべてが Zenzai の答えか。</summary>
+    private static bool AllZenzai(IReadOnlyList<ConversionClause> parts)
+    {
+        for (var i = 0; i < parts.Count; i++)
+        {
+            if (!parts[i].Zenzai) return false;
+        }
+        return true;
+    }
+
+    // 絵文字 (サロゲートペア) は打った記号に当たらないので数えない (置き換えると壊れた文字になる)
+    private static bool IsSymbol(char c) => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c) && !char.IsSurrogate(c);
+
+    /// <summary>text に <see cref="IsSymbol"/> の文字があるか。</summary>
+    private static bool HasSymbol(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (IsSymbol(text[i])) return true;
+        }
+        return false;
+    }
 }
 
 /// <summary>直した文節。Candidates の先頭が最初に見せる文字、Engine は変換エンジンの答え、Zenzai は Zenzai の答え (Zenzai の答えでなければ null)。</summary>
@@ -189,16 +371,42 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
 }
 
 /// <summary>
-/// <see cref="AnswerFixes.Fix"/> が読む文脈。Surrounding は文脈の手がかりに渡す前の文字 (キャレットの前と変換ボックスの英語)、Following はキャレットの後ろ、
-/// PrecedingText はキャレットの前の文字、TypedLetterOrDigit は打ったものに英数字があるか。
-/// 変換エンジンに頼む関数は渡さない。答えの直しが読み全体でない読みを Zenzai に頼むと、1 打鍵に 1 件しか処理されない Zenzai の依頼
-/// (<see cref="Engines.LatestRequestWorker{TRequest}"/>) を、読み全体の依頼から奪う。
+/// <see cref="AnswerFixes.Fix{TContext}"/> が読む文脈。変換エンジンに頼む関数は渡さない。答えの直しが読み全体でない読みを Zenzai に頼むと、
+/// 1 打鍵に 1 件しか処理されない Zenzai の依頼 (<see cref="Engines.LatestRequestWorker{TRequest}"/>) を、読み全体の依頼から奪う。
+/// 変換のたびに作るので、実装は構造体にして、関数 (デリゲート) を持たせない。
 /// </summary>
-/// <param name="ContextRule">文脈の手がかり辞書 (読み, 前後の文字, 今の文字) → 選ぶ文字。無ければ null。</param>
-/// <param name="Learned">前に選び直した変換 (読み → 文字)。</param>
-/// <param name="IsListedReading">補助辞書・絵文字の辞書に読み全体がある語か。</param>
-internal sealed record AnswerContext(
-    string Surrounding, string Following, string PrecedingText, bool TypedLetterOrDigit,
-    Func<string, string, string, string?> ContextRule, Func<string, string?> Learned,
-    Func<string, bool> IsListedReading, Func<string, string, string?, string?>? ContextualLearned = null,
-    Func<string, string, string?, string?, IReadOnlyList<(string Text, double Score)>>? ContextualRanked = null);
+internal interface IAnswerContext
+{
+    /// <summary>キャレットの前の文字。</summary>
+    string PrecedingText { get; }
+
+    /// <summary>キャレットの後ろの文字。</summary>
+    string FollowingText { get; }
+
+    /// <summary>打ったものに英数字があるか。</summary>
+    bool TypedLetterOrDigit { get; }
+
+    /// <summary>文脈の手がかりに渡す前の文字 (キャレットの前と変換ボックスの英語)。</summary>
+    string SurroundingText();
+
+    /// <summary>補助辞書・絵文字の辞書に読み全体がある語か。</summary>
+    bool HasListedReading(string reading);
+
+    /// <summary>読み reading に当たる文脈の手がかりの規則があるか。</summary>
+    bool HasContextRuleFor(string reading);
+
+    /// <summary>読み reading に当たる文脈学習があるか。</summary>
+    bool HasContextualLearningOf(string reading);
+
+    /// <summary>文脈の手がかり辞書 (読み, 前後の文字, 今の文字) → 選ぶ文字。無ければ null。</summary>
+    string? RuleFor(string reading, string surrounding, string candidate);
+
+    /// <summary>前に選び直した変換 (読み → 文字)。</summary>
+    string? LearnedFor(string reading);
+
+    /// <summary>直前の文脈に合う文脈学習の変換。無ければ null。</summary>
+    string? ContextualLearnedFor(string reading, string beforeClauses, string? engineText);
+
+    /// <summary>直前と直後の文脈に合う文脈学習の候補とスコア (スコア降順)。</summary>
+    IReadOnlyList<(string Text, double Score)>? ContextualRankedFor(string reading, string beforeClauses, string? engineText, string? afterClauses);
+}

@@ -70,6 +70,11 @@ internal sealed class KeyConnections
     /// written text: they begin 400 to 1900 too dear, counted in 80000 sentences of Tatoeba by part of speech. Nouns and verbs do not.</summary>
     private const int Opening = 1400;
 
+    private const int KeyPosCount = (int)KeyPos.Unfinished + 1;
+    private readonly int[] _between = new int[KeyPosCount * KeyPosCount];
+    private readonly int[] _begins;
+    private readonly short[] _atStartClosed;
+    private readonly short[] _atStartOpen;
     private readonly SystemDictionary _dict;
     private readonly EnglishConnections _english;
     private readonly int _noun, _longVowel, _glued;
@@ -77,9 +82,35 @@ internal sealed class KeyConnections
     public KeyConnections(SystemDictionary dict, EnglishConnections english)
     {
         (_dict, _english) = (dict, english);
+        CostFunc = Cost;
         _noun = dict.Pos.FindFirst("名詞,一般");
         (_longVowel, _glued) = (dict.Pos.FindFirst("記号,句点,*,*,*,*,ー"), dict.Connection(_noun, _noun) + Glued);
+        for (int from = 0; from < KeyPosCount; from++)
+            for (int to = 0; to < KeyPosCount; to++)
+                _between[from * KeyPosCount + to] = Between((KeyPos)from, (KeyPos)to);
+
+        _atStartClosed = new short[dict.Pos.Count];
+        _atStartOpen = new short[dict.Pos.Count];
+        for (int p = 0; p < dict.Pos.Count; p++)
+        {
+            _atStartClosed[p] = (short)ComputeAtStart(p, opens: false);
+            _atStartOpen[p] = (short)ComputeAtStart(p, opens: true);
+        }
+        // Bound shared storage even for dictionaries with unusually many parts of speech.
+        _begins = new int[Math.Min(dict.Pos.Count, 3072)];
+        for (int left = 0; left < _begins.Length; left++) _begins[left] = StartCost(left);
     }
+
+    internal static KeyConnections For(SystemDictionary dict, EnglishConnections english) =>
+        Volatile.Read(ref dict.CachedKeyConnections) ?? CreateCached(dict, english);
+
+    private static KeyConnections CreateCached(SystemDictionary dict, EnglishConnections english)
+    {
+        var built = new KeyConnections(dict, english);
+        return Interlocked.CompareExchange(ref dict.CachedKeyConnections, built, null) ?? built;
+    }
+
+    public Func<int, int, int> CostFunc { get; }
 
     /// <summary>The number of a part of speech: they come after those of the dictionary.</summary>
     public int IdOf(KeyPos pos) => _dict.Pos.Count + (int)pos;
@@ -96,7 +127,8 @@ internal sealed class KeyConnections
         if (right == unknown) return left == unknown ? 0 : left < count ? _dict.Connection(_noun, left) : Cost(_noun, left);
         if (right >= BeforeSameConsonant)
             return left < count ? _dict.Connection(right - BeforeSameConsonant, left) : left == IdOf(KeyPos.Unfinished) ? 0 : Never;
-        if (right >= count && left >= count) return Between((KeyPos)(right - count), (KeyPos)(left - count));
+        if (right >= count && left >= count)
+            return left < BeforeSameConsonant ? _between[(right - count) * KeyPosCount + (left - count)] : Never;
         if (left >= count)
             return (KeyPos)(left - count) switch
             {
@@ -149,16 +181,21 @@ internal sealed class KeyConnections
     };
 
     /// <summary>A sentence begins with the word.</summary>
-    private int Begins(int left) => _dict.Connection(0, left) + AtStart(left, opens: true);
+    private int Begins(int left) => (uint)left < (uint)_begins.Length ? _begins[left] : StartCost(left);
+
+    private int StartCost(int left) => _dict.Connection(0, left) + AtStart(left, opens: true);
 
     /// <summary>What it costs more to begin a sentence with a word that follows others, and less with one that begins them.</summary>
     /// <param name="opens">It is a whole word, typed as most do (core is not これ), that others follow.</param>
-    public int AtStart(int pos, bool opens)
+    public int AtStart(int pos, bool opens) =>
+        (uint)pos < (uint)_atStartClosed.Length ? (opens ? _atStartOpen[pos] : _atStartClosed[pos]) : ComputeAtStart(pos, opens);
+
+    private int ComputeAtStart(int pos, bool opens)
     {
         var table = _dict.Pos;
-        if (table.Kind(pos) == PosKind.AuxVerb || table.Kind(pos) == PosKind.Suffix && table.Fields(pos)[0] != "名詞") return LooseEnding;
+        if (table.Kind(pos) == PosKind.AuxVerb || table.IsNonNounSuffix(pos)) return LooseEnding;
         if (table.NeedsWordBefore(pos)) return LooseAffix;
-        return opens && table.Fields(pos) is ["感動詞" or "フィラー" or "副詞" or "連体詞", ..] or ["名詞", "代名詞" or "副詞可能", ..] or ["名詞", "一般", "あと", ..] ? -Opening : 0;
+        return opens && table.IsOpeningPos(pos) ? -Opening : 0;
     }
 
     /// <summary><paramref name="cost"/> if this is Japanese: numbers and signs are in English text too.</summary>

@@ -211,8 +211,14 @@ public sealed partial class DictionaryBuilder
     {
         if (NumberNotation.AfterNumeral(surface) is not { Length: > 0 } counter) return false;
         var numeral = surface[..^counter.Length];
-        return Enumerable.Range(1, reading.Length - 1).Any(i => _mozcWords!.Contains((reading[i..], counter))
-            && (_mozcWords.Contains((reading[..i], numeral)) || SpokenNumbers.At(reading, 0).Any(n => n.End == i && (n.Digits == numeral || n.Kanji == numeral))));
+        for (int i = 1; i < reading.Length; i++)
+        {
+            if (!_mozcWords!.Contains((reading[i..], counter))) continue;
+            if (_mozcWords.Contains((reading[..i], numeral))) return true;
+            foreach (var n in SpokenNumbers.At(reading, 0))
+                if (n.End == i && (n.Digits == numeral || n.Kanji == numeral)) return true;
+        }
+        return false;
     }
 
     /// <summary>Letters of scripts Japanese text does not use (Hangul, Hebrew, Arabic, Devanagari, Thai). Words written
@@ -374,7 +380,7 @@ public sealed partial class DictionaryBuilder
         (uint Stem, string Reading) Stem(Item item)
         {
             if ((item.Flags & SystemDictionary.NotTheReading) != 0 || pos.IsCounter(item.Lid)) return default;
-            var stem = WordNames.Stem(item.Surface, pos.Fields(item.Lid));
+            var stem = WordNames.Stem(item.Surface, pos.Row(item.Lid));
             var reading = WordNames.ReadingOfStem(stem, item.Surface, item.Reading);
             return reading.IsEmpty ? default : (WordWeights.Id(stem, WordNames.Letter(pos.Kind(item.Lid))), reading.ToString());
         }
@@ -652,7 +658,10 @@ public sealed partial class DictionaryBuilder
             if (!seen.Add((word, cue))) continue;
             bool isDefault = contentWordCost.TryGetValue((reading, surface), out var cc) && minContentCost.TryGetValue(reading, out var bestContent) && cc <= bestContent;
             if (isDefault && nonDefaultTargets.Contains(cue) && !(targetCues.TryGetValue(cue, out var reverse) && reverse.Contains(word)))
+            {
+                _weights.Remove(WordWeights.Near(word, cue));
                 continue;
+            }
             int cost = wordCost.GetValueOrDefault((reading, surface), 0);
             int gap = cost > 0 && minCost.TryGetValue(reading, out var best) ? Math.Max(0, cost - best) : 0;
             int weight = cost >= 8000 && gap > 2000 ? -(gap + 500) : WordWeights.Cue;

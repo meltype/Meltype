@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Text;
 using Meltype.Detection;
 using Meltype.Engines;
 using Meltype.Notation;
@@ -16,7 +17,13 @@ internal static class EngineClauses
     internal static bool IsPairedSymbol(Clause clause) => clause is Clause.Japanese && clause.Reading is [var c] && NotationRules.IsPairedSymbol(c);
 
     /// <summary>打った記号だけの文節か (変換エンジンに渡さず、記号だけの文節にする: <see cref="ConvertJapaneseSegment"/>)。</summary>
-    internal static bool IsSymbols(Clause clause) => clause is Clause.Japanese && clause.Reading.Length > 0 && clause.Reading.All(NotationRules.IsTypedSymbol);
+    internal static bool IsSymbols(Clause clause) => clause is Clause.Japanese && clause.Reading.Length > 0 && HasOnlyTypedSymbols(clause.Reading);
+
+    private static bool HasOnlyTypedSymbols(string reading)
+    {
+        for (var i = 0; i < reading.Length; i++) if (!NotationRules.IsTypedSymbol(reading[i])) return false;
+        return true;
+    }
 
     /// <summary>
     /// 区切りの 1 案の文節。英語区間はそのまま、日本語区間は文脈を付けて変換エンジンで文節に区切って変換する。
@@ -26,10 +33,13 @@ internal static class EngineClauses
     internal static List<Clause> BuildClauses(CompositionTextState text, ConversionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ConversionUse use)
     {
         var clauses = new List<Clause>();
+        var typed = TypedText.Of(text, env);
         var shown = TextComposer.TypedSpans(segments, env);
-        // 英語の文節は打った英字 (github) を変換エンジンに渡す (TextComposer.SegmentClauses と同じ)。
+        // 変換エンジンに渡す、この区間より前の文字。文節を足すたびに伸ばす (区間ごとに全部つなぎ直さない)
+        // 英語の文節は打った英字 (github) を変換エンジンに渡す (TextComposer.JapaneseClauses と同じ)。
         // 最初の候補が大文字小文字だけ違う (固有名詞を直した GitHub) なら打った英字、それ以外 (ユーザー辞書の ;ty → ありがとうございます) は最初の候補
-        string Before() => SegmentBefore(env, string.Concat(clauses.Select(c => c is Clause.English && string.Equals(c.First, c.Reading, StringComparison.OrdinalIgnoreCase) ? c.Reading : c.First)));
+        var composed = new StringBuilder();
+        string Before() => SegmentBefore(env, composed.ToString());
         for (var s = 0; s < segments.Count; s++)
         {
             var segment = segments[s];
@@ -37,20 +47,20 @@ internal static class EngineClauses
             {
                 if (segment.IsProtected && !preferJapanese)
                 {
-                    clauses.Add(new Clause.English(segment.Raw, [segment.Raw]));
+                    Add(new Clause.English(segment.Raw, [segment.Raw]));
                     continue;
                 }
                 var english = ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, segment.Raw, shown[s].Text)]);
                 // 記号だけの英語区間にも、同梱の記号候補 (... → …) を出す。
-                if (segment.Raw.All(c => !char.IsLetterOrDigit(c)))
+                if (AllSymbols(segment.Raw))
                     english = ClauseCandidates.Distinct([.. english, .. env.Sources.Candidates?.Lookup(segment.Raw) ?? []]);
-                var kana = TypedText.Of(text, env).KanaForSegment(segments, s);
+                var kana = typed.KanaForSegment(segments, s);
                 var reading = ClauseCandidates.EnglishReading(env, segment.Raw, kana);
                 List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, Before(), use);
                 // カタカナ表記 (export → エクスポート) は候補の最後。英字・ローマ字として読んだ候補の順は変えず、選んだときだけカタカナにする
                 var katakana = (env.Sources.Candidates?.KatakanaSpellings(segment.Raw.ToLowerInvariant()) ?? []).Where(k => !romaji.Contains(k)).ToList();
                 // カタカナ表記を選んでも、英語の綴りは日本語の読みでないので、その語を日本語として覚えない (覚えると次から export が えxぽrt になる)
-                clauses.Add(new Clause.English(segment.Raw, preferJapanese && romaji.Count > 0
+                Add(new Clause.English(segment.Raw, preferJapanese && romaji.Count > 0
                     ? ClauseCandidates.Distinct([.. romaji, .. english, .. katakana])
                     : ClauseCandidates.Distinct([.. english, .. romaji, .. katakana]))
                 { RomajiKana = kana, NotLearned = [.. katakana] });
@@ -63,21 +73,35 @@ internal static class EngineClauses
             var offset = 0;
             foreach (var converted in japanese)
             {
-                var clause = converted with { Raw = TypedText.Of(text, env).RawForReading(segments, s, offset, converted.Reading.Length) };
+                var clause = converted with { Raw = typed.RawForReading(segments, s, offset, converted.Reading.Length) };
                 offset += clause.Reading.Length;
                 // 書き換えた文節は 1 つのまとまりで、書き換えた形と元の文字のほかの候補を足さない
-                clauses.Add(clause.IsUnit ? clause : ClauseCandidates.WithTypedCandidates(text, env, ClauseCandidates.AddCandidates(env, clause)));
+                Add(clause.IsUnit ? clause : ClauseCandidates.WithTypedCandidates(text, env, ClauseCandidates.AddCandidates(env, clause)));
             }
         }
         return WithSymbolWidths(text, env, clauses);
+
+        void Add(Clause clause)
+        {
+            clauses.Add(clause);
+            composed.Append(clause is Clause.English && string.Equals(clause.First, clause.Reading, StringComparison.OrdinalIgnoreCase) ? clause.Reading : clause.First);
+        }
+    }
+
+    /// <summary>text に英数字が無いか (記号だけか)。</summary>
+    private static bool AllSymbols(string text)
+    {
+        for (var i = 0; i < text.Length; i++) if (char.IsLetterOrDigit(text[i])) return false;
+        return true;
     }
 
     /// <summary>
     /// 変換エンジンが返した文節の並びに、書き換えの規則 (<see cref="ConversionEnv.Rewriter"/>) を当てる。
     /// 書き換えた文節は、書き換えた形と元の文字だけを候補にする 1 つのまとまり (<see cref="Clause.Rewritten"/>)。
+    /// 書き換えないなら、渡した並びをそのまま返す (書き換えない入力で並びを作り直さない)。呼ぶ側は返した並びを書き換えない。
     /// </summary>
-    internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, ConversionEnv env, string? before) =>
-        env.Rewriter is { } rewriter ? Rewrite(clauses, rewriter, before) : [.. clauses];
+    internal static List<Clause> PostProcessJapaneseClauses(List<Clause> clauses, ConversionEnv env, string? before) =>
+        env.Rewriter is { } rewriter ? Rewrite(clauses, rewriter, before) : clauses;
 
     internal static List<Clause> Rewrite(IReadOnlyList<Clause> clauses, IRewriter rewriter, string? before)
     {
@@ -104,6 +128,8 @@ internal static class EngineClauses
     /// </summary>
     internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use)
     {
+        // かなだけなら、そのままにする英字・記号が無いので、変換エンジンにそのまま渡す (KeptChars も作らない)
+        if (!kana.AsSpan().ContainsAnyInRange('!', '~')) return ConvertWithEngine(text, env, kana, before, use);
         var keep = KeptChars(kana);
         if (keep.Any(k => k))
         {
@@ -169,26 +195,85 @@ internal static class EngineClauses
         return !TypedLetterOrDigit(text) && env.LearnedConversion(run, text) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
     }
 
-    /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
+    /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix{TContext}"/>)。</summary>
     private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, string before, ConversionUse use, char? following = null)
     {
         var result = Engine(env, kana, before, use, following);
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
-        var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", TypedLetterOrDigit(text),
-            ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text),
-            Learned: reading => env.LearnedConversion(reading, text),
-            IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
-            ContextualLearned: (reading, beforeClauses, engineText) => env.ContextualLearnedConversion(reading, before + beforeClauses, engineText),
-            ContextualRanked: (reading, beforeClauses, engineText, afterClauses) => env.ContextualRankedConversions(reading, before + beforeClauses, engineText, afterClauses));
-        return [.. AnswerFixes.Fix(parts, kana, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
+        // 1 打鍵ごとに通るので、文脈は関数を渡さずに直に読む (デリゲートと表示クラスを作らない)
+        var fixedAnswers = AnswerFixes.Fix(parts, kana, new EngineAnswerContext(text, env, env.Context(), before));
+        var clauses = new List<Clause>(fixedAnswers.Count);
+        for (var i = 0; i < fixedAnswers.Count; i++)
         {
-            EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
-            EngineCandidates = result is not null ? a.EngineCandidates : null,
-        })];
+            var a = fixedAnswers[i];
+            clauses.Add(new Clause.Japanese(a.Reading, a.Candidates is List<string> cands ? cands : [.. a.Candidates])
+            {
+                EngineAnswer = a.Engine,
+                Zenzai = a.Zenzai,
+                UserWord = a.UserWord,
+                EngineCandidates = result is not null ? a.EngineCandidates : null,
+            });
+        }
+        return clauses;
+    }
+
+    /// <summary>
+    /// <see cref="ConvertWithEngine"/> が <see cref="AnswerFixes.Fix{TContext}"/> に渡す文脈。変換のたびに作るので、関数 (デリゲート) を持たず、
+    /// 辞書・学習データは読むときに直に引く。
+    /// </summary>
+    internal readonly struct EngineAnswerContext : IAnswerContext
+    {
+        private readonly CompositionTextState _state;
+        private readonly ConversionEnv _env;
+        private readonly string _before;
+        private readonly string _following;
+        private readonly string _preceding;
+        private readonly bool _typedLetterOrDigit;
+
+        public EngineAnswerContext(CompositionTextState state, ConversionEnv env, TextContext context, string before)
+        {
+            _state = state;
+            _env = env;
+            _before = before;
+            _following = context.FollowingText ?? "";
+            _preceding = context.PrecedingText ?? "";
+            _typedLetterOrDigit = TypedLetterOrDigit(state);
+        }
+
+        public string PrecedingText => _preceding;
+
+        public string FollowingText => _following;
+
+        public bool TypedLetterOrDigit => _typedLetterOrDigit;
+
+        public string SurroundingText() => CueBefore(_env) + EnglishInComposition(_state, _env);
+
+        public bool HasListedReading(string reading) => _env.Sources.Candidates?.Contains(reading) == true;
+
+        // 規則・文脈学習が無ければ、どの読みにも当たらない (周辺の文字列を作らない)
+        public bool HasContextRuleFor(string reading) => _env.Sources.ContextRules?.HasRulesFor(reading) == true;
+
+        public bool HasContextualLearningOf(string reading) => _env.Sources.History?.HasContextualReading(reading) == true;
+
+        public string? RuleFor(string reading, string surrounding, string candidate) => _env.Sources.ContextRules?.Choose(reading, surrounding, candidate);
+
+        public string? LearnedFor(string reading) => _env.LearnedConversion(reading, _state);
+
+        public string? ContextualLearnedFor(string reading, string beforeClauses, string? engineText) =>
+            _env.ContextualLearnedConversion(reading, _before + beforeClauses, engineText);
+
+        public IReadOnlyList<(string Text, double Score)>? ContextualRankedFor(string reading, string beforeClauses, string? engineText, string? afterClauses) =>
+            _env.ContextualRankedConversions(reading, _before + beforeClauses, engineText, afterClauses);
     }
 
     /// <summary>打ったものに英数字があるか (打った記号を戻すか決める <see cref="AnswerFixes"/>・<see cref="KeepTypedSymbols"/> が見る。ライブ変換の控えの key にも入れる)。</summary>
-    internal static bool TypedLetterOrDigit(CompositionTextState text) => text.TypedRaw.Any(char.IsLetterOrDigit);
+    internal static bool TypedLetterOrDigit(CompositionTextState text)
+    {
+        var keys = text.Keys;
+        var limit = text.Caret ?? keys.Count;
+        for (var i = 0; i < limit; i++) if (char.IsLetterOrDigit(keys[i].Raw)) return true;
+        return false;
+    }
 
     /// <summary>1 つの文節の最初の候補を決める所 (Reconvert・WholeClause) の最後に呼ぶ。打った記号を最初の候補に戻す (<see cref="AnswerFixes.KeepTypedSymbols"/>)。</summary>
     internal static Clause KeepTypedSymbols(CompositionTextState text, Clause clause, string reading)
@@ -209,11 +294,20 @@ internal static class EngineClauses
     {
         var state = TypedText.Of(text, env);
         bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c, state.Symbols));
-        if (!clauses.Any(Decides)) return [.. clauses];
-        var parts = clauses.Select(c => !Decides(c) ? ClauseText.Candidate(c, chosen?.Invoke(c) ?? c.First) : ComposedText.Reading(c.Reading)).ToList();
+        var decides = false;
+        for (var i = 0; i < clauses.Count; i++) if (Decides(clauses[i])) { decides = true; break; }
+        if (!decides) return [.. clauses];
+        var parts = new List<ComposedText>(clauses.Count);
+        var length = 0;
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            var part = !Decides(clauses[i]) ? ClauseText.Candidate(clauses[i], chosen?.Invoke(clauses[i]) ?? clauses[i].First) : ComposedText.Reading(clauses[i].Reading);
+            parts.Add(part);
+            length += part.Length;
+        }
         var shown = NotationRules.Show(ComposedText.Concat(parts), state.Raw, state.Symbols, state.OpenQuotes).Text;
         // 文節ごとに切り分けるので、表記の規則は文字の数を変えない
-        if (shown.Length != parts.Sum(p => p.Length)) throw new InvalidOperationException($"記号の形を決めたら文字の数が変わった: {string.Concat(parts.Select(p => p.Text))} → {shown}");
+        if (shown.Length != length) throw new InvalidOperationException($"記号の形を決めたら文字の数が変わった: {string.Concat(parts.Select(p => p.Text))} → {shown}");
         var result = new List<Clause>();
         var offset = 0;
         for (var i = 0; i < clauses.Count; i++)
@@ -230,11 +324,33 @@ internal static class EngineClauses
     /// 記号とかなが混ざる読みの文節 (ー>: <see cref="ConvertJapaneseSegment"/>) も、かなが読みのままなら含める。
     /// 変換エンジン・学習で選んだ別の記号は変えない。
     /// </summary>
-    private static bool IsTypedSymbols(Clause clause, SymbolStyle symbols) =>
-        clause.Reading.Length > 0 && clause.First.Length == clause.Reading.Length &&
-        clause.Reading.Zip(clause.First).All(p => ComposedText.IsMark(p.First) ? p.Second == p.First || p.Second == (p.First == '、' ? ',' : '.')
-            : NotationRules.IsTypedSymbol(p.First) ? p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols, closing: false) || p.Second == NotationRules.Symbol(p.First, symbols, closing: true)
-            : p.Second == p.First && clause.Reading.Any(NotationRules.IsTypedSymbol));
+    private static bool IsTypedSymbols(Clause clause, SymbolStyle symbols)
+    {
+        var reading = clause.Reading;
+        var first = clause.First;
+        if (reading.Length == 0 || first.Length != reading.Length) return false;
+        var hasOther = false;
+        var hasTyped = false;
+        for (var i = 0; i < reading.Length; i++)
+        {
+            var (kana, shown) = (reading[i], first[i]);
+            if (ComposedText.IsMark(kana))
+            {
+                if (shown != kana && shown != (kana == '、' ? ',' : '.')) return false;
+                continue;
+            }
+            if (NotationRules.IsTypedSymbol(kana))
+            {
+                if (shown != kana && shown != NotationRules.Symbol(kana, symbols, closing: false) && shown != NotationRules.Symbol(kana, symbols, closing: true)) return false;
+                hasTyped = true;
+                continue;
+            }
+            // かなが読みのまま (記号とかなが混ざる読み) なら、記号の文節として扱う
+            if (shown != kana) return false;
+            hasOther = true;
+        }
+        return !hasOther || hasTyped;
+    }
 
     /// <summary>
     /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.LiveQuery) なら、その問い合わせを通す。
@@ -255,8 +371,15 @@ internal static class EngineClauses
             }];
         }
         var result = env.LiveQuery is { } live ? live.Convert(kana, before, use) : env.Conversion.Convert(kana, before, use, env.WaitsForAnswers);
-        return result?.SelectMany(SplitAtMarks).ToList();
+        if (result is null) return null;
+        // 分ける文節が無ければそのまま並べる (Mozc は自分で分けるので、分けるのは読み全体で 1 つの文節の Zenzai の答えなど)
+        for (var i = 0; i < result.Count; i++)
+            if (NeedsSplit(result[i])) return [.. result.SelectMany(SplitAtMarks)];
+        return [.. result];
     }
+
+    /// <summary><see cref="SplitAtMarks"/> が文節を分ける可能性があるか (打った句読点 、。 を含み、ユーザー辞書の語でない)。</summary>
+    private static bool NeedsSplit(ConversionClause clause) => !clause.UserWord && clause.Reading.IndexOfAny('、', '。') >= 0;
 
     /// <summary>
     /// 変換エンジンの文節を、打った句読点 (読みの 、。) だけの文節とほかの文節に分ける。Mozc は自分で分けるので、分けるのは読み全体で 1 つの文節の Zenzai の答えなど。
@@ -264,7 +387,7 @@ internal static class EngineClauses
     /// </summary>
     internal static IEnumerable<ConversionClause> SplitAtMarks(ConversionClause clause)
     {
-        if (clause.UserWord || !clause.Reading.Any(ComposedText.IsMark)) return [clause];
+        if (!NeedsSplit(clause)) return [clause];
         var (readings, texts) = (Runs(clause.Reading), Runs(clause.Text));
         return readings.Count > 1 && readings.Where(Marks).SequenceEqual(texts.Where(Marks)) && readings.Select(Marks).SequenceEqual(texts.Select(Marks))
             ? readings.Zip(texts, (reading, text) => clause with { Reading = reading, Text = text, Candidates = null })
@@ -295,8 +418,15 @@ internal static class EngineClauses
     /// 同じ変換ボックスの英字の区間 (ph|しけんし の ph)。日本語の区間は区間ごとに変換するので、文脈の手がかりに足す (issue #1276)。
     /// 続いた英字の区間 (gra|ph) は 1 語のままにし、日本語の区間を空白にする (英字の手がかりは英単語の境界で当てるため)。
     /// </summary>
-    internal static string EnglishInComposition(CompositionTextState text, ConversionEnv env) =>
-        string.Concat(TypedText.Of(text, env).ConversionSegments().Select(s => s.IsEnglish ? s.Raw : " "));
+    internal static string EnglishInComposition(CompositionTextState text, ConversionEnv env)
+    {
+        // 日本語の区間の読みを確定するときの形にしても、英字かと打った文字は変わらない (<see cref="TextComposer.ConversionReadings"/>) ので、
+        // 文節を作らずに区間分けだけを読む (打つたびに呼ぶ)
+        var segments = TypedText.Of(text, env).Segments();
+        var builder = new StringBuilder(segments.Count);
+        for (var i = 0; i < segments.Count; i++) builder.Append(segments[i].IsEnglish ? segments[i].Raw : " ");
+        return builder.ToString();
+    }
 
     /// <summary>
     /// 変換ボックスの日本語の区間を変換するときの、キャレットの前の文字列: 入力欄のキャレットの前に、変換ボックスの中でその区間より前に出ている文字

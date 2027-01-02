@@ -90,8 +90,11 @@ internal readonly unsafe struct FrontCoded
 
     /// <summary>The first of the range, words that share their first <paramref name="place"/> bytes, whose byte there comes after
     /// <paramref name="value"/>.</summary>
-    public int After((int First, int End) range, int place, int value)
+    public int After((int First, int End) range, int place, int value) => After(range, place, value, out _);
+
+    private int After((int First, int End) range, int place, int value, out int length)
     {
+        length = -1;
         if (range.First >= range.End) return range.First;
         // the last block whose first word is in the range and does not come after; the one with the start of the range if there is none
         int low = range.First >> BlockBits, high = (range.End - 1) >> BlockBits;
@@ -109,15 +112,22 @@ internal readonly unsafe struct FrontCoded
         {
             words.MoveNext();
             found = words.At(place, found);
-            if (i >= range.First && found > value) return i;
+            if (i >= range.First && found > value)
+            {
+                length = words.Length;
+                return i;
+            }
         }
         return end;
     }
 
     /// <summary>The subrange of <paramref name="range"/> whose byte at <paramref name="place"/> equals <paramref name="value"/>.
     /// Avoids a second block search when the range fits inside one block.</summary>
-    public (int First, int End) EqualRange((int First, int End) range, int place, int value)
+    public (int First, int End) EqualRange((int First, int End) range, int place, int value) => EqualRange(range, place, value, out _);
+
+    public (int First, int End) EqualRange((int First, int End) range, int place, int value, out int firstLength)
     {
+        firstLength = -1;
         if (range.First >= range.End) return (range.First, range.First);
         int startBlock = range.First >> BlockBits, endBlock = (range.End - 1) >> BlockBits;
         if (startBlock == endBlock)
@@ -131,15 +141,23 @@ internal readonly unsafe struct FrontCoded
                 if (i < range.First) continue;
                 if (first == range.End)
                 {
-                    if (found == value) first = i;
+                    if (found == value)
+                    {
+                        first = i;
+                        firstLength = words.Length;
+                    }
                     else if (found > value) return (i, i);
                 }
                 else if (found > value) return (first, i);
             }
             return first == range.End ? (range.End, range.End) : (first, range.End);
         }
-        int firstIdx = After(range, place, value - 1);
-        return (firstIdx, After((firstIdx, range.End), place, value));
+        int firstIdx = After(range, place, value - 1, out firstLength);
+        int end = After((firstIdx, range.End), place, value);
+        if (firstIdx == end) firstLength = -1;
+        // A lower bound at the next block starts with a whole word.
+        else if (firstLength < 0) firstLength = Length(firstIdx);
+        return (firstIdx, end);
     }
 
     private Reader From(int first)

@@ -456,6 +456,15 @@ public:
             }
         }
         instance_->inputContextManager().registerProperty("meltypeState", &factory_);
+        // フォーカスを移しても周辺文字列は残り、カーソル位置だけが更新されることがある。
+        // パスワード欄を離れるときに古い文字列を無効にし、次の setText から読み取る。
+        passwordChange_ = instance_->watchEvent(fcitx::EventType::InputContextCapabilityAboutToChange, fcitx::EventWatcherPhase::PreInputMethod,
+            [this](fcitx::Event &event) {
+                auto &change = static_cast<fcitx::CapabilityAboutToChangeEvent &>(event);
+                auto *ic = change.inputContext();
+                if (isPassword(ic, change.oldFlags()) && !isPassword(ic, change.newFlags()) && instance_->inputMethodEngine(ic) == this)
+                    ic->surroundingText().invalidate();
+            });
         settingsAction_.setShortText("Meltype の設定…");
         settingsAction_.connect<fcitx::SimpleAction::Activated>(
             [](fcitx::InputContext *) { fcitx::startProcess({meltypeDir() + "/meltype-settings"}); });
@@ -603,6 +612,8 @@ private:
     void refreshConversion() {
         auto *ic = instance_->mostRecentInputContext();
         if (!ic || !ic->hasFocus() || instance_->inputMethodEngine(ic) != this) return;
+        // 確定したあとに遅れて届いた結果では、作り直す表示が無い。送ると、出したばかりの入力モードの表示 (あ / A) まで消える
+        if (!ic->propertyFor(&factory_)->preeditVisible) return;
         Json output;
         send(ic, "ConversionFinished", "", output);
     }
@@ -619,6 +630,7 @@ private:
     fcitx::FactoryFor<MeltypeState> factory_;
     MeltypeConfig config_;
     fcitx::SimpleAction settingsAction_;
+    std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> passwordChange_;
 
     // 未確定の内容を確定する。キャレットはこの入力欄の外か、クリックした所に移る
     // フォーカスが外れたとき、入力欄に出した変換中の文字 (client preedit) は、クライアント (ClientUnfocusCommit) か fcitx5 が
@@ -661,10 +673,19 @@ private:
         return true;
     }
 
+    static bool isPassword(fcitx::InputContext *ic, fcitx::CapabilityFlags flags) {
+        // ワークアラウンド: KDE Plasma のロック画面のパスワード欄は、qtdeclarative の TextInput が echoMode: Password で ImhHiddenText を外すので
+        // (qt/qtdeclarative@b74e821906)、Password でなく Sensitive で届く。Sensitive は Chromium のシークレットなど学習しないだけの欄にも付くので、アプリ名で絞る。
+        // ロック画面のキーが fcitx5 に届くのは QT_IM_MODULE=fcitx のとき (program() は kscreenlocker_greet) だけで、KWin の入力メソッドで動かすとロック中のキーは届かない
+        return flags.test(fcitx::CapabilityFlag::Password) ||
+            (flags.test(fcitx::CapabilityFlag::Sensitive) && ic->program() == "kscreenlocker_greet");
+    }
+
     // 入力欄の事実 (ImeField)
     std::string field(fcitx::InputContext *ic) {
         const auto &flags = ic->capabilityFlags();
-        const bool surrounding = flags.test(fcitx::CapabilityFlag::SurroundingText) && ic->surroundingText().isValid();
+        const bool password = isPassword(ic, flags);
+        const bool surrounding = !password && flags.test(fcitx::CapabilityFlag::SurroundingText) && ic->surroundingText().isValid();
         std::string before = "null", after = "null", selection = "null";
         if (surrounding) {
             // 選んでいる文字の前と後ろ
@@ -682,11 +703,7 @@ private:
                                           std::pair{fcitx::CapabilityFlag::Sensitive, "Private"}}) {
             if (flags.test(flag)) traits += std::string(traits.empty() ? "" : ",") + "\"" + name + "\"";
         }
-        // ワークアラウンド: KDE Plasma のロック画面のパスワード欄は、qtdeclarative の TextInput が echoMode: Password で ImhHiddenText を外すので
-        // (qt/qtdeclarative@b74e821906)、Password でなく Sensitive で届く。Sensitive は Chromium のシークレットなど学習しないだけの欄にも付くので、アプリ名で絞る。
-        // ロック画面のキーが fcitx5 に届くのは QT_IM_MODULE=fcitx のとき (program() は kscreenlocker_greet) だけで、KWin の入力メソッドで動かすとロック中のキーは届かない
-        if (!flags.test(fcitx::CapabilityFlag::Password) && flags.test(fcitx::CapabilityFlag::Sensitive) && ic->program() == "kscreenlocker_greet")
-            traits += ",\"Password\"";
+        if (password && !flags.test(fcitx::CapabilityFlag::Password)) traits += ",\"Password\"";
         return "{\"before\":" + before + ",\"after\":" + after + ",\"selection\":" + selection +
             ",\"composing\":" + boolean(ic->propertyFor(&factory_)->preeditVisible) + ",\"traits\":[" + traits + "]" +
             (ic->program().empty() ? "" : ",\"app\":" + quote(ic->program())) + "}";

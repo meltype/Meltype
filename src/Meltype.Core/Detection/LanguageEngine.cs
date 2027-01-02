@@ -28,11 +28,18 @@ internal sealed class LanguageEngine
     // 辞書はファイルをメモリに割り当てて読むだけで、書き換えない。プロセスで 1 つを共有する
     private static readonly Lazy<KanaKanjiConverter> Shared = new(() => new KanaKanjiConverter(SystemDictionary.Load(DictionaryPath())));
 
-    public LanguageEngine(LanguageLexicon lexicon, RomajiConverter romaji) => Detector = new LanguageDetector(lexicon, romaji, Converter, UserWords);
+    public LanguageEngine(LanguageLexicon lexicon, RomajiConverter romaji)
+    {
+        Detector = new LanguageDetector(lexicon, romaji, Converter, UserWords);
+        SurfaceCost = Converter.Dictionary.MinSurfaceCost;
+    }
 
     public LanguageDetector Detector { get; }
 
     public KanaKanjiConverter Converter { get; } = Shared.Value;
+
+    /// <summary>表層コスト参照デリゲート (キーごとに作り直さず 1 つを使い回す)。</summary>
+    internal Func<string, int?> SurfaceCost { get; }
 
     /// <summary>ユーザー辞書の語。判定にも変換にも使う。</summary>
     public EngineUserWords UserWords { get; } = new();
@@ -77,6 +84,8 @@ internal sealed class EngineUserWords : IUserWords
 
     public int MaxExtraReadingLength => _words.LongestReading;
 
+    public bool HasUnwanted => _words.Unwanted.Count > 0;
+
     public IEnumerable<ExtraWord> ExtraWords(string reading) => _words.Anywhere[reading];
 
     public bool IsUnwanted(ReadOnlySpan<char> reading, string surface) => _words.Unwanted is { Count: > 0 } unwanted && unwanted.Contains((reading.ToString(), surface));
@@ -86,6 +95,8 @@ internal sealed class EngineUserWords : IUserWords
     private sealed class WithWhole(EngineUserWords words, string whole) : IUserWords
     {
         public int MaxExtraReadingLength => words.MaxExtraReadingLength;
+
+        public bool HasUnwanted => words.HasUnwanted;
 
         public int Version => words.Version;
 

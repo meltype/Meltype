@@ -26,7 +26,14 @@ public static class TextChars
         text?.Trim() is { Length: > 0 and <= 256 } line && IsOneLine(line) ? line : null;
 
     /// <summary>文字列にかな・漢字が含まれるか。変換と学習で、選んだ候補が日本語かを同じ条件で見る。</summary>
-    public static bool IsJapaneseText(string text) => text.Any(KanaChars.IsJapanese);
+    public static bool IsJapaneseText(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (KanaChars.IsJapanese(text[i])) return true;
+        }
+        return false;
+    }
 
     /// <summary>確定済みの文字列の最後の行の、最後の言語の分かる文字が英字なら英語、かな・漢字・全角記号なら日本語。</summary>
     public static bool? LanguageOf(string? text)
@@ -71,49 +78,123 @@ public static class TextChars
     /// </summary>
     public static string NormalizeHalfWidth(string converted, string reading)
     {
-        var digits = reading.Any(char.IsAsciiDigit);
-        var letters = reading.Any(char.IsAsciiLetter);
-        if (!digits && !letters) return converted;
-        var chars = converted.ToCharArray();
-        for (var i = 0; i < chars.Length; i++)
+        var digits = false;
+        var letters = false;
+        for (var i = 0; i < reading.Length; i++)
         {
-            if (digits && chars[i] is >= '０' and <= '９') chars[i] = (char)(chars[i] - 0xFEE0);
-            else if (letters && chars[i] is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ') chars[i] = (char)(chars[i] - 0xFEE0);
+            var c = reading[i];
+            if (char.IsAsciiDigit(c)) digits = true;
+            else if (char.IsAsciiLetter(c)) letters = true;
+            if (digits && letters) break;
         }
-        return new string(chars);
+        if (!digits && !letters) return converted;
+        var first = -1;
+        for (var i = 0; i < converted.Length; i++)
+        {
+            var c = converted[i];
+            if ((digits && c is >= '０' and <= '９') || (letters && c is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ'))
+            {
+                first = i;
+                break;
+            }
+        }
+        if (first < 0) return converted;
+        return string.Create(converted.Length, (converted, first, digits, letters), static (dst, state) =>
+        {
+            var (src, from, hasDigits, hasLetters) = state;
+            src.AsSpan(0, from).CopyTo(dst);
+            for (var i = from; i < src.Length; i++)
+            {
+                var c = src[i];
+                if (hasDigits && c is >= '０' and <= '９') dst[i] = (char)(c - 0xFEE0);
+                else if (hasLetters && c is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ') dst[i] = (char)(c - 0xFEE0);
+                else dst[i] = c;
+            }
+        });
     }
 
     /// <summary>半角の英数字・記号 (! 〜 ~) と空白を全角にする。</summary>
     public static string ToFullWidth(string text)
     {
-        var chars = text.ToCharArray();
-        for (var i = 0; i < chars.Length; i++)
+        var first = -1;
+        for (var i = 0; i < text.Length; i++)
         {
-            if (chars[i] is >= '!' and <= '~') chars[i] = (char)(chars[i] + 0xFEE0);
-            else if (chars[i] == ' ') chars[i] = '　';
+            var c = text[i];
+            if (c is >= '!' and <= '~' or ' ')
+            {
+                first = i;
+                break;
+            }
         }
-        return new string(chars);
+        if (first < 0) return text;
+        return string.Create(text.Length, (text, first), static (dst, state) =>
+        {
+            var (src, from) = state;
+            src.AsSpan(0, from).CopyTo(dst);
+            for (var i = from; i < src.Length; i++)
+            {
+                var c = src[i];
+                dst[i] = c is >= '!' and <= '~' ? (char)(c + 0xFEE0) : c == ' ' ? '　' : c;
+            }
+        });
     }
 
     /// <summary>全角の英数字・記号 (！〜～) と全角の空白を半角にする。</summary>
-    public static string ToHalfWidth(string text) =>
-        new(text.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
+    public static string ToHalfWidth(string text)
+    {
+        var first = -1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (c is >= '！' and <= '～' or '　')
+            {
+                first = i;
+                break;
+            }
+        }
+        if (first < 0) return text;
+        return string.Create(text.Length, (text, first), static (dst, state) =>
+        {
+            var (src, from) = state;
+            src.AsSpan(0, from).CopyTo(dst);
+            for (var i = from; i < src.Length; i++)
+            {
+                var c = src[i];
+                dst[i] = c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c;
+            }
+        });
+    }
 
     /// <summary>全角の記号 (＃ （ ％ ’ ￥) を半角に戻す。かな・漢字・句読点 (、。「」ー) と全角の英数字はそのまま。</summary>
     public static string SymbolsToHalfWidth(string text)
     {
-        var chars = text.ToCharArray();
-        for (var i = 0; i < chars.Length; i++)
+        var first = -1;
+        for (var i = 0; i < text.Length; i++)
         {
-            chars[i] = chars[i] switch
+            var c = text[i];
+            if (c is '’' or '”' or '￥' || (c is >= '！' and <= '～' && !char.IsLetterOrDigit(c)))
             {
-                '’' => '\'',
-                '”' => '"',
-                '￥' => '¥',
-                >= '！' and <= '～' when !char.IsLetterOrDigit(chars[i]) => (char)(chars[i] - 0xFEE0),
-                _ => chars[i],
-            };
+                first = i;
+                break;
+            }
         }
-        return new string(chars);
+        if (first < 0) return text;
+        return string.Create(text.Length, (text, first), static (dst, state) =>
+        {
+            var (src, from) = state;
+            src.AsSpan(0, from).CopyTo(dst);
+            for (var i = from; i < src.Length; i++)
+            {
+                var c = src[i];
+                dst[i] = c switch
+                {
+                    '’' => '\'',
+                    '”' => '"',
+                    '￥' => '¥',
+                    >= '！' and <= '～' when !char.IsLetterOrDigit(c) => (char)(c - 0xFEE0),
+                    _ => c,
+                };
+            }
+        });
     }
 }
