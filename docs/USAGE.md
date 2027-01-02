@@ -22,6 +22,7 @@ kyouhagoogledekensaku  →  今日はGoogleで検索
 | 予測変換の次の候補 / 前の候補 | <kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd> (最後の候補の次は、選ぶ前の入力に戻る) |
 | 変換する文節を選ぶ | <kbd>←</kbd> <kbd>→</kbd> |
 | 文節の区切りを変える | <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> |
+| 変換をやめて読みの途中を直す | <kbd>Ctrl</kbd> + <kbd>←</kbd> <kbd>→</kbd> |
 | ひらがな / 全角カタカナ / 半角カタカナ | <kbd>F6</kbd> / <kbd>F7</kbd> / <kbd>F8</kbd> |
 | 全角英字 / 半角英字 | <kbd>F9</kbd> / <kbd>F10</kbd> |
 | 取り消す | <kbd>Esc</kbd> |
@@ -31,6 +32,8 @@ kyouhagoogledekensaku  →  今日はGoogleで検索
 **確定する前に途中を直す**　設定「Esc で一段ずつ戻す」を ON にすると、<kbd>Esc</kbd> で漢字 → ひらがな → 打ったローマ字の順に戻します。すでに「こんにちは」のようにひらがなで表示されているときは、直接ローマ字に戻ります。
 
 <kbd>Esc</kbd> でひらがなかローマ字に戻したあと、<kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd> でひらがなの読みの中を移動して打ち直せます。<kbd>BackSpace</kbd> はカーソルの前、<kbd>Delete</kbd> は後ろを消します。途中で <kbd>Space</kbd> を押すと、読み全体を変換します。
+
+変換中やライブ変換中でも、<kbd>Ctrl</kbd> + <kbd>←</kbd> <kbd>→</kbd> で変換をやめてひらがなの読みに戻り、その向きにカーソルが動きます。英字だけの入力では、確定してアプリの単語移動になります。
 
 変換中の <kbd>F6</kbd>〜<kbd>F10</kbd> は入力全体の形を変えます。文節の区切りを変えた後は、選んだ文節だけに効きます。同じ働きの <kbd>Ctrl</kbd> のキー (<kbd>Ctrl</kbd> + <kbd>U</kbd> / <kbd>I</kbd> / <kbd>O</kbd> / <kbd>P</kbd> など) も同じです。区切りを変える前から選んだ文節だけに効かせるには、設定「変換中の F6〜F10 は選んだ文節だけに効かせる」を ON にします。
 

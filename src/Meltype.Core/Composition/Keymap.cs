@@ -108,6 +108,12 @@ internal sealed record Keymap(
             typing[new((int)cursor, ShortcutModifiers.None)] = new TypingAction.Cursor(cursor, false);
             typing[new((int)cursor, ShortcutModifiers.Shift)] = new TypingAction.Cursor(cursor, true);
         }
+        // Ctrl+← → は変換をやめて読みの途中を直す。Shift 付きでも同じ (確定してアプリの範囲選択にしない)
+        foreach (var cursor in new[] { CursorKey.Left, CursorKey.Right })
+        {
+            typing[new((int)cursor, ShortcutModifiers.Control)] = new TypingAction.EditReading(cursor);
+            typing[new((int)cursor, ShortcutModifiers.Control | ShortcutModifiers.Shift)] = new TypingAction.EditReading(cursor);
+        }
 
         // Shift+Space: 前の候補へ (Microsoft IME と同じ。Mac でも Shift を押したまま Space で戻れるように: issue #140)
         converting[new(VirtualKeys.Space, ShortcutModifiers.None)] = new ConvertingAction.NextCandidate();
