@@ -175,6 +175,8 @@ internal ref struct KeyLattice
     private const int CForK = 5000;
     /// <summary>One n for ん before な or や, where the table wants two: about one in four types so.</summary>
     private const int LoneN = 700;
+    /// <summary>ん typed xn: about one in five hundred types so. For nothing, xno would be ん and お, and for less than this, xnotoru ん and 劣る (#3117).</summary>
+    private const int SpelledN = 3100;
     /// <summary>A symbol that is spelled with letters (zl → →, z. → …).</summary>
     private const int SpelledSymbol = 4000;
     /// <summary>A Japanese word that is in no list (ぶっぢずむ), and each kana of it. うぇ and すぁ are two.</summary>
@@ -706,9 +708,9 @@ internal ref struct KeyLattice
                 continue;
             }
             if (afterNumber && (marks & EnglishMarks.Unit) != 0) Add(i, j, SpanKind.English, _words.Counter, Unit);
-            // the first key of a kana is no word by itself (wakatta, moki, kwo)
+            // the first key of a kana is no word by itself (wakatta, moki, kwo), except x: few spell kana with it, and の follows it (xnoatai)
             bool beginsKana = !typed && capitals == 0 && j < _raw.Length && _lower[j] is 'a' or 'i' or 'u' or 'e' or 'o';
-            if (j == i + 1 && (beginsKana || !typed && capitals == 0 && UnitAt(i, limit) is { IsKana: true } whole && whole.RawEnd > j)) continue;
+            if (j == i + 1 && (beginsKana || !typed && capitals == 0 && c != 'x' && UnitAt(i, limit) is { IsKana: true } whole && whole.RawEnd > j)) continue;
             if (capitals == 0 && !beginsKana && word.IndexOfAnyExcept('w') < 0) Add(i, j, SpanKind.English, _words.Laugh, Laugh);
             bool mixedReading = !typed && j < limit && j - i >= 2 && mixed.First < mixed.End && j - i < LongestReading;
             bool compound = j < limit && char.IsAsciiLetter(_raw[j]) && word.Length >= 4
@@ -724,10 +726,10 @@ internal ref struct KeyLattice
             if (unfinished && !(isKana && beginsJapanese)) known = known.OrCheaper(lexicon.Cheapest(listed).Plus(UnfinishedWord));
             int unknown = spelling + (unfinished ? 0 : letters.End(state));
             int cost = EnglishCost(i, j, index, word, known.Cost, unknown, asKana, unusual > 0, capitals) ?? int.MaxValue;
-            // Spelled ん (xn) before a/u/e/o (maxnano = まんあの, boxnaka = ぼんあか) competes with x-ending English + na-row;
-            // keep x-ending English + ni (maxnishitara, fixnisuru) untouched.
-            if (cost != int.MaxValue && !typed && capitals == 0 && word[^1] == 'x' && j + 1 < limit && _lower[j] == 'n' && _lower[j + 1] is 'a' or 'u' or 'e' or 'o')
-                cost += 3500;
+            // Spelled ん (xn) before a/u/e (maxnano = まんあの, boxnaka = ぼんあか) competes with x-ending English + na-row;
+            // keep x-ending English + ni and no (maxnishitara, fixnisuru, uxnohanasi) untouched: に and の follow English words all the time.
+            if (cost != int.MaxValue && !typed && capitals == 0 && word[^1] == 'x' && j + 1 < limit && _lower[j] == 'n' && _lower[j + 1] is 'a' or 'u' or 'e')
+                cost += SpelledN + 3500;
             if (cost != int.MaxValue && capitals == 0 && (marks & EnglishMarks.BeforeSuru) != 0 && IsSuruForm(j, limit, word))
                 cost -= TechnicalWordBonus;
             // A technical term after another English word is unlikely to begin a Japanese particle (Docker node).
@@ -921,7 +923,12 @@ internal ref struct KeyLattice
     {
         if (at >= limit) return null;
         ref var unit = ref _units[at - _offset];
-        if (!unit.Known) unit = (true, _words.Romaji.UnitAt(_lower.AsSpan(0, EndOfRomajiKeys(at, limit)), at));
+        if (!unit.Known)
+        {
+            unit = (true, _words.Romaji.UnitAt(_lower.AsSpan(0, EndOfRomajiKeys(at, limit)), at));
+            // the user's own table can have another symbol for the same keys
+            if (!_options.ZArrows && unit.Unit is { Text: "←" or "↓" or "↑" or "→" }) unit.Unit = null;
+        }
         return unit.Unit;
     }
 
@@ -958,8 +965,8 @@ internal ref struct KeyLattice
             string more;
             int stop;
             var unitAt = UnitAt(at, end);
-            // a reading with letters in it (みとうjr), but not the first key of a sound (the r of jra)
-            if (at < end && readings.First < readings.End && !(unitAt is { IsKana: true } sound && sound.RawEnd > at + 1) && _words.Dictionary.Readings.GoingOnWith(readings, kanaLen, _lower[at], out int typedLength) is var typed && typed.First < typed.End)
+            // a reading with letters in it (みとうjr), but not the first key of a sound (the r of jra), which is a small letter (いってQ before wo)
+            if (at < end && readings.First < readings.End && !(unitAt is { IsKana: true } sound && sound.RawEnd > at + 1 && !char.IsAsciiLetterUpper(_raw[at])) && _words.Dictionary.Readings.GoingOnWith(readings, kanaLen, _lower[at], out int typedLength) is var typed && typed.First < typed.End)
             {
                 // one of letters and symbols alone is no Japanese word (-)
                 bool hasKana = false;
@@ -991,7 +998,7 @@ internal ref struct KeyLattice
             else if (kanaLen > 0 && _lower.AsSpan(at, end - at) is "n") (more, stop) = ("ん", end);
             else
             {
-                if (end == _raw.Length) Unfinished(start, at, kanaLen, readings, cost, loneNs.Count);
+                if (end == _raw.Length) Unfinished(start, at, kanaLen, readings, cost, loneNs.Count, hasAsciiLetter);
                 return begins || readings.First < readings.End;
             }
 
@@ -1036,18 +1043,25 @@ internal ref struct KeyLattice
         Add(n2);
     }
 
+    /// <summary>The keys that are a kana each.</summary>
+    private static readonly SearchValues<char> s_kanaKeys = SearchValues.Create("aiueon");
+
     /// <summary>The last word goes on after the last key (testsur|u).</summary>
     /// <param name="at">Where the letters begin that are no kana yet.</param>
-    private void Unfinished(int start, int at, int length, (int First, int End) readings, int cost, int loneNCount)
+    private void Unfinished(int start, int at, int length, (int First, int End) readings, int cost, int loneNCount, bool hasAsciiLetter)
     {
         var dict = _words.Dictionary;
+        // small letters that are kana, too, are not letters before the word is whole (ak is あk of 秋, not that of A級)
+        if (hasAsciiLetter && _kanaBuf.AsSpan(0, length).ContainsAny(s_kanaKeys)) return;
+        // the letters of a word stay as typed (Ap of Aパターン is not あp)
+        string reading = hasAsciiLetter ? string.Concat(_kanaBuf.AsSpan(0, length), _raw.AsSpan(at)) : "";
         if (at < _raw.Length)
-            foreach (char next in _words.Romaji.Table.Beginnings(_lower.AsSpan(at))) AddLonger(start, cost, loneNCount, dict.Readings.GoingOnWith(readings, length, next), length + 1);
+            foreach (char next in _words.Romaji.Table.Beginnings(_lower.AsSpan(at))) AddLonger(start, cost, loneNCount, dict.Readings.GoingOnWith(readings, length, next), length + 1, reading);
         // more than one kana tells what the word is
-        else if (length > 1) AddLonger(start, cost, loneNCount, readings, length, requireLonger: true);
+        else if (length > 1) AddLonger(start, cost, loneNCount, readings, length, reading, requireLonger: true);
     }
 
-    private void AddLonger(int start, int cost, int loneNCount, (int First, int End) range, int prefixLength, bool requireLonger = false)
+    private void AddLonger(int start, int cost, int loneNCount, (int First, int End) range, int prefixLength, string reading, bool requireLonger = false)
     {
         var dict = _words.Dictionary;
         int best = CheapestUnfinished(dict, range, requireLonger ? prefixLength + 1 : prefixLength, prefixLength);
@@ -1057,7 +1071,7 @@ internal ref struct KeyLattice
         var node = Rent();
         node.Begin = start; node.End = _raw.Length; node.Kind = SpanKind.Japanese;
         node.Lid = word.Lid; node.Rid = _words.Connections.IdOf(KeyPos.Unfinished);
-        node.Cost = word.Cost + cost + UnfinishedReading + loose; node.Word = NoWord;
+        node.Cost = word.Cost + cost + UnfinishedReading + loose; node.Word = NoWord; node.Reading = reading;
         node.LoneNCount = loneNCount;
         Add(node);
     }
@@ -1226,7 +1240,7 @@ internal ref struct KeyLattice
                 'c' when i + 1 < _raw.Length => _lower[i + 1] switch { 'a' or 'i' or 'u' or 'e' or 'o' => _cForK, 'y' => CForT, _ => 0 },
                 // ディ・ティ are typed dexi/texi; deli/teli is only exempted after a doubled consonant (bureddeli) so English "deli" stays English
                 'x' when i >= 2 && i + 1 < _raw.Length && _lower[i - 2] is 't' or 'd' && _lower[i - 1] == 'e' && _lower[i + 1] == 'i' => 0,
-                'x' when i + 1 < _raw.Length && _lower[i + 1] == 'n' => 0,
+                'x' when i + 1 < _raw.Length && _lower[i + 1] == 'n' => SpelledN,
                 'l' when i >= 3 && i + 1 < _raw.Length && _lower[i - 3] == _lower[i - 2] && _lower[i - 2] is 't' or 'd' && _lower[i - 1] == 'e' && _lower[i + 1] == 'i' => 0,
                 'x' or 'l' => SmallKana,
                 'v' => V,

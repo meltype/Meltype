@@ -21,6 +21,9 @@ internal sealed record SegmentConditions
     /// <summary>打ち始めの / を ・ にした。/ から始まる語をコマンド (/repro) とみなさない。</summary>
     public bool SlashAsDot { get; init; }
 
+    /// <summary>zh zj zk zl を矢印と読む (設定 ZSymbols)。false なら、z はほかの英字と同じ。</summary>
+    public bool ZSymbols { get; init; } = true;
+
     /// <summary>キャレットの前が英語。打ち始めの記号 (hello の後ろの !) を半角のままにする。</summary>
     public bool AfterEnglish { get; init; }
 

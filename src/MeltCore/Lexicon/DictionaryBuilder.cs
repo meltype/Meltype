@@ -726,6 +726,7 @@ public sealed partial class DictionaryBuilder
             Path.Combine(special, "weights.txt"),
         }.FirstOrDefault(File.Exists);
         if (weightsPath is not null) b.AddWeights(weightsPath);
+        if (Path.Combine(engine, "weights-more.txt") is var more && File.Exists(more)) b.AddWeights(more);
         b.AddCues(Path.Combine(special, "contexts.txt"));
         b.Write(outputPath);
     }

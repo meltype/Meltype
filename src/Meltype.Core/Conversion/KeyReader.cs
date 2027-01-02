@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
@@ -178,7 +177,6 @@ internal static class KeyReader
             return;
         }
         state.Pending.Append(c);
-        SplitUnitAfterNumber(state, env, final: false);
         Normalize(state, env, final: false);
     }
 
@@ -263,7 +261,7 @@ internal static class KeyReader
         !joins && (i == 0 ? env.Context().PrecedingText : state.Units[i - 1].Kana) is [.., var last] && KanaChars.IsKana(last) ? "ー" : "-";
 
     /// <summary>
-    /// 凍結済み <paramref name="typed"/> に確定・変換用の仕上げ (数字の後ろの単位・確定した子音・笑いの w・n 1 つの ん) をかけた読みを返す。
+    /// 凍結済み <paramref name="typed"/> に確定・変換用の仕上げ (型番の母音・確定した子音・笑いの w・n 1 つの ん) をかけた読みを返す。
     /// 書き換えが不要で <see cref="TextReading.State"/> の読まれる値も <paramref name="state"/> と同じなら、複製せずに <paramref name="typed"/> をそのまま返す。
     /// </summary>
     public static TextReading FinishOrShare(TextReading typed, CompositionTextState state, TextEnv env)
@@ -278,7 +276,7 @@ internal static class KeyReader
 
     private static void FinishCore(ref TextReading current, TextReading? shared, CompositionTextState targetState, TextEnv env)
     {
-        SplitUnitAfterNumber(ref current, shared, targetState, env, final: true);
+        KeepModelVowel(ref current, shared, targetState);
         Normalize(ref current, shared, targetState, env, final: false);
         KeepLaughter(ref current, shared, targetState, env);
         SplitLoneNs(ref current, shared, targetState, env);
@@ -399,28 +397,13 @@ internal static class KeyReader
     }
 
     /// <summary>
-    /// 数字のすぐ後ろの単位 (10mm、5min、3mol)。ローマ字として読める綴りでも英字のままにする
-    /// (10mmで が 10っまで、5min が 5みん、50ccで が 50っcで になっていた: issue #130)。
-    /// ローマ字として読めない単位 (kg、cm、px) は今までどおり英字になる。
-    /// 数字の後ろでよく打つ日本語 (人 nin、個 ko、回 kai、万 man、度 do、時 ji) と同じ綴りの単位は入れない。
+    /// 数字の後ろに打った母音 1 文字だけで終わる (GPT-4o の 4o) なら、型番の英字にする。4お にしない (issue #1417)。
+    /// 確定するときに決める (打っている間は 4お。続けて打つ 4oku は 4億)。
+    /// i だけ除くのは、数字の直後の い 1 文字が 位 (1位・2位) として日本語でよく打たれるから。
+    /// a・u・e・o は、数字の直後で 1 文字だけで終わる日本語の語にならない (を は wo、へ は he と打つ。円 en・億 oku などは
+    /// 2 文字以上続くので、この決まりに当たらない)
     /// </summary>
-    private static readonly ImmutableArray<string> UnitWords =
-    [
-        "mmol", "kcal", "mhz", "ghz", "khz", "kwh", "mah", "mol", "min", "sec", "rem", "dpi", "ppi", "fps", "bpm", "rpm", "mph", "kph", "ppm", "ppb", "ppt",
-        "mm", "cm", "km", "nm", "um", "mg", "kg", "ml", "dl", "ms", "ns", "hz", "kb", "mb", "gb", "tb", "px", "pt", "em", "wh", "cc",
-    ];
-
-    private static void SplitUnitAfterNumber(TextReading state, TextEnv env, bool final)
-    {
-        var current = state;
-        SplitUnitAfterNumber(ref current, null, state.State, env, final);
-    }
-
-    /// <summary>
-    /// 数字の後ろに打った英字 (と打ちかけ) が単位で始まるなら、その単位を英字のままの単位 (1 文字ずつ) にする。
-    /// 単位の後ろにまだ文字が続くとき (10mm + で) か、確定するとき (final) だけ。より長い単位の打ちかけ (mm + o → mmol) なら待つ。
-    /// </summary>
-    private static void SplitUnitAfterNumber(ref TextReading current, TextReading? shared, CompositionTextState targetState, TextEnv env, bool final)
+    private static void KeepModelVowel(ref TextReading current, TextReading? shared, CompositionTextState targetState)
     {
         // 最後の数字の位置 (その後ろが英字だけのとき)
         var digit = current.Units.Count - 1;
@@ -428,27 +411,18 @@ internal static class KeyReader
         // 確定・変換に進んだ範囲の単位は変えない
         if (digit < 0 || digit + 1 < current.SettledUnits || current.Units[digit].Raw is not [var d] || !char.IsAsciiDigit(d)) return;
         var run = string.Concat(current.Units.Skip(digit + 1).Select(u => u.Raw)) + current.Pending;
-        var lower = run.ToLowerInvariant();
-        // 確定のとき、数字の後ろに母音 1 文字だけ (GPT-4o の 4o) は型番。4お にしない (issue #1417)。
-        // 単位 (5min) と同じく、確定するときに決める (打っている間は 4お。続けて打つ 4oku は 4億)。
-        // i だけ除くのは、数字の直後の い 1 文字が 位 (1位・2位) として日本語でよく打たれるから。
-        // a・u・e・o は、数字の直後で 1 文字だけで終わる日本語の語にならない (を は wo、へ は he と打つ。円 en・億 oku などは
-        // 2 文字以上続くので、この決まりに当たらない)
+        if (run is not ("a" or "u" or "e" or "o" or "A" or "U" or "E" or "O")) return;
         var digitsStart = digit;
         while (digitsStart > 0 && current.Units[digitsStart - 1].Raw is [var earlier] && char.IsAsciiDigit(earlier)) digitsStart--;
         // 数字のすぐ前がかなとして読んだ英字 (kono|4o の no) なら、日本語の後ろの数字なので、ここでは決めない (前のかなを英字に戻さない)。
         // 数字の前の英字が 1 文字だけ (m3e) なら、英字 1 文字 + 数字 + 英字 1 文字の略語の形 (i18n・m3e) なので、ここでも決めない。
         // かなにならなかった 2 文字以上の英字 (gpt4o) は型番の名前なので対象にする
         var (letters, afterKana) = LettersBefore(current, digitsStart);
-        if (final && lower is "a" or "u" or "e" or "o" && letters != 1 && !afterKana)
-        {
-            var m = EnsureMutable(ref current, shared, targetState);
-            m.Units.RemoveRange(digit + 1, m.Units.Count - digit - 1);
-            m.Units.Add(new CompositionUnit(run, run));
-            m.Pending.Clear();
-            return;
-        }
-        SplitUnitWord(ref current, shared, targetState, env, digit, run, final);
+        if (letters == 1 || afterKana) return;
+        var m = EnsureMutable(ref current, shared, targetState);
+        m.Units.RemoveRange(digit + 1, m.Units.Count - digit - 1);
+        m.Units.Add(new CompositionUnit(run, run));
+        m.Pending.Clear();
     }
 
     /// <summary>index より前に続く、英字の単位の英字の数と、その前がかなとして読んだ英字か (かなとして読んだ英字で止める)。</summary>
@@ -463,30 +437,6 @@ internal static class KeyReader
         return (letters, false);
     }
 
-    /// <summary>数字 (digit の単位) の後ろに打った英字 run が単位 (<see cref="UnitWords"/>) で始まるなら、その単位を英字のままの単位にする。</summary>
-    private static void SplitUnitWord(ref TextReading current, TextReading? shared, CompositionTextState targetState, TextEnv env, int digit, string run, bool final)
-    {
-        var lower = run.ToLowerInvariant();
-        foreach (var unit in UnitWords)
-        {
-            if (!lower.StartsWith(unit, StringComparison.Ordinal)) continue;
-            // まだ続きを打つかもしれない。ただし同じ子音を重ねた単位 (cc) は、日本語なら っ + 次の音 で続きが要るので、
-            // 打った時点で単位として見せる (50cc を打っている途中に 50っc と出ていた: issue #130)。
-            if (lower.Length == unit.Length && !final && !(unit is [var c1, var c2] && c1 == c2 && UnitWords.All(u => u == unit || !u.StartsWith(unit, StringComparison.Ordinal)))) return;
-            if (lower.Length > unit.Length && UnitWords.Any(u => u.Length > unit.Length && u.StartsWith(lower[..(unit.Length + 1)], StringComparison.Ordinal))) return;
-            // 小文字の母音が続くなら、ローマ字の語の途中 (10mina → 10みな) かもしれないので単位にしない
-            // ただし単位の最後の文字の前までがローマ字として読めない (51km|ijou の k) なら、母音とつなげても読めないので単位 (51km以上)
-            if (lower.Length > unit.Length && lower[unit.Length] is 'a' or 'i' or 'u' or 'e' or 'o' &&
-                env.Detector.Romaji.Analyze(lower[..(unit.Length - 1)]) is { IsValid: true, Partial: "" }) return;
-            var m = EnsureMutable(ref current, shared, targetState);
-            m.Units.RemoveRange(digit + 1, m.Units.Count - digit - 1);
-            foreach (var letter in run[..unit.Length]) m.Units.Add(new CompositionUnit(letter.ToString(), letter.ToString()));
-            m.Pending.Clear();
-            m.Pending.Append(run[unit.Length..]);
-            return;
-        }
-    }
-
     private static void Normalize(TextReading state, TextEnv env, bool final)
     {
         var current = state;
@@ -496,7 +446,7 @@ internal static class KeyReader
     /// <summary>Pending のうち、音として確定した部分を単位に移す。</summary>
     private static void Normalize(ref TextReading current, TextReading? shared, CompositionTextState targetState, TextEnv env, bool final)
     {
-        if (final) SplitUnitAfterNumber(ref current, shared, targetState, env, final: true);
+        if (final) KeepModelVowel(ref current, shared, targetState);
         if (current.Pending.Length == 0) return;
         var romaji = env.Detector.Romaji;
         while (current.Pending.Length > 0)

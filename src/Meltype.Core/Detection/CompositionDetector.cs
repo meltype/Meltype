@@ -238,6 +238,7 @@ internal sealed class CompositionDetector
         BeforeEnglish = conditions.BeforeEnglish,
         AtSignVerbatim = conditions.EnglishMentions,
         CommandPrefixVerbatim = !conditions.SlashAsDot,
+        ZArrows = conditions.ZSymbols,
         EnglishBias = lean.English,
         LoneNBias = lean.LoneN,
     };

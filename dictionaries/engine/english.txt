@@ -301,3 +301,47 @@ xelatex etex initex texinfo
 daw vst vsti lfo adsr ott sidechain
 # 辞書追加リクエストのメモの語 (abseil が abせil、mingw が みんgw になっていた)
 abseil abseil-cpp gguf
+# --- 略語 (一覧に無く、読める所で割れていた: kpiって が kp言って、mmoの が mもの、qaの が qあの、fgo が f後、bmi が b見。
+# 後ろに続く日本語まで英字になるものも: dbmita が DB見た にならず dbmita のまま) ---
+# 無くても英字になる略語 (bgm・ssd) と、打ちかけの日本語に割り込む綴り (ir が 〜にいる、ur が 〜する、sim が しまう、nda が 〜んだ、cc が どっち、meo が 目押し、jaxa が じゃぁ) は入れない
+# 仕事
+kpi kgi roas cpa cpc cpm cpv cta ctr ltv mrr lpo crm erp bpr bcp
+ceo cto cio cmo cxo coo pmo pdm pj pl pm hr rfp rfq rfi sla pdca swot mece stp
+qa dx rpa fx etf ipo gdp gnp ecb wto rcep eth xrp
+# 情報技術
+cui tpu npu pcb vga dvi pcie atx itx psu ups hdr sdr dlss fsr gtx uefi tpm
+vlan ssid wpa wps dhcp js jsx tsx nosql db rdb orm mvc mvvm ddd tdd bdd cicd qps rps crud rpc tsv
+webp bmp psd exif flac aac avi mkv webm hevc fbx rds ecs eks gke iam vpc cdn waf otp totp pki csrf ddos cve cvss siem
+argb agc adl amv ogg vm kvm spa ssr ssg isr pwa bom eol crlf lts gpl lgpl oss cms lms vba sre isp pg esim apn lte sms qr
+nlp ocr asr stt vlm slm sft dpo vae rnn lstm svm pca knn gbdt mlp agi
+# ゲーム
+mmo stg slg adv dcg gvg mp sp tp xp exp dps hps dpm op ed cm gg ggwp glhf afk kd kda mmr smg dmr lmg ttk igl
+sr lr gba ds psp psvr xr mr hmd gc fgo dq ff mh mhw mhr pso lol cod gta pubg csgo botw totk
+debuff respawn emote
+# 学校・健康・乗り物
+gpa spi mba phd cbt gd ol pcr mri icu rna atp aed bmi asd hsp ocd qol eaa wpi pta diy
+ev suv cvt gps phev bd
+# 団体・グループ・場所
+usj mlb nfl nhl wwe ufc joc ghq vip akb ske nmb hkt ngt bts ive nct txt jo1 xg itzy
+# チャット・音楽
+rt dl tl fb cp mbti fanclub selfie reverb synth shader
+# lts を足すと ぼlts に割れる英単語
+bolts
+# --- 今どきの英語 (英単語の一覧に無い合成語や新しい語。1 つめの語がかなに読めると、dataframe が だたframe、autoscaling が 会うとscaling、goroutine が ごroutine、hoodie が 頬die になっていた) ---
+# 開発
+dataframe dataframes datetime debounce goroutine coroutine memoize memoization polyrepo codebase codebases lockfile dockerfile
+authn authz signin signout openid autoscaling nodeport
+navbar snackbar dropdown datepicker radiobutton footer preset mockup onepager treeshaking prefetch darkmode lightmode nightmode
+mutex segfault backtrace breakpoint semver regexp guid unixtime
+quantize quantization inpainting finetune tokenizer tokenizers controlnet pentest pentesting zeroday checkin
+subagents designsystem
+# ゲーム・配信
+roguelite battleroyale earlygame midgame lategame framedata framerate framegen hitstop hitstun noscope
+aimbot deathmatch ragequit sidequest strafe toplaner midlaner jungler nerf lootbox paytowin freetoplay
+keycap keycaps keybind keybinds mousemat livestream screenshare
+# 音楽・暮らし・SNS
+autotune shoegaze dubstep lofi edm hiphop electronica drumkit techno
+hoodie beanie totebag americano macchiato frappuccino gelato quinoa burpee burpees smarthome microsd
+fanart fanarts fanfic repost unfollow unfollowed unfollows mocap metaverse memecoin memecoins monetize monetization instagrammer cosplayer podcaster
+# --- ローマ字としても読めてしまう一般的な英単語 (前後が英語のときだけ英字になる) ---
+mini

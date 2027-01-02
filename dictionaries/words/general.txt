@@ -125,3 +125,31 @@ cf.	CLASS PROPER_NOUN	SPELLING cf.
 # クリスマスのネットスラング。RARE でないと、先生の六時間 が 線性の6時間 になる
 性の6時間	CLASS NOUN	READING せいのろくじかん RARE
 五戦	CLASS NOUN	READING ごせん RARE
+# 暮らし・学校の語 (だんしゃり が ダンシャリ、たとうがい が た当該、いやいやき が いやいや来、ふるたん が 降るたん、たくとれ が タクトレ、めんてい が 面体、ちゅうきん が 中近、てにをは が テニヲハ になっていた)。
+# イヤイヤ期・友チョコ は いやいや気になる・彼ともちょこっと話した があるので RARE
+断捨離	CLASS SURU_NOUN	READING だんしゃり
+宅トレ	CLASS SURU_NOUN	READING たくとれ
+多頭飼い	CLASS SURU_NOUN	READING たとうがい
+猫吸い	CLASS SURU_NOUN	READING ねこすい
+イヤイヤ期	CLASS NOUN	READING いやいやき RARE
+友チョコ	CLASS NOUN	READING ともちょこ RARE
+免停	CLASS SURU_NOUN	READING めんてい
+駐禁	CLASS NOUN	READING ちゅうきん
+新NISA	CLASS NOUN	READING しんNISA	READING しんにーさ
+つみたてNISA	CLASS NOUN	READING つみたてNISA	READING つみたてにーさ
+フル単	CLASS NOUN	READING ふるたん
+再履	CLASS SURU_NOUN	READING さいり
+吹部	CLASS NOUN	READING すいぶ
+落単	CLASS SURU_NOUN	READING らくたん RARE
+院進	CLASS SURU_NOUN	READING いんしん RARE
+輪講	CLASS SURU_NOUN	READING りんこう RARE
+代返	CLASS SURU_NOUN	READING だいへん RARE
+てにをは	CLASS NOUN	READING てにをは
+# さゆうもう が 左右もう になっていた。左右もう少し があるので RARE
+左右盲	CLASS NOUN	READING さゆうもう RARE
+# 英語の略語の . を句点にしない (mr. children が mr。children、sony vs. nintendo が vs。 になっていた)
+Mr.	CLASS PROPER_NOUN	SPELLING mr.
+Mrs.	CLASS PROPER_NOUN	SPELLING mrs.
+Dr.	CLASS PROPER_NOUN	SPELLING dr.
+vs.	CLASS PROPER_NOUN	SPELLING vs.
+feat.	CLASS PROPER_NOUN	SPELLING feat.

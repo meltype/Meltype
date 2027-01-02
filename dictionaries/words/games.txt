@@ -1,6 +1,6 @@
 # Meltype 語の辞書: ゲーム (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
-# ゲームの会社・ゲーム機・ゲームの題名と、おもちゃ。
+# ゲームの会社・ゲーム機・ゲームの題名・遊ぶ人が使う語と、おもちゃ。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
 CAPCOM	CLASS PROPER_NOUN	SPELLING capcom	READING かぷこん
 KONAMI	CLASS PROPER_NOUN	SPELLING konami	READING こなみ
@@ -64,3 +64,54 @@ P2W	CLASS PROPER_NOUN	SPELLING p2w
 P2E	CLASS PROPER_NOUN	SPELLING p2e
 # おもちゃ
 LEGO	CLASS PROPER_NOUN	SPELLING lego	READING れご
+# 題名と略称が別の語になっていた (げんしん が 原審、ほうすた が 法スタ、にーあ が に-a)。スタレ は 廃れた があるので RARE
+どう森	CLASS PROPER_NOUN	READING どうもり
+隻狼	CLASS PROPER_NOUN	READING せきろ	READING せきろう
+ニーア	CLASS PROPER_NOUN	READING にーあ
+第五人格	CLASS PROPER_NOUN	READING だいごじんかく
+雀魂	CLASS PROPER_NOUN	READING じゃんたま
+原神	CLASS PROPER_NOUN	READING げんしん
+崩スタ	CLASS PROPER_NOUN	READING ほうすた
+スタレ	CLASS PROPER_NOUN	READING すたれ RARE
+鳴潮	CLASS PROPER_NOUN	READING めいちょう
+アクナイ	CLASS PROPER_NOUN	READING あくない
+# 遊ぶ人が使う語 (あおりたいせい が アオリ体制、しょがり が 諸がり、ふれしんせい が 触れ申請、かべこん が 壁痕 になっていた)
+煽り	CLASS SURU_NOUN	READING あおり
+煽り耐性	CLASS NOUN	READING あおりたいせい
+煽りプレイ	CLASS SURU_NOUN	READING あおりぷれい
+屈伸煽り	CLASS SURU_NOUN	READING くっしんあおり
+台パン	CLASS SURU_NOUN	READING だいぱん
+初狩り	CLASS SURU_NOUN	READING しょがり
+レベ上げ	CLASS SURU_NOUN	READING れべあげ
+レベル上げ	CLASS SURU_NOUN	READING れべるあげ
+孵化厳選	CLASS SURU_NOUN	READING ふかげんせん
+積みゲー	CLASS NOUN	READING つみげー
+芋る	CLASS VERB_GODAN_R	READING いもる
+芋スナ	CLASS NOUN	READING いもすな
+置きエイム	CLASS SURU_NOUN	READING おきえいむ
+偏差撃ち	CLASS SURU_NOUN	READING へんさうち RARE
+石割り	CLASS SURU_NOUN	READING いしわり
+石貯め	CLASS SURU_NOUN	READING いしため
+紙耐久	CLASS NOUN	READING かみたいきゅう
+投げ抜け	CLASS SURU_NOUN	READING なげぬけ
+壁コン	CLASS SURU_NOUN	READING かべこん RARE
+舐めプ	CLASS SURU_NOUN	READING なめぷ
+固定パ	CLASS NOUN	READING こていぱ
+野良パ	CLASS NOUN	READING のらぱ
+フレ申請	CLASS SURU_NOUN	READING ふれしんせい
+応急薬グレート	CLASS NOUN	READING おうきゅうやくぐれーと
+極蛮神	CLASS NOUN	READING ごくばんしん
+# 撹拌・善良・アンチ のほうが多い
+確反	CLASS NOUN	READING かくはん RARE
+全良	CLASS NOUN	READING ぜんりょう RARE
+安地	CLASS NOUN	READING あんち RARE
+# PU は ピックアップ。SAN値 は 産地、SANチェック は サンチェック になっていた
+PUガチャ	CLASS NOUN	READING ぷがちゃ
+SANチェック	CLASS SURU_NOUN	READING さんちぇっく RARE
+SAN値	CLASS NOUN	READING さんち RARE
+# ゲームの略称は〜する・〜しよう と続く (スマブラしよう が スマブラ仕様 になっていた)
+スマブラ	CLASS SURU_NOUN	READING すまぶら
+スプラ	CLASS SURU_NOUN	READING すぷら
+マイクラ	CLASS SURU_NOUN	READING まいくら
+モンハン	CLASS SURU_NOUN	READING もんはん
+フォトナ	CLASS SURU_NOUN	READING ふぉとな

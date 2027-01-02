@@ -48,14 +48,12 @@ public static class TextReadingSharingTests
         Assert.Equal("", laughRead.PendingString());
         Assert.Equal("w", laughRead.Units[^1].Kana);
 
-        // 4. 数字の後ろの単位 (5min): Finish が み + pending(n) を m・i・n に直すので複製する
-        var unit = TextEdits.OfLetters("5min");
-        var (unitTyped, unitRead, _) = TextReadings.Read(unit, env);
-        Assert.NotSame(unitTyped, unitRead);
-        Assert.Equal("み", string.Concat(unitTyped.Units.Skip(1).Select(u => u.Kana)));
-        Assert.Equal("n", unitTyped.PendingString());
-        Assert.Equal("min", string.Concat(unitRead.Units.Skip(1).Select(u => u.Kana)));
-        Assert.Equal("", unitRead.PendingString());
+        // 4. 数字の後ろの母音 (gpt4o): Finish が お を型番の o に直すので複製する
+        var model = TextEdits.OfLetters("gpt4o");
+        var (modelTyped, modelRead, _) = TextReadings.Read(model, env);
+        Assert.NotSame(modelTyped, modelRead);
+        Assert.Equal("お", modelTyped.Units[^1].Kana);
+        Assert.Equal("o", modelRead.Units[^1].Kana);
 
         // 5. SettledReading は共有された Read とは別の変更可能な複製を返す
         var settledState = TextEdits.OfLetters("kyouha");

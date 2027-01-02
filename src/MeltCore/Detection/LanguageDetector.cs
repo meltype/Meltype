@@ -34,6 +34,8 @@ public sealed class DetectionOptions
     public bool AtSignVerbatim { get; set; } = true;
     /// <summary>Treat /command and $skill as verbatim.</summary>
     public bool CommandPrefixVerbatim { get; set; } = true;
+    /// <summary>zh, zj, zk and zl are ←, ↓, ↑ and → (the setting ZSymbols). Else z is a letter like the others (zkai is z会, not ↑ and ai).</summary>
+    public bool ZArrows { get; set; } = true;
     /// <summary>The text right before the composition, which the keys may go on with ("I " then "want").</summary>
     public string TextBefore { get; set; } = "";
     /// <summary>English follows the composition in the text (| is great).</summary>
@@ -95,7 +97,7 @@ public sealed class LanguageDetector
     /// and 3 content words of context.</summary>
     private const int TailWindow = 44;
 
-    private readonly record struct OptionsKey(DetectionMode Mode, bool AtSignVerbatim, bool CommandPrefixVerbatim, string TextBefore, bool BeforeEnglish, int EnglishBias, int LoneNBias);
+    private readonly record struct OptionsKey(DetectionMode Mode, bool AtSignVerbatim, bool CommandPrefixVerbatim, bool ZArrows, string TextBefore, bool BeforeEnglish, int EnglishBias, int LoneNBias);
 
     private readonly record struct CachedWord(KeyWord Word, int CumulativeCost, int Lid, int Rid, uint Last, uint Content, bool IsEnglish, WordFlags Flags);
 
@@ -116,7 +118,7 @@ public sealed class LanguageDetector
     {
         if (raw.Length == 0) return new KeyReading([], 0);
         options ??= new DetectionOptions();
-        var optKey = new OptionsKey(options.Mode, options.AtSignVerbatim, options.CommandPrefixVerbatim, options.TextBefore, options.BeforeEnglish, options.EnglishBias, options.LoneNBias);
+        var optKey = new OptionsKey(options.Mode, options.AtSignVerbatim, options.CommandPrefixVerbatim, options.ZArrows, options.TextBefore, options.BeforeEnglish, options.EnglishBias, options.LoneNBias);
         var scratch = t_scratch ??= new KeyLatticeScratch();
         bool borrowed = !scratch.InUse;
         if (borrowed) scratch.InUse = true;
@@ -298,6 +300,7 @@ public sealed class LanguageDetector
         Mode = baseOptions.Mode,
         AtSignVerbatim = baseOptions.AtSignVerbatim,
         CommandPrefixVerbatim = baseOptions.CommandPrefixVerbatim,
+        ZArrows = baseOptions.ZArrows,
         TextBefore = baseOptions.TextBefore,
         BeforeEnglish = baseOptions.BeforeEnglish,
         EnglishBias = englishBias,

@@ -50,8 +50,9 @@ internal sealed class KeyConnections
     /// <summary>What - costs between two English words, or a number and one.</summary>
     private const int Hyphenated = 0;
 
-    /// <summary>Space converts Japanese, so few type one after it. After an English word in Japanese, some do.</summary>
-    private const int SpaceAfterJapanese = 4600, JapaneseAfterSpace = 0;
+    /// <summary>Space converts Japanese, so few type one after it. After an English word in Japanese, some do, and most of them go on with a
+    /// particle (GitHub の): another word is the next one of English more often (Power BI, Studio One, thank you).</summary>
+    private const int SpaceAfterJapanese = 4600, JapaneseAfterSpace = 1500;
 
     /// <summary>A file name begins right after Japanese, and after a noun: most of those are one name (nicovideo.jp is not 二個 and video.jp).</summary>
     private const int NameInside = 1500, NameAfterNoun = 4500;
@@ -77,13 +78,13 @@ internal sealed class KeyConnections
     private readonly short[] _atStartOpen;
     private readonly SystemDictionary _dict;
     private readonly EnglishConnections _english;
-    private readonly int _noun, _longVowel, _glued;
+    private readonly int _noun, _digits, _longVowel, _glued;
 
     public KeyConnections(SystemDictionary dict, EnglishConnections english)
     {
         (_dict, _english) = (dict, english);
         CostFunc = Cost;
-        _noun = dict.Pos.FindFirst("名詞,一般");
+        (_noun, _digits) = (dict.Pos.FindFirst("名詞,一般"), dict.Pos.FindFirst("名詞,数"));
         (_longVowel, _glued) = (dict.Pos.FindFirst("記号,句点,*,*,*,*,ー"), dict.Connection(_noun, _noun) + Glued);
         for (int from = 0; from < KeyPosCount; from++)
             for (int to = 0; to < KeyPosCount; to++)
@@ -148,9 +149,11 @@ internal sealed class KeyConnections
             KeyPos.English => _english.After(left),
             KeyPos.EnglishText => _english.After(left) + Japanese(left, LeaveText),
             // GitHub の, or the next sentence
-            KeyPos.SpaceAfterEnglish => Math.Min(Begins(left), _english.After(left)) + Japanese(left, JapaneseAfterSpace),
+            KeyPos.SpaceAfterEnglish => Math.Min(Begins(left), _english.After(left)) + (_dict.Pos.Kind(left) is PosKind.Particle or PosKind.AuxVerb ? 0 : Japanese(left, JapaneseAfterSpace)),
             KeyPos.SpaceInEnglishText => Math.Min(Begins(left), _english.After(left)) + Japanese(left, LeaveText),
             KeyPos.SpaceAfterJapanese => Begins(left),
+            // R-18 before Japanese (R-18指定): as no number could come, it was 18s and 否定
+            KeyPos.EnglishHyphen when left == _digits => Hyphenated,
             KeyPos.Unfinished when left == 0 => 0,
             _ => Never,
         };
@@ -198,6 +201,6 @@ internal sealed class KeyConnections
         return opens && table.IsOpeningPos(pos) ? -Opening : 0;
     }
 
-    /// <summary><paramref name="cost"/> if this is Japanese: numbers and signs are in English text too.</summary>
-    private int Japanese(int left, int cost) => _dict.Pos.Kind(left) is PosKind.BosEos or PosKind.Symbol or PosKind.Number ? 0 : cost;
+    /// <summary><paramref name="cost"/> if this is Japanese: digits and signs are in English text too, unlike the go of 5.</summary>
+    private int Japanese(int left, int cost) => left == _digits || _dict.Pos.Kind(left) is PosKind.BosEos or PosKind.Symbol ? 0 : cost;
 }

@@ -64,7 +64,7 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。設定や機能を無くすときは「機能を無くすとき」に従う。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/impl/src/tip/candidates/` が描画するので、見た目を変更するときは両方を修正する。
 - 略称の読み (`SHORTENED`) の語は、略称そのものの語より後ろの候補に出す (`src/MeltCore/Lexicon/DictionaryBuilder.cs`)。略称そのもの (民泊法) が辞書に無いと、正式な語 (住宅宿泊事業法) が最初の候補になるので、略称も語として足す。
-- かなで打った語を英字にする (りなっくす → Linux) かは `MeltCore` の順で決め、Zenzai の答えは `KanaKanjiConverter.TakeOver` で読みに合う部分だけを採用する。
+- かなで打った語を英字にする (りなっくす → Linux) かは `MeltCore` の順で決め、Zenzai の答えは `KanaKanjiConverter.TakeOver` で、読みに合い、辞書の費用と差がありすぎない部分だけを採用する。
 - ほかの PR に依存する変更は、依存先の PR のブランチに向けた PR にする。依存先をマージすると、GitHub がそのブランチを削除し、base を main に付け替える。
 - 変換・判定のエッジケース
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した
