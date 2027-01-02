@@ -17,6 +17,9 @@ final class TypingUITests: XCTestCase {
         field.tap()
         switchToMeltype()
         attach("keyboard")
+        // 変換中の文字が空になっても ⌫ を押し続け、離したあとに打った文字が消えないことを、下の入力で確かめる
+        for character in "ka" { key(String(character)).tap() }
+        key("backspace").press(forDuration: 1.5)
         for character in "kyouhagoogle" { key(String(character)).tap() }
         let converted = expectation(for: NSPredicate(format: "value == %@", "今日はGoogle"), evaluatedWith: field)
         let result = XCTWaiter.wait(for: [converted], timeout: 20)
