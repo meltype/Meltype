@@ -578,6 +578,59 @@ public static class SessionFacadeTests
     }
 
     [Fact]
+    public static void CodeInput_KeepsJapaneseLineWhileCaretStays()
+    {
+        const string line = "foo(";
+        var longText = string.Concat(Enumerable.Range(0, 2000).Select(i => i + ";"))[..4000];
+        // 知らせが届く前後の、キャレットの前後の文字と、日本語のままか
+        (string Name, int Vk, bool Control, string Before, string After, string NextBefore, string NextAfter, bool Keeps)[] cases =
+        [
+            ("Ctrl+S", 'S', true, line, ")", line, ")", true),
+            ("Ctrl+V", 'V', true, line, ")", line + "text", ")", true),
+            ("Ctrl+BackSpace", VirtualKeys.Back, true, "a = foo", ")", "a = ", ")", true),
+            ("長い文書の Ctrl+V", 'V', true, longText, "", (longText + "text")[^4000..], "", true),
+            ("Ctrl+Z で別の場所", 'Z', true, line, ")", "bar", ")", false),
+            ("Ctrl+F", 'F', true, line, ")", "", "", false),
+            ("字下げの Tab", VirtualKeys.Tab, false, "", "", "    ", "", true),
+            ("スニペットの Tab", VirtualKeys.Tab, false, "for (", "; ;) {", "for (; ", ";) {", false),
+            ("動いていない選択の変化", 0, false, line, ")", line, ")", true),
+            ("確定の後の選択の変化", 0, false, line, ")", line + "今日は", ")", true),
+            ("クリック", 0, false, line, ")", "fo", "o()", false),
+            ("矢印", VirtualKeys.Left, false, line, ")", line, ")", false),
+            ("Ctrl+矢印", VirtualKeys.Left, true, line, ")", line, ")", false),
+            ("Esc", VirtualKeys.Escape, false, line, ")", line, ")", false),
+        ];
+        foreach (var (name, vk, control, before, after, nextBefore, nextAfter, keeps) in cases)
+            // キャレットの知らせで決めるフロント (Windows) と、次のキーで決めるフロント (Mac・Linux)
+            foreach (var notifies in new[] { true, false })
+            {
+                if (vk == 0 && !notifies) continue;
+                var session = Create();
+                session.CodeInput = true;
+                Type(session, ".", before);
+                session.Toggle(before);
+                if (vk != 0) Assert.True(!session.HandleKey(vk, null, false, control, false, false, before, after).Consumed, name);
+                else session.Send(new Ime.ImeEvent.CaretMoved(new Ime.ImeCaret()), before, after);
+                if (notifies) session.CaretMoved(vk, control, nextBefore, nextAfter);
+                Assert.Equal(keeps, session.HandleKey('K', 'k', false, false, false, false, nextBefore, nextAfter).Consumed, $"{name}, 知らせ: {notifies}");
+            }
+    }
+
+    [Fact]
+    public static void CodeInput_ForgetsJapaneseLineWhenSurroundingTextIsUnknown()
+    {
+        foreach (var (vk, control) in new[] { ('S', true), ((char)VirtualKeys.Tab, false) })
+        {
+            var session = Create();
+            session.CodeInput = true;
+            Type(session, ".", "foo(");
+            session.Toggle("foo(");
+            session.HandleKey(vk, null, false, control, false, false, "foo(");
+            Assert.True(session.CodeEnglishAt("foo("), "後ろの文字が届かなければ、今までどおり英数に戻す");
+        }
+    }
+
+    [Fact]
     public static void Terminal_GeneralProfileAllowsJapaneseInput()
     {
         var settings = new Settings

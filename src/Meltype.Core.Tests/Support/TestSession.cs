@@ -108,8 +108,8 @@ internal sealed class TestSession : IImeEnvironment
     private static string ViewJson(SessionResult? result) => new SessionResult(true, [], result?.View).ToJson(null, null);
 
     /// <summary>キャレットが動いた (passedVk はアプリに通したキー。0 ならクリックなど)。</summary>
-    public SessionResult CaretMoved(int passedVk, bool control = false) =>
-        Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = passedVk, Ctrl = control }));
+    public SessionResult CaretMoved(int passedVk, bool control = false, string? before = null, string? after = null) =>
+        Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = passedVk, Ctrl = control }), before, after);
 
     /// <summary>キャレットの前が before のとき、打ったら英数のままアプリに通るか (入力モードの表示が A か)。</summary>
     public bool CodeEnglishAt(string before)

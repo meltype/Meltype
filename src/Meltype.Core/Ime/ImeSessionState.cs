@@ -153,8 +153,9 @@ internal sealed class SessionStates
 /// <summary>
 /// コードの入力欄。Terminal はターミナルか。JapaneseLine は 半角/全角 で、コードの行でも日本語にしている (改行しても続ける。Meltype キーボードと同じ)。
 /// エディターとターミナルを行き来したら・コードの入力欄に入り直したら、JapaneseLine は false から始める。
+/// Unsettled は、キャレットが動いたか分からないキー (Ctrl の操作・Tab) をアプリに通して、JapaneseLine を戻すかを次の入力欄の文字で決めるところか。
 /// </summary>
-internal sealed record CodeField(bool Terminal, bool JapaneseLine = false);
+internal sealed record CodeField(bool Terminal, bool JapaneseLine = false, bool Unsettled = false);
 
 /// <summary>1 出来事内で 1 つの <see cref="CompositionEnv"/> が非入れ子で動く前提で文脈取得デリゲートを再利用する。</summary>
 internal sealed class CompositionContextMemo(CompositionState composition)

@@ -17,7 +17,7 @@ internal sealed class ComposeKeyFacts : StatelessMiddleware<Turn>
     {
         if (!turn.Active || turn.Key is not { } key) return next(turn);
         var output = next(turn);
-        if (!output.Result.Consumed && !VirtualKeys.IsModifier(key.Vk)) CodeLines.CaretMoved(turn.Core.State, key.Vk, key.Ctrl);
+        if (!output.Result.Consumed && !VirtualKeys.IsModifier(key.Vk)) CodeLines.KeyPassed(turn.Core.State, key.Vk, key.Ctrl);
         return output;
     }
 }
