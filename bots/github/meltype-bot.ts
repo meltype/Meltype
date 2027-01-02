@@ -156,7 +156,7 @@ const Help = [
   "|---|---|---|",
   "| `/repro <打ったキー> [space\\|enter\\|none]` | main と最新リリースのコードで、Mozc だけと Mozc + Zenzai で打つ | だれでも |",
   "| `/repro <SHA> <打ったキー> [space\\|enter\\|none]` | `/repro` を PR の前・PR・main のコードで行い、PR で結果が変わったか比べる | メンテナー (PR のみ) |",
-  "| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を出す | だれでも |",
+  "| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を、Mozc だけと Mozc + Zenzai で出す | だれでも |",
   `| \`/learn <打ったキー> [→ <確定した語>]\` | 同じコメントの \`/repro\`・\`/ca\` の前に、別の入力欄で打って確定し、学習させる (確定した語があれば Space で変換して候補から選ぶ)。${MaxLessons} 行まで | だれでも |`,
   `| \`/context <前の文>\` | 同じコメントの \`/repro\`・\`/ca\` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。${MaxContext} 文字まで | だれでも |`,
   "| `/jht <出てほしい文> [/ 読み]` | 考えられるローマ字打ちで変換テスト (読みはオプション) | だれでも |",
@@ -726,6 +726,8 @@ const ReproOutcome = v.object({
   committed: v.nullish(v.string()),
   composing: v.nullish(v.string()),
   converted: v.nullish(v.string()),
+  clauses: v.nullish(v.array(v.string())),
+  candidates: v.nullish(v.array(v.string())),
   error: v.nullish(v.string()),
 });
 type ReproOutcome = v.InferOutput<typeof ReproOutcome>;
@@ -735,8 +737,6 @@ const ReproResult = v.object({
   zenzai: v.nullish(ReproOutcome),
   learned: v.nullish(v.array(v.nullable(v.string()))),
   context: v.nullish(v.string()),
-  clauses: v.nullish(v.array(v.string())),
-  candidates: v.nullish(v.array(v.string())),
 });
 type ReproResult = v.InferOutput<typeof ReproResult>;
 type VersionResult = { name: string; r: ReproResult | null };
@@ -1015,14 +1015,24 @@ async function report() {
       );
       return;
     }
-    const clauseCell = ({ r }: VersionResult) => {
+    // 版ごとに、Mozc だけの結果と、Zenzai も使った結果 (Zenzai を試した版だけ) を並べる
+    const columns = results.flatMap(({ name, r }) =>
+      r?.zenzai
+        ? [
+            { name: `${name} (Mozc)`, r: r as ReproOutcome },
+            { name: `${name} (Mozc + Zenzai)`, r: r.zenzai },
+          ]
+        : [{ name, r: r as ReproOutcome | null }],
+    );
+    const clauseCell = ({ r }: { r: ReproOutcome | null }) => {
       if (!r) return "(失敗)";
+      if (r.error) return `⚠️ ${md(r.error)}`;
       if (r.clauses) return r.clauses.map(cell).join(" ｜ ");
       // 変換中でも文節に分かれていないときは clauses が無い (Repro.cs)。変換した結果をそのまま出す
       if (r.candidates) return cell(r.converted);
       return `変換されず ${cell((r.committed ?? "") + (r.composing ?? ""))} と確定しました`;
     };
-    const names = results.map((v) => md(v.name));
+    const names = columns.map((v) => md(v.name));
     const lines = [
       ...learnNotes(repros[0]?.learn, results),
       ...contextNotes(repros[0]?.context, results),
@@ -1030,12 +1040,12 @@ async function report() {
       "",
       "| 版 | 文節 |",
       "|---|---|",
-      ...results.map((v) => `| ${md(v.name)} | ${clauseCell(v)} |`),
+      ...columns.map((v) => `| ${md(v.name)} | ${clauseCell(v)} |`),
       "",
     ];
     const count = Math.max(
       0,
-      ...results.map((v) => v.r?.candidates?.length ?? 0),
+      ...columns.map((v) => v.r?.candidates?.length ?? 0),
     );
     if (count > 0) {
       lines.push(
@@ -1045,7 +1055,7 @@ async function report() {
         `|---|${names.map(() => "---").join("|")}|`,
       );
       for (let i = 0; i < count; i++) {
-        const cells = results.map((v) => {
+        const cells = columns.map((v) => {
           const c = v.r?.candidates?.[i];
           return c == null ? "" : cell(c);
         });

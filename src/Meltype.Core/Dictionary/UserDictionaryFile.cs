@@ -14,19 +14,23 @@ namespace Meltype.Dictionary;
 /// (UTF-8、「読み[Tab]単語[Tab]品詞[Tab]コメント」)、Meltype の userdict.txt (「読み[Tab]単語[Tab]品詞[Tab]分類」、品詞と分類は無くてもよい)。! と # で始まる行は飛ばす。
 /// 品詞は取り込んだ辞書の名前のまま残す (Mozc が自分の品詞に読み替える)。
 /// macOS の「ユーザ辞書」から Finder にドラッグして書き出した .plist (XML、各要素の shortcut = 読み、phrase = 語) も読む (#40)。
-/// 書き出しは Microsoft IME の形式 (Microsoft IME・Google 日本語入力・ATOK のどれでも取り込める)。
+/// 書き出しは Microsoft IME の形式 (Microsoft IME・Google 日本語入力・ATOK のどれでも取り込める)。分類のある語だけ、4 列目に分類を書く。
 /// </summary>
 public static class UserDictionaryFile
 {
     /// <summary>取り込んだ結果。Skipped は読みがかなでない・短すぎるなどで飛ばした行の数。</summary>
     public sealed record ImportResult(List<UserWord> Words, int Skipped, string Encoding);
 
+    /// <summary>Meltype が書き出したファイルの、辞書の名前の行。</summary>
+    private const string ExportedName = "!User Dictionary Name: Meltype";
+
     public static ImportResult Parse(byte[] bytes)
     {
         if (IsPlist(bytes)) return ParsePlist(bytes);
         var (text, encoding) = Decode(bytes);
-        // 4 列目を分類として読むのは Meltype の userdict.txt だけ (Google 日本語入力のエクスポートの 4 列目はコメント)
-        var hasCategory = text.StartsWith(UserDictionary.FileHeader, StringComparison.Ordinal);
+        // 4 列目を分類として読むのは Meltype の userdict.txt と Meltype が書き出したファイルだけ (Google 日本語入力のエクスポートの 4 列目はコメント)
+        var hasCategory = text.StartsWith(UserDictionary.FileHeader, StringComparison.Ordinal) ||
+            text.Split('\n').TakeWhile(l => l.StartsWith('!')).Any(l => l.TrimEnd('\r') == ExportedName);
         var words = new List<UserWord>();
         var skipped = 0;
         foreach (var raw in text.Split('\n'))
@@ -107,17 +111,22 @@ public static class UserDictionaryFile
         return new ImportResult(words, skipped, "plist");
     }
 
-    /// <summary>Microsoft IME の一覧の形式 (UTF-16 LE、BOM 付き) で書き出す。品詞は登録したときの名前のまま。</summary>
+    /// <summary>Microsoft IME の一覧の形式 (UTF-16 LE、BOM 付き) で書き出す。品詞は登録したときの名前のまま。分類の無い語は 3 列。</summary>
     public static byte[] Export(IEnumerable<UserWord> words)
     {
         var builder = new StringBuilder();
         builder.Append("!Microsoft IME Dictionary Tool\r\n");
         builder.Append("!Version:\r\n");
         builder.Append("!Format:WORDLIST\r\n");
-        builder.Append("!User Dictionary Name: Meltype\r\n");
+        builder.Append(ExportedName).Append("\r\n");
         builder.Append("!Output File Name:\r\n");
         builder.Append(CultureInfo.InvariantCulture, $"!DateTime:{DateTime.Now:yyyy/MM/dd HH:mm:ss}\r\n\r\n");
-        foreach (var word in words) builder.Append(CultureInfo.InvariantCulture, $"{word.Reading}\t{word.Word}\t{word.Pos}\r\n");
+        foreach (var word in words)
+        {
+            builder.Append(CultureInfo.InvariantCulture, $"{word.Reading}\t{word.Word}\t{word.Pos}");
+            if (word.Category.Length > 0) builder.Append('\t').Append(word.Category);
+            builder.Append("\r\n");
+        }
         return [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(builder.ToString())];
     }
 

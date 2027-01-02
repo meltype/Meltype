@@ -1,0 +1,5019 @@
+# Meltype カタカナ語の英語の綴り: デプロイ → deploy (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# カタカナ語の読み (でぷろい) を変換したとき、候補の後ろのほうに英語の綴りを出すのに使う。日英の判定には使わない。
+# katakana-spellings.generated.txt (export エクスポート …) も逆に引くので、そこから出る 3 文字以上の語は書かない (2 文字以下は逆に引かない)。
+# 同じカタカナの英単語が 2 つ以上あるときは、よく使う順に 1 行に並べる。ここに書いた語は katakana-spellings.generated.txt の語より前に出る。
+# 2 文字の語は、読みが普段の日本語の語と重なるもの (デス = です・デモ = でも) を書かない。
+# 語末の ー の有無 (サーバー・サーバ) は引くときに同じとみなすので、どちらかだけ書けばよい。
+# 「そのほかの語」は、dictionaries/engine/loanwords.txt (Mozc の辞書のカタカナ語と英単語の組) から、綴りの正しい組だけを選んだ。出典: THIRD-PARTY-NOTICES.md
+# 形式: カタカナ<Tab>英語<Tab>英語 …
+# 同じ読みの英単語が多い語 (先に書いた語から候補に並ぶ)
+ライト	light	right	write
+ライター	writer	lighter
+ロード	load	road	lord
+コード	code	cord	chord
+コーダー	coder
+ソース	source	sauce
+リード	lead	read	reed
+リーダー	leader	reader
+ルート	root	route
+メール	mail	email	male
+サイト	site	sight
+ページ	page
+プレイ	play	pray
+プレー	play	pray
+ホール	hall	hole	whole
+ボール	ball	bowl
+ポール	pole	poll
+ラップ	wrap	lap	rap
+ラッパー	wrapper	rapper
+リンク	link	rink
+ロック	lock	rock
+ロッカー	locker	rocker
+ログ	log
+バス	bus	bath	bass
+ベース	base	bass
+パス	path	pass
+ピース	piece	peace
+フライ	fly	fry
+グラス	glass	grass
+ガラス	glass
+クラウド	cloud	crowd
+クローズ	close
+クロス	cross	cloth
+コート	coat	court
+コーン	corn	cone
+サンク	thunk
+シート	seat	sheet
+セル	cell	sell
+セール	sale	sail
+ソート	sort
+ソーン	thorn
+タイム	time	thyme
+タグ	tag
+タブ	tab	tub
+チップ	chip	tip
+ティア	tier	tear
+ティー	tea	tee
+トラック	track	truck
+ナイト	night	knight
+ノット	knot	not
+ノー	no	know
+バグ	bug
+バット	bat	bad
+ビート	beat	Vite
+ビル	building	bill
+ファースト	first	fast
+フィート	feet
+フォーム	form	foam
+フォー	four	for
+フラッシュ	flash	flush
+フラワー	flower	flour
+フリーズ	freeze
+ヘア	hair	hare
+ベア	bear	bare
+ペア	pair
+ペイン	pane	pain
+マウス	mouse	mouth
+ミート	meat	meet
+ミス	miss	mistake
+ムース	mousse	moose
+ライス	rice	lice
+ライン	line	LINE
+ラブ	love	lab
+ラグ	lag	rug
+ラック	rack	luck
+ラム	ram	rum	lamb
+ラン	run	LAN
+ランプ	lamp	ramp
+リスト	list	wrist
+リープ	leap
+リーフ	leaf	reef
+リース	lease	wreath
+リーチ	reach
+リバー	river	liver
+ルーズ	loose	lose
+レイン	rain	lane
+レース	race	lace
+レート	rate	late
+レンズ	lens
+ロー	low	raw	row	law
+ロール	role	roll
+ローン	loan	lawn
+ワード	word	ward
+ワン	one
+ウェイト	weight	wait
+ウェア	wear	ware
+ウィーク	week	weak
+エア	air
+アイル	isle	aisle
+アロー	arrow	allow
+アロウ	arrow	allow
+アレイ	array
+オール	all	oar
+オー	oh
+キー	key
+キャッシュ	cache	cash
+キャラ	character
+グレー	gray	grey
+グレイ	gray	grey
+グレート	great	grate
+グロー	grow	glow
+コア	core
+コース	course	coarse
+サム	sum	thumb
+サンド	sand	sandwich
+シンク	sync	sink	think
+シング	thing	sing
+シック	thick	sick
+スイート	sweet	suite
+スタッフ	staff	stuff
+スロー	slow	throw
+スペル	spell	spelling
+ゼロ	zero
+ソウル	soul	Seoul
+ツー	two	too	to
+ツアー	tour
+テーマ	theme
+ドア	door
+ナウ	now
+ノート	note	notebook
+ハブ	hub
+ハロー	hello	halo
+バー	bar
+バース	birth	verse	berth
+パーク	park	perk
+パーツ	parts
+パック	pack	puck
+ピン	pin
+ファン	fan	fun
+フィール	feel
+フック	hook
+フード	food	hood
+プル	pull
+ベスト	best	vest
+ベル	bell
+ペン	pen
+ホース	horse	hose
+ボス	boss
+ボット	bot
+マナ	mana
+メモ	memo
+モブ	mob
+ロゴ	logo
+ロボ	robot
+アジャイル	agile
+アルファ	alpha
+アローン	alone
+アンチ	anti
+アップ	up
+キャン	can
+ゲット	get
+ゴー	go
+サブ	sub
+ドゥ	do
+ビー	be	bee
+メイク	make
+メニー	many
+モア	more
+ユア	your
+ユー	you
+ラスト	last	rust	Rust
+レア	rare
+ワット	watt	what
+# プログラミング
+アーキタイプ	archetype
+アイデンティファイア	identifier
+アイドル	idle	idol
+アクセサ	accessor
+アグリゲート	aggregate
+アシンクロナス	asynchronous
+アシンク	async
+エイシンク	async
+アップデーター	updater
+アップローダー	uploader
+アップタイム	uptime
+アップサート	upsert
+アドミン	admin
+アパッチ	Apache
+アプリ	app
+アプレット	applet
+アライアス	alias
+アライメント	alignment
+アロケーター	allocator
+アンダーフロー	underflow
+イーサネット	Ethernet
+イテレータ	iterator
+イテラブル	iterable
+イニシャライザ	initializer
+イニシャライザー	initializer
+イベントループ	event loop
+イベントハンドラ	event handler
+イミュータブル	immutable
+ミュータブル	mutable
+インスタンシエート	instantiate
+インスペクタ	inspector
+インスペクト	inspect
+インストーラ	installer
+インストーラー	installer
+インターセプト	intercept
+インライン	inline
+インフラ	infrastructure
+インボーク	invoke
+インテント	intent
+ウィジェット	widget
+ウェブアプリ	web app
+ウェブサーバー	web server
+ウェブソケット	WebSocket
+ウェブフック	webhook
+ウェブマスター	webmaster
+ウォームアップ	warm-up
+エミット	emit
+エラーハンドリング	error handling
+エラーコード	error code
+エラーメッセージ	error message
+エントリーポイント	entry point
+エントリポイント	entry point
+エンドユーザー	end user
+エンキュー	enqueue
+デキュー	dequeue
+エクスペクト	expect
+エクストラクト	extract
+エグゼキュータ	executor
+エグゼキューター	executor
+エグゼキュート	execute
+エクスキュート	execute
+エスケープシーケンス	escape sequence
+エッジケース	edge case
+オーソライズ	authorize
+オーセンティケーション	authentication
+オーセンティケーター	authenticator
+オーセンティケート	authenticate
+オートコンプリート	autocomplete
+オートスケーリング	auto scaling
+オートスケール	autoscale
+オートロード	autoload
+オーディット	audit
+オーバーライト	overwrite
+オープンソース	open source
+オプティマイゼーション	optimization
+オプティマイザー	optimizer
+オフライン	offline
+オペレーティングシステム	operating system
+オペコード	opcode
+オンプレミス	on-premises
+オンプレ	on-premises
+オンデマンド	on demand
+オンコール	on-call
+オンボーディング	onboarding
+ガーベジ	garbage
+ガーベジコレクション	garbage collection
+ガベージコレクション	garbage collection
+ガーベジコレクタ	garbage collector
+ガベージコレクター	garbage collector
+カーソル	cursor
+カーネルパニック	kernel panic
+カスタマイズ	customize
+カプセル	capsule
+カプセライゼーション	encapsulation
+カラー	color
+カリー	curry
+カリング	culling
+カレントディレクトリ	current directory
+カルーセル	carousel
+カンマ	comma
+コンマ	comma
+キーバインド	key binding
+キーバインディング	key binding
+キーフレーム	keyframe
+キーボードショートカット	keyboard shortcut
+キーバリュー	key-value
+キーバリューストア	key-value store
+キャッシュヒット	cache hit
+キャッシュミス	cache miss
+キャッシュメモリ	cache memory
+キャリッジリターン	carriage return
+キャンセル	cancel
+キャンセレーション	cancellation
+キャパシティプランニング	capacity planning
+キャピタライズ	capitalize
+キャメルケース	camelCase
+キュー	queue	cue
+クイックソート	quicksort
+クオート	quote
+クォート	quote
+クラッシュレポート	crash report
+クラッシュダンプ	crash dump
+クラッシュループ	crash loop
+クリックジャッキング	clickjacking
+クリティカルセクション	critical section
+クリーンアーキテクチャ	clean architecture
+クリーンインストール	clean install
+クリーンコード	clean code
+クレート	crate
+クレデンシャル	credential
+クローラ	crawler
+クローリング	crawling
+クロージャー	closure	Clojure
+クロスプラットフォーム	cross-platform
+クロスコンパイル	cross-compile
+クロスサイトスクリプティング	cross-site scripting
+クロスサイトリクエストフォージェリ	cross-site request forgery
+クロン	cron
+グラデーション	gradation	gradient
+グリッドレイアウト	grid layout
+グリフ	glyph
+グリッチ	glitch
+グリーディ	greedy
+グリーディー	greedy
+グレースフル	graceful
+グレースフルシャットダウン	graceful shutdown
+グローバルインストール	global install
+グロブ	glob
+グレップ	grep
+ゲッター	getter
+コーデック	codec
+コードベース	codebase
+コードブロック	code block
+コードレビュー	code review
+コードスニペット	code snippet
+コードカバレッジ	code coverage
+コーナーケース	corner case
+コールスタック	call stack
+コールドスタート	cold start
+コールグラフ	call graph
+コマンドライン	command line
+コマンドプロンプト	Command Prompt
+コマンドパレット	command palette
+コミットメッセージ	commit message
+コミットログ	commit log
+コミッター	committer
+コメントアウト	comment out
+コルーチン	coroutine
+コレクション	collection	correction
+コンカレンシー	concurrency
+コンクリート	concrete
+コンストラクター	constructor
+コンスト	const
+コンソールログ	console log
+コンテキストメニュー	context menu
+コンテキストスイッチ	context switch
+コンテナオーケストレーション	container orchestration
+コンテナイメージ	container image
+コンテナレジストリ	container registry
+コンテンツ	content	contents
+コンティニュアスインテグレーション	continuous integration
+コンティニュアスデリバリー	continuous delivery
+コントリビュート	contribute
+コントロールパネル	control panel
+コントロールプレーン	control plane
+コンパイルエラー	compile error
+コンパクション	compaction
+コンパイルタイム	compile time
+コンパイレーション	compilation
+コンパリゾン	comparison
+コンパレータ	comparator
+コンパレーター	comparator
+コンフィグファイル	config file
+コンペア	compare
+コンポーズ	compose
+コンシステンシー	consistency
+コンピュータサイエンス	computer science
+コネクションプール	connection pool
+コンカチネート	concatenate
+サーキットブレーカー	circuit breaker
+サーチエンジン	search engine
+サーバーサイド	server-side
+サーバーサイドレンダリング	server-side rendering
+サーバーレス	serverless
+サードパーティ	third-party
+サードパーティー	third-party
+サービスワーカー	service worker
+サービスメッシュ	service mesh
+サービスアカウント	service account
+サイドエフェクト	side effect
+サイドチャネル	side channel
+サインアップ	sign up
+サインイン	sign in
+サインアウト	sign out
+サスペンド	suspend
+サニタイズ	sanitize
+サニタイザ	sanitizer
+サニタイザー	sanitizer
+サニティチェック	sanity check
+サブクエリ	subquery
+サブスクライブ	subscribe
+サブタイプ	subtype
+サブネット	subnet
+サブネットマスク	subnet mask
+サブモジュール	submodule
+サブミット	submit
+サブプロセス	subprocess
+サプライチェーン	supply chain
+サムネイル	thumbnail
+サムネ	thumbnail
+サンプルコード	sample code
+サンプリングレート	sampling rate
+シェーダー	shader
+シェーダ	shader
+シェルスクリプト	shell script
+システムコール	system call
+システムエンジニア	system engineer
+シャーディング	sharding
+シャード	shard
+シリアライザ	serializer
+シリアライザー	serializer
+シリアライゼーション	serialization
+デシリアライズ	deserialize
+デシリアライザ	deserializer
+デシリアライゼーション	deserialization
+シリアル	serial	cereal
+シリアルナンバー	serial number
+シリアルポート	serial port
+シンボリックリンク	symbolic link
+シムリンク	symlink
+シンタックスエラー	syntax error
+シンタックスハイライト	syntax highlighting
+シンタックスシュガー	syntactic sugar
+シングルトン	singleton
+シングルクォート	single quote
+シングルクォーテーション	single quote
+シングルスレッド	single-threaded
+シングルサインオン	single sign-on
+シングルページアプリケーション	single-page application
+シンクロナイズ	synchronize
+ジッター	jitter
+ジッタ	jitter
+ジャギー	jaggy
+ジャストインタイム	just-in-time
+ジョブキュー	job queue
+スーパークラス	superclass
+スーパーユーザー	superuser
+スキーマ	schema
+スキャフォールド	scaffold
+スキャフォールディング	scaffolding
+スクリーンリーダー	screen reader
+スクリプトキディ	script kiddie
+スクレイプ	scrape
+スクロールバー	scroll bar
+スクワッシュ	squash
+スケールアウト	scale out
+スケールイン	scale in
+スタイルガイド	style guide
+スタイルシート	style sheet
+スタックオーバーフロー	stack overflow
+スタックトレース	stack trace
+スタンバイ	standby
+スタータキット	starter kit
+スターベーション	starvation
+スタンドアップ	stand-up
+ステータスコード	status code
+ステータスバー	status bar
+ステートマシン	state machine
+ステートレス	stateless
+ステートフル	stateful
+ステップバイステップ	step by step
+ステップアウト	step out
+ステップイン	step in
+ステップオーバー	step over
+ストアドプロシージャ	stored procedure
+ストラクト	struct
+ストレステスト	stress test
+ストリクト	strict
+スニファー	sniffer
+スネークケース	snake case
+スパゲッティコード	spaghetti code
+スパム	spam
+スパムメール	spam mail
+スピナー	spinner
+スピンロック	spinlock
+スピードテスト	speed test
+スプライト	sprite
+スプラッシュスクリーン	splash screen
+スプリント	sprint
+スペーサー	spacer
+スペシフィケーション	specification
+スポーン	spawn
+スマートポインタ	smart pointer
+スモークテスト	smoke test
+スライダー	slider
+スラッシュコマンド	slash command
+スルー	through
+スレッドセーフ	thread-safe
+スレッドプール	thread pool
+スロットリング	throttling
+スワップファイル	swap file
+セーフモード	safe mode
+セキュリティホール	security hole
+セキュリティパッチ	security patch
+セグメンテーションフォルト	segmentation fault
+セッションハイジャック	session hijacking
+セマフォ	semaphore
+セマンティックバージョニング	semantic versioning
+センダー	sender
+セルフホスト	self-hosted
+セットアップ	setup
+セーブデータ	save data
+ソースコード	source code
+ソースファイル	source file
+ソースマップ	source map
+ソフトウェアエンジニア	software engineer
+ソフトリンク	soft link
+ソルバー	solver
+ターミネート	terminate
+タイプセーフ	type-safe
+タイプエラー	type error
+タイプミス	typo
+タイポ	typo
+タイポグラフィ	typography
+タイムライン	timeline
+タイムラグ	time lag
+タイムラプス	time lapse
+タイリング	tiling
+ダウンローダー	downloader
+ダークモード	dark mode
+ライトモード	light mode
+ダブルクリック	double-click
+ダブルクォート	double quote
+ダブルクォーテーション	double quote
+ダミーデータ	dummy data
+ダングリングポインタ	dangling pointer
+タスクマネージャ	task manager
+タスクマネージャー	task manager
+タスクランナー	task runner
+タプル	tuple
+チェックイン	check in	check-in
+チェックサム	checksum
+チェリーピック	cherry-pick
+チェンジログ	changelog
+チューリングマシン	Turing machine
+チューリングテスト	Turing test
+ツールキット	toolkit
+ツールバー	toolbar
+ツールチェーン	toolchain
+ツールチェイン	toolchain
+ツリー	tree
+ツリーシェイキング	tree shaking
+ツリービュー	tree view
+ツリーマップ	treemap
+ティッカー	ticker
+ディープコピー	deep copy
+シャローコピー	shallow copy
+ディープラーニング	deep learning
+ディープリンク	deep link
+ディープフェイク	deepfake
+ディスク	disk	disc
+ディスカバリ	discovery
+デスクリプション	description
+デスクリプタ	descriptor
+ディスパッチャー	dispatcher
+ディスパッチャ	dispatcher
+ディストロ	distro
+ディスポーズ	dispose
+ディテクト	detect
+ディレクトリトラバーサル	directory traversal
+ディザスタリカバリ	disaster recovery
+ディバイダー	divider
+ディペンデンシー	dependency
+ディペンデンシーインジェクション	dependency injection
+テンプレ	template
+テキストエディタ	text editor
+テキストエディター	text editor
+テキストファイル	text file
+テキストエリア	text area
+テキストボックス	text box
+テクニカルライター	technical writer
+テスター	tester
+テストケース	test case
+テストコード	test code
+テストスイート	test suite
+テストカバレッジ	test coverage
+テストデータ	test data
+ユニットテスト	unit test
+インテグレーションテスト	integration test
+リグレッションテスト	regression test
+テーマカラー	theme color
+データセット	dataset
+データセンター	data center
+データタイプ	data type
+データストア	data store
+データバインディング	data binding
+データパイプライン	data pipeline
+データウェアハウス	data warehouse
+データレイク	data lake
+データマイニング	data mining
+データサイエンス	data science
+データサイエンティスト	data scientist
+データシート	data sheet
+データフレーム	data frame
+データリンク	data link
+データレース	data race
+デーモン	daemon	demon
+デイリービルド	daily build
+ナイトリー	nightly
+ナイトリービルド	nightly build
+デコード	decode
+デコンパイル	decompile
+デコンストラクタ	deconstructor
+デストラクタ	destructor
+デザインパターン	design pattern
+デザインシステム	design system
+デッドコード	dead code
+デッドリンク	dead link
+デバイスドライバ	device driver
+デバイスドライバー	device driver
+デバッガー	debugger
+デバッガ	debugger
+デバッグ	debug
+デバッグモード	debug mode
+デバッグログ	debug log
+デバウンス	debounce
+デファイン	define
+デプリケーテッド	deprecated
+デプリケイテッド	deprecated
+デプロイメント	deployment
+デベロップ	develop
+デリミタ	delimiter
+デルタ	delta
+トークナイザ	tokenizer
+トークナイザー	tokenizer
+トークナイズ	tokenize
+トグルボタン	toggle button
+トップレベル	top-level
+トラッキングコード	tracking code
+トラバーサル	traversal
+トラブルシューティング	troubleshooting
+トラブルシュート	troubleshoot
+トランスパイラ	transpiler
+トランスパイル	transpile
+トレーサー	tracer
+トレイト	trait
+トレードオフ	trade-off
+トレーリング	trailing
+ドッカー	Docker
+ドッカーファイル	Dockerfile
+ドッグフーディング	dogfooding
+ドットファイル	dotfile	dotfiles
+ドライバー	driver	screwdriver
+ドライバ	driver
+ドライラン	dry run
+ドラッグ	drag	drug
+ドラッグアンドドロップ	drag and drop
+ドロップダウン	dropdown
+ドメインモデル	domain model
+ドメインネーム	domain name
+ナビゲーションバー	navigation bar
+ナビゲート	navigate
+ナビ	navigation
+ヌル	null
+ヌルポインタ	null pointer
+ヌルチェック	null check
+ナラブル	nullable
+ニューライン	newline
+ネイティブアプリ	native app
+ネームサーバー	name server
+ネームスペース	namespace
+ネットマスク	netmask
+ノーコード	no-code
+ローコード	low-code
+ノーティフィケーション	notification
+ノーティファイ	notify
+ノートパッド	notepad
+ノンブロッキング	non-blocking
+ハードコード	hardcode
+ハードコーディング	hard coding
+ハードディスク	hard disk
+ハードディスクドライブ	hard disk drive
+ハードリンク	hard link
+ハイアベイラビリティ	high availability
+ハイパーテキスト	hypertext
+ハイパースレッディング	hyper-threading
+ハイドレーション	hydration
+ハイレベル	high-level
+ローレベル	low-level
+ハッカソン	hackathon
+ハッシュテーブル	hash table
+ハッシュマップ	hash map
+ハッシング	hashing
+ハンバーガーメニュー	hamburger menu
+ハングアップ	hang up
+バージョンアップ	version upgrade
+バーチャルマシン	virtual machine
+バーチャルリアリティ	virtual reality
+バーチャルリアリティー	virtual reality
+バーチャルホスト	virtual host
+バーチャルメモリ	virtual memory
+バイト	byte	bite
+バイトコード	bytecode
+バイナリサーチ	binary search
+バイナリツリー	binary tree
+バイナリファイル	binary file
+バイブコーディング	vibe coding
+バインド	bind
+バウンディングボックス	bounding box
+バグフィックス	bug fix
+バグレポート	bug report
+バグトラッカー	bug tracker
+バグバウンティ	bug bounty
+バックアップ	backup
+バックエンドエンジニア	backend engineer
+バックオフ	backoff
+バックスペース	backspace
+バックトレース	backtrace
+バッククォート	backquote	backtick
+バッククオート	backquote	backtick
+バックポート	backport
+バッチサイズ	batch size
+バッチファイル	batch file
+バッファオーバーフロー	buffer overflow
+バブルソート	bubble sort
+バリデーター	validator
+バリデータ	validator
+バリデート	validate
+バンドラ	bundler
+バンドラー	bundler
+バレルシフタ	barrel shifter
+パーシステント	persistent
+パース	parse
+パイソン	Python
+パケットロス	packet loss
+パケットキャプチャ	packet capture
+パスキー	passkey
+パスコード	passcode
+パスワードマネージャー	password manager
+パスワードリセット	password reset
+パターンマッチ	pattern match
+パターンマッチング	pattern matching
+パッケージマネージャ	package manager
+パッケージマネージャー	package manager
+パッチノート	patch notes
+パフォーマンスチューニング	performance tuning
+パブリックキー	public key
+パブリッククラウド	public cloud
+プライベートクラウド	private cloud
+ビジュアライゼーション	visualization
+ビジネスロジック	business logic
+ビッグデータ	big data
+ビッグエンディアン	big-endian
+リトルエンディアン	little-endian
+エンディアン	endian
+ビットレート	bitrate
+ビットフィールド	bit field
+ビットマスク	bitmask
+ビットシフト	bit shift
+ビューポート	viewport
+ビルドエラー	build error
+ビルドツール	build tool
+ビルトイン	built-in	builtin
+ピアツーピア	peer-to-peer
+ピア	peer
+ピアレビュー	peer review
+ピクセル	pixel
+ピクセルパーフェクト	pixel perfect
+ピボットテーブル	pivot table
+ピング	ping
+ファイナライザ	finalizer
+ファイナリー	finally
+ファイルシステム	file system
+ファイルサイズ	file size
+ファイルサーバー	file server
+ファイルネーム	filename
+ファイルパス	file path
+ファイルフォーマット	file format
+ファイルディスクリプタ	file descriptor
+ファインチューニング	fine-tuning
+ファンクションキー	function key
+ファサード	facade
+ファジング	fuzzing
+ファビコン	favicon
+フィーチャーフラグ	feature flag
+フィーチャーブランチ	feature branch
+フィードバックループ	feedback loop
+フィッシング	phishing	fishing
+フィボナッチ	Fibonacci
+フェイルオーバー	failover
+フェールオーバー	failover
+フェイルセーフ	fail-safe
+フェールセーフ	fail-safe
+フェイルファスト	fail-fast
+フェイル	fail
+フェイラー	failure
+フェードイン	fade in
+フェードアウト	fade out
+フォーク	fork	folk
+フォークボム	fork bomb
+フォーマッター	formatter
+フォーマッタ	formatter
+フォールトトレラント	fault-tolerant
+フォールトトレランス	fault tolerance
+フォーイーチ	foreach
+フォントサイズ	font size
+フッター	footer
+フッタ	footer
+フラットデザイン	flat design
+フラッシュメモリ	flash memory
+フリーウェア	freeware
+フリーソフト	free software
+フルスクリーン	full screen
+フルスクラッチ	from scratch
+フルパス	full path
+フレーキー	flaky
+フレーキーテスト	flaky test
+フレーム	frame
+フレームバッファ	framebuffer
+フレームレート	frame rate
+フレックスボックス	flexbox
+フローチャート	flowchart
+フロントエンドエンジニア	frontend engineer
+ブートローダー	bootloader
+ブートローダ	bootloader
+ブートキャンプ	boot camp
+ブラウザ	browser
+ブラウザバック	browser back
+ブラウザゲーム	browser game
+ブラックボックス	black box
+ブランチ	branch	brunch
+ブランチカバレッジ	branch coverage
+ブルートフォース	brute force
+ブルートフォースアタック	brute-force attack
+ブルーグリーンデプロイメント	blue-green deployment
+カナリアリリース	canary release
+ブルースクリーン	blue screen
+ブレークポイント	breakpoint
+ブレイクポイント	breakpoint
+ブレイキングチェンジ	breaking change
+ブレーキングチェンジ	breaking change
+ブロードバンド	broadband
+ブロック	block
+ブロックリスト	blocklist
+アローリスト	allowlist
+ブロブ	blob
+プライオリティキュー	priority queue
+プライベートキー	private key
+プライマリキー	primary key
+フォーリンキー	foreign key
+プラグマ	pragma
+プラガブル	pluggable
+プラットフォーマー	platformer
+プリコンパイル	precompile
+プリセット	preset
+プリフェッチ	prefetch
+プリプロセッサ	preprocessor
+プリロード	preload
+プリレンダリング	prerendering
+プリントデバッグ	print debugging
+プルリク	pull request
+プルリクエスト	pull request
+プルーフオブコンセプト	proof of concept
+プレースホルダ	placeholder
+プレーンテキスト	plain text
+プレーン	plain	plane
+プレディケート	predicate
+プログレスバー	progress bar
+プロキシー	proxy
+プロキシサーバー	proxy server
+リバースプロキシ	reverse proxy
+プロシージャー	procedure
+プロジェクトマネージャー	project manager
+プロジェクトマネージャ	project manager
+プロジェクトマネジメント	project management
+プロダクトオーナー	product owner
+プロダクトマネージャー	product manager
+プロダクトキー	product key
+プロバイダ	provider
+プロファイラ	profiler
+プロファイラー	profiler
+プロフィール	profile
+プロンプトインジェクション	prompt injection
+プロンプトエンジニアリング	prompt engineering
+プーリング	pooling
+ヘッダーファイル	header file
+ヘッダファイル	header file
+ヘッドレス	headless
+ヘッドレスブラウザ	headless browser
+ヘルスチェック	health check
+ヘルプデスク	help desk
+ヒープソート	heap sort
+マージソート	merge sort
+ヒューリスティクス	heuristics
+ヒューマンエラー	human error
+ベアメタル	bare metal
+ベアラー	bearer
+ベアラートークン	bearer token
+ベアボーン	barebone
+ベースクラス	base class
+ベクトル	vector
+ベクトルデータベース	vector database
+ベストプラクティス	best practice
+ベストエフォート	best effort
+ベータ	beta
+ベータテスト	beta test
+ベータテスター	beta tester
+ベンダー	vendor	bender
+ベンダ	vendor	bender
+ベンダーロックイン	vendor lock-in
+ペアプログラミング	pair programming
+ペアプロ	pair programming
+ページビュー	page view
+ページフォルト	page fault
+ペネトレーションテスト	penetration test
+ホイール	wheel
+ホイスティング	hoisting
+ホストネーム	hostname
+ホットキー	hotkey
+ホットスポット	hotspot
+ホットフィックス	hotfix
+ホットリロード	hot reload
+ホットデプロイ	hot deploy
+ホットスワップ	hot swap
+ホームディレクトリ	home directory
+ホームページ	home page
+ホームボタン	home button
+ホワイトスペース	whitespace
+ホワイトハッカー	white hat hacker
+ボイラープレート	boilerplate
+ボーダー	border
+ボトムアップ	bottom-up
+トップダウン	top-down
+ボットネット	botnet
+ボレーン	boolean
+ポートフォワーディング	port forwarding
+ポートスキャン	port scan
+ポストインクリメント	post-increment
+ポストプロセス	post-process
+ポップアップメニュー	pop-up menu
+ポップオーバー	popover
+ポリフィル	polyfill
+ポリモーフィズム	polymorphism
+マークアップ	markup
+マージコミット	merge commit
+マージコンフリクト	merge conflict
+マージリクエスト	merge request
+マイクロサービス	microservice	microservices
+マイクロカーネル	microkernel
+マイクロコントローラ	microcontroller
+マイコン	microcontroller
+マイナー	minor	miner
+マイナーバージョン	minor version
+マイナーアップデート	minor update
+メジャーバージョン	major version
+メジャーアップデート	major update
+メジャー	major	measure
+マクロ	macro
+マザボ	motherboard
+マシンラーニング	machine learning
+マスタデータ	master data
+マスターデータ	master data
+マスターキー	master key
+マスターブランチ	master branch
+マニフェスト	manifest
+マルウェア	malware
+マルチキャスト	multicast
+マルチコア	multi-core
+マルチスレッド	multithread
+マルチスレッディング	multithreading
+マルチタスク	multitasking
+マルチテナント	multi-tenant
+マルチパート	multipart
+マルチプラットフォーム	multi-platform
+マルチプロセス	multiprocess
+マルチモーダル	multimodal
+マルチバイト	multibyte
+マルチエージェント	multi-agent
+ミドルウェア	middleware
+ミドルウエア	middleware
+ミニファイ	minify
+マックス	maximum
+ミューテックス	mutex
+ミューテーション	mutation
+ミューテート	mutate
+ミラーサーバー	mirror server
+マイクロセカンド	microsecond
+ナノセカンド	nanosecond
+メインスレッド	main thread
+メインメモリ	main memory
+メールアドレス	email address
+メールサーバー	mail server
+メールマガジン	email newsletter
+メルマガ	email newsletter
+メーリングリスト	mailing list
+メソッドチェーン	method chaining
+メタ	meta
+メタタグ	meta tag
+メタプログラミング	metaprogramming
+メタバース	metaverse
+メッセージキュー	message queue
+メッセージブローカー	message broker
+メディアクエリ	media query
+メニューバー	menu bar
+メモリリーク	memory leak
+メモリセーフ	memory-safe
+メモリマップ	memory map
+メモリカード	memory card
+メンテナ	maintainer
+メンテナー	maintainer
+メンテナンスモード	maintenance mode
+メンテ	maintenance
+モーダルウィンドウ	modal dialog
+モーダルダイアログ	modal dialog
+モジュロ	modulo
+モックアップ	mockup
+モッキング	mocking
+モナド	monad
+モノレポ	monorepo
+モバイルアプリ	mobile app
+モバイルファースト	mobile first
+モンキーパッチ	monkey patch
+モンキーテスト	monkey test
+ヤグニ	YAGNI
+ユーアイ	UI
+ユーザーインターフェース	user interface
+ユーザーインターフェイス	user interface
+ユーザーエクスペリエンス	user experience
+ユーザーストーリー	user story
+ユーザーエージェント	user agent
+ユーザーアイディー	user ID
+ユーザーグループ	user group
+ユーザビリティ	usability
+ユースケース	use case
+ユニークキー	unique key
+ユニークユーザー	unique user
+ユニバーサルデザイン	universal design
+ユニキャスト	unicast
+ライセンスキー	license key
+ライフサイクル	life cycle
+ライブリロード	live reload
+ライブコーディング	live coding
+ライブストリーム	livestream
+ラウンドロビン	round-robin
+ラジオボタン	radio button
+ラスタライズ	rasterize
+ラスターイメージ	raster image
+ラズベリーパイ	Raspberry Pi
+ラバーダック	rubber duck
+ラバーダッキング	rubber duck debugging
+ラッピング	wrapping
+ラムダ	lambda
+ランダムアクセス	random access
+ランタイムエラー	runtime error
+ランディングページ	landing page
+ランブック	runbook
+ランブル	rumble
+ランレングス	run-length
+リアクティブプログラミング	reactive programming
+リードミー	README	readme
+リードオンリー	read-only
+リーダブルコード	readable code
+リインストール	reinstall
+リカージョン	recursion
+リクワイア	require
+リクワイアメント	requirement
+リサイズ	resize
+リスナ	listener
+リスケ	reschedule
+リスキル	spawn kill
+リスポーン	respawn
+リゾルバ	resolver
+リゾルブ	resolve
+リチウムイオン	lithium-ion
+リッチテキスト	rich text
+リバース	reverse
+リバースエンジニアリング	reverse engineering
+リバート	revert
+リファクタ	refactor
+リファクター	refactor
+リファクタリング	refactoring
+リファラ	referrer	referer
+リファラー	referrer	referer
+リフレッシュレート	refresh rate
+リフレッシュトークン	refresh token
+リブート	reboot
+リベース	rebase
+リポスト	repost
+リマインダ	reminder
+リマインド	remind
+リミッター	limiter
+リモートワーク	remote work
+リモートデスクトップ	remote desktop
+リモートリポジトリ	remote repository
+リモコン	remote control
+リラン	rerun
+リリースノート	release notes
+リリースブランチ	release branch
+リレーショナルデータベース	relational database
+リンター	linter
+リンタ	linter
+リンクリスト	linked list
+リンクドリスト	linked list
+リングバッファ	ring buffer
+ルーティングテーブル	routing table
+ルートディレクトリ	root directory
+ルートユーザー	root user
+ループバック	loopback
+ルックアップ	lookup
+ルックアップテーブル	lookup table
+レイテンシ	latency
+レイヤードアーキテクチャ	layered architecture
+レートリミット	rate limit
+レートリミッター	rate limiter
+レースコンディション	race condition
+レガシーコード	legacy code
+レキサー	lexer
+レスポンスタイム	response time
+レスポンシブデザイン	responsive design
+レッドチーム	red team
+レディ	ready	lady
+レビュワー	reviewer
+レビュイー	reviewee
+レプリケート	replicate
+レンダー	render
+レンダラー	renderer
+レンダラ	renderer
+ローカルホスト	localhost
+ローカルストレージ	local storage
+ローカライゼーション	localization
+ローカライズ	localize
+ローカルリポジトリ	local repository
+ローテート	rotate
+ロードバランサー	load balancer
+ロードバランサ	load balancer
+ロードバランシング	load balancing
+ロードテスト	load test
+ローリングアップデート	rolling update
+ローリングリリース	rolling release
+ロールバック	rollback
+ロギング	logging
+ログアウト	logout
+ログイン	login	log in
+ログインボーナス	login bonus
+ログファイル	log file
+ログレベル	log level
+ログローテーション	log rotation
+ロジカルシンキング	logical thinking
+ロックイン	lock-in
+ロックスクリーン	lock screen
+ロックファイル	lockfile
+ロングポーリング	long polling
+ロングタームサポート	long-term support
+ワーカースレッド	worker thread
+ワークツリー	worktree
+ワークフローエンジン	workflow engine
+ワイヤーフレーム	wireframe
+ワイルドカード	wildcard
+ワンタイムパスワード	one-time password
+ワンライナー	one-liner
+ワークアイテム	work item
+# 言語・ツール・AI
+ジャバ	Java
+ジャバスクリプト	JavaScript
+タイプスクリプト	TypeScript
+コトリン	Kotlin
+スウィフト	Swift
+ルビー	ruby	Ruby
+ルビーオンレイルズ	Ruby on Rails
+ハスケル	Haskell
+エリクサー	elixir	Elixir
+アーラン	Erlang
+スカラ	Scala
+リスプ	Lisp
+パール	pearl	Perl
+ルア	Lua
+ジュリア	Julia
+パスカル	Pascal
+フォートラン	Fortran
+コボル	COBOL
+シーシャープ	C#
+シープラスプラス	C++
+シープラプラ	C++
+シープラ	C++
+エフシャープ	F#
+ゴーラング	Golang
+ピーエイチピー	PHP
+エスキューエル	SQL
+マイエスキューエル	MySQL
+ポストグレス	Postgres
+ポストグレスキューエル	PostgreSQL
+エスキューライト	SQLite
+レディス	Redis
+モンゴディービー	MongoDB
+カフカ	Kafka
+クバネティス	Kubernetes
+クーベネティス	Kubernetes
+クバネテス	Kubernetes
+テラフォーム	Terraform
+アンシブル	Ansible
+ジェンキンス	Jenkins
+ギット	git
+ギットハブ	GitHub
+ギットラボ	GitLab
+ギットイグノア	gitignore
+ギットハブアクションズ	GitHub Actions
+リアクト	react	React
+リアクトネイティブ	React Native
+ビュージェイエス	Vue.js
+アンギュラー	Angular
+スベルト	Svelte
+ネクストジェイエス	Next.js
+ノードジェイエス	Node.js
+ディーノ	Deno
+バンジェイエス	Bun
+ウェブパック	webpack
+バベル	Babel	babel
+ヴィート	Vite
+テイルウィンド	Tailwind
+ジャンゴ	Django
+フラスク	flask	Flask
+ララベル	Laravel
+スプリングブート	Spring Boot
+フラッター	flutter	Flutter
+ユニティ	unity	Unity
+アンリアルエンジン	Unreal Engine
+ゴドー	Godot
+ブレンダー	blender	Blender
+エンジンエックス	nginx
+グラフキューエル	GraphQL
+レストエーピーアイ	REST API
+エーピーアイ	API
+エーピーアイキー	API key
+ジェイソン	JSON
+ヤムル	YAML
+トムル	TOML
+エックスエムエル	XML
+エイチティーエムエル	HTML
+シーエスエス	CSS
+ナムパイ	NumPy
+ナンパイ	NumPy
+パンダス	pandas
+パイトーチ	PyTorch
+テンソルフロー	TensorFlow
+テンソル	tensor
+ジュピターノートブック	Jupyter Notebook
+ビム	Vim
+ネオビム	Neovim
+イーマックス	Emacs
+ビジュアルスタジオ	Visual Studio
+ブイエスコード	VS Code
+パワーシェル	PowerShell
+バッシュ	bash
+ズィーシェル	zsh
+フィッシュシェル	fish shell
+ティーマックス	tmux
+ウブントゥ	Ubuntu
+デビアン	Debian
+フェドラ	Fedora
+アーチリナックス	Arch Linux
+アンドロイド	Android	android
+ジェミニ	Gemini
+クロード	Claude
+クロードコード	Claude Code
+チャットジーピーティー	ChatGPT
+オープンエーアイ	OpenAI
+アンソロピック	Anthropic
+コパイロット	copilot	Copilot
+ハギングフェイス	Hugging Face
+ラマ	llama
+ステーブルディフュージョン	Stable Diffusion
+ミッドジャーニー	Midjourney
+アーティフィシャルインテリジェンス	artificial intelligence
+エンベディング	embedding
+インファレンス	inference
+インフェレンス	inference
+ニューラルネットワーク	neural network
+ディフュージョン	diffusion
+ディフュージョンモデル	diffusion model
+ラージランゲージモデル	large language model
+リインフォースメントラーニング	reinforcement learning
+トランスファーラーニング	transfer learning
+フューショット	few-shot
+ゼロショット	zero-shot
+チェーンオブソート	chain of thought
+オーバーフィッティング	overfitting
+アンダーフィッティング	underfitting
+バックプロパゲーション	backpropagation
+パーセプトロン	perceptron
+ソフトマックス	softmax
+シグモイド	sigmoid
+クラシファイア	classifier
+ディスティレーション	distillation
+クオンタイゼーション	quantization
+トレーニングデータ	training data
+ラーニングレート	learning rate
+ハイパーパラメータ	hyperparameter
+ハイパーパラメーター	hyperparameter
+プレトレーニング	pre-training
+ポストトレーニング	post-training
+ランダムフォレスト	random forest
+デシジョンツリー	decision tree
+ベイジアン	Bayesian
+マルコフ	Markov
+モンテカルロ	Monte Carlo
+ボルツマンマシン	Boltzmann machine
+オートエンコーダー	autoencoder
+オートエンコーダ	autoencoder
+エージェンティック	agentic
+ガードレール	guardrail
+リーズニング	reasoning
+# ネット・機器
+ワイファイ	Wi-Fi
+ブルートゥース	Bluetooth
+ブルーツース	Bluetooth
+ブルートゥス	Bluetooth
+イーサ	Ether
+イーサリアム	Ethereum
+スマホ	smartphone
+スマートフォン	smartphone
+ノートパソコン	laptop
+ラップトップ	laptop
+パソコン	PC
+パーソナルコンピューター	personal computer
+パーソナルコンピュータ	personal computer
+スマートスピーカー	smart speaker
+スマートホーム	smart home
+スマートグラス	smart glasses
+スマートテレビ	smart TV
+イヤホン	earphones
+イヤフォン	earphone
+ヘッドホン	headphones
+ヘッドフォン	headphones
+ワイヤレスイヤホン	wireless earphones
+ノイズキャンセリング	noise canceling
+マイク	microphone
+ウェブカメラ	webcam
+ウェブカム	webcam
+タッチパネル	touch panel
+タッチスクリーン	touchscreen
+タッチパッド	touchpad
+スクショ	screenshot
+スクリーンキャプチャ	screen capture
+スクリーンセイバー	screensaver
+スクリーンタイム	screen time
+スクリーンショット	screenshot
+グラフィックボード	graphics card
+グラボ	graphics card
+ビデオカード	video card
+サウンドカード	sound card
+ヒートシンク	heat sink
+モデム	modem
+スイッチングハブ	switching hub
+アクセスポイント	access point
+ストリーミングサービス	streaming service
+ソーシャルメディア	social media
+ソーシャルネットワーク	social network
+ソーシャルエンジニアリング	social engineering
+ハッシュタグ	hashtag
+フォロイー	followee
+アンフォロー	unfollow
+アンインストーラー	uninstaller
+アンインストーラ	uninstaller
+インフルエンサー	influencer
+ダイレクトメッセージ	direct message
+ツイート	tweet
+リツイート	retweet
+ブックマークレット	bookmarklet
+ポッドキャスト	podcast
+ポッドキャスター	podcaster
+メタデータ	metadata
+ミーム	meme
+ユーチューバー	YouTuber
+ブイチューバー	VTuber
+ユーチューブ	YouTube
+ツイッター	Twitter
+フェイスブック	Facebook
+インスタグラム	Instagram
+インスタ	Instagram
+ティックトック	TikTok
+ディスコード	Discord
+スラック	slack	Slack
+ズーム	zoom	Zoom
+スカイプ	Skype
+ネットフリックス	Netflix
+スポティファイ	Spotify
+アマゾン	Amazon
+アマゾンプライム	Amazon Prime
+グーグル	Google
+グーグルマップ	Google Maps
+グーグルドライブ	Google Drive
+ジーメール	Gmail
+マイクロソフト	Microsoft
+アップルウォッチ	Apple Watch
+アイフォーン	iPhone
+アイフォン	iPhone
+アイパッド	iPad
+マックブック	MacBook
+ウィンドウズ	Windows
+リナックス	Linux
+クローム	chrome	Chrome
+クロームブック	Chromebook
+ファイアフォックス	Firefox
+サファリ	safari	Safari
+オペラ	opera	Opera
+ノーション	notion	Notion
+フィグマ	Figma
+フォトショップ	Photoshop
+フォトショ	Photoshop
+イラストレーター	illustrator	Illustrator
+プレミアプロ	Premiere Pro
+アフターエフェクツ	After Effects
+エクセル	Excel
+パワーポイント	PowerPoint
+パワポ	PowerPoint
+アウトルック	outlook	Outlook
+チームズ	teams	Teams
+ワンドライブ	OneDrive
+ドロップボックス	Dropbox
+ウィキペディア	Wikipedia
+ウィキ	wiki
+レディット	Reddit
+ピンタレスト	Pinterest
+ワードプレス	WordPress
+ペイパル	PayPal
+ツイッチ	twitch	Twitch
+スチーム	steam	Steam
+ニンテンドースイッチ	Nintendo Switch
+プレイステーション	PlayStation
+プレステ	PlayStation
+エックスボックス	Xbox
+エヌビディア	NVIDIA
+インテル	Intel
+ライゼン	Ryzen
+ビットコイン	Bitcoin	bitcoin
+スマートコントラクト	smart contract
+エアドロップ	airdrop
+ステーブルコイン	stablecoin
+ロボティクス	robotics
+ロボットアーム	robot arm
+アクチュエーター	actuator
+シャッタースピード	shutter speed
+ズームイン	zoom in
+ズームアウト	zoom out
+ピント	focus
+ホログラム	hologram
+リチウム	lithium
+モバイルバッテリー	power bank
+コンセント	outlet	consent
+ソーラーパネル	solar panel
+ギガバイト	gigabyte
+テラバイト	terabyte
+ペタバイト	petabyte
+ギガ	giga
+テラ	tera
+ペタ	peta
+マイクロ	micro
+ミリ	milli
+セキュリティソフト	security software
+アンチウイルス	antivirus
+ウイルス	virus
+ウィルス	virus
+ウイルススキャン	virus scan
+スパイウェア	spyware
+ランサムウェア	ransomware
+アドウェア	adware
+キーロガー	keylogger
+ファイアウォール	firewall
+ゼロデイ	zero-day
+ゼロトラスト	zero trust
+エンドツーエンド	end-to-end
+バックドア	backdoor
+ルートキット	rootkit
+ハニーポット	honeypot
+サイバー	cyber
+サイバーセキュリティ	cybersecurity
+サイバーアタック	cyberattack
+クラウドストレージ	cloud storage
+クラウドサービス	cloud service
+クラウドコンピューティング	cloud computing
+クラウドネイティブ	cloud-native
+クラウドソーシング	crowdsourcing
+エッジコンピューティング	edge computing
+クオンタムコンピューター	quantum computer
+オンラインゲーム	online game
+オンラインショップ	online shop
+オンラインショッピング	online shopping
+オンラインストア	online store
+オンラインストレージ	online storage
+アンケート	questionnaire	survey
+キャプチャボード	capture card
+サブスク	subscription
+アクセスログ	access log
+アクセストークン	access token
+アクセスキー	access key
+ドメインコントローラー	domain controller
+アクティブディレクトリ	Active Directory
+# ゲーム
+アーケードゲーム	arcade game
+アイテムボックス	item box
+アバター	avatar
+アビリティ	ability
+アルケミー	alchemy
+アンデッド	undead
+アンロック	unlock
+イースターエッグ	Easter egg
+インディーゲーム	indie game
+インディー	indie
+エイムアシスト	aim assist
+エーペックス	Apex
+エンカウント	encounter
+エンチャント	enchant
+エンドコンテンツ	endgame content
+エンドロール	end credits
+オーク	orc	oak
+オートセーブ	autosave
+オープンワールド	open world
+ガチャ	gacha
+キャラメイク	character creation
+クラフティング	crafting
+クリティカルヒット	critical hit
+クールタイム	cooldown
+クールダウン	cooldown
+ゲーミングチェア	gaming chair
+ゲーミングマウス	gaming mouse
+ゲーミングキーボード	gaming keyboard
+ゲーミングパソコン	gaming PC
+ゲームエンジン	game engine
+ゲームオーバー	game over
+ゲームセンター	arcade
+ゲームパッド	gamepad
+ゲームバランス	game balance
+ゲームプレイ	gameplay
+ゲームマスター	game master
+ゲームモード	game mode
+ゴーレム	golem
+コンボ	combo
+サイドクエスト	side quest
+サバイバー	survivor
+サマナー	summoner
+サモン	summon
+サンドボックス	sandbox
+シーズンパス	season pass
+シューティングゲーム	shooting game
+シューター	shooter
+シングルプレイ	single-player
+シングルプレイヤー	single-player
+スキルツリー	skill tree
+ストーリーモード	story mode
+ストラテジーゲーム	strategy game
+スナイパーライフル	sniper rifle
+スピードラン	speedrun
+スピードランナー	speedrunner
+スプラトゥーン	Splatoon
+スペルキャスター	spellcaster
+スリーディー	3D
+ツーディー	2D
+タワーディフェンス	tower defense
+ターンベース	turn-based
+チーター	cheater	cheetah
+チート	cheat
+チームデスマッチ	team deathmatch
+チャレンジモード	challenge mode
+デイリークエスト	daily quest
+デイリーミッション	daily mission
+デスマッチ	deathmatch
+デッキビルダー	deck builder
+デバフ	debuff
+バフ	buff
+ドラゴンクエスト	Dragon Quest
+ドルイド	druid
+トレーディングカード	trading card
+ドロップアイテム	drop item
+ナーフ	nerf
+ニンジャ	ninja
+ネクロマンサー	necromancer
+ノックバック	knockback
+ハイスコア	high score
+ハードコア	hardcore
+ハードモード	hard mode
+イージーモード	easy mode
+ノーマルモード	normal mode
+ハッピーエンド	happy ending
+バッドエンド	bad ending
+トゥルーエンド	true ending
+バーサーカー	berserker
+パーティーゲーム	party game
+パズルゲーム	puzzle game
+バトルパス	battle pass
+バトルロイヤル	battle royale
+バトルロワイヤル	battle royale
+パラディン	paladin
+ハンドガン	handgun
+ビーストテイマー	beast tamer
+ビジュアルノベル	visual novel
+ヒール	heal	heel
+ヒットポイント	hit points
+ヒットボックス	hitbox
+ファイナルファンタジー	Final Fantasy
+ファーストパーソンシューター	first-person shooter
+フォートナイト	Fortnite
+ブーメラン	boomerang
+プレイスタイル	playstyle
+プレイスルー	playthrough
+プレイアブル	playable
+プレイアブルキャラクター	playable character
+プロゲーマー	pro gamer
+ヘッドショット	headshot
+ベリーハード	very hard
+ボードゲーム	board game
+ボーナスステージ	bonus stage
+ボイスチャット	voice chat
+テキストチャット	text chat
+ポーション	potion
+ポケモン	Pokémon
+マインクラフト	Minecraft
+マイクラ	Minecraft
+マジックポイント	magic points
+マッチメイク	matchmaking
+マッチメーキング	matchmaking
+マルチエンディング	multiple endings
+マルチプレイ	multiplayer
+マルチプレイヤー	multiplayer
+ミニゲーム	minigame
+ミニマップ	minimap
+モーションキャプチャ	motion capture
+モーションキャプチャー	motion capture
+モンスターハンター	Monster Hunter
+ユニークスキル	unique skill
+ラグナロク	Ragnarok
+ラスボス	final boss
+ランカー	ranker
+ランクマッチ	ranked match
+ランクマ	ranked match
+リーダーボード	leaderboard
+リグ	rig
+リセマラ	reroll
+リロード	reload
+ルートボックス	loot box
+ルーンストーン	runestone
+ルーレット	roulette
+レアアイテム	rare item
+レイドボス	raid boss
+レイドバトル	raid battle
+レイトレーシング	ray tracing
+レーシングゲーム	racing game
+レトロゲーム	retro game
+レベルアップ	level up
+レベルデザイン	level design
+レベルキャップ	level cap
+ロールプレイングゲーム	role-playing game
+ローグライク	roguelike
+ローグライト	roguelite
+ログボ	login bonus
+ロケットランチャー	rocket launcher
+ワンパン	one-shot
+アーリーアクセス	early access
+イースポーツ	esports
+クロスプレイ	cross-play
+セーブポイント	save point
+セーブファイル	save file
+オールラウンダー	all-rounder
+ウォールハック	wallhack
+ヴァルキリー	Valkyrie
+ワルキューレ	Valkyrie
+グリフォン	griffin
+グリフィン	griffin
+ケルベロス	Cerberus
+サキュバス	succubus
+デュラハン	dullahan
+ドッペルゲンガー	doppelganger
+ペガサス	Pegasus
+ミノタウロス	Minotaur
+リッチ	rich	lich
+リヴァイアサン	leviathan
+ワイバーン	wyvern
+エクスカリバー	Excalibur
+# 動画・音楽・デザイン
+アイキャッチ	eye-catching
+アウトロ	outro
+イントロ	intro
+アカペラ	a cappella
+アコースティックギター	acoustic guitar
+アルペジオ	arpeggio
+アンコール	encore
+イコライザー	equalizer
+イラスト	illustration
+インスト	instrumental
+エレキギター	electric guitar
+エレクトロ	electro
+オートチューン	Auto-Tune
+オクターブ	octave
+カラーパレット	color palette
+カラーピッカー	color picker
+カラーコード	color code
+カラオケ	karaoke
+キーホルダー	key ring
+クレジット	credit
+クレッシェンド	crescendo
+コスプレ	cosplay
+コスプレイヤー	cosplayer
+コラージュ	collage
+コンセプトアート	concept art
+サウンドエフェクト	sound effect
+サントラ	soundtrack
+サブタイトル	subtitle
+サンセリフ	sans-serif
+セリフ	serif
+シーケンサー	sequencer
+シネマ	cinema
+シルエット	silhouette
+シンガーソングライター	singer-songwriter
+シングル	single
+シンセ	synth
+シンセウェイブ	synthwave
+シンメトリー	symmetry
+スーパーインポーズ	superimpose
+スケッチブック	sketchbook
+スタジオ	studio
+ストーリーボード	storyboard
+ストップモーション	stop motion
+スネアドラム	snare drum
+スローモーション	slow motion
+セットリスト	setlist
+セトリ	setlist
+ソロ	solo
+ソングライター	songwriter
+タイポグラフィー	typography
+ダウンビート	downbeat
+テクノ	techno
+テンポ	tempo
+ネガ	negative
+ハウリング	howling
+バックコーラス	backing vocals
+バックダンサー	backup dancer
+パーカッショニスト	percussionist
+パステルカラー	pastel color
+ハモリ	harmony
+パンク	punk	puncture
+ビートボックス	beatbox
+ビートメーカー	beatmaker
+ビートメイカー	beatmaker
+ビデオクリップ	video clip
+ヒップホップ	hip-hop
+ビブラート	vibrato
+ピクトグラム	pictogram
+ファンファーレ	fanfare
+フェス	festival
+ブレンドモード	blend mode
+プレミア	premiere	premier
+ヘビーメタル	heavy metal
+ヘヴィメタル	heavy metal
+ベーシスト	bassist
+ヘッドライナー	headliner
+ボーカロイド	Vocaloid
+ボカロ	Vocaloid
+ボサノバ	bossa nova
+ミキサー	mixer	blender
+ミックステープ	mixtape
+ミュージックビデオ	music video
+メトロノーム	metronome
+モチーフ	motif
+モノクロ	monochrome
+モンタージュ	montage
+ユニゾン	unison
+ライブハウス	live music club
+ライティング	lighting	writing
+ラジオ	radio
+リードギター	lead guitar
+リバーブ	reverb
+リフ	riff
+リミックス	remix
+リマスター	remaster
+レゲエ	reggae
+レトロ	retro
+ロイヤリティ	royalty	loyalty
+ロイヤリティフリー	royalty-free
+ローファイ	lo-fi
+ハイファイ	hi-fi
+ロックンロール	rock and roll
+クロマキー	chroma key
+グリーンバック	green screen
+ホワイトバランス	white balance
+パンフレット	pamphlet
+フライヤー	flyer
+カタログ	catalog
+パッケージデザイン	package design
+グラフィックデザイン	graphic design
+グラフィックデザイナー	graphic designer
+ウェブデザイン	web design
+ウェブデザイナー	web designer
+アニメーター	animator
+# ビジネス
+アウトソース	outsource
+アクションアイテム	action item
+アクションプラン	action plan
+アサイン	assign
+アップセル	upsell
+クロスセル	cross-sell
+アテンド	attend
+アドバイザー	adviser	advisor
+アポ	appointment
+アルバイト	part-time job
+アントレプレナー	entrepreneur
+アントレプレナーシップ	entrepreneurship
+インターンシップ	internship
+インフレ	inflation
+デフレ	deflation
+ウィンウィン	win-win
+ウェビナー	webinar
+ウェルビーイング	well-being
+エグゼクティブサマリー	executive summary
+エンタメ	entertainment
+エンターテイメント	entertainment
+オブザーブ	observe
+カスタマーサポート	customer support
+カスタマーサービス	customer service
+カスタマーサクセス	customer success
+カスタマージャーニー	customer journey
+カテゴリ	category
+ガントチャート	Gantt chart
+キャッシュフロー	cash flow	cashflow
+キャパ	capacity
+キャリア	career	carrier
+キャリアアップ	career advancement
+キャリアプラン	career plan
+キックオフミーティング	kickoff meeting
+キーパーソン	key person
+クリティカルシンキング	critical thinking
+クリティカルパス	critical path
+クレーム	complaint	claim
+グローバリゼーション	globalization
+ケーススタディ	case study
+コーポレートガバナンス	corporate governance
+コスパ	cost performance
+コストパフォーマンス	cost performance
+コピーライター	copywriter
+コピーライティング	copywriting
+コミュニケーションスキル	communication skills
+コラボ	collaboration
+コンサル	consulting
+コンテンツマーケティング	content marketing
+コンピテンシー	competency
+コンペ	competition
+サジェスト	suggest
+サンクコスト	sunk cost
+シェアリングエコノミー	sharing economy
+シミュレート	simulate
+ジョイントベンチャー	joint venture
+ジョブディスクリプション	job description
+スキルアップ	skill improvement
+スキルセット	skill set
+スクラム	scrum
+スクラムマスター	scrum master
+スタートアップ	startup
+スタンドアップミーティング	stand-up meeting
+ステークホルダー	stakeholder
+ストックオプション	stock option
+ストラテジック	strategic
+セールス	sales
+セールスポイント	selling point
+セールスマン	salesman
+セキュリティポリシー	security policy
+セルフマネジメント	self-management
+ソーシャルディスタンス	social distance
+タイムマネジメント	time management
+タイムスケジュール	time schedule
+タスクフォース	task force
+ダイレクトマーケティング	direct marketing
+チームビルディング	team building
+チームリーダー	team leader
+デジタルトランスフォーメーション	digital transformation
+デジタルマーケティング	digital marketing
+デューデリジェンス	due diligence
+テレワーク	telework
+トップページ	top page
+トライアンドエラー	trial and error
+ナレッジベース	knowledge base
+ナレッジマネジメント	knowledge management
+ニュースレター	newsletter
+ネットワークビジネス	network marketing
+ノウハウ	know-how
+ハイリスク	high risk
+ハイリターン	high return
+ハイスペック	high-spec
+パートタイム	part-time
+バーンダウンチャート	burndown chart
+バーンアウト	burnout
+パワーハラスメント	power harassment
+パワハラ	power harassment
+セクハラ	sexual harassment
+セクシャルハラスメント	sexual harassment
+バランスシート	balance sheet
+バリューチェーン	value chain
+パラダイムシフト	paradigm shift
+パーソナルブランディング	personal branding
+ビジネスモデル	business model
+ビジネスプラン	business plan
+ビジネスパートナー	business partner
+ヒューマンリソース	human resources
+ファイナンシャルプランナー	financial planner
+ファシリテーション	facilitation
+フィックス	fix
+フィンテック	fintech
+フェアトレード	fair trade
+フォローアップ	follow-up
+フリーミアム	freemium
+ブラッシュアップ	brush up
+ブレスト	brainstorming
+プレスリリース	press release
+プレゼン	presentation
+プライバシーポリシー	privacy policy
+ペルソナ	persona
+ベンチャーキャピタル	venture capital
+ベンチャービジネス	venture business
+ホールディングス	holdings
+マーケットシェア	market share
+マーケティングリサーチ	marketing research
+マジョリティ	majority
+マインドマップ	mind map
+マイクロマネジメント	micromanagement
+マネタイズ	monetize
+マネーロンダリング	money laundering
+ミーティングルーム	meeting room
+メリット	merit	advantage
+デメリット	disadvantage	demerit
+メンタルヘルス	mental health
+モラル	morals	morale	moral
+ユーザーファースト	user first
+ライフワークバランス	work-life balance
+ワークライフバランス	work-life balance
+リードタイム	lead time
+リストラ	restructuring	layoff
+リスクマネジメント	risk management
+リスクヘッジ	risk hedging
+リスケジュール	reschedule
+リターゲティング	retargeting
+リピーター	repeater	repeat customer
+リマーケティング	remarketing
+ルーティンワーク	routine work
+レイオフ	layoff
+レジュメ	resume
+ロードマップ	roadmap
+ロールモデル	role model
+ロジスティクス	logistics
+ワークスタイル	work style
+ワンストップ	one-stop
+ワンオンワン	one-on-one
+アセットマネジメント	asset management
+オペレーションズリサーチ	operations research
+デイトレード	day trading
+ヘッジファンド	hedge fund
+インデックスファンド	index fund
+ストップロス	stop loss
+ボラティリティ	volatility
+# 日常
+アーリーリタイア	early retirement
+アイスクリーム	ice cream
+アイスコーヒー	iced coffee
+アイスティー	iced tea
+アイライン	eyeliner
+アイロン	iron
+アウトレットモール	outlet mall
+アクセル	accelerator
+アクリル	acrylic
+アップルパイ	apple pie
+アトピー	atopy
+アトリエ	atelier
+アパート	apartment
+アフタヌーンティー	afternoon tea
+アメリカンドッグ	corn dog
+アルコール	alcohol
+アルミ	aluminum
+アレルギー	allergy
+アンティーク	antique
+イエスタデイ	yesterday
+イエスタデー	yesterday
+イエロー	yellow
+イエス	yes
+イタリアンレストラン	Italian restaurant
+イヤー	year	ear
+イヤリング	earring
+イングリッシュ	English	english
+インスタントラーメン	instant noodles
+インターホン	intercom
+インテリアデザイン	interior design
+インフルエンザ	influenza	flu
+ヴィーガン	vegan
+ウイスキー	whiskey
+ウイング	wing
+ウインク	wink
+ウィンドウショッピング	window shopping
+ウール	wool
+ウエイター	waiter
+ウエイトレス	waitress
+ウェイトトレーニング	weight training
+ウエディング	wedding
+ウェディングドレス	wedding dress
+ウェットティッシュ	wet wipe
+ウクレレ	ukulele
+エアコン	air conditioner
+エアバッグ	airbag
+エイプリルフール	April Fools' Day
+エコ	eco
+エコバッグ	reusable bag
+エスプレッソ	espresso
+エナジードリンク	energy drink
+エネルギー	energy
+エベレスト	Everest
+エリアマップ	area map
+エンジョイ	enjoy
+エンプティ	empty
+オーストラリア	Australia
+オーストリア	Austria
+オートバイ	motorcycle
+オートマ	automatic transmission
+オーブントースター	toaster oven
+オーロラ	aurora
+オクトーバー	October
+オットマン	ottoman
+オマージュ	homage
+オムレツ	omelet
+オランダ	Netherlands
+オリーブ	olive
+オリーブオイル	olive oil
+オリンピック	Olympics
+オルガン	organ
+オレンジジュース	orange juice
+カーナビ	car navigation
+カシミア	cashmere
+カジノ	casino
+ガスステーション	gas station
+ガソリンスタンド	gas station
+カップラーメン	cup noodles
+カテドラル	cathedral
+カナダ	Canada
+カフェイン	caffeine
+カフェオレ	café au lait
+カフェラテ	caffè latte
+カプチーノ	cappuccino
+カモフラージュ	camouflage
+キウイ	kiwi fruit
+キウイフルーツ	kiwi fruit
+キス	kiss
+キッチンカー	food truck
+キャッチフレーズ	catchphrase
+キャビンアテンダント	cabin attendant	flight attendant
+キャベツ	cabbage
+キャリーケース	suitcase
+キャンピングカー	camper van
+キャンプファイア	campfire
+ギフトカード	gift card
+キルト	quilt	kilt
+クーデター	coup d'état
+クーポンコード	coupon code
+クラウン	crown	clown
+クラクション	horn
+クラブ	club	crab
+グランド	ground	grand
+グランドピアノ	grand piano
+グランプリ	grand prix
+クリームチーズ	cream cheese
+グリーンピース	green peas
+クリスマス	Christmas
+クリスマスイブ	Christmas Eve
+クリスマスツリー	Christmas tree
+クリスマスカード	Christmas card
+クリスマスプレゼント	Christmas present
+グルメ	gourmet
+グルテンフリー	gluten-free
+グルテン	gluten
+クレープ	crepe
+グレープフルーツ	grapefruit
+クレーンゲーム	claw machine
+クレジットカード	credit card
+デビットカード	debit card
+クレヨン	crayon
+グローブ	glove	globe
+クロワッサン	croissant
+ゲストハウス	guesthouse
+コインランドリー	laundromat
+コインロッカー	coin locker
+ゴーグル	goggles
+コーヒー	coffee
+コーヒーショップ	coffee shop
+コーヒーメーカー	coffee maker
+コーラ	cola
+ゴールデンウィーク	Golden Week
+ゴールデンタイム	prime time
+コーンフレーク	cornflakes
+ココナッツ	coconut
+コスメ	cosmetics
+コピペ	copy and paste
+コロッケ	croquette
+コロナ	corona
+コンクール	competition
+コンタクトレンズ	contact lens
+コンディショナー	conditioner
+コンビニ	convenience store
+コンビニエンスストア	convenience store
+サーファー	surfer
+サーフィン	surfing
+サイエンスフィクション	science fiction
+サイダー	cider
+サイドブレーキ	parking brake
+サイドミラー	side mirror
+サイン	sign	signature	autograph
+サインペン	felt-tip pen
+サウナ	sauna
+サタデー	Saturday
+サンデー	Sunday	sundae
+マンデー	Monday
+チューズデー	Tuesday
+ウェンズデー	Wednesday
+サーズデー	Thursday
+フライデー	Friday
+ジャニュアリー	January
+フェブラリー	February
+マーチ	March	march
+エイプリル	April
+ジューン	June
+ジュライ	July
+オーガスト	August
+セプテンバー	September
+ノーベンバー	November
+ディセンバー	December
+サッカーボール	soccer ball
+サマーキャンプ	summer camp
+サラダ	salad
+サラダドレッシング	salad dressing
+サングラス	sunglasses
+サンクス	thanks
+サンキュー	thank you
+サンタクロース	Santa Claus
+サンダル	sandal	sandals
+サンフランシスコ	San Francisco
+シーツ	sheet
+シートベルト	seat belt	seatbelt
+シール	sticker	seal
+シェアハウス	shared house
+シェフ	chef
+シェービングクリーム	shaving cream
+システムキッチン	built-in kitchen
+シティホテル	city hotel
+シャープペンシル	mechanical pencil
+シャーペン	mechanical pencil
+シャツ	shirt
+シャトルバス	shuttle bus
+シャンパン	champagne
+シュークリーム	cream puff
+シュレッダー	shredder
+ショートケーキ	shortcake
+ショートパンツ	shorts
+ショートフィルム	short film
+ショートヘア	short hair
+ショートメッセージ	short message
+ショールーム	showroom
+ショッピングカート	shopping cart
+ショッピングセンター	shopping center
+ショッピングモール	shopping mall
+ショルダーバッグ	shoulder bag
+シリコン	silicon	silicone
+シリコンバレー	Silicon Valley
+シルクロード	Silk Road
+シロップ	syrup
+シンガポール	Singapore
+シンデレラ	Cinderella
+シンプルライフ	simple life
+シンポジウム	symposium
+ジープ	jeep
+ジェットコースター	roller coaster
+ジェットエンジン	jet engine
+ジェラート	gelato
+ジグソーパズル	jigsaw puzzle
+ジム	gym
+ジムニー	Jimny
+ジャスミン	jasmine
+ジャパニーズ	Japanese
+ジャンクフード	junk food
+ジャンル	genre
+ジンジャーエール	ginger ale
+スイス	Switzerland
+スイミングプール	swimming pool
+スウェーデン	Sweden
+スウェット	sweatshirt
+スーツ	suit
+スーツケース	suitcase
+スーパー	super	supermarket
+スーパーモデル	supermodel
+スキー	ski	skiing
+スキンシップ	physical contact
+スクールバス	school bus
+スクウェア	square
+スクランブルエッグ	scrambled eggs
+スケボー	skateboard
+スコットランド	Scotland
+スコップ	shovel
+スタイリスト	stylist
+スタジアム	stadium
+スチール	steel	steal	still
+ステータスシンボル	status symbol
+ステッキ	cane
+ステップアップ	step up
+ステンドグラス	stained glass
+ステンレス	stainless steel
+ストーカー	stalker
+ストーブ	stove	heater
+ストッキング	stockings	stocking
+ストリートダンス	street dance
+ストリートビュー	Street View
+ストレッチ	stretch
+スニーカー	sneaker	sneakers
+スノーボード	snowboard
+スノボ	snowboard
+スパ	spa
+スパークリングワイン	sparkling wine
+スパゲッティ	spaghetti
+スパゲティ	spaghetti
+スパナ	wrench
+スパルタ	Sparta
+スペイン	Spain
+スペースシャトル	space shuttle
+スペースステーション	space station
+スペアキー	spare key
+スペック	specs
+スポーツカー	sports car
+スポーツマン	sportsman
+スポーツドリンク	sports drink
+スポンジケーキ	sponge cake
+スムージー	smoothie
+スモークサーモン	smoked salmon
+スリッパ	slippers
+スロットマシン	slot machine
+セーフティーネット	safety net
+セカンドオピニオン	second opinion
+セキュリティカード	security card
+セミ	semi
+セミダブル	small double
+セルフィー	selfie
+セルフサービス	self-service
+セレクトショップ	boutique
+セレブ	celebrity
+セロハンテープ	cellophane tape
+セロテープ	cellophane tape
+センチ	centimeter
+センチメートル	centimeter
+ゼリー	jelly
+ソーダ	soda
+ソフトクリーム	soft-serve ice cream
+ソフトドリンク	soft drink
+ソフトウェアアップデート	software update
+ターミナルケア	terminal care
+ダーリン	darling
+ダイニングキッチン	kitchen-dining room
+ダイニングテーブル	dining table
+タイムカプセル	time capsule
+タイムトラベル	time travel
+タイムマシン	time machine
+タイムセール	limited-time sale
+ダウンジャケット	down jacket
+タピオカ	tapioca
+ダブルベッド	double bed
+ダブルルーム	double room
+ダンプカー	dump truck
+チーク	cheek	teak
+チーズケーキ	cheesecake
+チーズバーガー	cheeseburger
+チアガール	cheerleader
+チェスボード	chessboard
+チェックアウト	checkout
+チキンナゲット	chicken nugget
+チャイニーズ	Chinese
+チャイルドシート	child safety seat
+チューインガム	chewing gum
+チョーク	chalk	choke
+チョコレートケーキ	chocolate cake
+チルアウト	chill out
+チル	chill
+ツイン	twin
+ツインルーム	twin room
+ツーリスト	tourist
+ツーリング	touring	tooling
+ツリーハウス	tree house
+ツール	tool
+ティーシャツ	T-shirt
+ティータイム	tea time
+ティーバッグ	tea bag
+ティッシュペーパー	tissue
+ティラノサウルス	Tyrannosaurus
+ディズニーランド	Disneyland
+ディズニー	Disney
+ディクリース	decrease
+インクリース	increase
+デイ	day
+デー	day
+イヤーリー	yearly
+テイスティ	tasty
+テイクアウト	takeout
+デイサービス	day care service
+テーブルテニス	table tennis
+テーブルマナー	table manners
+テープレコーダー	tape recorder
+テーマソング	theme song
+テーマパーク	theme park
+デジカメ	digital camera
+デジタルカメラ	digital camera
+デジタルデトックス	digital detox
+デトックス	detox
+デジャブ	déjà vu
+デジャヴ	déjà vu
+デスクワーク	desk work
+デスノート	Death Note
+デスボイス	death growl
+テニスコート	tennis court
+デパート	department store	depart
+デパートメントストア	department store
+デビュー	debut
+デモグラフィック	demographic
+テラー	terror
+テレビ	television	TV
+テレビジョン	television	TV
+テレビゲーム	video game
+テレホン	telephone
+テロ	terrorism
+デンタルフロス	dental floss
+デンタルクリニック	dental clinic
+デンマーク	Denmark
+トイレ	toilet
+トイレットペーパー	toilet paper
+ドイツ	Germany
+トゥデイ	today
+トゥギャザー	together
+トークショー	talk show
+ドーナツ	donut	doughnut
+ドーナッツ	donut	doughnut
+トキシック	toxic
+ドクター	doctor
+ドッグフード	dog food
+ドッグラン	dog park
+トップス	tops
+トマトケチャップ	tomato ketchup
+トマトソース	tomato sauce
+ドライブスルー	drive-through	drivethrough
+ドライヤー	dryer	hair dryer
+ドライフルーツ	dried fruit
+ドライフラワー	dried flower
+トライブ	tribe
+ドライアイス	dry ice
+ドライクリーニング	dry cleaning
+ドラゴンフルーツ	dragon fruit
+トランプ	playing cards	Trump
+トランシーバー	transceiver
+トリート	treat
+ドリップコーヒー	drip coffee
+トリックオアトリート	trick or treat
+トルネード	tornado
+ドル	dollar
+ドレスコード	dress code
+トロピカルフルーツ	tropical fruit
+ナイーブ	naive
+ナイアガラ	Niagara
+ナンバーワン	number one
+ニュアンス	nuance
+ニュース	news
+ニュースキャスター	newscaster
+ニューヨーク	New York
+ニュージーランド	New Zealand
+ニューイヤー	New Year
+ニューフェイス	new face
+ニューロマンサー	Neuromancer
+ネイバーフッド	neighborhood
+ネイルサロン	nail salon
+ネクタイ	necktie	tie
+ネバーギブアップ	never give up
+ネットカフェ	internet café
+ネットサーフィン	surfing the internet
+ネットショッピング	online shopping
+ネットバンキング	online banking
+ノイローゼ	neurosis
+イースト	east	yeast
+ウェスト	west	waist
+ウエスト	west	waist
+ノスタルジー	nostalgia
+ノンアルコール	non-alcoholic
+ノンカフェイン	caffeine-free
+ハーブティー	herbal tea
+ハイキック	high kick
+ハイスクール	high school
+ハイタッチ	high five
+ハイテク	high-tech
+ハイテンション	hyper
+ハイドランジア	hydrangea
+ハイヒール	high heels
+ハイブリッドカー	hybrid car
+ハウスメイト	housemate
+ハウツー	how-to
+ハグ	hug
+バケツ	bucket
+バゲット	baguette
+バスケ	basketball
+バスタオル	bath towel
+バスターミナル	bus terminal
+バスストップ	bus stop
+バスツアー	bus tour
+バスガイド	bus guide
+バースデーケーキ	birthday cake
+バースデーカード	birthday card
+バースデープレゼント	birthday present
+ハッピーバースデー	happy birthday
+ハッピーニューイヤー	Happy New Year
+ハッピーハロウィン	Happy Halloween
+ハロウィン	Halloween
+ハロウィーン	Halloween
+バーゲン	bargain sale
+バーゲンセール	bargain sale
+バーコード	barcode
+バーベキュー	barbecue	BBQ
+バイオ	bio
+バイオリズム	biorhythm
+バイク	motorcycle	bike
+バイキング	buffet	Viking
+バイブル	Bible
+バカンス	vacation
+バッグパック	backpack
+バックミラー	rearview mirror
+バックナンバー	back number
+パッションフルーツ	passion fruit
+バットマン	Batman
+バニラアイス	vanilla ice cream
+ハムエッグ	ham and eggs
+ハム	ham
+パリ	Paris
+ハリウッド	Hollywood
+バレエ	ballet
+バレンタインデー	Valentine's Day
+バレンタイン	Valentine
+バレリーナ	ballerina
+ハンガー	hanger
+ハンガーストライキ	hunger strike
+バンジージャンプ	bungee jump
+ハンデ	handicap
+ハンドクリーム	hand cream
+ハンバーグ	hamburger steak
+パンプキンパイ	pumpkin pie
+ハンマー	hammer
+パン	bread	pan
+パーカー	hoodie	parka
+パーキングエリア	parking area
+パーマ	perm
+パイ	pie	pi
+パジャマ	pajamas
+パスタ	pasta
+パトカー	patrol car	police car
+パトロールカー	patrol car	police car
+パフ	puff
+パフェ	parfait
+パブ	pub
+ヒロイン	heroine	heroin
+ピアス	pierced earrings
+ピークタイム	peak time
+ピーナッツ	peanut
+ピーナッツバター	peanut butter
+ピーマン	green pepper
+ピエロ	clown
+ピクルス	pickles
+ピザ	pizza
+ピッツァ	pizza
+ピスタチオ	pistachio
+ピックアップ	pick up
+ピラニア	piranha
+ピラティス	Pilates
+ピロートーク	pillow talk
+ピンセット	tweezers
+ビーガン	vegan
+ビーチサンダル	flip-flops
+ビーチバレー	beach volleyball
+ビーフシチュー	beef stew
+ビール	beer
+ビザ	visa
+ビジネスホテル	budget hotel
+ビジネスクラス	business class
+エコノミークラス	economy class
+ファーストクラス	first class
+ビタミンシー	vitamin C
+ビッグバン	Big Bang
+ビニール	vinyl	plastic
+ビュッフェ	buffet
+ビリーバブル	believable
+ファーストフード	fast food
+ファストフード	fast food
+ファーストキス	first kiss
+ファーストネーム	first name
+ラストネーム	last name
+ミドルネーム	middle name
+ファッションショー	fashion show
+ファミリーレストラン	family restaurant
+ファミレス	family restaurant
+ファンクラブ	fan club
+フィールドワーク	fieldwork
+フィギュア	figure	figurine
+フィギュアスケート	figure skating
+フィットネスクラブ	fitness club
+フィリピン	Philippines
+フィンランド	Finland
+フェイス	face	faith
+フェスタ	festa
+フェロモン	pheromone
+フォーエバー	forever
+フォース	force	fourth
+フォーマルウェア	formal wear
+フォトブック	photo book
+フォトフレーム	photo frame
+フォルム	form
+フットサル	futsal
+フライトアテンダント	flight attendant
+フライドチキン	fried chicken
+フライドポテト	French fries
+フライパン	frying pan
+フライングディスク	flying disc
+フライング	flying	false start
+グランマ	grandma
+グランパ	grandpa
+フランス	France
+フランスパン	French bread
+フランケンシュタイン	Frankenstein
+フリーター	part-time worker
+フリーダイヤル	toll-free number
+フリータイム	free time
+フリーマーケット	flea market
+フリマ	flea market
+フルーツ	fruit
+フルーツサラダ	fruit salad
+フルーツジュース	fruit juice
+フルコース	full-course meal
+フルネーム	full name
+フルタイム	full-time
+フルマラソン	full marathon
+フレックスタイム	flextime
+フレンチトースト	French toast
+フロンティア	frontier
+フロント	front	front desk
+フロントガラス	windshield
+ブーケ	bouquet
+ブラインドタッチ	touch typing
+タッチタイピング	touch typing
+ブラジル	Brazil
+ブラスバンド	brass band
+ブラックコーヒー	black coffee
+ブラックホール	black hole
+ブラックフライデー	Black Friday
+ブラックマーケット	black market
+ブラボー	bravo
+ブランドバッグ	designer bag
+ブランニュー	brand-new
+ブルース	blues
+ブルーチーズ	blue cheese
+ブルーカラー	blue-collar
+ホワイトカラー	white-collar
+ブレード	blade	braid
+ブレス	breath	breathe
+ランチ	lunch
+ブローチ	brooch
+ブロンド	blond
+ブロークンハート	broken heart
+プリン	pudding
+プライベートジェット	private jet
+プライムタイム	prime time
+プラチナ	platinum
+プラモデル	plastic model
+プラグイン	plugin
+プラットホーム	platform
+プリクラ	photo booth
+プリテンド	pretend
+プレデター	predator
+プロ	pro
+プロパンガス	propane gas
+プロポーズ	proposal	propose
+プロムナード	promenade
+プロレス	professional wrestling
+ヘアスタイル	hairstyle
+ヘアサロン	hair salon
+ヘアドライヤー	hair dryer	hairdryer
+ヘアカラー	hair color
+ヘアワックス	hair wax
+ヘイトスピーチ	hate speech
+ヘビースモーカー	heavy smoker
+ヘルスケア	healthcare
+ベーコンエッグ	bacon and eggs
+ベージュ	beige
+ベーキングパウダー	baking powder
+ベストセラー	bestseller
+ベストフレンド	best friend
+ベストショット	best shot
+ベッドタイム	bedtime
+ベッドタイムストーリー	bedtime story
+ベッドタウン	commuter town
+ベトナム	Vietnam
+ベネチア	Venice
+ベニス	Venice
+ベビーカー	stroller
+ベビーシッター	babysitter
+ベビーベッド	crib
+ベランダ	veranda	balcony
+ベリー	berry	very
+ベルギー	Belgium
+ベルリン	Berlin
+ペイ	pay
+ペーパータオル	paper towel
+ペットショップ	pet shop
+ペットフード	pet food
+ペットボトル	plastic bottle
+ペディキュア	pedicure
+マニキュア	manicure	nail polish
+ペプチド	peptide
+ペンキ	paint
+ペンケース	pencil case
+ペンライト	penlight
+ホイッスル	whistle
+ホイップクリーム	whipped cream
+ホームシアター	home theater
+ホームステイ	homestay
+ホームラン	home run
+ホームセンター	home improvement store
+ホームパーティー	house party
+ホーンテッド	haunted
+ホイル	foil
+ホチキス	stapler
+ホットケーキ	pancake	hotcake
+ホットコーヒー	hot coffee
+ホットチョコレート	hot chocolate
+ホットドッグ	hot dog
+ホットミルク	hot milk
+アイスホッケー	ice hockey
+ホッチキス	stapler
+ホメオスタシス	homeostasis
+ホモサピエンス	Homo sapiens
+ホルモン	hormone
+ホワイトチョコレート	white chocolate
+ホワイトデー	White Day
+ホワイトハウス	White House
+ボイスメール	voicemail
+ボイスレコーダー	voice recorder
+ボイストレーニング	voice training
+ボーリング	bowling	boring
+ボールペン	ballpoint pen
+ボタン	button
+ボディソープ	body wash
+ボディーソープ	body wash
+ボディランゲージ	body language
+ボディーランゲージ	body language
+ボディビル	bodybuilding
+ボルト	volt	bolt
+ボロネーゼ	Bolognese
+ボンネット	hood
+ボンバー	bomber
+ポーカーフェイス	poker face
+ポーズ	pose	pause
+ポーチ	pouch	porch
+ポーランド	Poland
+ポルトガル	Portugal
+ポケットティッシュ	pocket tissues
+ポシェット	pochette
+ポスチャー	posture
+ポテトチップス	potato chips
+ポテトサラダ	potato salad
+ポニーテール	ponytail
+ポップミュージック	pop music
+ポップカルチャー	pop culture
+ポリエステル	polyester
+ポリエチレン	polyethylene
+ポルノ	pornography
+ポロシャツ	polo shirt
+ポンド	pound
+マーガレット	marguerite
+マイル	mile
+マインドコントロール	mind control
+マウスウォッシュ	mouthwash
+マウンテンバイク	mountain bike
+マカロン	macaron
+マグカップ	mug
+マグネシウム	magnesium
+マグマ	magma
+マジックテープ	Velcro
+マジックミラー	one-way mirror
+マスカット	muscat
+マスコットキャラクター	mascot character
+マスコミ	mass media
+マスメディア	mass media
+マスターズ	masters
+マッサージチェア	massage chair
+マッシュポテト	mashed potatoes
+マナー	manner	manners
+マナーモード	silent mode
+マニア	maniac	mania
+マヨネーズ	mayonnaise
+マリファナ	marijuana
+マリンスポーツ	marine sports
+マンゴー	mango
+マンション	condominium	apartment	mansion
+マンツーマン	one-on-one
+マンモス	mammoth
+ミシン	sewing machine
+ミックスジュース	mixed juice
+ミニバン	minivan
+ミネラルウォーター	mineral water
+ミュージックプレーヤー	music player
+ミラー	mirror	miller
+ビリオネア	billionaire
+ミリグラム	milligram
+ミリメートル	millimeter
+ミルクティー	milk tea
+ミルクシェイク	milkshake
+ミルクセーキ	milkshake
+ミルクチョコレート	milk chocolate
+ミントグリーン	mint green
+メープルシロップ	maple syrup
+メーカー	maker	manufacturer
+メートル	meter
+メイド	maid	made
+メイドカフェ	maid café
+メカニカルキーボード	mechanical keyboard
+メキシコ	Mexico
+メジャーリーグ	Major League
+メッセージカード	message card
+メリークリスマス	Merry Christmas
+メリーゴーラウンド	merry-go-round
+メリーゴーランド	merry-go-round
+メンズ	men's
+レディース	ladies
+メンタルケア	mental care
+モーニングコール	wake-up call
+モスクワ	Moscow
+モデルハウス	model home
+モラルハザード	moral hazard
+モルモット	guinea pig
+モルヒネ	morphine
+ユートピア	utopia
+ディストピア	dystopia
+ユーモア	humor
+ユーモラス	humorous
+ユーロ	euro
+ユニセックス	unisex
+ユニバーシティ	university
+ユニホーム	uniform
+ヨーグルト	yogurt
+ヨーロッパ	Europe
+ヨーロピアン	European
+ヨガ	yoga
+ヨガマット	yoga mat
+ライスボール	rice ball
+ライスカレー	curry and rice
+カレーライス	curry and rice
+カレー	curry
+ライフジャケット	life jacket
+ライフハック	life hack
+ライム	lime	rhyme
+ラザニア	lasagna
+ラジカセ	boombox
+ラジコン	radio-controlled car
+ラストオーダー	last order
+ラストスパート	final spurt
+ラストシーン	last scene
+ラッシュアワー	rush hour
+ラテン	Latin
+ラテ	latte
+ラバー	rubber	lover
+ラブストーリー	love story
+ラブソング	love song
+ラブレター	love letter
+ラブコメ	romantic comedy
+ラボ	laboratory
+ランジェリー	lingerie
+ランダムウォーク	random walk
+ランチョンマット	place mat
+ランニングマシン	treadmill
+ランニングシューズ	running shoes
+リアリティショー	reality show
+リアリー	really
+リーディング	reading
+リカーショップ	liquor store
+リサイクルショップ	thrift store
+リゾートホテル	resort hotel
+リタイアメント	retirement
+リップクリーム	lip balm
+リハビリ	rehabilitation
+リバーサイド	riverside
+リビングルーム	living room
+リフォーム	renovation	reform
+リベラルアーツ	liberal arts
+リモートコントロール	remote control
+リヤカー	trailer cart
+リュック	backpack
+リュックサック	backpack
+リラクゼーション	relaxation
+リラックス	relax
+ルーペ	magnifying glass
+ルームサービス	room service
+ルームキー	room key
+ルネサンス	Renaissance
+ルネッサンス	Renaissance
+レアメタル	rare metal
+レーザー	laser	leather	razor
+レーザープリンター	laser printer
+レーザーポインター	laser pointer
+レオナルドダヴィンチ	Leonardo da Vinci
+レジ	cash register
+レストラン	restaurant
+レッテル	label
+レッドカーペット	red carpet
+レッドカード	red card
+イエローカード	yellow card
+レディー	lady	ready
+レディーファースト	ladies first
+レバー	lever	liver
+レパートリー	repertoire
+レモン	lemon
+レモンティー	tea with lemon
+レンタカー	rental car
+レントゲン	X-ray
+ロイヤルミルクティー	royal milk tea
+ローストビーフ	roast beef
+ロードバイク	road bike
+ロードショー	road show
+ロードレース	road race
+ローヒール	low heels
+ローマ	Rome
+ローラーコースター	roller coaster
+ローラースケート	roller skates
+ローリスク	low risk
+ロールキャベツ	cabbage roll
+ロールケーキ	Swiss roll
+ロシア	Russia
+ロケット	rocket	locket
+ロッククライミング	rock climbing
+ロックスター	rock star
+ロンドン	London
+ロングヘア	long hair
+ロングスリーブ	long sleeve
+ワーキングホリデー	working holiday
+ワーキングプア	working poor
+ワールドカップ	World Cup
+ワールドワイドウェブ	World Wide Web
+ワイシャツ	dress shirt
+ワイングラス	wine glass
+ワインセラー	wine cellar
+ワイパー	wiper
+ワクチン	vaccine
+ワシントン	Washington
+ワッペン	patch
+ワンタッチ	one-touch
+ワンピース	dress	one piece
+ワンマン	one-man
+ワンルーム	studio apartment
+ワンルームマンション	studio apartment
+ワンウェイ	one-way
+ワンモア	one more
+ワンチャンス	one chance
+ワンチャン	one chance
+# 学問・科学・医療
+アインシュタイン	Einstein
+アスペルガー	Asperger
+アセチレン	acetylene
+アセトン	acetone
+アデノシン	adenosine
+アドレナリン	adrenaline
+アルカリ	alkali
+アルゴン	argon
+アルツハイマー	Alzheimer
+アンチテーゼ	antithesis
+アントロポロジー	anthropology
+アンモニア	ammonia
+イオン	ion
+イデオロギー	ideology
+インデューサー	inducer
+ウラン	uranium
+ウラニウム	uranium
+エアロゾル	aerosol
+エタノール	ethanol
+エチルアルコール	ethyl alcohol
+エチレン	ethylene
+エポキシ	epoxy
+エンドルフィン	endorphin
+ガイア	Gaia
+カオス	chaos
+カタルシス	catharsis
+カテーテル	catheter
+カリウム	potassium
+カルテ	medical chart
+ガンマ	gamma
+カンブリア	Cambria
+キネマティクス	kinematics
+グラム	gram
+グリコーゲン	glycogen
+ゲノム	genome
+ゲルマニウム	germanium
+コサイン	cosine
+コラーゲン	collagen
+コンデンサ	capacitor	condenser
+シータ	theta
+シグマ	sigma
+シナプス	synapse
+ジュール	joule
+ジレンマ	dilemma
+ステロイド	steroid
+ストロンチウム	strontium
+スペクトル	spectrum
+セシウム	cesium
+セロトニン	serotonin
+ドーパミン	dopamine
+メラトニン	melatonin
+オキシトシン	oxytocin
+ソクラテス	Socrates
+プラトン	Plato
+アリストテレス	Aristotle
+ダーウィン	Darwin
+ニュートン	Newton
+チタン	titanium
+ツンドラ	tundra
+ディーエヌエー	DNA
+テーゼ	thesis
+テストステロン	testosterone
+エストロゲン	estrogen
+トリアージ	triage
+トリウム	thorium
+ナトリウム	sodium
+ナルシスト	narcissist
+ナルシシズム	narcissism
+ニヒリズム	nihilism
+ニヒル	nihilistic
+ニュートリノ	neutrino
+ネアンデルタール	Neanderthal
+ノルアドレナリン	noradrenaline
+バイオテクノロジー	biotechnology
+バイタルサイン	vital signs
+パスツール	Pasteur
+パンデミック	pandemic
+ヒエラルキー	hierarchy
+ヒスタミン	histamine
+ビッカース	Vickers
+ピタゴラス	Pythagoras
+ヒドロゲル	hydrogel
+ファクトチェック	fact check
+マセマティクス	mathematics
+アルジェブラ	algebra
+ヒッグス	Higgs
+ヘクタール	hectare
+ヘクトパスカル	hectopascal
+ベルヌーイ	Bernoulli
+ヘルツ	hertz
+キロヘルツ	kilohertz
+メガヘルツ	megahertz
+ギガヘルツ	gigahertz
+ホメオパシー	homeopathy
+ポリフェノール	polyphenol
+マグネトロン	magnetron
+マクロファージ	macrophage
+マンガン	manganese
+ミトコンドリア	mitochondria
+メタノール	methanol
+メタン	methane
+メラニン	melanin
+モル	mole
+ユークリッド	Euclid
+ラジアン	radian
+ラジウム	radium
+リトマス	litmus
+リビドー	libido
+リンパ	lymph
+ルシフェリン	luciferin
+レセプター	receptor
+ワトソン	Watson
+ヒポクラテス	Hippocrates
+アポトーシス	apoptosis
+エピグラフ	epigraph
+ゼミ	seminar
+ペダゴジー	pedagogy
+オーバードクター	postdoc
+ポスドク	postdoc
+ドクターコース	doctoral course
+マスターコース	master's course
+オープンキャンパス	open campus
+# 動詞・形容詞・副詞
+アクセラレート	accelerate
+アクセプタブル	acceptable
+アダプト	adapt
+アドプト	adopt
+アドバンスド	advanced
+アフォーダブル	affordable
+アゲインスト	against
+アラウ	allow
+アナライズ	analyze
+アクチュアリー	actually
+イーズ	ease
+インプルーブ	improve
+インプルーブメント	improvement
+インフォーム	inform
+インフォームドコンセント	informed consent
+インジケーター	indicator
+インジケータ	indicator
+インテンション	intention
+インタラクティビティ	interactivity
+インバイト	invite
+ウィズアウト	without
+ウィナー	winner
+ウィッシュリスト	wish list
+エイブル	able
+エクスクルード	exclude
+エクスプレイン	explain
+エクスプロア	explore
+エクスパンド	expand
+エッセンシャルワーカー	essential worker
+エフィシエンシー	efficiency
+エフィシェント	efficient
+エブリデイ	everyday
+エブリワン	everyone
+エブリシング	everything
+エニシング	anything
+サムワン	someone
+ノーバディ	nobody
+エリミネート	eliminate
+エンカレッジ	encourage
+エンフォース	enforce
+オネスト	honest
+オネスティ	honesty
+オブザベーション	observation
+オピニオンリーダー	opinion leader
+オリジナルグッズ	original merchandise
+カウンターアタック	counterattack
+カリスマ	charisma
+カーム	calm
+カインドネス	kindness
+キャンセルポリシー	cancellation policy
+キュレーション	curation
+クラシファイ	classify
+クリーンナップ	cleanup
+クリーンアップ	cleanup
+グッドラック	good luck
+グッドモーニング	good morning
+グッドナイト	good night
+グッドイブニング	good evening
+グッバイ	goodbye
+グッズ	goods	merchandise
+グラジュアル	gradual
+グラデュエーション	graduation
+グロースハック	growth hacking
+ケア	care
+ケアレス	careless
+ケアレスミス	careless mistake
+ケアマネージャー	care manager
+コレクト	collect	correct
+コンシダー	consider
+コンティニュアス	continuous
+コンビニエント	convenient
+コンプリケイテッド	complicated
+コンフューズ	confuse
+コンフォータブル	comfortable
+コンファーム	confirm
+コンテイン	contain
+サバイブ	survive
+シミラー	similar
+シンクロ	synchronization
+シンプリシティ	simplicity
+スイートルーム	suite
+スキャッター	scatter
+スタンドバイミー	stand by me
+スタンダップコメディ	stand-up comedy
+スティル	still
+セレクテッド	selected
+セレブレイト	celebrate
+セレブレート	celebrate
+ダイレクトリー	directly
+ダメージコントロール	damage control
+ダウンサイド	downside
+ディザスター	disaster
+ディシジョン	decision
+ディサイド	decide
+ディスアピア	disappear
+ディスコミュニケーション	miscommunication
+ディスアグリー	disagree
+ディスプレイスメント	displacement
+ディス	diss
+ディファレンス	difference
+ディファレント	different
+ディレンマ	dilemma
+ディザーブ	deserve
+デクリース	decrease
+デクラレーション	declaration
+デコレート	decorate
+デリバー	deliver
+デンシティ	density
+デボーション	devotion
+トランクィリティ	tranquility
+トレメンダス	tremendous
+ナレート	narrate
+ネセサリー	necessary
+ノーリミット	no limit
+ノープロブレム	no problem
+ノーチャンス	no chance
+ノーコメント	no comment
+ノンストレス	stress-free
+ハーモニアス	harmonious
+ハンドインハンド	hand in hand
+ビギナーズラック	beginner's luck
+ビトレイ	betray
+ビリーブ	believe
+ビフォーアフター	before and after
+ビヨンド	beyond
+ファイナルアンサー	final answer
+ファイティングスピリット	fighting spirit
+ファインド	find
+ファインプレー	fine play
+フェイマス	famous
+フェイバー	favor
+フォーギブ	forgive
+フォーゲット	forget
+フォーカスグループ	focus group
+フォーチュンクッキー	fortune cookie
+フォロースルー	follow through
+フリーケンシー	frequency
+ブライト	bright
+ブラインドテスト	blind test
+ブレイブハート	Braveheart
+ブロークンイングリッシュ	broken English
+プア	poor
+プリペア	prepare
+プリペイドカード	prepaid card
+ポストペイド	postpaid
+プリベント	prevent
+プレディクション	prediction
+プレディクト	predict
+プロヴァイド	provide
+プロバイド	provide
+ヘジテイト	hesitate
+ペインフル	painful
+ホープフル	hopeful
+ホライズン	horizon
+ボーダレス	borderless
+マーベリック	maverick
+マキシマイズ	maximize
+ミニマイズ	minimize
+マキシマリスト	maximalist
+ミスコミュニケーション	miscommunication
+ミスリード	mislead
+ミスユース	misuse
+ミッシングリンク	missing link
+ミニマムアクセス	minimum access
+メモライズ	memorize
+モデスト	modest
+ユージュアル	usual
+ユースフル	useful
+ユーズドカー	used car
+ユナイテッドステイツ	United States
+ライクリー	likely
+ライアビリティ	liability
+リライアビリティ	reliability
+ラジカル	radical
+ラフ	rough	laugh
+ラブアンドピース	love and peace
+ランダマイズ	randomize
+ランダムネス	randomness
+リープイヤー	leap year
+リアライゼーション	realization
+リアレンジ	rearrange
+リアクティベート	reactivate
+アクティベート	activate
+ディアクティベート	deactivate
+イネーブル	enable
+ディセーブル	disable
+イネーブルメント	enablement
+リオーダー	reorder
+リサーブ	reserve
+リジッド	rigid
+リストアップ	list up
+リストリクション	restriction
+リスポンシビリティ	responsibility
+リターンマッチ	rematch
+リフューズ	refuse
+リプレゼント	represent
+リプレイスメント	replacement
+リメンバー	remember
+リメイン	remain
+リユーザブル	reusable
+リライアブル	reliable
+リレイト	relate
+リレーテッド	related
+リレバント	relevant
+リレバンス	relevance
+レクイエム	requiem
+レコグナイズ	recognize
+レコンストラクション	reconstruction
+レジスト	resist
+レゾンデートル	raison d'être
+レビテーション	levitation
+レボリューショナリー	revolutionary
+ロイヤルティ	loyalty	royalty
+ロジスティックス	logistics
+ロバスト	robust
+ワンダリング	wandering
+ワンフォーオール	one for all
+オールフォーワン	all for one
+オールインワン	all-in-one
+オールオアナッシング	all or nothing
+ケースバイケース	case by case
+フィフティフィフティ	fifty-fifty
+フィフティーフィフティー	fifty-fifty
+ギブアンドテイク	give and take
+ギブアップ	give up
+ヒットアンドアウェイ	hit and away
+ワンバイワン	one by one
+フェイストゥフェイス	face to face
+アップアンドダウン	up and down
+ナウオンセール	now on sale
+カミングスーン	coming soon
+カミングアウト	coming out
+ノーサンキュー	no thank you
+ドンマイ	never mind
+アイラブユー	I love you
+エクスキューズミー	excuse me
+オーケー	OK	okay
+オッケー	OK	okay
+ハウアーユー	how are you
+ナイスショット	nice shot
+ナイストライ	nice try
+ナイストゥミーチュー	nice to meet you
+シーユー	see you
+シーユーアゲイン	see you again
+レッツゴー	let's go
+レッツ	let's
+レディゴー	ready go
+ロングタイムノーシー	long time no see
+# 色・動物・食べ物・体・数
+シアン	cyan
+ターコイズブルー	turquoise blue
+ネイビーブルー	navy blue
+スカイブルー	sky blue
+ライトブルー	light blue
+ダークブルー	dark blue
+エメラルドグリーン	emerald green
+バーガンディ	burgundy
+コーラル	coral
+サーモンピンク	salmon pink
+ワインレッド	wine red
+オリーブグリーン	olive green
+モスグリーン	moss green
+ミッドナイトブルー	midnight blue
+アルパカ	alpaca
+アルマジロ	armadillo
+ウルフ	wolf
+オウル	owl
+オッター	otter
+オランウータン	orangutan
+ホエール	whale
+クロウ	crow	claw
+チンチラ	chinchilla
+レイブン	raven
+ゴールデンレトリバー	golden retriever
+ラブラドール	Labrador
+チワワ	Chihuahua
+ダックスフント	dachshund
+シベリアンハスキー	Siberian husky
+コーギー	corgi
+ティラピア	tilapia
+カシューナッツ	cashew nut
+キューカンバー	cucumber
+グミ	gummy
+グラタン	gratin
+クラムチャウダー	clam chowder
+サワークリーム	sour cream
+ズッキーニ	zucchini
+ステーキハウス	steakhouse
+ソテー	sauté
+タコス	tacos
+タバスコ	Tabasco
+チャツネ	chutney
+チョコチップ	chocolate chip
+チョコチップクッキー	chocolate chip cookie
+ティラミス	tiramisu
+ナチョス	nachos
+ナツメグ	nutmeg
+ヌガー	nougat
+パルメザン	Parmesan
+ピーチティー	peach tea
+ピーカンナッツ	pecan
+フォアグラ	foie gras
+フォンデュ	fondue
+ブイヨン	bouillon
+ブリトー	burrito
+プレッツェル	pretzel
+ヘーゼルナッツ	hazelnut
+ベシャメルソース	béchamel sauce
+ポップシクル	popsicle
+マカダミアナッツ	macadamia nut
+マッシュルーム	mushroom
+マティーニ	martini
+マリネ	marinade
+ミートソース	meat sauce
+ミートボール	meatball
+ミートパイ	meat pie
+メレンゲ	meringue
+モッツァレラ	mozzarella
+ライチ	lychee
+リキュール	liqueur
+リゾット	risotto
+ニー	knee
+トゥ	toe
+チン	chin
+タング	tongue
+アンクル	uncle	ankle
+アント	aunt	ant
+ナインティーン	nineteen
+トゥエンティ	twenty
+セブンティ	seventy
+エイティ	eighty
+ナインティ	ninety
+フィフス	fifth
+シックスス	sixth
+ダース	dozen
+ダズン	dozen
+# 乗り物・スポーツ
+アイススケート	ice skating
+アーティスティックスイミング	artistic swimming
+アディショナルタイム	additional time
+アメフト	American football
+アメリカンフットボール	American football
+アンカーリンク	anchor link
+アンダースロー	underhand throw
+ウインドサーフィン	windsurfing
+ウェイトリフティング	weightlifting
+エアロビクス	aerobics
+エンジンブレーキ	engine braking
+エンスト	engine stall
+オウンゴール	own goal
+オートレース	auto racing
+オールスター	all-star
+オフサイド	offside
+カーレース	car race
+キーパー	keeper
+キックボクシング	kickboxing
+キャッチボール	playing catch
+キャッチャー	catcher
+クロスカントリー	cross-country
+クロスバイク	hybrid bike
+サイドスロー	sidearm throw
+シートポジション	seating position
+シュート	shoot	shot
+シュノーケル	snorkel
+スカイダイビング	skydiving
+スクーバダイビング	scuba diving
+スキューバダイビング	scuba diving
+スターティングメンバー	starting lineup
+スタメン	starting lineup
+スタンディングオベーション	standing ovation
+ストレートパーマ	straight perm
+ダブルス	doubles
+ディーゼルエンジン	diesel engine
+デッドヒート	dead heat
+トライアスロン	triathlon
+ドラッグレース	drag race
+トレーラーハウス	trailer house
+トレイルランニング	trail running
+ナンバープレート	license plate
+ハーフタイム	halftime
+ハーフマラソン	half marathon
+ハイジャンプ	high jump
+パラグライダー	paraglider
+パラリンピック	Paralympics
+ハンドブレーキ	handbrake
+バイアスロン	biathlon
+バスケットゴール	basketball hoop
+バンカー	bunker	banker
+ビリヤード	billiards
+フェアプレー	fair play
+フォーミュラワン	Formula One
+フリーキック	free kick
+フリースロー	free throw
+ブレイクダンス	breakdancing	breakdance
+プレーオフ	playoff
+ペナルティキック	penalty kick
+ベンチプレス	bench press
+デッドリフト	deadlift
+ボクシンググローブ	boxing gloves
+ボブスレー	bobsled
+ホイールベース	wheelbase
+ポールポジション	pole position
+マッチポイント	match point
+ミッドフィールダー	midfielder
+モータースポーツ	motorsport
+モーターショー	motor show
+ヨットハーバー	marina
+リフティング	lifting	juggling
+ロスタイム	injury time
+ワールドシリーズ	World Series
+ワールドレコード	world record
+# 国・都市
+アイスランド	Iceland
+アイルランド	Ireland
+アジア	Asia
+アフリカ	Africa
+アメリカ	America
+アルゼンチン	Argentina
+イギリス	United Kingdom	UK
+イタリア	Italy
+イラン	Iran
+イラク	Iraq
+イスラエル	Israel
+インド	India
+インドネシア	Indonesia
+ウクライナ	Ukraine
+ウィーン	Vienna
+エジプト	Egypt
+カイロ	Cairo
+カリフォルニア	California
+カンボジア	Cambodia
+ギリシャ	Greece
+ギリシア	Greece
+ケニア	Kenya
+コロンビア	Colombia
+サウジアラビア	Saudi Arabia
+シカゴ	Chicago
+シドニー	Sydney
+ジャマイカ	Jamaica
+シアトル	Seattle
+シベリア	Siberia
+チェコ	Czech Republic
+チューリッヒ	Zurich
+テキサス	Texas
+ドバイ	Dubai
+トルコ	Turkey
+ナイジェリア	Nigeria
+ネパール	Nepal
+ノルウェー	Norway
+ハワイ	Hawaii
+ハンガリー	Hungary
+バルセロナ	Barcelona
+パキスタン	Pakistan
+ペルー	Peru
+ボストン	Boston
+マドリード	Madrid
+マレーシア	Malaysia
+ミャンマー	Myanmar
+ミラノ	Milan
+メルボルン	Melbourne
+モロッコ	Morocco
+モンゴル	Mongolia
+ラスベガス	Las Vegas
+ロサンゼルス	Los Angeles
+ユーラシア	Eurasia
+アトランティス	Atlantis
+アルプス	Alps
+ヒマラヤ	Himalayas
+# そのほかの語
+アブダクション	abduction
+アブレーション	ablation
+アバウト	about
+アブソーバー	absorber
+アカデミズム	academism
+アチーブ	achieve
+アコライト	acolyte
+アクロポリス	acropolis
+アクリレート	acrylate
+アクティベーション	activation
+アクチュエータ	actuator
+アドオン	addon
+アデノイド	adenoid
+アジャスト	adjust
+アジャスター	adjuster
+アドベント	advent
+アドボカシー	advocacy
+エアロビック	aerobic
+エアロダイナミック	aerodynamic
+アフターケア	aftercare
+アフターマーケット	aftermarket
+アフタースクール	after-school
+エイジレス	ageless
+エージレス	ageless
+アグリゲーション	aggregation
+アグリゲーター	aggregator
+アグレッサー	aggressor
+アグリー	agree
+アグリビジネス	agribusiness
+アグロフォレストリー	agroforestry
+エーミング	aiming
+エイミング	aiming
+エアブラシ	airbrush
+エアフロー	airflow
+エアリー	airy
+アラバスター	alabaster
+アルバトロス	albatross
+アルケミスト	alchemist
+アレキサンドライト	alexandrite
+エイリアシング	aliasing
+エイリアンズ	aliens
+アライン	align
+アライナー	aligner
+アルピニスト	alpinist
+オールウェイズ	always
+アンモニウム	ammonium
+アミューズ	amuse
+アナキズム	anarchism
+アンカレッジ	anchorage
+アンカーマン	anchorman
+アンド	and
+アンドロメダ	andromeda
+アンガー	anger
+オングストローム	angstrom
+アニマルズ	animals
+アニメイテッド	animated
+アニメ	anime
+アニミズム	animism
+アナウンス	announce
+アンサーバック	answerback
+アンスラックス	anthrax
+アンチエイジング	anti-aging
+アンチエイリアシング	antialiasing
+アンチグレア	antiglare
+アペックス	apex
+アポクリン	apocrine
+アピア	appear
+アップルズ	apples
+アプライド	applied
+アポイント	appoint
+アプレンティス	apprentice
+アクアノート	aquanaut
+アービトラージ	arbitrage
+アルケイン	arcane
+アーキビスト	archivist
+アライズ	arise
+アーマチュア	armature
+アームホール	armhole
+アームレスト	armrest
+アームズ	arms
+アロマセラピー	aromatherapy
+アレンジ	arrange
+アレンジャー	arranger
+アローヘッド	arrowhead
+アーセナル	arsenal
+アセンダント	ascendant
+アスピリン	aspirin
+アサーティブ	assertive
+アソート	assort
+アステリズム	asterism
+アストロサイト	astrocyte
+アストロノーツ	astronauts
+アスレチック	athletic
+アスレティック	athletic
+アトマイザー	atomizer
+アトラクト	attract
+アトラクター	attractor
+オーディブル	audible
+オーグメント	augment
+オーステナイト	austenite
+オートクレーブ	autoclave
+オートフォーカス	autofocus
+オートパイロット	autopilot
+アビエイター	aviator
+アビエーター	aviator
+アウェアネス	awareness
+バックカントリー	backcountry
+バックドロップ	backdrop
+バックエンド	backend
+バックホー	backhoe
+バックライト	backlight
+バックパッカー	backpacker
+バックプレート	backplate
+バックレスト	backrest
+バックルーム	backroom
+バックストーリー	backstory
+バックスイング	backswing
+バックヤード	backyard
+バッドランド	badland
+バッドランズ	badlands
+ベイク	bake
+ベイクド	baked
+バランサー	balancer
+バンドソー	bandsaw
+バーレー	barley
+バーメイド	barmaid
+バーマン	barman
+バロネス	baroness
+ベースプレート	baseplate
+バジリスク	basilisk
+バスティオン	bastion
+バスマット	bathmat
+バスローブ	bathrobe
+バトルシップ	battleship
+ビーチコーミング	beachcombing
+ビーハイブ	beehive
+ビーキーパー	beekeeper
+ビープ	beep
+ビギナーズ	beginners
+ビハインド	behind
+ビリーフ	belief
+ベンチマーク	benchmark
+ベンチマーキング	benchmarking
+ビサイド	beside
+バイカラー	bicolor
+バイノーラル	binaural
+バイオダイナミック	biodynamic
+バイオフィルム	biofilm
+バイオハザード	biohazard
+バイオマーカー	biomarker
+バイオマス	biomass
+バイオマテリアル	biomaterial
+バイオメカニクス	biomechanics
+バイオメトリクス	biometrics
+バーチ	birch
+バードバス	birdbath
+バードケージ	birdcage
+バードコール	birdcall
+バードハウス	birdhouse
+バードライフ	birdlife
+バードマン	birdman
+バードウォッチング	birdwatching
+ビットマップ	bitmap
+ブラックカラント	blackcurrant
+ブラックライト	blacklight
+ブレンディング	blending
+ブロックチェーン	blockchain
+ブロッカー	blocker
+ブラッドバス	bloodbath
+ブラッドライン	bloodline
+ブラッドラスト	bloodlust
+ブラッドショット	bloodshot
+ブラッドストーン	bloodstone
+ブルースマン	bluesman
+ボディビルダー	bodybuilder
+ボディライン	bodyline
+ボイル	boil
+ボルスター	bolster
+ボンバード	bombard
+ブックメーカー	bookmaker
+ブックス	books
+ブーリアン	boolean
+ブースティング	boosting
+ブータブル	bootable
+ボーダーレス	borderless
+ボーダーライン	borderline
+ボタニスト	botanist
+ボルダリング	bouldering
+バウンサー	bouncer
+バウンディング	bounding
+ボクササイズ	boxercise
+ブレーシング	bracing
+ブレッドボード	breadboard
+ブレイクアウト	breakout
+ブレイクタイム	breaktime
+ブリック	brick
+ブライトニング	brightening
+ブリリアンス	brilliance
+ブリムストーン	brimstone
+ブリング	bring
+ブリスケット	brisket
+ブロマイド	bromide
+ブロンコ	bronco
+ブラウンフィールド	brownfield
+ブラウンアウト	brownout
+ブラウザー	browser
+ブルータル	brutal
+ブルータリスト	brutalist
+ブラキシズム	bruxism
+バブリング	bubbling
+バックラー	buckler
+バックショット	buckshot
+ビルディング	building
+ビルドアップ	buildup
+ブルペン	bullpen
+バンブルビー	bumblebee
+バーデン	burden
+バーガー	burger
+ブッシュクラフト	bushcraft
+ブッシング	bushing
+ビジネスライク	businesslike
+ビジネスパーソン	businessperson
+バタークリーム	buttercream
+バズワード	buzzword
+バイスタンダー	bystander
+カドミウム	cadmium
+カフェ	cafe
+カルサイト	calcite
+カルデラ	caldera
+キャリパー	caliper
+コールバック	callback
+コールアウト	callout
+キャメロット	camelot
+カメラワーク	camerawork
+キャンプファイヤー	campfire
+キャンプサイト	campsite
+カナリー	canary
+キャンセラー	canceler
+カンチレバー	cantilever
+キャニオニング	canyoning
+カプリス	caprice
+キャプテンシー	captaincy
+カラカル	caracal
+カーバイド	carbide
+カーバンクル	carbuncle
+カードケース	cardcase
+カーディオイド	cardioid
+ケアワーカー	careworker
+カーマイン	carmine
+カーネイジ	carnage
+カーネリアン	carnelian
+カーポート	carport
+キャリーオーバー	carryover
+ケースワーカー	caseworker
+キャッシュバック	cashback
+キャッシュカード	cash card
+キャッシュレス	cashless
+カスタネット	castanet
+キャストオフ	castoff
+カタボリック	catabolic
+カタリスト	catalyst
+カテゴリー	category
+セレスティアル	celestial
+センテニアル	centennial
+センターライン	centerline
+セラミックス	ceramics
+チャレンジ	challenge
+チャンプ	champ
+チャンピオンズ	champions
+チェンジリング	changeling
+チェンジアップ	changeup
+チャネラー	channeler
+チャットボット	chatbot
+チャットルーム	chatroom
+チェックボックス	checkbox
+チェックリスト	checklist
+チェックマーク	checkmark
+チェックメイト	checkmate
+チアリーダー	cheerleader
+チアリーディング	cheerleading
+チェリッシュ	cherish
+チップセット	chipset
+カイロプラクティック	chiropractic
+コレラ	cholera
+クロマチン	chromatin
+クロマトグラフィー	chromatography
+クロノグラフ	chronograph
+クロノメーター	chronometer
+チャーン	churn
+シネマティック	cinematic
+サイファー	cipher
+サークレット	circlet
+シスジェンダー	cisgender
+シスプラチン	cisplatin
+シトリン	citrine
+クラリオン	clarion
+クラシックス	classics
+クリッカー	clicker
+クリフハンガー	cliffhanger
+クリンチャー	clincher
+クリッパー	clipper
+クローズアウト	closeout
+クローズアップ	closeup
+クロースアップ	closeup
+コカイン	cocaine
+コードブレイカー	codebreaker
+コエンザイム	coenzyme
+コールスロー	coleslaw
+コラボレート	collaborate
+コラプス	collapse
+コラテラル	collateral
+コレクティブ	collective
+コロッサス	colossus
+コラムニスト	columnist
+コンバイン	combine
+コンバインド	combined
+コンフォート	comfort
+コミューン	commune
+コミュニケ	communique
+コンパッション	compassion
+コンパイル	compile
+コンプレッサー	compressor
+コンプレッサ	compressor
+コンピュート	compute
+コンケイブ	concave
+コンケーブ	concave
+コンセントレイト	concentrate
+コンサートマスター	concertmaster
+コンデンサー	condenser
+コンフィグ	config
+コンファメーション	confirmation
+コニカル	conical
+コンジャンクション	conjunction
+コネクテッド	connected
+コンクエスト	conquest
+コンセクエンス	consequence
+コンストラクタ	constructor
+コンサルト	consult
+コントラバス	contrabass
+コントレイル	contrail
+コントリビューター	contributor
+コンバート	convert
+クック	cook
+クックブック	cookbook
+コープ	co-op	cope
+コピア	copier
+コピーキャット	copycat
+コーディアル	cordial
+コリアンダー	coriander
+コランダム	corundum
+コスメティック	cosmetic
+コスメティックス	cosmetics
+コスモロジー	cosmology
+コスモス	cosmos
+カウンターウェイト	counterweight
+カントリーマン	countryman
+カプラー	coupler
+カップルズ	couples
+クーポン	coupon
+カバーオール	coverall
+カウベル	cowbell
+クラフター	crafter
+クラフツマンシップ	craftsmanship
+クランポン	crampon
+クランクケース	crankcase
+クランクシャフト	crankshaft
+クローラー	crawler
+クリエイターズ	creators
+クリーチャーズ	creatures
+クリーパー	creeper
+クルーネック	crewneck
+クリミナル	criminal
+クリスプ	crisp
+クロスバー	crossbar
+クロスファイア	crossfire
+クロスオーバー	crossover
+クロスロード	crossroad
+クロストーク	crosstalk
+クロッチ	crotch
+クラウドファンディング	crowdfunding
+カップボード	cupboard
+カップケーキ	cupcake
+キュリオ	curio
+サイバースペース	cyberspace
+シクラメン	cyclamen
+サイクロイド	cycloid
+サイクロップス	cyclops
+シスト	cyst
+ダムネーション	damnation
+デンジャー	danger
+データフロー	dataflow
+データム	datum
+デイブレイク	daybreak
+デイケア	daycare
+デイドリーム	daydream
+デイパック	daypack
+デイトレーダー	daytrader
+ディーコン	deacon
+デッドストック	deadstock
+デビット	debit
+ディセント	descent	decent
+デクリメント	decrement
+ディフレクト	deflect
+デフロスター	defroster
+ディフューズ	diffuse	defuse
+デファイ	defy
+デグレード	degrade
+ディライト	delight
+デミゴッド	demigod
+デンドライト	dendrite
+デンドロビウム	dendrobium
+デニール	denier
+デプロイ	deploy
+ディセンダー	descender
+デストロイ	destroy
+デストラクション	destruction
+デタッチメント	detachment
+デバステーター	devastator
+ディアスポラ	diaspora
+ダイアトニック	diatonic
+ディグ	dig
+ダイラタンシー	dilatancy
+ディミニッシュ	diminish
+ディナータイム	dinnertime
+ディッピング	dipping
+ディスコ	disco
+ディスコグラフィー	discography
+ディスポーザー	disposer
+ディスラプション	disruption
+ディストリクト	district
+ダイバージェンス	divergence
+ダイバージェント	divergent
+ダイバーズ	divers
+ディバイド	divide
+ドッジ	dodge
+ドッジボール	dodgeball
+ドッグファイト	dogfight
+ドールハウス	dollhouse
+ドミネーション	domination
+ドミネーター	dominator
+ドアハンドル	door handle
+ドープ	dope
+ドーピング	doping
+ダブルチェック	double-check
+ダブルヘッダー	doubleheader
+ダブレット	doublet
+ダウンバースト	downburst
+ダウンフォース	downforce
+ダウンロード	download
+ダウンサイジング	downsizing
+ダウンスイング	downswing
+ダウンタイム	downtime
+ダウジング	dowsing
+ドラフティング	drafting
+ドラグーン	dragoon
+ドローダウン	drawdown
+ドリームランド	dreamland
+ドレッジ	dredge
+ドリブラー	dribbler
+ドリフター	drifter
+ドリラー	driller
+ドリッパー	dripper
+ドリッピング	dripping
+ドリブン	driven
+ドライブトレイン	drivetrain
+ドロップキック	dropkick
+ドロッパー	dropper
+ドロップス	drops
+ドラムス	drums
+デュード	dude
+デュエリスト	duelist
+ダイナミズム	dynamism
+ダイナスティ	dynasty
+アースバウンド	earthbound
+イージング	easing
+イーター	eater
+エコフレンドリー	eco-friendly
+エデュケーション	education
+エデュケーター	educator
+エフェクター	effector
+エゴ	ego
+エラストマー	elastomer
+エレクトラム	electrum
+エレメンタル	elemental
+エレメンツ	elements
+エリミネーター	eliminator
+エリート	elite
+エンベッド	embed
+エンバー	ember
+エンボス	emboss
+エンプロイアビリティ	employability
+エンパワー	empower
+エンパワーメント	empowerment
+エミュレート	emulate
+エンチャンター	enchanter
+エンコード	encode
+エンコーダ	encoder
+エンコーダー	encoder
+エンドゲーム	endgame
+エンドポイント	endpoint
+エンフォーサー	enforcer
+エンハンス	enhance
+エンハンサー	enhancer
+エンリッチメント	enrichment
+エンサイン	ensign
+エンタングルメント	entanglement
+エンタイトル	entitle
+エピジェネティック	epigenetic
+イクイノックス	equinox
+エスカレート	escalate
+エスニシティ	ethnicity
+エスノグラフィー	ethnography
+エキサイト	excite
+エグゼキューション	execution
+イグジスト	exist
+エキスパンダブル	expandable
+エクスパンダー	expander
+エキスパンダー	expander
+エクスペリメンタル	experimental
+エクスプロイト	exploit
+エクステンド	extend
+エクステンデッド	extended
+エクステンダー	extender
+エクストラクション	extraction
+エクストルーダー	extruder
+アイライナー	eyeliner
+アイパッチ	eyepatch
+アイウェア	eyewear
+フェイスマスク	facemask
+ファシリテーター	facilitator
+フェアウェイ	fairway
+フェアリーテイル	fairytale
+フォールバック	fallback
+ファング	fang
+ファンタジー	fantasy
+ファッショニスタ	fashionista
+ファスナー	fastener
+ファスティング	fasting
+フェイト	fate
+フィールダー	fielder
+ファイナリスト	finalist
+ファイナライズ	finalize
+ファイナルズ	finals
+ファイヤーボール	fireball
+ファイヤーウォール	firewall
+フィッシュボーン	fishbone
+フィッシュバーガー	fishburger
+フィッシュテイル	fishtail
+フィッシュテール	fishtail
+フラメンコ	flamenco
+フラッシュカード	flashcard
+フラットベッド	flatbed
+フラットヘッド	flathead
+フォーカル	focal
+フォグランプ	fog lamp
+フォールド	fold
+フォロワーシップ	followership
+フールプルーフ	foolproof
+フッテージ	footage
+フットベッド	footbed
+フットレスト	footrest
+フットウェア	footwear
+フォアフット	forefoot
+フォレンジック	forensic
+フォーサイト	foresight
+フォーエヴァー	forever
+フォークリフト	forklift
+フォッシル	fossil
+ファウンダー	founder
+フラクチャー	fracture
+フランチャイザー	franchiser
+フランキンセンス	frankincense
+フリーハンド	freehand
+フリーランサー	freelancer
+フリースペース	free space
+フリースタイル	freestyle
+フレンチ	French
+フレネミー	frenemy
+フレッシュネス	freshness
+フリスビー	frisbee
+フロム	from
+フロントエンド	frontend
+フロントライン	frontline
+フロントマン	frontman
+フロスティ	frosty
+フルクトース	fructose
+フルクラム	fulcrum
+フルバック	fullback
+フルフェイス	full-face
+フルスタック	fullstack
+ファンディング	funding
+ファンドレイジング	fundraising
+ファンネル	funnel
+ギャンビット	gambit
+ギャンブル	gamble
+ゲームズ	games
+ガングリオン	ganglion
+ガーランド	garland
+ガス	gas
+ガスマスク	gas mask
+ガストロノミー	gastronomy
+ゲートキーピング	gatekeeping
+ギャザラー	gatherer
+ギアボックス	gearbox
+ギアス	gears
+ジェムストーン	gemstone
+ジェンダーレス	genderless
+ジェネラリスト	generalist
+ゼネラリスト	generalist
+ジェネシス	genesis
+ジェントルメン	gentlemen
+ゴースティング	ghosting
+ギフティング	gifting
+ギガンティック	gigantic
+グライド	glide
+グローバリズム	globalism
+グローバリスト	globalist
+グローブボックス	glovebox
+ゴールポスト	goalpost
+グースネック	gooseneck
+ガバナンス	governance
+グラフト	graft
+グラップル	grapple
+グラップラー	grappler
+グレーチング	grating
+グラビトン	graviton
+グレイテスト	greatest
+グリード	greed
+グリーンウォッシュ	greenwash
+グリート	greet
+グリドル	griddle
+グラインディング	grinding
+グリッパー	gripper
+グループウェア	groupware
+ゲストルーム	guestroom
+ガンシップ	gunship
+ガンスリンガー	gunslinger
+ヘアバンド	hairband
+ヘアピン	hairpin
+ヘアスプレー	hairspray
+ハルト	halt
+ハマー	hammer
+ハンドボール	handball
+ハンドベル	handbell
+ハンドクラフト	handcraft
+ハンドヘルド	handheld
+ハンドオフ	handoff
+ハンドオーバー	handover
+ハンドプリント	handprint
+ハンドレール	handrail
+ハンドセット	handset
+ハンドスプリング	handspring
+ハンドスタンド	handstand
+ハンドワーク	handwork
+ハンギング	hanging
+ハービンジャー	harbinger
+ハードボード	hardboard
+ハードボイルド	hardboiled
+ハードケース	hardcase
+ハードカバー	hardcover
+ハーデン	harden
+ハードナー	hardener
+ハードロック	hard rock
+ハードシェル	hardshell
+ハードトップ	hardtop
+ハーレクイン	harlequin
+ハーモニクス	harmonics
+ハーモナイザー	harmonizer
+ハープーン	harpoon
+ハッチバック	hatchback
+ヘイヴン	haven
+ヘッドバンド	headband
+ヘッドボード	headboard
+ヘッドドレス	headdress
+ヘッドギア	headgear
+ヘッドハンター	headhunter
+ヘッドハンティング	headhunting
+ヘッドランプ	headlamp
+ヘッドロック	headlock
+ヘッドセット	headset
+ハートブレイカー	heartbreaker
+ハートランド	heartland
+ハートウォーミング	heartwarming
+ヒーティング	heating
+ヘビーウェイト	heavyweight
+ヘリカル	helical
+ヘリポート	heliport
+ヘルハウンド	hellhound
+ヘリテージ	heritage
+ヘリテイジ	heritage
+ハーミット	hermit
+ヒーローズ	heroes
+ヘキサグラム	hexagram
+ハイボール	highball
+ハイチェア	highchair
+ハイハット	hi-hat
+ハイランダー	highlander
+ハイライター	highlighter
+ヒストン	histone
+ヒッチハイク	hitchhike
+ホビット	hobbit
+ホリスティック	holistic
+ホログラフィック	holographic
+ホームカミング	homecoming
+ホームルーム	homeroom
+ホームシック	homesick
+ホームステッド	homestead
+ホームタウン	hometown
+ホッピング	hopping
+ホスピス	hospice
+ホステージ	hostage
+ホットメルト	hotmelt
+ホットプレート	hotplate
+ハウスクリーニング	housecleaning
+ハウスキーピング	housekeeping
+ホバーボード	hoverboard
+ホバークラフト	hovercraft
+ハックルベリー	huckleberry
+ヒュージ	huge
+ハンチバック	hunchback
+ハイドライド	hydride
+ハイプ	hype
+ハイパーインフレーション	hyperinflation
+ハイパーリンク	hyperlink
+ハイパーバイザー	hypervisor
+ハイポトニック	hypotonic
+アイス	ice
+イグナイター	igniter
+イリュージョニスト	illusionist
+イラストレイテッド	illustrated
+イメージズ	images
+イマージョン	immersion
+イマーシブ	immersive
+イミュニティ	immunity
+インピンジメント	impingement
+インプリント	imprint
+インセプション	inception
+インダクタンス	inductance
+イナーシャ	inertia
+インフェクション	infection
+インフォ	info
+インフォテインメント	infotainment
+イングレス	ingress
+インジェクター	injector
+イノベーティブ	innovative
+イノベーター	innovator
+イノベイター	innovator
+インセイン	insane
+インシディアス	insidious
+インスパイア	inspire
+インストール	install
+インタラクト	interact
+インターセプター	interceptor
+インタークーラー	intercooler
+インターフェロン	interferon
+インターオペラビリティ	interoperability
+インターフォン	interphone
+インターステラー	interstellar
+インターベンション	intervention
+イントラネット	intranet
+イントルーダー	intruder
+インベイジョン	invasion
+インビンシブル	invincible
+インヴィンシブル	invincible
+アイランダー	islander
+アイソメトリック	isometric
+イタリアン	Italian
+イタリック	italic
+ジャパン	Japan
+ジョーズ	jaws
+ジェリーフィッシュ	jellyfish
+ジェスター	jester
+ジェットパック	jetpack
+ジュエラー	jeweler
+ジョリー	jolly
+ジャーナリング	journaling
+ジャーナリスティック	journalistic
+ジョイスティック	joystick
+ジュークボックス	jukebox
+ジャングルジム	jungle gym
+ジャンクヤード	junkyard
+キープ	keep
+ケストレル	kestrel
+ケトジェニック	ketogenic
+キーボーディスト	keyboardist
+キーカード	keycard
+キックボード	kickboard
+キックスタンド	kickstand
+キロ	kilo
+キログラム	kilogram
+キロボルト	kilovolt
+キネティック	kinetic
+キングフィッシャー	kingfisher
+キングメーカー	kingmaker
+キングピン	kingpin
+キングサイズ	kingsize
+キンキー	kinky
+ニッター	knitter
+ノックダウン	knockdown
+ノッカー	knocker
+ノックオフ	knockoff
+ラメント	lament
+レイテンシー	latency
+ラテスト	latest
+レイジー	lazy
+リープフロッグ	leapfrog
+リースバック	leaseback
+レザージャケット	leather jacket
+レジェンダリー	legendary
+レジェンズ	legends
+レモングラス	lemongrass
+レッサー	lesser
+レビー	levy
+ライフセーバー	lifesaver
+ライフセービング	lifesaving
+ライフワーク	lifework
+リンキング	linking
+ライオンズ	lions
+リッター	litter
+リバブル	livable
+ローファー	loafer
+ロックダウン	lockdown
+ロックアウト	lockout
+ロジスティック	logistic
+ログオン	logon
+ロングボウ	longbow
+ラウドネス	loudness
+ローライト	lowlight
+ランバージャック	lumberjack
+ルナ	luna
+ランチボックス	lunchbox
+ランチルーム	lunchroom
+マシニング	machining
+マシニスト	machinist
+マクロビオティック	macrobiotic
+マダム	madam
+マッドハウス	madhouse
+マッドマン	madman
+マエストロ	maestro
+マグネタイト	magnetite
+メイデン	maiden
+メインランド	mainland
+メインライン	mainline
+メインスプリング	mainspring
+マンドレイク	mandrake
+マンハント	manhunt
+マニピュレータ	manipulator
+マニピュレーター	manipulator
+マッパー	mapper
+マーブリング	marbling
+マーガリン	margarine
+マリンバ	marimba
+マリナー	mariner
+マリオネット	marionette
+マークダウン	markdown
+マーケター	marketer
+マークスマン	marksman
+マッチメイキング	matchmaking
+マッチアップ	matchup
+マテリアリティ	materiality
+マキシマイザー	maximizer
+メイフラワー	mayflower
+メカ	mecha
+メダリスト	medalist
+メディエーション	mediation
+ミーアキャット	meercat
+メガ	mega
+メガビット	megabit
+メガワット	megawatt
+メランコリック	melancholic
+メルトダウン	meltdown
+メモリーズ	memories
+マーチャンダイザー	merchandiser
+マーキュリアル	mercurial
+マーシー	mercy
+メリトクラシー	meritocracy
+メッセージング	messaging
+メトリック	metric
+メトリクス	metrics
+メトロ	metro
+マイクロアグレッション	microaggression
+マイクロブルワリー	microbrewery
+マイクロバス	microbus
+マイクロチップ	microchip
+マイクロファイバー	microfiber
+マイクログラム	microgram
+マイクロサージャリー	microsurgery
+ミッドランド	midland
+ミッドポイント	midpoint
+ミッドレンジ	midrange
+ミッドシップ	midship
+ミッドソール	midsole
+ミッドタウン	midtown
+ミッドウェー	midway
+ミッドウェイ	midway
+マイティー	mighty
+マイティ	mighty
+ミルキー	milky
+ミリボルト	millivolt
+ミナレット	minaret
+マインドフルネス	mindfulness
+マインドセット	mindset
+ミネストローネ	minestrone
+マインスイーパー	minesweeper
+ミニカー	minicar
+ミニオンズ	minions
+ミニスカート	miniskirt
+ミント	mint
+ミスディレクション	misdirection
+ミスマッチ	mismatch
+ミッシング	missing
+モック	mock
+モクテル	mocktail
+モダリティ	modality
+モデラー	modeler
+モダニズム	modernism
+モダナイゼーション	modernization
+モディファイア	modifier
+モノクローナル	monoclonal
+モノリス	monolith
+モノマー	monomer
+モノトーン	monotone
+モノクル	monocle
+モンステラ	monstera
+モンスターズ	monsters
+ムーディー	moody
+マザーボード	motherboard
+マザーシップ	mothership
+モトクロス	motocross
+モーターボート	motorboat
+モータース	motors
+マウスパッド	mousepad
+マッドガード	mudguard
+マルチメディア	multimedia
+マルチメーター	multimeter
+マルチバース	multiverse
+ミューラル	mural
+ミューズ	muse
+ミスティーク	mystique
+ネームド	named
+ネームプレート	nameplate
+ネームタグ	nametag
+ナニー	nanny
+ナノテクノロジー	nanotechnology
+ニア	near
+ネックライン	neckline
+ネクロマンシー	necromancy
+ネクロポリス	necropolis
+ネクタリン	nectarine
+ネオプレン	neoprene
+ネザー	nether
+ネバーランド	neverland
+ニューボーン	newborn
+ナイトキャップ	nightcap
+ナイトクローラー	nightcrawler
+ナイトライフ	nightlife
+ニヒリスティック	nihilistic
+ノミネート	nominate
+ノンバイナリー	nonbinary
+ノンバーバル	nonverbal
+ノーマライズ	normalize
+ナッジ	nudge
+ナンバーズ	numbers
+オブリーク	oblique
+オブリビオン	oblivion
+オブザーバビリティ	observability
+オクタゴン	octagon
+オフ	off
+オフビート	offbeat
+オフピーク	off-peak
+オフシーズン	offseason
+オフサイト	offsite
+オメガ	omega
+オミクロン	omicron
+オミット	omit
+オンボード	onboard
+オンコロジー	oncology
+オンライン	online
+オンステージ	onstage
+オペランド	operand
+オポジット	opposite
+オービタル	orbital
+オーケストレーター	orchestrator
+オリエント	orient
+オリエンタル	oriental
+オリエンタリズム	orientalism
+オリエンテーリング	orienteering
+オリジンズ	origins
+オシレーター	oscillator
+オステオパシー	osteopathy
+アウト	out
+アウトバック	outback
+アウトドア	outdoor
+アウトランダー	outlander
+アウトソーシング	outsourcing
+オーバーブッキング	overbooking
+オーバードーズ	overdose
+オーバードライブ	overdrive
+オーバーハンド	overhand
+オーバーヒート	overheat
+オーバーラッピング	overlapping
+オーバーサイズ	oversize
+オーバーステイ	overstay
+オーバーステア	oversteer
+オーバーテイク	overtake
+パシフィック	pacific
+パンデモニウム	pandemonium
+パネリスト	panelist
+パンセクシュアル	pansexual
+パパ	papa
+ペーパーレス	paperless
+パラゴン	paragon
+パラリーガル	paralegal
+パララックス	parallax
+パラメトリック	parametric
+パラノイド	paranoid
+パラセーリング	parasailing
+パラソル	parasol
+パロール	parole
+パスフレーズ	passphrase
+パストラミ	pastrami
+パスファインダー	pathfinder
+パターニング	patterning
+ピースメイカー	peacemaker
+ピーコート	peacoat
+ペンギンズ	penguins
+ペニー	penny
+ペンタゴン	pentagon
+ペンタグラム	pentagram
+ペンタトニック	pentatonic
+パーセンタイル	percentile
+パーフェクション	perfection
+パフォーム	perform
+パフューマー	perfumer
+ペリドット	peridot
+ペリフェリー	periphery
+パーミット	permit
+パーペチュアル	perpetual
+パーソナライゼーション	personalization
+パーソナライズ	personalize
+パーソナライズド	personalized
+フォトニクス	photonics
+フォトレジスト	photoresist
+ピッコロ	piccolo
+ピラー	pillar
+ピットフォール	pitfall
+プレースホルダー	placeholder
+プレイグ	plague
+プラスミド	plasmid
+プラスチックス	plastics
+プラチナム	platinum
+プレイアビリティ	playability
+プレイブック	playbook
+プレイボーイ	playboy
+プレイリスト	playlist
+プレイオフ	playoff
+プレイタイム	playtime
+プレンティ	plenty
+ポリネーター	pollinator
+ポリアモリー	polyamory
+ポリグロット	polyglot
+ポリマー	polymer
+ポリファーマシー	polypharmacy
+ポリフォニック	polyphonic
+ポリフォニー	polyphony
+ポンチョ	poncho
+プールサイド	poolside
+ポッピング	popping
+ポピュリズム	populism
+ポピュリスト	populist
+ポップアップ	popup
+ポートサイド	portside
+ポジトロン	positron
+ポストモーテム	postmortem
+ポストパンク	postpunk
+ポストシーズン	postseason
+パウンドケーキ	poundcake
+パワーリフティング	powerlifting
+パワープレイ	powerplay
+パワートレイン	powertrain
+プラクティショナー	practitioner
+プレキャスト	precast
+プリセプター	preceptor
+プレクーリング	precooling
+プリフライト	preflight
+プレヒート	preheat
+プレオーダー	preorder
+プレパレーション	preparation
+プリプレグ	prepreg
+プレプリント	preprint
+プリプロダクション	preproduction
+プリクエル	prequel
+プレリリース	prerelease
+プレセール	presale
+プリセールス	presales
+プレゼンティーズム	presenteeism
+プリテンダー	pretender
+プレテスト	pretest
+プレトリートメント	pretreatment
+プライム	prime
+プリズナー	prisoner
+プリスティン	pristine
+プロアクティブ	proactive
+プロデュース	produce
+プロフェッショナリズム	professionalism
+プログラマティック	programmatic
+プロモート	promote
+プロパン	propane
+プロパノール	propanol
+プロポーション	proportion
+プロテクト	protect
+プロテスタント	protestant
+プロトタイピング	prototyping
+プロバイダー	provider
+プラウラー	prowler
+パブリッシュ	publish
+プルダウン	pulldown
+プルオーバー	pullover
+パニッシュ	punish
+パニッシャー	punisher
+プッシュボタン	pushbutton
+クエンチ	quench
+クインテット	quintet
+レイダー	raider
+レインドロップ	raindrop
+レインメーカー	rainmaker
+レインウェア	rainwear
+レインウエア	rainwear
+ラーメン	ramen
+レンジャース	rangers
+レンジャーズ	rangers
+ランサム	ransom
+ランサムウエア	ransomware
+ラピッド	rapid
+ラスカル	rascal
+リアクタンス	reactance
+リアクティブ	reactive
+リアライズ	realize
+リアルタイム	realtime
+レシーブ	receive
+レクリエーショナル	recreational
+リクルーター	recruiter
+リクルートメント	recruitment
+リサイクル	recycle
+リサイクラー	recycler
+リデンプション	redemption
+リデザイン	redesign
+レッドライン	redline
+リデュース	reduce
+リダンダント	redundant
+レッドウッド	redwood
+リエントリー	reentry
+リファイン	refine
+リフレクソロジー	reflexology
+リフレーム	reframe
+リフレーミング	reframing
+リファービッシュ	refurbish
+リゲイン	regain
+リージェンシー	regency
+リジェネレーション	regeneration
+リージェント	regent
+レギュレーター	regulator
+レギュレータ	regulator
+リジェクト	reject
+リマスタード	remastered
+リマスタリング	remastering
+リマッチ	rematch
+レメディ	remedy
+レムナント	remnant
+リモデル	remodel
+リモデリング	remodeling
+リムーブ	remove
+リムーバー	remover
+レネゲード	renegade
+リニュー	renew
+リペイント	repaint
+リピータ	repeater
+レピーター	repeater
+リプレース	replace
+レポーティング	reporting
+リプログラム	reprogram
+リプログラミング	reprogramming
+リサンプリング	resampling
+リセラー	reseller
+レジリエント	resilient
+レジスタンス	resistance
+リゾネーター	resonator
+レゾネーター	resonator
+レスパイト	respite
+レストハウス	rest house
+レストルーム	restroom
+レティクル	reticle
+リタイア	retire
+リタイヤ	retire
+リタッチ	retouch
+レタッチ	retouch
+リトリーブ	retrieve
+レトロフィット	retrofit
+レユニオン	reunion
+リユニオン	reunion
+リベンジャー	revenger
+リバイス	revise
+リボルブ	revolve
+リワーク	rework
+リズミカル	rhythmical
+ライザー	riser
+リチュアル	ritual
+ライバルズ	rivals
+リバーボート	riverboat
+リバーフロント	riverfront
+ロックフィッシュ	rockfish
+ロッキー	rocky
+ロールプレイ	roleplay
+ロールプレイング	roleplaying
+ロールバー	rollbar
+ロールアウト	rollout
+ロールオーバー	rollover
+ロールアップ	rollup
+ルーキーズ	rookies
+ロープウェイ	ropeway
+ロープウェー	ropeway
+ロープウエイ	ropeway
+ローズバッド	rosebud
+ローズヒップ	rosehip
+ローズウォーター	rosewater
+ローズウッド	rosewood
+ルーブリック	rubric
+ランタイム	runtime
+ラプチャー	rupture
+サドルバッグ	saddlebag
+サラマンダー	salamander
+サラリーマン	salaryman
+ソルティ	salty
+サルベーション	salvation
+サンバ	samba
+サンダルウッド	sandalwood
+サンドバッグ	sandbag
+サンドブラスト	sandblast
+サンディング	sanding
+サンドワーム	sandworm
+サタニック	satanic
+サベージ	savage
+スケーラビリティ	scalability
+スケーラブル	scalable
+スコアボード	scoreboard
+スカウター	scouter
+スクランブラー	scrambler
+スクリーム	scream
+スクリーマー	screamer
+スクリーンセーバー	screensaver
+スクリプティング	scripting
+シーラント	sealant
+シームレス	seamless
+シーズンレス	seasonless
+セレクト	select
+セレクタ	selector
+セルフ	self
+セルアウト	sellout
+セミコロン	semicolon
+セミファイナル	semifinal
+セミファイナリスト	semifinalist
+センシング	sensing
+センチネル	sentinel
+セラフィン	seraphin
+セレニティ	serenity
+シリアライズ	serialize
+サーペント	serpent
+サービサー	servicer
+サービング	serving
+シャックル	shackle
+シェイクダウン	shakedown
+シェイクアウト	shakeout
+シェイキー	shaky
+シャーマニズム	shamanism
+シェイプアップ	shapeup
+シャークス	sharks
+シフター	shifter
+シャイン	shine
+シャイニー	shiny
+ショックウェーブ	shockwave
+ショートブレッド	shortbread
+ショートカット	shortcut
+シャワーヘッド	showerhead
+ショウタイム	showtime
+ショータイム	showtime
+シャットアウト	shutout
+サイドバー	sidebar
+サイドボード	sideboard
+サイドカー	sidecar
+サイドステップ	sidestep
+サイネージ	signage
+シグナリング	signaling
+サイレンサー	silencer
+シルクスクリーン	silkscreen
+シンガロング	singalong
+サイトマップ	sitemap
+スキッド	skid
+スキンケア	skincare
+スキンヘッド	skinhead
+スキッピング	skipping
+スカーミッシュ	skirmish
+スラップ	slap
+スラッシャー	slasher
+スリーピー	sleepy
+スリック	slick
+スライドショー	slideshow
+スリッページ	slippage
+スラッガー	slugger
+スマートウォッチ	smartwatch
+スマートウオッチ	smartwatch
+スモークハウス	smokehouse
+スモーキー	smoky
+スナップバック	snapback
+スナッチャー	snatcher
+スニーク	sneak
+スナイプ	snipe
+スノーボール	snowball
+スノーボーダー	snowboarder
+スノードロップ	snowdrop
+スノーマン	snowman
+スノーモービル	snowmobile
+ソシオパス	sociopath
+ソリチュード	solitude
+ソリューションズ	solutions
+サムデイ	someday
+ソナー	sonar
+ソングライティング	songwriting
+ソウルフル	soulful
+ソウルメイト	soulmate
+サウンドバー	soundbar
+サウンドスケープ	soundscape
+サウスバウンド	southbound
+サウスウエスト	southwest
+スパンデックス	spandex
+スパニッシュ	Spanish
+スピアヘッド	spearhead
+スペシャライズド	specialized
+スペシャルティ	specialty
+スペクテイター	spectator
+スペクトログラム	spectrogram
+スピードアップ	speedup
+スピードウェイ	speedway
+スフィア	sphere
+スピンドル	spindle
+スピニング	spinning
+スピンアウト	spinout
+スパイア	spire
+スピリチュアリズム	spiritualism
+スピリチュアリティ	spirituality
+スプリッター	splitter
+スポイラー	spoiler
+スプーフィング	spoofing
+スプーキー	spooky
+スポッター	spotter
+スタビライザー	stabilizer
+スタグフレーション	stagflation
+スタッガー	stagger
+ステージング	staging
+ステーキング	staking
+ステイル	stale
+スタンドアロン	standalone
+スタンドアローン	standalone
+スタンドオフ	standoff
+スターダスト	stardust
+スターフィッシュ	starfish
+スターゲイザー	stargazer
+スターシップ	starship
+スタッツ	stats
+スチームパンク	steampunk
+ストイシズム	stoicism
+ストーンウォール	stonewall
+ストーンウェア	stoneware
+ストーリーライン	storyline
+ストーリーテラー	storyteller
+ストーリーテリング	storytelling
+ストレーナー	strainer
+ストレンジ	strange
+ストラテジスト	strategist
+ストリーク	streak
+ストレスフル	stressful
+ストレッサー	stressor
+ストリンガー	stringer
+ストリングス	strings
+ストライピング	striping
+ストロール	stroll
+ストロングホールド	stronghold
+スタントマン	stuntman
+スタイルブック	stylebook
+スタイロフォーム	styrofoam
+サブエージェント	subagent
+サブクラス	subclass
+サブカルチャー	subculture
+サブディレクトリ	subdirectory
+サブドメイン	subdomain
+サブドミナント	subdominant
+サブリミナル	subliminal
+サブメニュー	submenu
+スルタン	sultan
+サマータイム	summertime
+サンルーフ	sunroof
+サンルーム	sunroom
+スーパーカー	supercar
+スーパーチャージャー	supercharger
+スーパーヒーロー	superhero
+スーペリア	superior
+スーパーバイズ	supervise
+サポーターズ	supporters
+サスペンダー	suspender
+スワップ	swap
+ソードフィッシュ	swordfish
+シンフォニック	symphonic
+シンフォニー	symphony
+シンクロニシティ	synchronicity
+シンコペーション	syncopation
+シナジー	synergy
+テイラーメイド	tailor-made
+テイクダウン	takedown
+テイクオフ	takeoff
+タップダンス	tap dance
+タスクバー	taskbar
+タクシードライバー	taxidriver
+ティアドロップ	teardrop
+ティールーム	tearoom
+ティーン	teen
+テレグラム	telegram
+テレマーケティング	telemarketing
+テレメトリ	telemetry
+テレメトリー	telemetry
+テレポート	teleport
+テレポーテーション	teleportation
+テレプレゼンス	telepresence
+テレプロンプター	teleprompter
+テレスコピック	telescopic
+テンペスト	tempest
+テンプテーション	temptation
+テンショナー	tensioner
+テラビット	terabit
+テラフォーミング	terraforming
+テラリウム	terrarium
+テザリング	tethering
+サーミスター	thermistor
+サーミスタ	thermistor
+サーモグラフィー	thermography
+スラスター	thruster
+サンダーボルト	thunderbolt
+サンダーストーム	thunderstorm
+チケッティング	ticketing
+チケットレス	ticketless
+タイトニング	tightening
+タイムカード	timecard
+タイムキーパー	timekeeper
+タイムアウト	timeout
+タイムスタンプ	timestamp
+タイムゾーン	timezone
+ティンカー	tinker
+タイタニック	titanic
+チタニウム	titanium
+トムキャット	tomcat
+ツールボックス	toolbox
+ツールチップ	tooltip
+トップコート	topcoat
+トピアリー	topiary
+トップライン	topline
+トポロジカル	topological
+トーラス	torus
+タッチライン	touchline
+トレーサビリティ	traceability
+トラックボール	trackball
+トラッカー	tracker
+トラックパッド	trackpad
+トランセンド	transcend
+トランスクリプト	transcript
+トランスフォーム	transform
+トランスジェンダー	transgender
+トランスポーター	transporter
+トラッパー	trapper
+トライアスリート	triathlete
+トライボロジー	tribology
+トライデント	trident
+トリリンガル	trilingual
+トリロジー	trilogy
+トリニティ	trinity
+トリオ	trio
+タンブル	tumble
+タンブルウィード	tumbleweed
+タンドラ	tundra
+タングステン	tungsten
+ターメリック	turmeric
+タイクーン	tycoon
+アンコモン	uncommon
+アンダーステア	understeer
+アンダーテイカー	undertaker
+ユニコード	unicode
+アンインストール	uninstall
+ユナイト	unite
+アンラーニング	unlearning
+アンリミテッド	unlimited
+アンロード	unload
+アンマウント	unmount
+アンナチュラル	unnatural
+アンオフィシャル	unofficial
+アンベール	unveil
+アッパーカット	uppercut
+アップスケーリング	upscaling
+アップテンポ	uptempo
+ユーザーネーム	username
+バリデーション	validation
+ヴェイン	vein
+ベンチレーション	ventilation
+ベンチャーズ	ventures
+バーバル	verbal
+バーサタイル	versatile
+バージョニング	versioning
+ヴァーサス	versus
+ベッセル	vessel
+バイブ	vibe
+ビューファインダー	viewfinder
+ヴィジランテ	vigilante
+ヴァイオリニスト	violinist
+バイオリニスト	violinist
+ヴィジット	visit
+ビタミン	vitamin
+バルチャー	vulture
+ヴァルチャー	vulture
+ウェイクボード	wakeboard
+ワンダーラスト	wanderlust
+ウォーロック	warlock
+ウォーロード	warlord
+ウォッシング	washing
+ウォッチャー	watcher
+ウェザリング	weathering
+ウィーバー	weaver
+ウェブページ	webpage
+ウェブサイト	website
+ウェル	well
+ウェスタン	western
+ウィスク	whisk
+ホワイトボード	whiteboard
+ホワイトリスト	whitelist
+ウィケッド	wicked
+ワイドスクリーン	widescreen
+ワイルドファイア	wildfire
+ウィルパワー	willpower
+ウィンドブレーカー	windbreaker
+ウィンドブレイカー	windbreaker
+ウィンディ	windy
+ワイプアウト	wipeout
+ワイヤレス	wireless
+ウィッチクラフト	witchcraft
+ウィットネス	witness
+ウィザーズ	wizards
+ウーマン	woman
+ウッドブロック	woodblock
+ウッドワーク	woodwork
+ワーカホリック	workaholic
+ワークアラウンド	workaround
+ワークフロー	workflow
+ワークプレイス	workplace
+ワークシート	worksheet
+ワークスペース	workspace
+ワークウェア	workwear
+リンクル	wrinkle
+リストバンド	wristband
+ゾンビーズ	zombies

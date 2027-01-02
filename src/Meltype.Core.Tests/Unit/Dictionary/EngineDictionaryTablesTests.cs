@@ -3,8 +3,8 @@
 
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
-using Meltype.Engine.Lexicon;
-using Section = Meltype.Engine.Lexicon.SystemDictionary.Section;
+using MeltCore.Lexicon;
+using Section = MeltCore.Lexicon.SystemDictionary.Section;
 
 namespace Meltype.Tests;
 

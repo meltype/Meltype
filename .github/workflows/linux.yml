@@ -35,7 +35,7 @@ on:
       - '.github/actions/linux-zenzai/**'
       - 'src/Meltype.Base/**'
       - 'src/Meltype.Core/**'
-      - 'src/Meltype.Engine/**'
+      - 'src/MeltCore/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
       - 'package.json'
@@ -213,7 +213,7 @@ jobs:
       - name: Test fcitx5 addon
         run: |
           mkdir -p linux/build/fcitx5-native
-          cp linux/build/Meltype-linux/libMeltypeNative.so linux/build/fcitx5-native/
+          cp linux/build/Meltype-linux/libMeltypeNative.so linux/build/Meltype-linux/meltype.dic linux/build/fcitx5-native/
           cmake -S linux/fcitx5 -B linux/build/fcitx5-test -DBUILD_TESTING=ON
           cmake --build linux/build/fcitx5-test
           HOME="$RUNNER_TEMP/fcitx5-home" MELTYPE_DIR="$PWD/linux/build/fcitx5-native" ctest --test-dir linux/build/fcitx5-test --output-on-failure

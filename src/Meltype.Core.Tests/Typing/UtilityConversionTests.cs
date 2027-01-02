@@ -185,6 +185,47 @@ public static class UtilityConversionTests
         Assert.True(!sentence.Host.View!.Candidates.Contains("二〇二六"), "文の途中の数字には出さない");
     }
 
+    [Theory]
+    [InlineData("1000", "1,000")]
+    [InlineData("198000", "198,000")]
+    [InlineData("１９８０００", "198,000")]
+    [InlineData("4901234567894", "4,901,234,567,894")]
+    // 漢数字と同じ 16 桁まで
+    [InlineData("1234567890123456", "1,234,567,890,123,456")]
+    public static void GroupedDigits_AreOffered(string typed, string grouped) =>
+        Assert.Contains(grouped, KanjiNumberConversion.Candidates(typed));
+
+    [Theory]
+    // 区切る桁が無い
+    [InlineData("999")]
+    // 先頭が 0 の数字は番号 (電話番号・郵便番号)
+    [InlineData("0312345678")]
+    [InlineData("0000")]
+    // もう区切ってある
+    [InlineData("198,000")]
+    [InlineData("1980,00")]
+    // 小数
+    [InlineData("1980.5")]
+    // 17 桁
+    [InlineData("12345678901234567")]
+    public static void GroupedDigits_AreNotOffered(string typed) =>
+        Assert.True(!KanjiNumberConversion.Candidates(typed).Any(c => c != typed && c.All(x => x == ',' || char.IsAsciiDigit(x))),
+            string.Join("|", KanjiNumberConversion.Candidates(typed)));
+
+    [Fact]
+    public static void GroupedDigits_DoNotChangeWhatIsTyped()
+    {
+        var k = new Keyboard();
+        k.Type("198000");
+        Assert.Equal("198000", k.Showing, "打っている間は区切らない");
+        k.Type(" ");
+        Assert.Equal("198000", k.Showing, "最初の候補は打ったまま");
+        Assert.True(k.Host.View!.Candidates.Contains("198,000"), string.Join(",", k.Host.View.Candidates));
+        var sentence = new Keyboard();
+        sentence.Type("198000en ");
+        Assert.True(!sentence.Host.View!.Candidates.Any(c => c.Contains("198,000")), "文の途中の数字には出さない");
+    }
+
     [Fact]
     public static void StockCodes_OfferCompanyNames()
     {

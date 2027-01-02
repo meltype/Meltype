@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Buffers;
-using Meltype.Engine.Detection;
+using MeltCore.Detection;
 
 namespace Meltype.Detection;
 
@@ -10,11 +10,11 @@ namespace Meltype.Detection;
 /// <param name="units">打った文字を読んだ単位。読みはここから取る。</param>
 /// <param name="pending">単位の後ろの、入力途中の子音。</param>
 /// <param name="conditions">英文の続きか・英単語の後ろの , . の扱い。</param>
-internal sealed class LanguageSegments(Prepared units, string pending, LanguageDetector detector, SegmentConditions conditions)
+internal readonly ref struct LanguageSegments(Prepared units, string pending, LanguageDetector detector, SegmentConditions conditions)
 {
     private static readonly SearchValues<char> Letters = SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
 
-    private readonly string _text = units.Raw + pending;
+    private readonly string _text = pending.Length == 0 ? units.Raw : units.Raw + pending;
 
     /// <summary>
     /// 英語の語は 1 つずつの区間、続く日本語・数字・記号・空白はまとめて 1 つの区間にする。
@@ -51,17 +51,15 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
             if (!isLiteral)
             {
                 japanese |= HasLetters(_text.AsSpan(start, end - start));
-                IReadOnlyList<int> loneNs = [];
+                List<int>? loneNs = null;
                 if (!conditions.KeepUnitReadings)
                 {
-                    List<int>? collected = null;
                     for (int k = i; k < next; k++)
                     {
                         if (words[k].LoneNs.Count == 0) continue;
-                        collected ??= [];
-                        for (int m = 0; m < words[k].LoneNs.Count; m++) collected.Add(words[k].LoneNs[m]);
+                        loneNs ??= [];
+                        for (int m = 0; m < words[k].LoneNs.Count; m++) loneNs.Add(words[k].LoneNs[m]);
                     }
-                    if (collected is not null) loneNs = collected;
                 }
                 AddJapanese(segments, Kana(start, end, loneNs), _text[start..end]);
                 continue;
@@ -101,7 +99,7 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
         var afterEnglish = segments.Count > 0 ? segments[^1].IsEnglish : conditions.AfterEnglish;
         if (keepsSymbols && afterEnglish && end == start + 1 && IsAsciiSymbol(_text[start]) && KeepsPunctuation(start))
             segments.Add(new CompositionSegment(true, "", _text[start..end]));
-        else AddJapanese(segments, Kana(start, end, []), _text[start..end]);
+        else AddJapanese(segments, Kana(start, end, loneNs: null), _text[start..end]);
     }
 
     /// <summary>英文の中では半角のままにする記号。[ ] は日本語の入力では「」なので含めない (英単語の後ろでも「」: bot「Thinking」)。</summary>
@@ -115,18 +113,34 @@ internal sealed class LanguageSegments(Prepared units, string pending, LanguageD
     /// [start, end) の読み。単位の境目どうしなら単位の読み。単位の途中 (commit|suru の つ) で分けたときと、単位と違う n を ん と読むとき
     /// (単位は たん|い、読みは たん|に) は、打った文字を読み直す。
     /// </summary>
-    private string Kana(int start, int end, IReadOnlyList<int> loneNs)
+    private string Kana(int start, int end, List<int>? loneNs)
     {
         end = Math.Min(end, units.Raw.Length);
         if (start >= end) return "";
         var (first, last) = (Array.BinarySearch(units.RawOffsets, start), Array.BinarySearch(units.RawOffsets, end));
-        if (first >= 0 && last >= 0 && LoneNs(first, last).SequenceEqual(loneNs)) return units.KanaRange(first, last);
+        if (first >= 0 && last >= 0 && MatchesLoneNs(first, last, loneNs)) return units.KanaRange(first, last);
         // 単位の途中で終わるのは、後ろの語が英語か、ん を n 1 つで打ったとき (hon|note)
-        return detector.Romaji.Convert(_text.AsSpan(start, end - start), flush: true, [.. loneNs.Select(n => n - start)]).Kana;
+        if (loneNs is null || loneNs.Count == 0) return detector.Romaji.ToKana(_text.AsSpan(start, end - start));
+        Span<int> from = loneNs.Count <= 32 ? stackalloc int[loneNs.Count] : new int[loneNs.Count];
+        for (var i = 0; i < from.Length; i++) from[i] = loneNs[i] - start;
+        return detector.Romaji.Convert(_text.AsSpan(start, end - start), flush: true, from).Kana;
     }
 
-    /// <summary>単位 [first, last) のうち、次のキーと合わせて読めるのに 1 つで ん にした n の位置。</summary>
-    private IEnumerable<int> LoneNs(int first, int last) => Enumerable.Range(first, last - first)
-        .Where(i => units.RawRange(i, i + 1) is "n" or "N" && units.RawOffsets[i + 1] < units.Raw.Length && units.Raw[units.RawOffsets[i + 1]] is 'n' or 'N' or 'y' or 'Y')
-        .Select(i => units.RawOffsets[i]);
+    /// <summary>単位 [first, last) の、次のキーと合わせて読めるのに 1 つで ん にした n の位置が、loneNs と同じか (並びを作らずに比べる)。</summary>
+    private bool MatchesLoneNs(int first, int last, List<int>? loneNs)
+    {
+        var count = loneNs?.Count ?? 0;
+        var next = 0;
+        for (var i = first; i < last; i++)
+        {
+            if (!IsLoneN(i)) continue;
+            if (next >= count || loneNs![next] != units.RawOffsets[i]) return false;
+            next++;
+        }
+        return next == count;
+    }
+
+    /// <summary>単位 i が、次のキーと合わせて読めるのに 1 つで ん にした n か。</summary>
+    private bool IsLoneN(int i) =>
+        units.RawRange(i, i + 1) is "n" or "N" && units.RawOffsets[i + 1] < units.Raw.Length && units.Raw[units.RawOffsets[i + 1]] is 'n' or 'N' or 'y' or 'Y';
 }
