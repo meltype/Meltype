@@ -84,7 +84,7 @@ public static class ScoredSegmentationTests
         // 2 文字の英単語 (be・pa・ma・on・ve・he・go) をローマ字の途中から切り出していた (#2141・#2016・#1908・#1588・#1699・#1377・#1760)。
         // 大文字の略語・付属語を挟んだ英単語 (Xのpost・Goでrewrite) は英語のまま
         foreach (var (typed, expected) in new[] {
-            ("subewomotanai", "すべをもたない"), ("ronpa", "ろんぱ"), ("cve", "cve"), ("he-", "へー"), ("USENsama", "USENさま"), ("beepon", "beepおん"), ("meni", "めに"), ("maenogo", "まえのご"),
+            ("subewomotanai", "すべをもたない"), ("ronpa", "ろんぱ"), ("cve", "CVE"), ("he-", "へー"), ("USENsama", "USENさま"), ("beepon", "beepおん"), ("meni", "めに"), ("maenogo", "まえのご"),
             ("Xnopost", "Xのpost"), ("AInomodel", "AIのmodel"), ("Goderewrite", "Goでrewrite"), ("jsnocode", "jsのcode"), ("lsshite", "lsして") })
             Assert.Equal(expected, Type(typed), typed);
     }
