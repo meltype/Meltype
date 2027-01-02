@@ -13,10 +13,17 @@ pub(super) struct Written {
 
 impl Ime {
     /// 応答を入力欄に反映する (編集セッションの中で)。使ったキーなら true。
+    /// 入力欄への書き込み (StartComposition・SetText など) に失敗したときは、Core の未確定入力を閉じて false を返し、キーをアプリへ送り直す (#2990)。
     /// trigger: 確定するきっかけ (キャレットを確定した文字の後ろに置くか)
     pub(super) fn apply_output(&self, cookie: u32, context: &ITfContext, output: &Output, field: Option<&Field>, trigger: Trigger) -> bool {
         self.apply_state(&output.state, field);
-        self.apply(cookie, context, &output.result, trigger);
+        let applied = self.apply(cookie, context, &output.result, trigger);
+        if !applied {
+            if output.result.view.as_ref().is_some_and(|v| !v.text.is_empty()) {
+                self.committed_outside(field);
+            }
+            return false;
+        }
         output.result.consumed
     }
 
@@ -30,11 +37,12 @@ impl Ime {
         }
     }
 
-    pub(super) fn apply(&self, cookie: u32, context: &ITfContext, result: &Outcome, trigger: Trigger) {
+    pub(super) fn apply(&self, cookie: u32, context: &ITfContext, result: &Outcome, trigger: Trigger) -> bool {
         // 1 つの応答の中の確定は、前の確定の後ろに続けて入れる (クリックで確定したときは、キャレットがもうクリックした所にあるので、
         // キャレットの位置に入れると、クリックした所に入ったり、選んでいた文字を上書きしたりする)
         let mut next: Option<ITfRange> = None;
         let continues_after = result.view.as_ref().is_some_and(|v| !v.text.is_empty());
+        let mut any_commit_written = false;
         for (i, commit) in result.commits.iter().enumerate() {
             // (同じ編集セッションでキャレットを戻す数, 確定の後でアプリに送る左キーの数)
             let (caret_back, left_keys) = if commit.move_caret_back > 0 && tsf::transitory(context) {
@@ -53,15 +61,22 @@ impl Ime {
             };
             let Some(range) = range else { continue };
             let Some(written) = self.write_commit(cookie, context, &range, commit.text.as_slice(), caret_back, trigger) else { continue };
+            any_commit_written = true;
             if let Some(count) = left_keys {
                 self.move_caret_after_commit(cookie, context, &range, &commit.text, count);
             }
             next = written.caret.or_else(|| tsf::collapsed(cookie, &range, true));
         }
+        let mut applied = result.commits.is_empty() || any_commit_written;
         match &result.view {
             Some(view) if !view.text.is_empty() => {
-                self.apply_composition(cookie, context, view);
-                self.show_candidates(cookie, context, view);
+                if self.apply_composition(cookie, context, view) {
+                    self.show_candidates(cookie, context, view);
+                } else {
+                    self.end_composition(cookie);
+                    self.candidates.hide();
+                    applied = false;
+                }
             }
             _ => {
                 // 変換中の文字を消した (BackSpace で全部消した・Esc で取り消した)。
@@ -78,6 +93,7 @@ impl Ime {
             }
         }
         self.start_conversion_wait();
+        applied
     }
 
     /// 一時的なコンテキストで括弧だけを確定したとき、確定の後にアプリへ左キーを送って括弧の中にキャレットを入れる。
@@ -175,21 +191,23 @@ impl Ime {
         }
     }
 
-    fn apply_composition(&self, cookie: u32, context: &ITfContext, view: &View) {
+    fn apply_composition(&self, cookie: u32, context: &ITfContext, view: &View) -> bool {
         if self.composing().is_none() {
             let started = tsf::selection(cookie, context).is_some_and(|s| self.start_composition(cookie, context, &s.range, Wide::default()));
             if !started {
                 log!("変換中の文字を置けません");
-                return;
+                return false;
             }
         }
-        let Some(c) = self.composing() else { return };
-        let Ok(range) = (unsafe { c.composition.GetRange() }) else { return };
+        let Some(c) = self.composing() else { return false };
+        let Ok(range) = (unsafe { c.composition.GetRange() }) else { return false };
         let written = tsf::set_text(cookie, &range, view.text.as_slice());
+        if !written {
+            log!("変換中の文字を書き込めません");
+            return false;
+        }
         if let Input::Composing(c) = &mut *self.input.borrow_mut() {
-            if written {
-                c.shown = view.text.clone();
-            }
+            c.shown = view.text.clone();
             c.converting = view.converting;
         }
         // 下線: 変換中は文節ごと (選んでいる文節は太線)、打っている途中は点線
@@ -213,6 +231,7 @@ impl Ime {
             }
             tsf::select_caret(cookie, context, &caret);
         }
+        true
     }
 
     pub(super) fn end_composition(&self, cookie: u32) {

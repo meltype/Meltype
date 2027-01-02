@@ -320,6 +320,16 @@ pub(crate) fn composition_and_focus(env: &Env, checks: &mut Checks) -> (ITfDocum
         f().committed_text.len() == 2 && f().app_commits == 0 && text_of(&other_store) == "e",
         "removing the owning context neither writes late text nor commits again",
     );
+    // 入力欄が StartComposition を拒否する・書き込めない場合: Core の未確定入力を閉じ、キーを飲み込まずにアプリへ送り直す (#2990)
+    reset_input(checks, "");
+    store.borrow_mut().reject_composition = true;
+    press('T');
+    checks.check(
+        f().app_commits == 1 && f().pending_text.is_empty() && text_of(&store).is_empty(),
+        "when StartComposition is rejected, Core resets pending input instead of swallowing keys",
+    );
+    store.borrow_mut().reject_composition = false;
+
     f().commit_result.clear();
     f().composing_test = false;
 
