@@ -177,7 +177,6 @@ export const FORMS = [
         label: "打ったもの (押したキーをそのまま半角で)",
         type: "text",
         placeholder: "nihongowohanasu",
-        hint: "辞書に足してほしい語は、その読み (しゃおみ)",
       },
       {
         id: "expected",
