@@ -52,7 +52,7 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
 
 `src/Meltype.Base` (変換エンジンとの契約 `Engines.IConversionEngine`・文字の判定 `Libraries.Chars`・ログ `Diagnostics.Log`) は Core から分けたプロジェクト。Core で変換エンジンを持つのは変換サービス (`Conversion.ConversionService`) だけで、変換・逆変換・ユーザー辞書の入れ替えはすべて変換サービスに頼む。
 
-`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。 `ClipboardHistory` は入力の判定・変換から独立し、`Config`・`Diagnostics` だけを参照する。
+`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。 `ClipboardHistory` は入力の判定・変換から独立し、`Config`・`Diagnostics` だけを参照する。`SteamVr` も独立し、`Diagnostics` だけを参照する。
 
 `CompositionController` はイベントの入口だけを担当し、キー・変換・確定・表示を別の class に分離する。
 

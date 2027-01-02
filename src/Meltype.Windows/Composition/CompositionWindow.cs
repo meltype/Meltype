@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using Meltype.Dictionary;
+using Meltype.SteamVr;
 
 namespace Meltype.Composition;
 
@@ -303,6 +305,39 @@ internal sealed class CompositionWindow : PopupForm
         // _monitorScale はシステムの DPI との比なので、システムの DPI の分も掛ける
         var maxWidth = 900 * _scale * _monitorScale * Native.GetDpiForSystem() / 96;
         return new Size(Math.Min(width, (int)maxWidth), height);
+    }
+
+    /// <summary>今の見た目を画像にする。候補の意味も、画面と同じ並びで入れる。枠の外は透明。</summary>
+    public OverlayFrame Render()
+    {
+        Form[] forms = _meaningPopup is { Visible: true } meaning ? [this, meaning] : [this];
+        var area = forms.Select(f => f.Bounds).Aggregate(Rectangle.Union);
+        var rgba = new byte[area.Width * area.Height * 4];
+        foreach (var form in forms)
+        {
+            using var image = new Bitmap(form.Width, form.Height, PixelFormat.Format32bppRgb);
+            form.DrawToBitmap(image, new Rectangle(Point.Empty, form.Size));
+            var data = image.LockBits(new Rectangle(Point.Empty, image.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+            try
+            {
+                var row = new byte[form.Width * 4];
+                for (var y = 0; y < form.Height; y++)
+                {
+                    System.Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, row, 0, row.Length);
+                    var to = ((form.Top - area.Top + y) * area.Width + form.Left - area.Left) * 4;
+                    for (var x = 0; x < row.Length; x += 4)
+                    {
+                        // GDI は B・G・R・(未使用) の順
+                        (rgba[to + x], rgba[to + x + 1], rgba[to + x + 2], rgba[to + x + 3]) = (row[x + 2], row[x + 1], row[x], 255);
+                    }
+                }
+            }
+            finally
+            {
+                image.UnlockBits(data);
+            }
+        }
+        return new OverlayFrame(rgba, area.Width, area.Height, (float)Opacity, _monitorScale * Native.GetDpiForSystem() / 96F);
     }
 
     protected override void OnPaint(PaintEventArgs e)
