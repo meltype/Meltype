@@ -26,6 +26,12 @@ public static class Uninstaller
     /// </summary>
     public static void Uninstall(bool silent, bool deleteData, SetupLog log, SetupReport report)
     {
+        using var setupLock = SetupLock.TryAcquire();
+        if (setupLock is null)
+        {
+            log.Write("別のインストールまたは更新が進行中のため中止しました。");
+            throw new InstallException(SetupLock.BusyMessage);
+        }
         var app = Installer.AppDirectory;
         log.Write($"アンインストール: {app} (データも消す: {deleteData})");
         try
