@@ -20,10 +20,11 @@ url='https://github.com/meltype/Meltype'
 license=('GPL-3.0-or-later')
 # 依存の理由は build-deb.sh と同じ: 本体 (NativeAOT)・Mozc (mozc_server)・Zenzai の llama-server が使う C / C++ のライブラリと zlib、
 # .NET が実行時に dlopen する ICU、IBus のエンジン (Python と PyGObject)、
-# 設定アプリ (Avalonia) が日本語のフォントを fc-match で探す fontconfig と、dlopen で読む X11 のライブラリ。
+# 設定アプリ (Avalonia) が日本語のフォントを fc-match で探す fontconfig と、dlopen で読む X11・Wayland のライブラリ。
 # IBus と fcitx5 はどちらか片方だけで使う人がいるので optdepends にする (IBus の GObject Introspection のデータは ibus に入っている)
 depends=('glibc' 'gcc-libs' 'zlib' 'icu' 'python' 'python-gobject' 'fontconfig'
-         'libx11' 'libice' 'libsm' 'libxcursor' 'libxext' 'libxfixes' 'libxi' 'libxrandr')
+         'libx11' 'libice' 'libsm' 'libxcursor' 'libxext' 'libxfixes' 'libxi' 'libxrandr'
+         'wayland' 'libxkbcommon' 'libglvnd' 'mesa' 'libdrm' 'glib2')
 makedepends=('cmake' 'fcitx5')
 optdepends=('ibus: use Meltype with IBus'
             'fcitx5: use Meltype with fcitx5'
