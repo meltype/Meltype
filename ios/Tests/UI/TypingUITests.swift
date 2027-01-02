@@ -33,7 +33,8 @@ final class TypingUITests: XCTestCase {
         for _ in 0..<5 {
             if key("k").waitForExistence(timeout: 5) { return }
             // 初めて切り替えたときに iOS が出す案内
-            if app.buttons["Continue"].exists { app.buttons["Continue"].tap() } else { app.buttons["Next keyboard"].tap() }
+            let guide = button(["続ける", "Continue"])
+            if guide.exists { guide.tap() } else { button(["次のキーボード", "Next keyboard"]).tap() }
         }
         attach("not-switched")
         XCTFail("Meltype のキーボードに切り替わらない")
@@ -54,6 +55,9 @@ final class TypingUITests: XCTestCase {
         }
         attach("settings-added")
     }
+
+    /// iOS のキーボードの部品は、アプリの言語で名前が変わる。
+    private func button(_ labels: [String]) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label IN %@", labels)).firstMatch }
 
     private func key(_ name: String) -> XCUIElement { app.descendants(matching: .any)["key-\(name)"].firstMatch }
 
