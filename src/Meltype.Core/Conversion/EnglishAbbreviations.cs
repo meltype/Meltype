@@ -30,9 +30,7 @@ internal static class EnglishAbbreviations
         !spans[i].Text.Skip(1).Any(char.IsAsciiLetterUpper) && Expand(spans[i].Text) is [var expanded, ..] &&
         ReadsAsSentence(spans, i, -1, "(", context) && ReadsAsSentence(spans, i, 1, ",.!?)", context) ? expanded : null;
 
-    private static bool ReadsAsSentence(IReadOnlyList<TextSpan> spans, int i, int step, string marks, TypedEnglishContext context)
-    {
-        foreach (var next in TypedEnglish.Outward(spans, i, step, context)) return !TypedEnglish.IsAscii(next) || marks.Contains(next.Char);
-        return true;
-    }
+    private static bool ReadsAsSentence(IReadOnlyList<TextSpan> spans, int i, int step, string marks, TypedEnglishContext context) =>
+        // 隣の 1 文字だけを見る。無ければ文の記号に接しているのと同じ
+        !TypedEnglish.Outward(spans, i, step, context, 0, out var next) || !TypedEnglish.IsAscii(next) || marks.Contains(next.Char);
 }

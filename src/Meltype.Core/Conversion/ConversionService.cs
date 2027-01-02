@@ -26,6 +26,7 @@ internal enum ConversionUse
 internal sealed class ConversionService : IDisposable
 {
     private readonly IConversionEngine _converter;
+    private readonly ChangeSubscription _subscription;
     private readonly Answers _sentences;
     private readonly Answers _lookups;
 
@@ -34,7 +35,32 @@ internal sealed class ConversionService : IDisposable
         _converter = converter;
         _sentences = new Answers(this, converter.ConvertAsync, cancelsStale: true);
         _lookups = new Answers(this, converter.LookupAsync, cancelsStale: false);
-        converter.Changed += Notify;
+        _subscription = new ChangeSubscription(converter, this);
+    }
+
+    // 共有するエンジンから、閉じた入力欄の変換結果や通知先を引き留めない。
+    private sealed class ChangeSubscription
+    {
+        private readonly WeakReference<ConversionService> _target;
+        private IConversionEngine? _source;
+
+        public ChangeSubscription(IConversionEngine source, ConversionService target)
+        {
+            _target = new(target);
+            _source = source;
+            source.Changed += OnChanged;
+        }
+
+        private void OnChanged()
+        {
+            if (_target.TryGetTarget(out var service)) service.Notify();
+            else Detach();
+        }
+
+        public void Detach()
+        {
+            if (Interlocked.Exchange(ref _source, null) is { } source) source.Changed -= OnChanged;
+        }
     }
 
     /// <summary>
@@ -86,7 +112,7 @@ internal sealed class ConversionService : IDisposable
 
     public void Dispose()
     {
-        _converter.Changed -= Notify;
+        _subscription.Detach();
         _sentences.Dispose();
         _lookups.Dispose();
     }
@@ -120,11 +146,12 @@ internal sealed class ConversionService : IDisposable
         private int _passDepth;
 
         // Round は _gate の中で書き換える
-        private sealed class Entry(int generation, Task<IReadOnlyList<ConversionClause>?> answer, CancellationTokenSource cancel, long round)
+        private sealed class Entry(int generation, Task<IReadOnlyList<ConversionClause>?> answer, CancellationTokenSource? cancel, long round)
         {
             public int Generation { get; } = generation;
             public Task<IReadOnlyList<ConversionClause>?> Answer { get; } = answer;
-            public CancellationTokenSource Cancel { get; } = cancel;
+            /// <summary>取り消す要求の <see cref="CancellationTokenSource"/>。取り消さない要求 (<see cref="cancelsStale"/> が false) と、答えがその場で揃った要求は null。</summary>
+            public CancellationTokenSource? Cancel { get; } = cancel;
             public long Round { get; set; } = round;
         }
 
@@ -157,7 +184,7 @@ internal sealed class ConversionService : IDisposable
         private void CancelStaleLocked()
         {
             foreach (var stale in _pending)
-                if (stale.Round < _round) stale.Cancel.Cancel();
+                if (stale.Round < _round) stale.Cancel?.Cancel();
         }
 
         public IReadOnlyList<ConversionClause>? Get(Key request, bool wait)
@@ -186,7 +213,7 @@ internal sealed class ConversionService : IDisposable
         {
             lock (_gate)
             {
-                foreach (var entry in _pending) entry.Cancel.Cancel();
+                foreach (var entry in _pending) entry.Cancel?.Cancel();
                 _answers.Clear();
             }
         }
@@ -199,7 +226,7 @@ internal sealed class ConversionService : IDisposable
             Entry entry;
             lock (_gate)
             {
-                if (_answers.TryGetValue(request, out var known) && known.Generation == generation && !known.Cancel.IsCancellationRequested)
+                if (_answers.TryGetValue(request, out var known) && known.Generation == generation && known.Cancel?.IsCancellationRequested != true)
                 {
                     known.Round = _round;
                     entry = known;
@@ -207,11 +234,26 @@ internal sealed class ConversionService : IDisposable
                 else
                 {
                     if (_answers.Count >= MaxCache) _answers.Clear();
-                    var cancel = new CancellationTokenSource();
-                    entry = new Entry(generation, Start(request, cancel.Token), cancel, _round);
-                    _answers[request] = entry;
-                    if (!entry.Answer.IsCompleted) _pending.Add(entry);
-                    _ = entry.Answer.ContinueWith(answered => Answered(request, entry, answered), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                    // 取り消さない要求 (辞書を引くだけの変換) には CancellationTokenSource を作らない
+                    var cancel = cancelsStale ? new CancellationTokenSource() : null;
+                    var answer = Start(request, cancel is null ? CancellationToken.None : cancel.Token);
+                    if (!answer.IsCompleted)
+                    {
+                        entry = new Entry(generation, answer, cancel, _round);
+                        _answers[request] = entry;
+                        _pending.Add(entry);
+                        _ = answer.ContinueWith(answered => Answered(request, entry, answered), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                    }
+                    else
+                    {
+                        // 答えがその場で揃った (同期の変換エンジン)。取り消すものが無いので CTS を捨て、ThreadPool に知らせを回さない
+                        cancel?.Dispose();
+                        entry = new Entry(generation, answer, null, _round);
+                        // 変換エンジンの失敗は中で null にするので、ここに来るのはコードの誤り。投げ直すと入力できなくなるので、中身 (場所) をログに書く
+                        if (answer.IsFaulted) Diagnostics.Log.Error($"背景の変換に失敗しました: {answer.Exception}");
+                        // 答えの無い要求は控えない (控えると、起動し直した後もその読みはかなのまま)。控えない答えは、Get がその場で null にする
+                        if (answer.IsCompletedSuccessfully && answer.Result is not null) _answers[request] = entry;
+                    }
                 }
                 if (cancelsStale && _passDepth == 0) CancelStaleLocked();
             }

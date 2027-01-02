@@ -306,7 +306,6 @@ internal static class TypingHarness
                 TranslationHistory = translationHistory,
                 UtilityFormats = utilityFormats,
                 Lexicon = JapaneseLexicon.Load(detector.Romaji),
-                GitHubTitles = () => GitHubTitles,
                 Predictor = predictor,
                 Now = now ?? (() => DateTime.Now),
             };
@@ -314,7 +313,7 @@ internal static class TypingHarness
             var engine = new SelectionReadings(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates), () => Host.Selection);
             _ime = new ImeHost(this, new SessionParts(detector, new ConversionService(engine), services)
             {
-                NowPlaying = () => Host.NowPlaying,
+                Utility = new() { NowPlaying = () => Host.NowPlaying, GitHubTitles = () => GitHubTitles },
                 Time = _time,
             }, () => Settings);
             if (direct) Direct = true;

@@ -215,4 +215,40 @@ public static class RomajiDetectorTests
         Assert.Equal("くず", romaji.AnalyzeFragment("kz").Kana);
         Assert.Equal("こと", romaji.AnalyzeFragment("kt").Kana);
     }
+
+    [Fact]
+    public static void FastFragmentPredicates_MatchAnalyzeFragmentAcrossStandardAndCustomTables()
+    {
+        var detectors = new[]
+        {
+            new RomajiDetector(),
+            new RomajiDetector(RomajiDetector.ParseCustomTable("kz\tかん\nkk\tきん\nngh\tにゅう\nkkq\tきゅん\n")),
+            RomajiDetector.CreateDefault(null, RomajiTable.Azik),
+        };
+        string[] inputs =
+        [
+            "", "a", "A", "ka", "KA", "k", "K", "n", "N", "nn", "nna", "tanni", "konnnichiha",
+            "katta", "matcha", "tc", "tch", "ng", "nga", "ngh", "kk", "kkq", "kzji", "kqsya",
+            "TEN", "Ten", "google", "a1", "あ", new string('k', 150) + new string('a', 1) + string.Concat(Enumerable.Repeat("ka", 70)),
+        ];
+        foreach (var detector in detectors)
+        {
+            foreach (var input in inputs)
+            {
+                var lower = input.ToLowerInvariant();
+                var expectedDefault = detector.AnalyzeFragment(lower, final: false);
+                Assert.Equal(expectedDefault.IsValid, detector.IsValidFragment(input));
+
+                foreach (var final in new[] { false, true })
+                {
+                    var expected = detector.AnalyzeFragment(lower, final);
+                    var expectedComplete = expected.IsValid && expected.Partial.Length == 0;
+                    Assert.Equal(expectedComplete, detector.IsCompleteFragment(input, final));
+                    var ok = detector.TryConvertFragment(input, final, out var kana);
+                    Assert.Equal(expectedComplete, ok);
+                    Assert.Equal(expectedComplete ? expected.Kana : "", kana);
+                }
+            }
+        }
+    }
 }

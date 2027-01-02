@@ -177,7 +177,12 @@ jobs:
           $tag = gh release view --repo meltype/Meltype --json tagName --jq .tagName
           $zip = "Meltype-$($tag.TrimStart('v'))-linux.zip"
           gh release download $tag --repo meltype/Meltype --pattern $zip --dir $env:RUNNER_TEMP
+          # 指定したパターンに合うファイルが無いと unzip は 11 を返す。1.9.1 以前の zip には meltype.dic が無く、
+          # 辞書を meltype.dic に変えた後の zip には mozc/ が無いので、11 は正常として扱う
+          $PSNativeCommandUseErrorActionPreference = $false
           unzip -q "$env:RUNNER_TEMP/$zip" 'Meltype-linux/meltype.dic' 'Meltype-linux/mozc/*' 'Meltype-linux/zenzai/*' -d $env:RUNNER_TEMP 2>$null
+          if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 11) { throw "$zip を展開できませんでした (unzip exit $LASTEXITCODE)" }
+          $PSNativeCommandUseErrorActionPreference = $true
           $dic = "$env:RUNNER_TEMP/Meltype-linux/meltype.dic"
           $mozc = @('mozc_server', 'meltype_mozc_helper' | ForEach-Object { "$env:RUNNER_TEMP/Meltype-linux/mozc/$_" } | Where-Object { Test-Path $_ })
           if (-not (Test-Path $dic) -and $mozc.Count -eq 0) { throw "$zip に meltype.dic も Mozc もありません" }

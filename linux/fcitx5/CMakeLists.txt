@@ -90,4 +90,22 @@ if(BUILD_TESTING)
     target_link_libraries(testterminal PRIVATE Fcitx5::Core Fcitx5::Utils Fcitx5::Module::TestFrontend)
     add_dependencies(testterminal meltype)
     add_test(NAME testterminal COMMAND testterminal)
+
+    add_library(mocknative SHARED test/mocknative.cpp)
+    set_target_properties(mocknative PROPERTIES
+        OUTPUT_NAME "MeltypeNative"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/test/mock-native"
+        CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    add_executable(testpassword test/testpassword.cpp)
+    set_target_properties(testpassword PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    if(Fcitx5Core_VERSION VERSION_GREATER_EQUAL 5.1.16)
+        set_target_properties(testpassword PROPERTIES CXX_STANDARD 20)
+    endif()
+    target_compile_definitions(testpassword PRIVATE
+        FCITX5_MELTYPE_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}"
+        FCITX5_SYSTEM_ADDON_DIR="${FCITX5_LIB_DIR}/fcitx5"
+        FCITX5_MELTYPE_MOCK_DIR="${CMAKE_CURRENT_BINARY_DIR}/test/mock-native")
+    target_link_libraries(testpassword PRIVATE Fcitx5::Core Fcitx5::Utils Fcitx5::Module::TestFrontend)
+    add_dependencies(testpassword meltype mocknative)
+    add_test(NAME testpassword COMMAND testpassword)
 endif()

@@ -435,8 +435,14 @@ kbd {
    白い文字が 4.5:1 以上で読めるように、背景はライト・ダークのどちらでも濃い色に固定する
    (テーマの --pink などはダークで明るいパステルになり、白い文字が読めない) */
 .milestone {
-  background: linear-gradient(110deg, #c9346a 0%, #6c4fb4 50%, #1673b0 100%);
-  color: #fff;
+  padding-block: 10px;
+  background: linear-gradient(
+    110deg,
+    var(--secondary-soft) 0%,
+    var(--tertiary-soft) 50%,
+    var(--primary-soft) 100%
+  );
+  color: var(--ink);
 }
 
 .milestone-inner {
@@ -444,8 +450,6 @@ kbd {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding-top: 10px;
-  padding-bottom: 10px;
 }
 
 .milestone-text {
@@ -453,24 +457,59 @@ kbd {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: center;
-  column-gap: 12px;
-  row-gap: 4px;
+  column-gap: 18px;
+  row-gap: 2px;
   margin: 0;
   text-align: center;
 }
 
-.milestone-number {
-  font-family: var(--font-head);
-  font-weight: 900;
-  font-size: clamp(1.8rem, 5vw, 2.2rem);
-  line-height: 1.1;
-  letter-spacing: 0.02em;
-}
-
-.milestone-label {
+.milestone-release {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 16px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--secondary-ink);
   font-family: var(--font-head);
   font-weight: 700;
-  font-size: clamp(1.1rem, 3vw, 1.35rem);
+  text-decoration: none;
+}
+
+.milestone-release:hover {
+  background: var(--secondary-soft);
+}
+
+.milestone-release b {
+  font-weight: 900;
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+
+.milestone-count {
+  font-family: var(--font-head);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.milestone-count .ic {
+  margin-right: 5px;
+  vertical-align: -0.15em;
+}
+
+.milestone-count:first-child {
+  color: var(--secondary-ink);
+}
+
+.milestone-count:nth-child(2) {
+  color: var(--primary-ink);
+}
+
+.milestone-count b {
+  font-weight: 900;
+  font-size: clamp(1.5rem, 4.5vw, 1.9rem);
+  line-height: 1.2;
 }
 
 .milestone-thanks {
@@ -481,11 +520,12 @@ kbd {
   flex: none;
   width: 26px;
   height: 26px;
-  fill: currentColor;
+  color: var(--pink);
   animation: milestone-twinkle 1.8s ease-in-out infinite alternate;
 }
 
 .milestone-spark:last-child {
+  color: var(--sky);
   animation-delay: 0.9s;
 }
 
@@ -504,6 +544,11 @@ kbd {
 @media (max-width: 560px) {
   .milestone-spark {
     display: none;
+  }
+
+  .milestone-inner {
+    flex-direction: column;
+    gap: 6px;
   }
 
   .milestone-thanks {

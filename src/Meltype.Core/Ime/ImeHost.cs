@@ -43,7 +43,7 @@ public sealed class ImeHost
     internal ImeHost(IImeEnvironment environment, SessionParts parts, Func<Settings> settings, Action<ImeKey>? keyPressed = null)
     {
         _environment = environment;
-        _parts = parts;
+        _parts = parts with { Utility = parts.Utility with { Clipboard = () => environment.ClipboardText, OtherTipVersion = () => environment.OtherTipVersion } };
         _settings = settings;
         _keyPressed = keyPressed;
     }

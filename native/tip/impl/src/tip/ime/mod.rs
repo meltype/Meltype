@@ -83,7 +83,8 @@ struct Known {
     handling: Handling,
     /// 打ったら効く言語モード (タスクバーの「あ / A」)。コードの行では、IME は開いたまま英数になる
     mode: LanguageMode,
-    capture: Capture,
+    /// 応答ごとに置き換わるので、キーの判定には写しを Rc で渡す (3 つの Vec を写さない)
+    capture: Rc<Capture>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -107,11 +108,12 @@ impl Server {
         self.handling() == Some(Handling::Active)
     }
 
-    /// 写しを返す (キーの判定の途中で TSF を呼び、応答で状態が置き換わるので、借りたままにしない)
-    fn capture(&self) -> Capture {
+    /// 写しを返す (キーの判定の途中で TSF を呼び、応答で状態が置き換わるので、借りたままにしない)。
+    /// 応答済みなら参照カウントを増やすだけで、Vec は写さない
+    fn capture(&self) -> Rc<Capture> {
         match self {
-            Server::Unknown => keys::fallback_capture(),
-            Server::Known(known) => known.capture.clone(),
+            Server::Unknown => Rc::new(keys::fallback_capture()),
+            Server::Known(known) => Rc::clone(&known.capture),
         }
     }
 }
