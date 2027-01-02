@@ -21,6 +21,21 @@ namespace Meltype.Tests;
 /// <summary>ユーザー辞書の登録・編集の検査と、Android の設定画面からの頼み (<see cref="UserDictionaryRequests"/>)。</summary>
 public static class UserDictionaryEditTests
 {
+    [Theory]
+    [InlineData("`abc")]
+    [InlineData("`コード`")]
+    [InlineData("```cs")]
+    public static void Word_PreservesLeadingBackticksWhenEditing(string word)
+    {
+        using var directory = new TempDirectory();
+        var path = directory.File("userdict.txt");
+        var dictionary = new UserDictionary(path, builtIn: false);
+        Assert.Null(dictionary.Add("ていけい", "定型文"));
+        var saved = dictionary.Words.Single();
+        Assert.Null(dictionary.Edit(saved, saved.Reading, word));
+        Assert.Equal(word, new UserDictionary(path, builtIn: false).Words.Single().Word);
+    }
+
     [Fact]
     public static void Word_PreservesSpacesAcrossRegistrationEditingAndReload()
     {
