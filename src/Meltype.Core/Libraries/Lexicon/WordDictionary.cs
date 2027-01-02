@@ -51,6 +51,9 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 /// Zenzai の答えで置き換えてよく (Conversion.Engines.EngineFixes)、読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
 /// SPELLING の RARE は、小文字で打ったら日本語と読む綴り (zenzai = ぜんざい、wakatte = わかって)。日英の判定では、小文字で打ったときだけ重い英語の語にする。
 /// 大文字で打った Zenzai は、ほかの英単語と同じ重さにする (<see cref="SpelledWords"/>)。
+/// 空白を含む表記 (Google Chrome) の SPELLING は、続けて打った綴り (googlechrome) を書く。空白を打った google chrome も同じ表記になる (Detection.SpacedNames)。
+/// 次の名前は空白を含めて書き、空白を打ったときだけ名前にする: 続けて打った綴りを打ったままにする語 (claude code) と、
+/// 2 語目が助詞のローマ字で始まる語 (google workspace。googleworkspace と書くと、googlewo が打ちかけに見えて Googleを にならない)。
 /// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
 /// その読みは合わせて使う。1 つのファイルの中では、同じ語は 1 行にまとめる。
 /// RARE でない読みの語は、読み全体の候補で Mozc の候補より前に、辞書の名前の順・行の順で出る (候補辞書)。

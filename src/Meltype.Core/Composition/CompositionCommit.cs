@@ -119,7 +119,7 @@ internal static class CompositionCommit
         if (clauses is not null) LearnClauses(input, clauses, env);
         else if (CompositionLifecycle.Learning(input, env) && !input.Learning.EscReverted)
         {
-            env.Output.Learned.Add(new LearningEffect.Language(TypedText.Of(input.Text, env), TypedText.Of(input.Text.Automatic(), env).Segments()));
+            env.Output.Learned.Add(new LearningEffect.Language(TypedText.Of(input.Text, env), TypedText.Of(input.Text.Automatic(), env).Segments(), env.Context().PrecedingText ?? ""));
             LearnKanaForm(input, env);
         }
         // 変換していない入力の読みは、英語の区間もかなに読んだもの (hello → へっぉ) なので、英語の区間があれば覚えない

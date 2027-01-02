@@ -1,0 +1,25 @@
+# かなで打った製品名の候補に、英字の表記を出す
+ぐーぐるくろーむ	Google Chrome
+びじゅあるすたじおこーど	Visual Studio Code
+ぶいえすこーど	VS Code
+ぎっとはぶあくしょんず	GitHub Actions
+あっぷるみゅーじっく	Apple Music
+あっぷるうぉっち	Apple Watch
+にんてんどーすいっち	Nintendo Switch
+すちーむでっく	Steam Deck
+あんりあるえんじん	Unreal Engine
+あふたーえふぇくつ	After Effects
+くろーどこーど	Claude Code
+まいくろそふとちーむず	Microsoft Teams
+すたじおわん	Studio One
+えーぶるとんらいぶ	Ableton Live
+えいぶるとんらいぶ	Ableton Live
+えーぶるとんぷっしゅ	Ableton Push
+あどびめでぃあえんこーだー	Adobe Media Encoder
+ぎたーりぐ	Guitar Rig
+ぶいろいどすたじお	VRoid Studio
+あぱっちかふか	Apache Kafka
+すれいざすぱいあ	Slay the Spire
+# 境界: 英字の製品名の読みと途中まで同じ語・日本での名前がカタカナを含むもの
+gu-gurudoraibunihozon	グーグルドライブに保存
+pawa-appusuru	パワーアップする

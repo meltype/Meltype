@@ -18,13 +18,15 @@ internal sealed class ProperNouns
     private readonly FrozenDictionary<string, string> _canonical;
     private readonly FrozenSet<string> _rare;
     private readonly PackedWordSet _words;
+    private readonly SpacedNames _spaced;
 
-    public ProperNouns() : this(new Dictionary<string, string>(StringComparer.Ordinal), [])
+    public ProperNouns() : this(new Dictionary<string, string>(StringComparer.Ordinal), [], SpacedNames.Empty)
     {
     }
 
-    private ProperNouns(Dictionary<string, string> canonical, IEnumerable<string> rare)
+    private ProperNouns(Dictionary<string, string> canonical, IEnumerable<string> rare, SpacedNames spaced)
     {
+        _spaced = spaced;
         _canonical = canonical.ToFrozenDictionary(StringComparer.Ordinal);
         _rare = rare.ToFrozenSet(StringComparer.Ordinal);
         _words = PackedWordSet.FromWords(_canonical.Keys.Where(w => !_rare.Contains(w)));
@@ -34,14 +36,17 @@ internal sealed class ProperNouns
     {
         var canonical = new Dictionary<string, string>(StringComparer.Ordinal);
         var common = new HashSet<string>(StringComparer.Ordinal);
+        var spaced = new List<string>();
         foreach (var word in WordDictionary.SpelledWords)
         {
-            // 空白を含む綴り (louis vuitton) は、判定で 1 つの語として区切らないので入れない
-            if (word.Class != WordClass.ProperNoun || word.Spelling.Contains(' ')) continue;
+            if (word.Class != WordClass.ProperNoun) continue;
+            if (word.Surface.Contains(' ')) spaced.Add(word.Surface);
+            // 空白を含む綴り (claude code) は、空白を打ったときだけ名前にする。続けて打った claudecode は打ったまま
+            if (word.Spelling.Contains(' ')) continue;
             canonical[word.Spelling] = word.Surface;
             if (!word.Rare) common.Add(word.Spelling);
         }
-        return new ProperNouns(canonical, canonical.Keys.Where(w => !common.Contains(w)));
+        return new ProperNouns(canonical, canonical.Keys.Where(w => !common.Contains(w)), new SpacedNames(spaced));
     }
 
     public static ProperNouns Load(string? userDirectory)
@@ -53,7 +58,7 @@ internal sealed class ProperNouns
         var canonical = new Dictionary<string, string>(builtIn._canonical, StringComparer.Ordinal);
         var rare = new HashSet<string>(builtIn._rare, StringComparer.Ordinal);
         AddText(canonical, rare, userText);
-        return new ProperNouns(canonical, rare);
+        return new ProperNouns(canonical, rare, builtIn._spaced);
     }
 
     /// <summary>ユーザーの固有名詞辞書の語を足す。組み込みで綴りが RARE の語も、ユーザーが書いたら普通の固有名詞にする。</summary>
@@ -84,4 +89,7 @@ internal sealed class ProperNouns
 
     /// <summary>正しい大文字小文字の形。固有名詞でなければ null。</summary>
     public string? Canonical(ReadOnlySpan<char> lower) => _canonical.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(lower, out var word) ? word : null;
+
+    /// <summary>空白で区切って書く名前を before まで打ったときの、続きの小文字の語 lower の表記 ("Google " の後ろの chrome → Chrome)。名前の続きでなければ null。</summary>
+    public string? Continued(ReadOnlySpan<char> before, ReadOnlySpan<char> lower) => _spaced.Continued(before, lower);
 }

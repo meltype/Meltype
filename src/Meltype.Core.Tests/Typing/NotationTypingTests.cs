@@ -753,6 +753,21 @@ public static class NotationTypingTests
     }
 
     [Fact]
+    public static void ContinuedName_ChosenInLowercase_StaysLowercase()
+    {
+        var k = new Keyboard();
+        k.Host.PrecedingText = "Google ";
+        k.Type("chrome");
+        Assert.Equal("Chrome", k.Showing);
+        k.Press(VirtualKeys.F10);
+        k.Type("\n");
+        Assert.Equal("chrome", k.Host.Document);
+        k.Host.PrecedingText = "Google ";
+        k.Type("chrome");
+        Assert.Equal("chrome", k.Showing);
+    }
+
+    [Fact]
     public static void ProperNouns_AreNotRecasedByF10()
     {
         // 変換中の文節の F10 は打ったまま

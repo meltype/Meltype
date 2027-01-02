@@ -234,7 +234,7 @@ Wiki リンクの `[[本文]]` と Markdown の画像 `![]()` の記号は半角
 
 **数字・記号を含む固有名詞**: `n8nを使う`・`.NETのバージョン` は、入力モードを切り替えずに `n8nwotukau`・`.NETnoba-jonn` と打てます。組み込みにない名前はデータフォルダーの `dictionaries/propernouns.txt` に1語ずつ書き、再起動すると判定に使われます。
 
-**固有名詞の表記**: 小文字で打った固有名詞 (`google`・`github`) は、正しい表記 (Google・GitHub) にします。普通の英単語と同じ綴り (`apple`・`zoom`) と、半角の英数字につながる語 (`github.com`・`src/github`・`github-actions`) は打ったままです。<kbd>Space</kbd> の候補か <kbd>F10</kbd> で打ったままの小文字を選んで確定すると、次からその語は小文字のままにします。
+**固有名詞の表記**: 小文字で打った固有名詞 (`google`・`github`) は、正しい表記 (Google・GitHub) にします。空白で区切って書く製品名は、`googlechrome` と続けて打っても、`google chrome` と空白を入れて打っても Google Chrome にします。普通の英単語と同じ綴り (`apple`・`zoom`) と、半角の英数字につながる語 (`github.com`・`src/github`・`github-actions`) は打ったままです。<kbd>Space</kbd> の候補か <kbd>F10</kbd> で打ったままの小文字を選んで確定すると、次からその語は小文字のままにします。
 
 学習の一覧には、打った英字や変換の候補を選び直した履歴が出ます。
 

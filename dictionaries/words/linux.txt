@@ -4,6 +4,7 @@
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
 # ディストリビューション
 Arch Linux	CLASS PROPER_NOUN	SPELLING arch linux	READING あーちりなっくす
+Linux Mint	CLASS PROPER_NOUN	SPELLING linuxmint	READING りなっくすみんと
 archlinux	CLASS PROPER_NOUN	SPELLING archlinux
 CachyOS	CLASS PROPER_NOUN	SPELLING cachyos	READING きゃっちーおーえす
 Manjaro	CLASS PROPER_NOUN	SPELLING manjaro	READING まんじゃろ

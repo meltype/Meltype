@@ -34,6 +34,8 @@ freee	CLASS PROPER_NOUN	SPELLING freee
 Google	CLASS PROPER_NOUN	SPELLING google
 Yahoo	CLASS PROPER_NOUN	SPELLING yahoo	READING やふー
 Bing	CLASS PROPER_NOUN	SPELLING bing	READING びんぐ
+Google Maps	CLASS PROPER_NOUN	SPELLING googlemaps
+Google Play	CLASS PROPER_NOUN	SPELLING googleplay	READING ぐーぐるぷれい
 Baidu	CLASS PROPER_NOUN	SPELLING baidu	READING ばいどぅ
 Naver	CLASS PROPER_NOUN	SPELLING naver	READING ねいばー
 DuckDuckGo	CLASS PROPER_NOUN	SPELLING duckduckgo
@@ -65,9 +67,13 @@ Disboard	CLASS PROPER_NOUN	SPELLING disboard
 Lavalink	CLASS PROPER_NOUN	SPELLING lavalink
 # 動画・音楽の配信
 YouTube	CLASS PROPER_NOUN	SPELLING youtube	READING ゆーちゅーぶ
+YouTube Music	CLASS PROPER_NOUN	SPELLING youtubemusic	READING ゆーちゅーぶみゅーじっく
+YouTube Premium	CLASS PROPER_NOUN	SPELLING youtubepremium	READING ゆーちゅーぶぷれみあむ
 Netflix	CLASS PROPER_NOUN	SPELLING netflix	READING ねっとふりっくす
 Hulu	CLASS PROPER_NOUN	SPELLING hulu
 Prime	CLASS PROPER_NOUN	SPELLING prime
+Prime Video	CLASS PROPER_NOUN	SPELLING primevideo
+Amazon Prime	CLASS PROPER_NOUN	SPELLING amazonprime
 Twitch	CLASS PROPER_NOUN	SPELLING twitch	READING ついっち
 # 後ろが英語なら英字 (nicolive・nico-api)、日本語ならニコ生・ニコ動 にする。RARE でないと nico生 になる
 nico	CLASS PROPER_NOUN	SPELLING nico RARE
@@ -78,6 +84,8 @@ nicovideo	CLASS PROPER_NOUN	SPELLING nicovideo
 Vimeo	CLASS PROPER_NOUN	SPELLING vimeo
 Dailymotion	CLASS PROPER_NOUN	SPELLING dailymotion
 Spotify	CLASS PROPER_NOUN	SPELLING spotify	READING すぽてぃふぁい
+Apple Music	CLASS PROPER_NOUN	SPELLING applemusic	READING あっぷるみゅーじっく
+Amazon Music	CLASS PROPER_NOUN	SPELLING amazonmusic
 SoundCloud	CLASS PROPER_NOUN	SPELLING soundcloud	READING さうんどくらうど
 Bandcamp	CLASS PROPER_NOUN	SPELLING bandcamp
 Deezer	CLASS PROPER_NOUN	SPELLING deezer
