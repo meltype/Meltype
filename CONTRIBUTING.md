@@ -32,7 +32,6 @@
 <img src="docs/images/headings/contributing/s08.svg" alt="やらないこと" height="40">
 
 
-- MeltCore・Zenzai 以外の変換エンジンは使わない
 - クラウドの変換は使わない。AI の変換 (Zenzai) は PC の中で動かし、打った文字を外へ送らない (Zenzai は既定で ON。同梱のモデルを手元で使う)
 - 有料版は作らない。広告はできるだけ避け、やむを得ないときは前もって知らせる
 

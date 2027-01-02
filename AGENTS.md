@@ -72,7 +72,6 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
   - `tone` / `soretone`
   - `dottonetto` / `dottonet`
   - 大分 → だいぶ / だいぶん / おおいた
-  - Mozc を使っていた頃、Mozc が文節の区切りを誤り、Zenzai が正しかった例: `majidenodoitai` → マジで喉痛い / `genteigachakiterujan` → 限定ガチャ来てるじゃん
   - Zenzai のハルシネーション: `suiikirokujou` → 水域測定値上 (#3007)
 - 辞書の `*.generated.txt` は手で編集せず、先頭のコメントに書いてある生成元のスクリプトを実行して作り直す。
 
