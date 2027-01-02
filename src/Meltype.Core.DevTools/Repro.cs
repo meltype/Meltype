@@ -359,6 +359,9 @@ internal sealed class Henkan
     /// <summary>Zenzai を使わない変換エンジン (--judge-only なら null)。</summary>
     public Conversion.Engines.EngineConverter? Engine => _judgeOnly ? null : new(_detector.Value.Engine);
 
+    /// <summary>内部の CompositionDetector (DevTools の診断コマンド用)。</summary>
+    public Detection.CompositionDetector Detector => _detector.Value;
+
     public Dictionary.TranslationDictionary TranslationDictionary => _translations.Value;
 
     public string EngineName => _judgeOnly ? "なし (判定だけ)" : "同梱の辞書";

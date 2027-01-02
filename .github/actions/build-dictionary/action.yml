@@ -14,6 +14,8 @@ inputs:
     default: native/dictionary/meltype.dic
   set-env:
     default: 'true'
+  exclude-special:
+    default: ''
 
 runs:
   using: composite
@@ -22,7 +24,7 @@ runs:
       id: dic-cache
       with:
         path: ${{ inputs.out }}
-        key: meltype-dic-v1-${{ hashFiles('native/mozc/MOZC_COMMIT', 'native/mozc/UT_DICTIONARIES', 'dictionaries/**', 'src/MeltCore/**') }}-${{ inputs.dictionaries }}
+        key: meltype-dic-v1-${{ hashFiles('native/mozc/MOZC_COMMIT', 'native/mozc/UT_DICTIONARIES', 'dictionaries/**', 'src/MeltCore/**') }}-${{ inputs.dictionaries }}-${{ inputs.exclude-special }}
 
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: steps.dic-cache.outputs.cache-hit != 'true'
@@ -80,6 +82,8 @@ runs:
     - name: Build meltype.dic
       if: steps.dic-cache.outputs.cache-hit != 'true'
       shell: bash
+      env:
+        EXCLUDE_SPECIAL: ${{ inputs.exclude-special }}
       run: |
         set -euo pipefail
         mozc_commit="$(tr -d ' \r\n' < native/mozc/MOZC_COMMIT)"
@@ -87,7 +91,13 @@ runs:
         ut_dir="$HOME/meltype-dic-sources/ut"
         out="${{ inputs.out }}"
         mkdir -p "$(dirname "$out")"
-        dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary "$mozc_data" "${{ inputs.dictionaries }}" "$out" "$ut_dir"
+        extra_args=()
+        if [[ -n "$EXCLUDE_SPECIAL" ]]; then
+          for name in $EXCLUDE_SPECIAL; do
+            extra_args+=(--exclude-special "$name")
+          done
+        fi
+        dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary "$mozc_data" "${{ inputs.dictionaries }}" "$out" "$ut_dir" "${extra_args[@]}"
 
     - name: Export MELTYPE_DIC
       if: inputs.set-env == 'true'
