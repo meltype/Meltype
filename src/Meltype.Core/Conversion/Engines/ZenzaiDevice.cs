@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Runtime.InteropServices;
+
 namespace Meltype.Conversion.Engines;
 
 /// <summary>Zenzai (llama-server) が計算に使うデバイス。</summary>
@@ -35,8 +37,8 @@ public abstract record ZenzaiPlacement(ZenzaiDevice Device)
     /// <summary>設定 (Settings.ZenzaiDevice) の値から、最初の状態を作る。</summary>
     public static ZenzaiPlacement Parse(string? setting) => setting?.Trim() switch
     {
-        // Mac の GPU (Metal) は、速くなるかをまだ実機で測っていない (#3292)
-        null or "" => OperatingSystem.IsMacOS() ? new Fixed(new ZenzaiDevice.Cpu()) : new OnGpu(CpuPace: null),
+        // Intel の Mac (Rosetta で動く x64 版も) は、GPU (Metal) を使わない
+        null or "" => OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture != Architecture.Arm64 ? new Fixed(new ZenzaiDevice.Cpu()) : new OnGpu(CpuPace: null),
         var name when name.Equals("CPU", StringComparison.OrdinalIgnoreCase) => new Fixed(new ZenzaiDevice.Cpu()),
         { } name => new Fixed(new ZenzaiDevice.Named(name)),
     };

@@ -368,6 +368,8 @@ public static class ZenzaiConverterTests
         Assert.Equal("none", arguments[arguments.IndexOf("--device") + 1], "CPU だけで計算する");
         var named = ZenzaiConverter.ServerArguments("model.gguf", new ZenzaiDevice.Named("Vulkan1"));
         Assert.Equal("Vulkan1", named[named.IndexOf("--device") + 1], "指定した GPU で計算する");
+        var any = ZenzaiConverter.ServerArguments("model.gguf", new ZenzaiDevice.AnyGpu());
+        Assert.True(!any.Contains("-ngl") && !any.Contains("--device"), "GPU に載せる層数とデバイスは llama-server に任せる");
     }
 
     [Fact]

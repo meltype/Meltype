@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Text;
 using Meltype.Conversion.Engines;
 using Microsoft.Extensions.Time.Testing;
@@ -17,7 +18,7 @@ public static class ZenzaiPlacementTests
     [Fact]
     public static void Setting_FixesTheDevice_AndEmptyChoosesAutomatically()
     {
-        Assert.Equal(OperatingSystem.IsMacOS() ? Cpu : Gpu, ZenzaiPlacement.Parse("").Device);
+        Assert.Equal(OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture != Architecture.Arm64 ? Cpu : Gpu, ZenzaiPlacement.Parse("").Device);
         foreach (var (setting, device) in new[] { ("CPU", Cpu), (" cpu ", Cpu), ("Vulkan1", new ZenzaiDevice.Named("Vulkan1")) })
         {
             var placement = ZenzaiPlacement.Parse(setting);
