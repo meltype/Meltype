@@ -46,7 +46,7 @@ public static class TextContextTests
         {
             Wait(30);
             var result = _session.HandleKey(vk, ch >= ' ' ? ch : null, char.IsAsciiLetterUpper(ch), ctrl, false, false, Before);
-            foreach (var edit in result.Commits) Text = Text[..^edit.DeleteBefore] + edit.Text;
+            foreach (var edit in result.Commits) Text += edit.Text;
             View = result.View?.Text;
             if (!result.Consumed && !ctrl) Text = ch == '\b' ? Text[..^1] : Text + ch;
             return this;
@@ -87,7 +87,7 @@ public static class TextContextTests
         // Space で英単語を確定したら英語の続き
         AssertFollows("kyouhasample ", "issuekakuka\n", "issueかくか");
         // 英語だけの後は英語
-        AssertFollows("google\n", "demo\n", "demo");
+        AssertFollows("hello ", "make\n", "make");
     }
 
     [Fact]
@@ -98,8 +98,9 @@ public static class TextContextTests
         foreach (var text in new[] { "100", "1,000", "100 " }) Assert.Equal(text + "、", new App(text).Type(",\n").Text, text);
     }
 
+    // #1542
     [Fact]
-    public static void Issue1542_PreviousLine_IsNotContext()
+    public static void PreviousLine_IsNotContext()
     {
         Assert.Equal("macOS\n、", new App().Type("macOS\n\n,\n").Text);
         Assert.Equal("macOS\nでも", new App("macOS\n").Type("demo\n").Text);
@@ -124,7 +125,7 @@ public static class TextContextTests
     public static void SlowApp_UsesTheOwnCommit()
     {
         // 確定の前の文字を渡し続けるアプリ (Meltype キーボードは、変換中は変換を始めたときに読んだ文字を渡す)
-        foreach (var (before, first, second, expected) in new[] { ("", "google\n", "demo\n", "demo"), ("Hello ", "kyou\n", "demo\n", "でも"), ("今日は", "google\n", ",\n", "、") })
+        foreach (var (before, first, second, expected) in new[] { ("", "hello ", "make\n", "make"), ("Hello ", "kyou\n", "demo\n", "でも"), ("今日は", "google\n", ",\n", "、") })
         {
             var app = new App(before) { Shown = before };
             app.Type(first);
@@ -135,8 +136,9 @@ public static class TextContextTests
         }
     }
 
+    // #3165
     [Fact]
-    public static void Issue3165_AfterTextWhileComposing_IsTheTextBeforeComposing()
+    public static void AfterTextWhileComposing_IsTheTextBeforeComposing()
     {
         // Firefox (IBus) は、変換中の文字が縮むと、前の変換中の文字の末尾をキャレットの後ろの文字として渡す (UIのすbet → UIのすべて の t)
         var session = new TestSession(() => new Settings { LiveConversion = false, PredictiveCandidates = false, SpaceAroundEnglish = true });

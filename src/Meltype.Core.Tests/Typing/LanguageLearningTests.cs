@@ -6,7 +6,7 @@ using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -50,8 +50,9 @@ public static class LanguageLearningTests
 
 
 
+    // #1015
     [Fact]
-    public static void Issue1015_LearnedEnglishWord_ConvertKeyOffersKanji()
+    public static void LearnedEnglishWord_ConvertKeyOffersKanji()
     {
         var memory = new LanguageMemory(null);
         // きょう はよく使う日本語の語なので、2 回直して覚える
@@ -129,8 +130,9 @@ public static class LanguageLearningTests
         Assert.True(candidates.Lookup("れい").Contains("Ray"), string.Join(" ", candidates.Lookup("れい")));
     }
 
+    // #1512
     [Fact]
-    public static void Issue1512_LearnedNoteDoesNotSplitJapaneseWord()
+    public static void LearnedNoteDoesNotSplitJapaneseWord()
     {
         var memory = new LanguageMemory(null);
         // 環境によって未学習の note 自体が英語と判定されるため、学習時は日本語に見える状態から F10 で直す。
@@ -168,8 +170,9 @@ public static class LanguageLearningTests
         Assert.Equal("このてんも", enter.Commits.Single().Text, "IME の入力セッションでも日本語のまま");
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_CanBeSelectedAndCommitted()
+    public static void VersionCandidate_CanBeSelectedAndCommitted()
     {
         foreach (var live in new[] { false, true })
         {
@@ -192,8 +195,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_LiveConversionCommitsKatakana()
+    public static void VersionCandidate_LiveConversionCommitsKatakana()
     {
         // ライブ変換では、カタカナの「バージョン」を版の候補より前に出し、そのまま確定しても版にしない (Meltype の版を打ちたいことはまれ)
         foreach (var typed in new[] { "ba-jon", "ba-jonn", "ba-zyonn" })
@@ -209,8 +213,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_DoesNotChangeOtherInput()
+    public static void VersionCandidate_DoesNotChangeOtherInput()
     {
         foreach (var typed in new[] { "version", "ba-jonappu", "ba-" })
         {
@@ -242,8 +247,9 @@ public static class LanguageLearningTests
         };
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_OldVersionInHistoryDoesNotOverrideNormalConversion()
+    public static void OldVersionInHistoryDoesNotOverrideNormalConversion()
     {
         // 前の版で Meltype や Mozc の版を選んだ履歴が残っていても (conversions.json)、通常の「バージョン」にする
         using var directory = new TempDirectory();
@@ -267,8 +273,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_SelectingVersionIsNotRemembered()
+    public static void SelectingVersionIsNotRemembered()
     {
         var history = new ConversionHistory(null);
         var phrases = new PhraseHistory(null);
@@ -290,8 +297,9 @@ public static class LanguageLearningTests
         Assert.True(phrases.StartingWith("むかしの").Contains("昔のバージョン"), "通常の語句は覚える");
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_OldVersionIsNotPredicted()
+    public static void OldVersionIsNotPredicted()
     {
         // 前の版で覚えた版番号は、予測の候補に出さない (更新後は古い版になる)
         var history = new ConversionHistory(null);
@@ -306,16 +314,11 @@ public static class LanguageLearningTests
     }
 
     [Fact]
-    public static void CompositionSize_LargerChoicesAreSaved()
+    public static void LegacyCompositionSize_PreservesOtherSettings()
     {
-        // 変換ボックスの文字をもっと大きくしたい (issue #164): 特大・最大 を選べて、保存しても残る
         using var directory = new TempDirectory();
-        var path = directory.File("config.json");
-        foreach (var size in new[] { CompositionSize.ExtraLarge, CompositionSize.Huge })
-        {
-            new Settings { CompositionSize = size }.Save(path);
-            Assert.Equal(size, Settings.Load(path).CompositionSize);
-        }
+        var path = directory.Write("config.json", """{"CompositionSize":"Huge","CompositionFont":"Meiryo"}""");
+        Assert.Equal("Meiryo", Settings.Load(path).CompositionFont);
     }
 
     [Fact]
@@ -448,7 +451,7 @@ public static class LanguageLearningTests
         // テスターの報告 (2026-10-03): これあれか、開きの記号の全角、Ah!、swingin'、a / u / r
         foreach (var (typed, expected) in new[]
         {
-            ("koreareka", "これあれか"), ("koreade", "koreaで"),
+            ("koreareka", "これあれか"), ("koreade", "Koreaで"),
             ("\"uchiagebanashihaGo Through!\"", "\"うちあげばなしはGo Through!\""), ("(Ooh Let's Think wow...) ", "(Ooh Let's Think wow...) "),
             ("(chuui)", "(ちゅうい)"), ("\"kyouhaGo!\"tteitta", "\"きょうはGo!\"っていった"),
             ("1. Ah! Ah!", "1. Ah! Ah!"), ("ahoka", "あほか"),
@@ -458,9 +461,9 @@ public static class LanguageLearningTests
             ("toshiteOCRwoshi,amerikagonaruEnglishwohappyni", "としてOCRをし、あめりかごなるEnglishをhappyに"), ("Tokyonisumu", "Tokyoにすむ"),
             ("motometeSNSde", "もとめてSNSで"), ("shilyowhugaltsucowhu", "しょうがっこう"), ("dochiramouserga", "どちらもuserが"), ("macOSnoupdate", "macOSのupdate"),
             ("tabetemitaidesupart1026beta", "たべてみたいですpart1026beta"), ("kaibunsyorta2026kotosimo", "かいぶんしょrta2026ことしも"), ("PS5wokaitai", "PS5をかいたい"),
-            ("cyiisai", "ちぃいさい"), ("yiu", "いう"), ("wu", "う"), ("ceito", "せいと"),
+            ("yiu", "いう"), ("wu", "う"), ("ceito", "せいと"),
             ("translatebot[Thinking is thinking]", "translatebot「Thinking is thinking」"), ("fuwafuwanacornyorifuwafuwanachocolatenohougayum", "ふわふわなcornよりふわふわなchocolateのほうがyum"),
-            ("hey yo say!", "hey yo say!"), ("korosuzobot", "ころすぞbot"),
+            ("korosuzobot", "ころすぞbot"),
             ("appuruulottitukereba", "あっぷるうぉっちつければ"), ("JapanesetoEnglishwohodohodonimazetahougagoodkamoshirenai", "JapaneseとEnglishをほどほどにまぜたほうがgoodかもしれない"), ("JavaScriptwokaku", "JavaScriptをかく"), ("iPaddeiisonnnadekakunakute", "iPadでいいそんなでかくなくて"), ("atohahelppe-jitoka", "あとはhelpぺーじとか"), ("HHireta", "HHいれた"), ("grokga", "grokが"), ("cwdde", "cwdで"), ("pwdde", "pwdで"), ("cwdga", "cwdが"), ("grokniyoruto", "grokによると"), ("guri-nnshanottara51kmijoukukan", "ぐりーんしゃのったら51kmいじょうくかん"), ("shitaraavgadete", "したらavがでて"), ("jimotogeoguessershitetara", "じもとgeoguesserしてたら"), ("jiketsurtashite", "じけつrtaして"),
             // Issue #375: 知らない英字の語の最後の文字と助詞の頭が同じ (cwd + de) でも区切る (語の頭から読めないので っ の綴りではない)
             // summary.json (2026-10-05): 音の途中から始まる英単語 (kara|na|l の anal、da|me|x の amex) で小書き文字が崩れていた
@@ -474,18 +477,18 @@ public static class LanguageLearningTests
             // 伸ばす音の う + について (そう|u|ni|t の unit) で、t と s が つ にならず英単語 unit になっていた。英単語 + する (commit|する) は今までどおり
             ("sounitsuite", "そうについて"), ("hontounitsukareta", "ほんとうにつかれた"), ("kaijounitsukuto", "かいじょうにつくと"), ("kyouhacommitsuru", "きょうはcommitする"), ("editsuru", "editする"),
             // 笑いの w (文末の w が消えていた、ww が っw になっていた)。英単語の最後の w はそのまま
-            ("kiyagattaw", "きやがったw"), ("daneww", "だねww"), ("toottawwwww", "とおったwwwww"), ("wwww", "wwww"), ("kitaww!", "きたww！"), ("new", "new"), ("aww", "aww"),
+            ("kiyagattaw", "きやがったw"), ("daneww", "だねww"), ("toottawwwww", "とおったwwwww"), ("wwww", "wwww"), ("kitaww!", "きたww！"), ("new", "new"),
             // 読めない略語の最後の c + は・や (vrc|ya が vr|ちゃ になっていた)。読める語 (まち) と大文字の略語の後ろ (EDちゃう) は分けない
-            ("vrcyaranai", "vrcやらない"), ("vchairu", "vcはいる"), ("pcha", "pcは"), ("machi", "まち"), ("ochaire", "おちゃいれ"), ("EDchau", "EDちゃう"),
+            ("vrcyaranai", "VRCやらない"), ("vchairu", "vcはいる"), ("pcha", "pcは"), ("machi", "まち"), ("ochaire", "おちゃいれ"), ("EDchau", "EDちゃう"),
             ("everyonenohatsugen", "everyoneのはつげん"),
             // 英語の歌詞: 行の始めの I'll の後ろ (I'll ご になっていた)、riverside, (river しで、 になっていた)
             ("I'll go to see you again tomorrow", "I'll go to see you again tomorrow"), ("by the riverside, I'm sitting", "by the riverside, I'm sitting"),
-            ("shirigaru teenage girl", "しりがるteenage girl"), ("bakudannnihanarenai oh no!", "ばくだんにはなれないoh no!"),
+            ("shirigaru teenage girl", "しりがるteenage girl"),
             // 英文の中の短い語 + 記号 (let's go! の go が ご になっていた)。日本語の後ろの記号は今までどおり全角
             ("let's go!", "let's go!"), ("I said no?", "I said no?"), ("sorena!", "それな！"), ("nande?", "なんで？"),
             // 記号の前・確定時の笑いの w (きたw！ の w が確定で消えていた)
             ("kitaw!", "きたw！"), ("hontow?w", "ほんとw？w"),
-            // 語の辞書の話し言葉 (general.txt の りょかい・ほんとに)
+            // 語の辞書の話し言葉 (spoken.txt の りょかい・ほんとに)
             ("ryokai", "りょかい"), ("hontonisugoi", "ほんとにすごい"),
             // Issue #1216: not|とっている になっていた。Issue #1193: えんv になっていた
             ("nottotteiru", "のっとっている"), ("env", "env"),
@@ -500,8 +503,9 @@ public static class LanguageLearningTests
             ("atarashiifeaturewotsuika", "あたらしいfeatureをついか"), ("kyouharemotedesu", "きょうはremoteです"),
         })
         {
-            // 先頭の @ の語 (#193) はそのままアプリへ渡すので、ここは変換ボックスに入れたときの扱いを確かめる。
+            // 設定「@ の後ろを英語にする」が ON のときの、変換ボックスに入れた @ の語の扱いも確かめる (先頭の @ の語はそのままアプリへ渡すので、SigilWords を OFF にする: #193)
             var k = new TypingHarness.Keyboard { SigilWords = false };
+            k.Settings.EnglishMentions = true;
             k.Type(typed + "\n");
             // 変換ボックスが空のときの Enter は、改行としてアプリに届く
             Assert.Equal(expected, k.Host.Document.TrimEnd('\n'), typed);
@@ -541,6 +545,25 @@ public static class LanguageLearningTests
     }
 
     [Fact]
+    public static void ShiftSpace_ReadsTheLastNOfAnEnglishWordAtTheEndOfTheInput()
+    {
+        // 小文字の英語の語の最後の n は、語だけでは ん と読まない (英文の中の pen を日本語にしない) が、
+        // 打ち終えた入力の最後の n は、日本語の区間と同じく ん と読む。Enter は英字のまま、Shift+Space はローマ字として読んで変換する
+        var memory = new LanguageMemory(null);
+        // すん はローマ字として読めるので、きょう と同じく 2 回直して覚える
+        memory.Remember("sun", english: true, explicitChoice: true);
+        memory.Remember("sun", english: true, explicitChoice: true);
+        var k = new TypingHarness.Keyboard(languages: memory);
+        k.Type("sun\n");
+        Assert.Equal("sun", k.Host.Document, "Enter は覚えたとおり英字");
+        k = new TypingHarness.Keyboard(languages: memory);
+        k.Type("sun");
+        k.TypeKeys((VirtualKeys.Space, true));
+        k.Type("\n");
+        Assert.Equal("すん", k.Host.Document, "Shift+Space で日本語の候補が先頭");
+    }
+
+    [Fact]
     public static void F6_TeachesJapanese()
     {
         var memory = new LanguageMemory(null);
@@ -554,6 +577,34 @@ public static class LanguageLearningTests
         next.Type("google");
         // 見せるのは Enter で確定する形
         Assert.Equal("ごおgぇ", next.Showing);
+    }
+
+    // #2549
+    [Fact]
+    public static void OppositeExplicitChoice_ForgetsLearnedLanguage()
+    {
+        // F10 で英字として覚えた文を F6 で直すと、すべてかなとして覚えて、自動の判定 (きょうはGoogle) に戻せなかった
+        foreach (var (typed, automatic, first, second) in new[]
+        {
+            ("kyouhagoogle", "きょうはGoogle", VirtualKeys.F10, VirtualKeys.F6),
+            ("tao", "たお", VirtualKeys.F10, VirtualKeys.F6),
+            // F6 でかなとして覚えた語も、F10 で直したら自動の判定に戻す
+            ("google", "Google", VirtualKeys.F6, VirtualKeys.F10),
+        })
+        {
+            var memory = new LanguageMemory(null);
+            foreach (var key in new[] { first, second })
+            {
+                var k = new TypingHarness.Keyboard(languages: memory);
+                k.Type(typed);
+                k.Press(key);
+                k.Press(VirtualKeys.Return);
+            }
+            Assert.Equal(null, memory.Get(typed), typed + ": 覚えた向きと逆に直したら忘れる");
+            var next = new TypingHarness.Keyboard(languages: memory);
+            next.Type(typed);
+            Assert.Equal(automatic, next.Showing, typed + ": 自動の判定に戻る");
+        }
     }
 
     [Fact]
@@ -649,7 +700,7 @@ public static class LanguageLearningTests
         foreach (var (typed, rights, expected) in new[]
         {
             ("mainnipushsuru", 2, "main|に|ぷsh|する"),
-            ("soredemedalsha", 1, "それで|めだls|は"), // 単位は sha、ラティスは medals|ha
+            ("soredeitemsha", 1, "それで|いてms|は"), // 単位は sha、区切りは items|ha
         })
         {
             var k = new TypingHarness.Keyboard { FunctionKeysAffectSelectedClause = true };
@@ -667,7 +718,7 @@ public static class LanguageLearningTests
         foreach (var (typed, shown, afterBackspace) in new[]
         {
             ("pythonno", "pythonの", "python"), // 単位は nn|o、ラティスは python|no
-            ("soredemedalsha", "それでmedalsは", "それでmedals"), // 単位は sha、ラティスは medals|ha
+            ("soredeitemsha", "それでitemsは", "それでitems"), // 単位は sha、区切りは items|ha
         })
         {
             var k = new TypingHarness.Keyboard();

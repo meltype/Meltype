@@ -99,7 +99,8 @@ fn class_is(window: HWND, name: &str) -> bool {
     }
     let mut buffer = [0u16; 32];
     let length = unsafe { GetClassNameW(window, &mut buffer) } as usize;
-    length > 0 && String::from_utf16_lossy(&buffer[..length]) == name
+    // String を作らずに比べる (タスクバーの判定で打鍵のたびに調べる)
+    length > 0 && buffer[..length].iter().copied().eq(name.encode_utf16())
 }
 
 /// このスレッドで Win32 のメニューを開いている (右クリックのメニュー・メニューバーなど: #862)。
@@ -130,7 +131,7 @@ pub fn facts(vk: u8, param: KeyParam) -> KeyFacts {
     } else {
         Focus::Window
     };
-    KeyFacts { vk: shortcut_key(vk, param), modifiers: shortcut_modifiers(param), ch, focus }
+    KeyFacts { vk: shortcut_key(vk, param), modifiers: shortcut_modifiers(param), ch, scan: param.scan(), focus }
 }
 
 /// ワークアラウンド: Tk (Python の IDLE など) は、IME が確定した文字のコードを仮想キーとしても引き、p〜~ (0x70〜0x7E) を
@@ -185,6 +186,9 @@ pub struct Reinjector {
     marker_seen: bool,
     /// 同じキーを続けて送り直した回数 (自分の送り直しを受け取っては送り直すのが止まらなくなるのを防ぐ)
     repeated: Option<Repeated>,
+    /// 送り直した押下が届き、送り直した解放がまだ届いていないキー。SendInput は押下と解放を続けて列に入れるので、
+    /// 送り直した押下の次に届くそのキーの解放は送り直したもの (押している物理キーの解放は、その後か、送り直した押下より前に届く)
+    up_follows: Vec<Pending>,
 }
 
 struct Repeated {
@@ -217,9 +221,20 @@ impl Reinjector {
                 continue;
             }
             *slot = None;
-            return marked || now - p.at < Duration::from_millis(500);
+            let arrived = marked || now - p.at < Duration::from_millis(500);
+            if arrived {
+                self.up_follows.push(Pending { vk, at: now });
+            }
+            return arrived;
         }
         false
+    }
+
+    /// 送り直したキーの解放が届いた。届かなかった解放は、押し直した物理キーの解放と取り違えないよう 500 ms で忘れる
+    pub fn up_arrived(&mut self, vk: u8) -> bool {
+        self.up_follows.retain(|p| p.at.elapsed() < Duration::from_millis(500));
+        let index = self.up_follows.iter().position(|p| p.vk == vk);
+        index.map(|i| self.up_follows.swap_remove(i)).is_some()
     }
 
     pub fn send(&mut self, vk: u8) -> bool {

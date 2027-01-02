@@ -10,7 +10,7 @@
   npmHooks,
   zenzaiEnv,
 }:
-llama-cpp.overrideAttrs (old: {
+(llama-cpp.override { vulkanSupport = true; }).overrideAttrs (old: {
   version = zenzaiEnv.LLAMA_BUILD;
   src = fetchurl {
     url = "https://github.com/ggml-org/llama.cpp/archive/refs/tags/${zenzaiEnv.LLAMA_BUILD}.tar.gz";

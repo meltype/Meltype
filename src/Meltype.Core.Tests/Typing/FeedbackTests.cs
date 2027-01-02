@@ -17,22 +17,21 @@ public static class FeedbackTests
     }
 
     [Fact]
-    public static void Issue2463_EnglishMentionsCanBeTurnedOff()
+    public static void EnglishMentions_AreOffByDefaultAndCanBeTurnedOn()
     {
-        // #2463: 設定「@ の後ろを英語にする」を OFF にすると、@ の後ろのローマ字も日本語に判定する (日本語の名前でメンションする LINE WORKS・Discord)
+        // #2463・#3700: 既定 (設定「@ の後ろを英語にする」が OFF) では、@ の後ろのローマ字も日本語に判定する (日本語の名前でメンションする LINE WORKS・Discord)
         foreach (var (typed, expected) in new[] { ("@tanakasan", "@たなかさん"), ("@kuraido", "@くらいど"), ("(@tanakasan)", "(@たなかさん)"), ("kyouha(@tanakasan", "きょうは(@たなかさん") })
         {
             var k = new TypingHarness.Keyboard();
-            k.Settings.EnglishMentions = false;
             k.Type(typed + "\n");
             Assert.Equal(expected, k.Host.Document.TrimEnd('\n'), typed);
         }
-        // 既定 (ON) は今までどおり英字のまま。メールアドレスは OFF でも英字
-        var off = new TypingHarness.Keyboard { SigilWords = false };
-        off.Type("@kuraido\n");
-        Assert.Equal("@kuraido", off.Host.Document.TrimEnd('\n'));
+        // ON なら英字のまま。メールアドレスは OFF でも英字
+        var on = new TypingHarness.Keyboard { SigilWords = false };
+        on.Settings.EnglishMentions = true;
+        on.Type("@kuraido\n");
+        Assert.Equal("@kuraido", on.Host.Document.TrimEnd('\n'));
         var mail = new TypingHarness.Keyboard();
-        mail.Settings.EnglishMentions = false;
         mail.Type("taro@example.com\n");
         Assert.Equal("taro@example.com", mail.Host.Document.TrimEnd('\n'));
     }
@@ -45,7 +44,7 @@ public static class FeedbackTests
     }
 
     [Fact]
-    public static void Issue65_JapaneseWord_NotSplitByProperNounPrefix()
+    public static void JapaneseWord_NotSplitByProperNounPrefix()
     {
         // Issue #65: anata を打っている途中で あnata (nata が固有名詞 Natalie の始まり) になっていた。
         // 日本語のすぐ後ろの区間は、固有名詞の始まりというだけでは英字にしない
@@ -55,8 +54,9 @@ public static class FeedbackTests
         Assert.Equal("Nata", Showing("Nata"));
     }
 
+    // #2651
     [Fact]
-    public static void Issue2651_ZenzModelNameStaysEnglish()
+    public static void ZenzModelNameStaysEnglish()
     {
         // モデル名 zenz が「ぜん」と打ちかけの子音に分かれていた。ぜんぜん は同じ綴りで始まっても日本語。
         Assert.Equal("zenz", Showing("zenz"));
@@ -74,8 +74,9 @@ public static class FeedbackTests
         Assert.Equal("かW", Showing("kaW"));
     }
 
+    // #594
     [Fact]
-    public static void Issue594_Shatsu_ConversionResizeAndEditingKeepTsu()
+    public static void Shatsu_ConversionResizeAndEditingKeepTsu()
     {
         var k = new TypingHarness.Keyboard();
         k.Type("shatsu ");
@@ -148,20 +149,35 @@ public static class FeedbackTests
     }
 
     [Fact]
+    public static void Hint_SpaceMatchesWhatSpaceDoes()
+    {
+        foreach (var typed in new[] { "MP3", "Web2.0", "kyouhagoogle", "kyouhaMP3", "kyouha", "kyouha3", "sample3ko", "MP3.", "#", "##", "-", "3", "12", "uuid()" })
+            foreach (var separateKeyRoles in new[] { false, true })
+            {
+                var k = new TypingHarness.Keyboard { SeparateKeyRoles = separateKeyRoles };
+                k.Type(typed);
+                var hint = k.Host.View!.Hint;
+                k.Press(VirtualKeys.Space);
+                // 固定の操作ガイドを出さない OS・入力方式 (Settings.ShowsGuide) では、案内が無い
+                if (k.Settings.ShowsGuide) Assert.Equal(k.Host.View?.Converting != true, hint.Contains("Space 確定+空白"), $"{typed} (役割を分ける: {separateKeyRoles}): {hint}");
+            }
+    }
+
+    [Fact]
     public static void Manual_OnlySuggests_TabAccepts()
     {
         var k = new TypingHarness.Keyboard { Manual = true };
         k.Type("google");
         Assert.Equal("ごおgぇ", k.Showing, "手動: 自動では英字にしない");
-        Assert.Equal("Tab → google (英字に)", k.Host.View!.ContextHint, "手動の提案は固定の操作一覧と分けて返す");
+        Assert.Equal("Tab → Google (英字に)", k.Host.View!.ContextHint, "手動の提案は固定の操作一覧と分けて返す");
         // 固定の操作ガイドを出さない OS・入力方式 (Settings.ShowsGuide) では、文脈の案内だけ
-        Assert.Equal("Tab → google (英字に)" + (k.Settings.ShowsGuide ? "　Space 変換　←→ 文節　Enter 確定　F7 カタカナ　F10 英字" : ""), k.Host.View.Hint, "従来の案内は変えない");
+        Assert.Equal("Tab → Google (英字に)" + (k.Settings.ShowsGuide ? "　Space 変換　←→ 文節　Enter 確定　F7 カタカナ　F10 英字" : ""), k.Host.View.Hint, "従来の案内は変えない");
         Assert.True(k.Host.View.Suggestion is null, "英字の提案は書き間違いの修正ではない");
         k.Press(VirtualKeys.Tab);
-        Assert.Equal("google", k.Showing, "Tab で提案どおり英字");
+        Assert.Equal("Google", k.Showing, "Tab で提案どおり英字");
         Assert.True(k.Host.View!.ContextHint is null, "提案を受け入れたら案内を消す");
         k.Type("\n");
-        Assert.Equal("google", k.Host.Document);
+        Assert.Equal("Google", k.Host.Document);
 
         Assert.Equal("Google", Showing("Google", manual: true), "Shift で打った大文字始まりは手動でも英語");
     }

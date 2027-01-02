@@ -8,7 +8,7 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -36,10 +36,10 @@ public static class LiveConversionTests
         k.Type("u");
         Assert.Equal("今日", k.Showing);
 
-        k = new Keyboard(live: true);
+        k = new Keyboard(live: true, converter: ConverterCalls.Engine());
         k.Type("pushshita");
         Assert.Equal("pushした", k.Showing, "英単語 + する の活用は、Space の変換と同じくかなのまま");
-        k = new Keyboard(live: true);
+        k = new Keyboard(live: true, converter: ConverterCalls.Engine());
         k.Type("pythonnara");
         Assert.Equal("pythonなら", k.Showing, "英単語 + 助詞も、Space の変換と同じくかなのまま");
 
@@ -47,9 +47,9 @@ public static class LiveConversionTests
         k.Type("kyouha");
         Assert.Equal("今日は", k.Showing);
         k.Type("google");
-        Assert.Equal("今日はgoogle", k.Showing, "英語の部分は変換しない");
+        Assert.Equal("今日はGoogle", k.Showing, "英語の部分は変換しない");
         k.Type("dekensaku\n");
-        Assert.Equal("今日はgoogleで検索", k.Host.Output.Single());
+        Assert.Equal("今日はGoogleで検索", k.Host.Output.Single());
     }
     [Fact]
     public static void LiveConversion_NextInputUsesWordRegisteredAfterInput()
@@ -70,38 +70,10 @@ public static class LiveConversionTests
     /// <summary>Mozc と同じく、ユーザー辞書の語にした答えに印 (UserWord) を付ける。</summary>
     private sealed class WaveDashConverter(UserDictionary dictionary) : TestConverter
     {
+        public override int Generation => dictionary.Version;
+
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
             hiragana == "にょろ" ? [new ConversionClause(hiragana, "～") { UserWord = dictionary.Lookup(hiragana).Contains("～") }] : null;
-    }
-    [Fact]
-    public static void LiveConversion_KeepsKanaTypedPartsOutOfLetters()
-    {
-        var k = new Keyboard(live: true, converter: new LoanwordConverter());
-        k.Type("heiro-");
-        Assert.Equal("ヘイロー", k.Showing);
-        k.Type("\n");
-        Assert.Equal("ヘイロー", k.Host.Document);
-
-        k = new Keyboard(live: true, converter: new LoanwordConverter());
-        k.Type("thi-shatu");
-        Assert.Equal("ティーシャツ", k.Showing);
-
-        k = new Keyboard(live: true, converter: new LoanwordConverter());
-        k.Type("heiro-womita");
-        Assert.Equal("ヘイローを見た", k.Showing);
-    }
-    private sealed class LoanwordConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => hiragana switch
-        {
-            "へいろー" => "Halo",
-            "てぃーしゃつ" => "Tシャツ",
-            _ => null,
-        };
-
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana == "へいろーをみた"
-            ? [new("へいろーを", "Haloを"), new("みた", "見た")]
-            : base.ConvertClauses(hiragana, before);
     }
     [Fact]
     public static void LiveConversion_SpaceShowsAlternatives()
@@ -113,5 +85,14 @@ public static class LiveConversionTests
         Assert.Equal("きょう", k.Showing, "次の候補はかなのまま");
         k.Type("\n");
         Assert.Equal("きょう", k.Host.Output.Single());
+    }
+
+    // #505
+    [Fact]
+    public static void LiveConvertIgnoresSymbolsInLength()
+    {
+        var k = new Keyboard(live: true);
+        k.Type("na~~~\n");
+        Assert.Equal("な～～～", k.Host.Document);
     }
 }

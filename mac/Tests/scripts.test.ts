@@ -182,76 +182,32 @@ function prepareBuildCli(work: Work): void {
 
 scenario("build-cli: --build はビルドだけをする", (work) => {
   prepareBuildCli(work);
-  fakeTool(work, "native/mozc/bin/mac/mozc_server", "exit 0");
   runScript(work, "mac/build-cli.sh", "--build");
   assert.deepEqual(calls(work), ["build:--no-install"]);
 });
 
-scenario(
-  "build-cli: Mozc (mozc_server) が無い・実行できないときは、テストやビルドの前に止める",
-  (work) => {
-    prepareBuildCli(work);
-    const helper = path.join(work, "native/mozc/bin/mac/mozc_server");
-    // 既定・--all・update.sh が使う組み合わせも、テストやビルドの実行前に止める。
-    for (const args of [
-      [],
-      ["--build"],
-      ["--install"],
-      ["--all"],
-      ["--test", "--build"],
-      ["--test", "--install"],
-      ["--setup", "--all"],
-    ]) {
-      for (const notExecutable of [false, true]) {
-        if (notExecutable) writeFile(helper, "not executable");
-        else fs.rmSync(helper, { force: true });
-        const { status, output } = attemptScript(
-          work,
-          "mac/build-cli.sh",
-          ...args,
-        );
-        assert.equal(status, 1, output);
-        assert.ok(output.includes("mac/README.md"), output);
-        assert.ok(!fs.existsSync(path.join(work, "calls")));
-      }
-    }
-  },
-);
+scenario("build-cli: --test・--help の振り分け", (work) => {
+  prepareBuildCli(work);
+  runScript(work, "mac/build-cli.sh", "--test");
+  assert.deepEqual(calls(work), ["dotnet", "swift"]);
+  clearCalls(work);
+  runScript(work, "mac/build-cli.sh", "--help");
+  assert.deepEqual(calls(work), []);
+});
 
-scenario(
-  "build-cli: --test・--help に Mozc (mozc_server) は要らない",
-  (work) => {
-    prepareBuildCli(work);
-    runScript(work, "mac/build-cli.sh", "--test");
-    assert.deepEqual(calls(work), ["dotnet", "swift"]);
+scenario("build-cli: 既定・--all・--install の振り分けは変わらない", (work) => {
+  prepareBuildCli(work);
+  for (const args of [[], ["--all"], ["--test", "--install"], ["--install"]]) {
     clearCalls(work);
-    runScript(work, "mac/build-cli.sh", "--help");
-    assert.deepEqual(calls(work), []);
-  },
-);
-
-scenario(
-  "build-cli: Mozc (mozc_server) があれば、既定・--all・--install の振り分けは変わらない",
-  (work) => {
-    prepareBuildCli(work);
-    fakeTool(work, "native/mozc/bin/mac/mozc_server", "exit 0");
-    for (const args of [
-      [],
-      ["--all"],
-      ["--test", "--install"],
-      ["--install"],
-    ]) {
-      clearCalls(work);
-      runScript(work, "mac/build-cli.sh", ...args);
-      assert.deepEqual(
-        calls(work),
-        args.length === 1 && args[0] === "--install"
-          ? ["build:"]
-          : ["dotnet", "swift", "build:"],
-      );
-    }
-  },
-);
+    runScript(work, "mac/build-cli.sh", ...args);
+    assert.deepEqual(
+      calls(work),
+      args.length === 1 && args[0] === "--install"
+        ? ["build:"]
+        : ["dotnet", "swift", "build:"],
+    );
+  }
+});
 
 // ---- update.sh・start-input-method.sh
 

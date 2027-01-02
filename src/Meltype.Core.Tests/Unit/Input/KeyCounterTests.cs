@@ -155,6 +155,24 @@ public static class KeyCounterTests
     }
 
     [Fact]
+    public static void Tables_ListEveryCountDrawnInCharts()
+    {
+        // 時間帯ごとの数は「1 日のリズム」の図のツールチップにしか無かった。一覧でも読めるようにする
+        var counter = new KeyCounter(null);
+        var today = new DateTime(2026, 10, 19);
+        void Press(int vk, DateTime at) { counter.Count(Down(vk), at, true); counter.Count(Up(vk), at, true); }
+        for (var i = 0; i < 1200; i++) Press(0x41, today.AddHours(9));
+        Press(0x4A, today.AddDays(-1).AddHours(21));
+        var tables = counter.Tables(System.Globalization.CultureInfo.InvariantCulture).ToDictionary(t => t.Title, t => t.Lines);
+        Assert.Equal(["A\t1,200\t99.9%", "J\t1\t0.1%"], tables["キーごと"]);
+        Assert.Equal(["2026-10-19\t1,200", "2026-10-18\t1"], tables["日ごと"]);
+        Assert.Equal(24, tables["時間帯ごと"].Count);
+        Assert.Equal("0 時台\t0", tables["時間帯ごと"][0]);
+        Assert.Equal("9 時台\t1,200", tables["時間帯ごと"][9]);
+        Assert.Equal("21 時台\t1", tables["時間帯ごと"][21]);
+    }
+
+    [Fact]
     public static void Count_NamesTypedCharactersLikeKeys()
     {
         // フックの無い OS: 文字を入力するキーは仮想キーコードが無い

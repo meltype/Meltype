@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Text;
+using System.Collections.Immutable;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Conversion.Engines;
+using Meltype.Conversion;
 using Meltype.Input;
 
 namespace Meltype.Ime;
@@ -33,16 +35,13 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     public static SessionResult Pass => new(false, [], null);
 
+    /// <summary>キーをアプリに通さず、表示を消す (view が null)。変換中の表示を残すなら <see cref="ConsumeKey"/>。</summary>
     public static SessionResult Consumed => new(true, [], null);
-
-    private const long UserDictionaryCheckMs = 1000;
 
     // ==== 変換ボックスの状態 ====
 
     /// <summary>英数 (直接入力) か。true の間はキーをすべてアプリに渡す (Mac の「英数」キー、「かな」キーで戻す)。</summary>
     public bool Direct => CompositionController.IsDirect(State.Composition);
-
-    public bool DirectEnglishWord => CompositionController.InEnglishWord(State.Composition);
 
     /// <summary>変換ボックスに何か入っているか。</summary>
     public bool IsComposing => CompositionController.IsComposing(State.Composition);
@@ -50,13 +49,10 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// <summary>変換して候補を選んでいるか。</summary>
     public bool IsConverting => CompositionController.IsConverting(State.Composition);
 
-    /// <summary>入力欄が確定済みの文字の削除に対応しているか (Linux の IBus では、対応していないアプリがある)。false なら確定し直さない。</summary>
-    public bool CanDeleteSurrounding => State.Field?.CanRemove ?? true;
-
     public void SetDirect(bool direct) => CompositionController.SetDirect(State.Composition, direct);
 
     /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー。</summary>
-    public IReadOnlyList<int> ComposingControlKeys() => CompositionController.ComposingControlKeys(State.Composition, CompositionEnvFor());
+    public ImmutableArray<int> ComposingControlKeys() => CompositionController.ComposingControlKeys(State.Composition, Env.Keymap);
 
     // ==== 入力モード ====
 
@@ -70,7 +66,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// </summary>
     public TurnOutput Switch(bool japanese, bool toggle)
     {
-        var wasJapanese = ShowsJapanese();
         var result = IsComposing ? CommitPending() : Consumed;
         if (japanese)
         {
@@ -82,7 +77,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             var codeLineReset = CodeLines.SetCodeLine(State, false, Before, Settings);
             if (!toggle || !codeLineReset) SetDirect(true);
         }
-        return new(result, SwitchedFromJapanese: wasJapanese);
+        return new(result, ModeRequested: true);
     }
 
     // ==== 出来事の始めと終わり ====
@@ -92,23 +87,10 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     {
         // OS の IME の開閉が変わった (アプリ・Windows が変えた・ほかのフロントの操作): 本体のモードを合わせる
         if (e.ImeOpen is { } open && CompositionController.IsDirect(state.Composition) == open)
-        {
             CompositionController.SetDirect(state.Composition, !open);
-            CompositionController.ForgetDirectInput(state.Composition);
-        }
         if (e is ImeEvent.WithCaret { Caret: var caret })
         {
-            if (caret.Moved)
-            {
-                CompositionController.ForgetLastCommit(state.Composition);
-                // PassedChar は語の続きの打鍵: Meltype キーボードはアプリが文字を入れる前に、Meltype IME はキャレット直前の文字の更新を確かめてから付ける。
-                if (CompositionController.InEnglishWord(state.Composition) &&
-                    caret is { FocusLeft: false, FocusEntered: false, Ctrl: false, PassedKey: > 0, PassedChar: var passedChar } &&
-                    ImeStates.EnglishWordCharacters.Contains((char)passedChar))
-                    CompositionController.KeepEnglishWord(state.Composition);
-                else
-                    CompositionController.ForgetDirectInput(state.Composition);
-            }
+            if (caret.Moved) CompositionController.ForgetLastCommit(state.Composition);
             if (caret.PassedKey is { } vk) CodeLines.CaretMoved(state, vk, caret.Ctrl);
             // 入力欄を出入りした (入った知らせだけで、出た知らせが来ないこともある)
             if (caret.FocusLeft || caret.FocusEntered) CodeLines.ForgetCodeLine(state);
@@ -129,31 +111,34 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     }
 
     /// <summary>最後のミドルウェア。出来事の種類ごとに変換ボックスを呼ぶ。view が null だと、フロントは変換中の表示を消すので、表示を変えない出来事は今の表示を返す。</summary>
-    public static TurnOutput Dispatch(Turn<SessionCore> turn)
+    public static TurnOutput Dispatch(Turn turn)
     {
         var core = turn.Core;
         var active = turn.Active;
-        var e = turn.Event;
-        return e.Match(new ImeEvent.Cases<TurnOutput>
+        return turn.Event switch
         {
-            KeyPressed = _ => active && turn.Key is { } key ? core.ComposeKey(key, e.Field) : core.Leave(),
-            KeyReleased = released => !active ? core.Unchanged() : core.HandleKeyUp(ToggleShortcut.NormalizeKey(released.Key.Vk), released.Key.Physical),
-            ModeToggleRequested = _ => active ? core.Switch(!core.ShowsJapanese(), toggle: true) : core.Unchanged(),
-            JapaneseModeSelected = _ => active ? core.Switch(true, toggle: false) : core.Unchanged(),
-            AlphanumericModeSelected = _ => active ? core.Switch(false, toggle: false) : core.Unchanged(),
-            CommitRequested = _ => core.CommitPending(),
-            CommittedByApp = _ => core.CommittedOutside(),
-            // 番号は前の応答の一覧 (変換の候補か、予測変換の候補とその後ろに並べた入力中の文節の候補か) で読む
-            CandidateClicked = clicked => clicked.CommitThroughClause && !active ? core.Unchanged()
-                : core.State.ListedPredictions ? core.SelectPrediction(clicked.Index)
-                : core.SelectCandidate(clicked.Index, clicked.CommitThroughClause),
-            CandidateHighlighted = highlighted => core.State.ListedPredictions ? core.Unchanged() : core.SelectCandidate(highlighted.Index),
-            ConversionFinished = _ => active && core.RefreshConversion() is { } refreshed ? refreshed : core.Unchanged(),
-            CaretMoved = _ => core.Unchanged(),
-            StateRequested = _ => core.Unchanged(),
-            InstanceDestroyed = _ => core.Unchanged(),
-        });
+            SessionEvent.Key key => active ? core.ComposeKey(key.Pressed) : core.Leave(),
+            SessionEvent.Kana kana => active ? core.ComposeKana(kana.Rewrite) : core.Leave(),
+            SessionEvent.Released => core.Unchanged(),
+            SessionEvent.Other other => Dispatch(core, active, other.Event),
+            _ => throw new InvalidOperationException(),
+        };
     }
+
+    private static TurnOutput Dispatch(SessionCore core, bool active, ImeEvent.NonKey e) => e switch
+    {
+        ImeEvent.ModeToggleRequested => active ? core.Switch(!core.ShowsJapanese(), toggle: true) : core.Unchanged(),
+        ImeEvent.JapaneseModeSelected => active ? core.Switch(true, toggle: false) : core.Unchanged(),
+        ImeEvent.AlphanumericModeSelected => active ? core.Switch(false, toggle: false) : core.Unchanged(),
+        ImeEvent.CommitRequested => core.CommitPending(),
+        ImeEvent.CommittedByApp => core.CommittedOutside(),
+        ImeEvent.CandidateClicked clicked => clicked.CommitThroughClause && !active ? core.Unchanged()
+            : core.Candidate(clicked.Index, clicked.CommitThroughClause ? new CandidateAction.ChooseAndCommit() : new CandidateAction.Choose()),
+        ImeEvent.CandidateHighlighted highlighted => core.Candidate(highlighted.Index, new CandidateAction.Highlight()),
+        ImeEvent.ConversionFinished => active && core.RefreshConversion() is { } refreshed ? refreshed : core.Unchanged(),
+        ImeEvent.CaretMoved or ImeEvent.StateRequested or ImeEvent.InstanceDestroyed => core.Unchanged(),
+        _ => throw new InvalidOperationException(),
+    };
 
     /// <summary>出来事を処理した後にフロントに返す状態。</summary>
     public ImeState StateAfter(ImeEvent e, bool active, TurnOutput output, long rev)
@@ -162,10 +147,8 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         var result = output.Result;
         // キーでアプリの文字が変わったあとの位置は、フロントが次の出来事 (caret) で知らせる
         var japanese = ShowsJapanese();
-        // 入力モードを明示的に切り替えて、表示するモードが変わったか
-        var switched = output.SwitchedFromJapanese is { } wasJapanese && japanese != wasJapanese;
-        State.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
-        var indicate = switched && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
+        // 変換・無変換・英数・かな などモードを選ぶキーは、もうそのモードでも、押せたことと今のモードが分かるように表示する (#1943)
+        var indicate = output.ModeRequested && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
             ImeFields.AnnouncesFocus(e) && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus;
         return new ImeState
         {
@@ -173,7 +156,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             ImeOpen = !Direct,
             LanguageMode = active && japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && indicate && result.View is null ? ImeStates.ModeIndicatorMs : 0,
-            Capture = ImeStates.Capture(active, Direct, japanese, DirectEnglishWord, settings, ImeFields.IsGame(State.Field), ComposingControlKeys()),
+            Capture = State.Capture.For(active, Direct, japanese, settings, ComposingControlKeys()),
             Revision = rev,
         };
     }
@@ -181,40 +164,29 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     // ==== 変換ボックスの操作 ====
 
     /// <summary>
-    /// キーを 1 つ処理する。入力モードを切り替えるキーの意味は ModeKeys が決めるので、ここでは見ない。
+    /// キー入力層が出したキーを 1 つ処理する。入力モードを切り替えるキーの意味は ModeKeys が決めるので、ここでは見ない。
     /// </summary>
-    /// <param name="position">押したキーの位置 (<see cref="KeyPress.Position"/>)。</param>
-    /// <param name="releaseFollows">ワークアラウンド (ImeEvent.KeyReleased): 離したことは <see cref="HandleKeyUp"/> で届く。false なら押した直後に離したとみなす。</param>
     /// <param name="slashAtStart">打ち始めの / を中黒 (・) にするか (SigilWords)。</param>
-    public SessionResult ComposeKey(int vk, int position, char? ch, bool shift, bool control, bool alt, bool command,
-        bool releaseFollows = false, ImeField? keyField = null, char? passedChar = null, bool slashAtStart = false)
+    public SessionResult ComposeKey(PressedKey key, bool slashAtStart = false)
     {
         var settings = Settings;
-        LeaveEnglishWordAt(ch);
+        if (Direct || !settings.Enabled) return Unchanged();
         var now = Env.NowMs;
-        if (Direct && (!settings.DirectModeAutoDetect || DirectEnglishWord) || !settings.Enabled)
-            return Call(CompositionEnvFor(), c => CompositionController.Pass(State.Composition, c, now));
         RefreshUserDictionary(now);
-        var result = Call(CompositionEnvFor(keyField) with { SlashAtStart = slashAtStart }, c => CompositionController.Press(State.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now) { PassedChar = passedChar }, releaseFollows));
+        var press = new KeyPress(key.Vk, key.Char, key.Shift, key.Ctrl, key.Alt, key.Command, now);
+        var result = Call(CompositionEnvFor(slashAtStart), (State.Composition, press), static (c, arg) => CompositionController.Press(arg.Composition, c, arg.press));
         // アプリに渡したキー (変換していないときの BackSpace・矢印・Enter など) はキャレットを動かすかもしれない。
         // 直前の確定を次の語の文脈に使わない
         if (!result.Consumed && !IsComposing) ForgetLastCommit();
         return result;
     }
 
-    /// <summary>押したキー (<see cref="SessionKey"/>) を 1 つ処理する。</summary>
-    public SessionResult ComposeKey(SessionKey key, ImeField? keyField, bool slashAtStart = false) =>
-        ComposeKey(key.Vk, key.Position, key.Ch, key.Key.Shift, key.Key.Ctrl, key.Key.Alt, key.Key.Command, key.Key.ReleaseFollows, keyField,
-            key.OriginalCh > 0 ? (char)key.OriginalCh : null, slashAtStart);
-
-    /// <summary>英数で英語と判定した語の続きを打っているとき、ch かキャレットの前の最後の文字が語の続きを終える文字なら、語の続きをやめる。</summary>
-    public void LeaveEnglishWordAt(char? ch)
+    /// <summary>かなの配列で打ったかな (<see cref="SessionEvent.Kana"/>) で、変換ボックスの最後の未確定の読みを書き換える。</summary>
+    public SessionResult ComposeKana(Func<char?, string> rewrite)
     {
-        if (DirectEnglishWord && (EndsEnglishWord(ch) || FieldBefore is [.., var last] && EndsEnglishWord(last))) CompositionController.LeaveEnglishWord(State.Composition);
+        RefreshUserDictionary(Env.NowMs);
+        return Call(CompositionEnvFor(), c => CompositionController.TypeKana(State.Composition, c, rewrite));
     }
-
-    /// <summary>英数で英語と判定した語の続きを終える文字 (英数字・@・_ でない文字)。</summary>
-    private static bool EndsEnglishWord(char? c) => c is { } ch && !char.IsAsciiLetterOrDigit(ch) && ch is not ('@' or '_');
 
     /// <summary>
     /// 変換・無変換・ひらがな/カタカナ キー。設定「入力中のキーの役割を分ける」が ON (無変換は「無変換でカタカナを切り替える」が ON でもよい) で入力中なら、変換ボックスで処理する (issue #199)。
@@ -227,16 +199,8 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         var settings = Settings;
         if (State.Composition.Scene is not CompositionScene.WithInput input || Direct) return null;
         if (!(settings.SeparateKeyRoles || vk == VirtualKeys.NonConvert && CompositionLifecycle.NonConvertCyclesKana(input, settings))) return null;
-        return ComposeKey(vk, vk, null, false, false, false, false);
+        return ComposeKey(PressedKey.CommandKey(vk));
     }
-
-    /// <summary>
-    /// ワークアラウンド (ImeEvent.KeyReleased): releaseFollows を付けて押したキーを離した。親指シフトの親指キー・中指NICOLA のシフトのキーを離したことを、
-    /// かな配列に伝える (文字に使わずに離した親指キーは、もとの変換・無変換をする)。
-    /// 本体が受け持っている間に Consumed が false なら、保留していた押下と解放をアプリに渡す。
-    /// </summary>
-    public SessionResult HandleKeyUp(int vk, PhysicalKey? physical) =>
-        Call(CompositionEnvFor(), c => CompositionController.Release(State.Composition, c, vk, InputModes.Position(vk, physical)));
 
     /// <summary>フォーカスが外れたときなど。未確定の内容をそのまま確定する。</summary>
     public SessionResult CommitPending()
@@ -275,46 +239,39 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
     /// 文字を伴わない・扱えないキーを、変換ボックスの状態を変えずにアプリへそのまま渡す (Consumed = false)。
     /// 不正な C ABI の引数で不正な文字列を作らないための経路。
     /// </summary>
-    public SessionResult PassThrough() => Call(CompositionEnvFor(), c => CompositionController.Pass(State.Composition, c, Env.NowMs));
+    public SessionResult PassThrough() => Unchanged();
 
     /// <summary>
-    /// 未確定の内容を確定したうえで、元の OS イベントを 1 回だけアプリへ通す (Consumed = false)。
+    /// 未確定の内容を、変換ボックスに入れない文字 next の前で確定したうえで、元の OS イベントを 1 回だけアプリへ通す (Consumed = false)。
     /// 補助面の文字 (非 BMP) を char へ切り詰めずに渡すための経路。確定と pass-through を二重に行わない。
     /// </summary>
-    public SessionResult CommitForPassThrough() => CommitForPassThrough(preserveLatinRaw: false, preserveText: false);
-
-    /// <summary>
-    /// 結合文字が直前の文字に付くよう、確定する文字列に自動空白を加えない。
-    /// 結合アクセントなら、明示的に選択していない ASCII 英字の原文を優先して確定する。
-    /// </summary>
-    public SessionResult CommitCombiningForPassThrough(bool preserveLatinRaw) => CommitForPassThrough(preserveLatinRaw, preserveText: true);
-
-    private SessionResult CommitForPassThrough(bool preserveLatinRaw, bool preserveText)
+    public SessionResult CommitAndPassThrough(Rune next)
     {
-        var result = Call(CompositionEnvFor(), c => CompositionController.CommitPending(State.Composition, c, consumed: false, preserveLatinRaw, preserveText));
+        var result = Call(CompositionEnvFor(), c => CompositionController.CommitBefore(State.Composition, c, next));
         CompositionController.ResetContext(State.Composition);
         return result;
     }
 
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま (変換中ならその表示)。</summary>
-    public SessionResult Unchanged() => Call(CompositionEnvFor(), c => CompositionController.Current(State.Composition, c));
+    public SessionResult Unchanged()
+    {
+        var view = State.ShownView is { } shown ? SessionResult.ForFront(shown, Settings.ShowsGuide, Settings.NumberKeysSelectCandidates) : null;
+        return new SessionResult(false, [], view);
+    }
+
+    /// <summary>キーをアプリに通さず、何もしない。入力中の表示は今のまま返す (view が null だと、クライアントは変換中の表示を消す)。</summary>
+    public SessionResult ConsumeKey() => Unchanged() with { Consumed = true };
 
     /// <summary>背景の変換の結果が届いたとき (変換エンジンの ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
     public SessionResult? RefreshConversion() => Call(CompositionEnvFor(), c => CompositionController.RefreshConversion(State.Composition, c));
 
-    /// <summary>候補ウィンドウで候補をクリックしたとき。</summary>
-    public SessionResult SelectCandidate(int index, bool commitThroughClause = false) =>
-        Call(CompositionEnvFor(), c => CompositionController.SelectCandidate(State.Composition, c, index, commitThroughClause));
-
-    /// <summary>候補の一覧で予測変換の候補をクリックしたとき。その候補を確定する。後ろに並べた入力中の文節の候補なら、その文節までを確定する。</summary>
-    public SessionResult SelectPrediction(int index) => Call(CompositionEnvFor(), c => CompositionController.CommitPredictionAt(State.Composition, c, index));
+    /// <summary>候補の一覧の index 番目をクリックした・選択を動かしたとき。</summary>
+    public SessionResult Candidate(int index, CandidateAction action) => Call(CompositionEnvFor(), c => CompositionController.Candidate(State.Composition, c, index, action));
 
     /// <summary>入力欄を作り直さないフロント (Meltype キーボード) でも、外で変えたユーザー辞書を使う。</summary>
     private void RefreshUserDictionary(long now)
     {
-        if (IsComposing || now - State.UserDictionaryCheckedMs < UserDictionaryCheckMs) return;
-        State.UserDictionaryCheckedMs = now;
-        Env.UserDictionary?.Refresh();
+        if (!IsComposing) Env.UserDictionary?.RefreshThrottled(now);
     }
 
     /// <summary>変換ボックスを呼び、出した表示を覚える (表示を作り直さない出来事は、この表示を返す)。</summary>
@@ -325,32 +282,36 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         return result;
     }
 
+    private TResult Call<TArg, TResult>(CompositionEnv composition, TArg arg, Func<CompositionEnv, TArg, TResult> run)
+    {
+        var result = run(composition, arg);
+        if (composition.Output.View is { } shown) State.ShownView = shown.View;
+        return result;
+    }
+
     /// <summary>変換ボックスの処理に渡す、今の設定と入力欄の状態。</summary>
-    private CompositionEnv CompositionEnvFor(ImeField? keyField = null)
+    private CompositionEnv CompositionEnvFor(bool slashAtStart = false)
     {
         var (state, env, settings) = (State, Env, Settings);
         var lateResults = env.Parts.LateResults();
         var before = CodeLines.LineBefore(state, state.Field);
-        CompositionEnv composition = null!;
-        composition = new(env.Parts.Detector, env.Parts.Conversion, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
+        var memo = state.ContextMemo;
+        CompositionEnv composition = new(env.Parts.Detector, env.Parts.Conversion, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
-            ReadingOf = env.Parts.ReadingOf,
+            Keymap = env.Keymap,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
-            ClassifyDirect = env.Parts.ClassifyDirect is { } classify ? (letters, final) => classify(letters, final, settings) : null,
             Selection = state.Field?.Selection,
-            Clipboard = () => env.Environment.ClipboardText,
-            OtherTipVersion = () => env.Environment.OtherTipVersion,
-            NowPlaying = env.Parts.NowPlaying,
+            Utility = env.Parts.Utility,
             Before = before,
-            EditableBefore = keyField is { CanRemove: true, Composing: false, Selection: null or "" } field ? field.Before : null,
             After = state.Field?.After,
             LateResults = lateResults,
             ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
-            Deadline = lateResults ? Deadline.Expired : Deadline.Unbounded,
-            Time = env.Parts.Time,
+            WaitsForAnswers = !lateResults,
             Shown = state.ShownView,
-            Context = () => CompositionContext.ContextOf(state.Composition, composition),
+            SlashAtStart = slashAtStart,
+            Context = memo.Getter,
         };
+        memo.Begin(composition);
         return composition;
     }
 }

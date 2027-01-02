@@ -70,7 +70,17 @@ Meltype の最初のページで「不具合の報告・提案」→「誤判定
 <img src="docs/images/headings/contributing/02.svg" alt="辞書の追加" height="53"><br>
 
 
-`dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Pull Request か Issue (「変換・判定の間違い」) で送ってください。Issue なら「しゃおみ → Xiaomi」のように、読みと出てほしい表記を書くだけで構いません。
+数語の追加は、Issue の「[変換・判定の間違い](https://github.com/meltype/Meltype/issues/new?template=2-misdetection.yml)」で送ってください。「しゃおみ → Xiaomi」のように、読みと出てほしい表記を書くだけで構いません。
+
+分野ごとの辞書は、次の 3 段階で作ります。1 つの段階だけでも参加できます。特に 1・2 の Issue を歓迎します (「[分野の辞書の提案・調査](https://github.com/meltype/Meltype/issues/new?template=3-field-dictionary.yml)」で送ってください)。
+
+1. **欲しい分野の提案** (Issue)
+2. **分野の調査** (Issue): 分野に含める範囲、単語を集める元の資料とそのライセンス、分野で使う単語を調べます。単語は、次のものも含めて、できるだけ網羅してください。
+   - 固有名詞 (関連する企業・サービスの名前を含む)
+   - その分野でだけ、一般と違う字で書く単語 (建築の「納まり」(一般には「収まり」)、麻雀の「和了 (あがり)」、文章の編集の「ひらく」(漢字をかなにすること。一般には「開く」) など)
+3. **辞書ファイルの作成** (Pull Request): `dictionaries/words/` に追加します。
+
+`dictionaries/` の中身は、次のように分かれています。
 
 | フォルダー | 中身 |
 |---|---|
@@ -84,7 +94,7 @@ node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
-外部の辞書から作る分野の辞書 (`dictionaries/words/domain-*.txt`) は、GPL-3.0 と両立するライセンス (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) のものだけを同梱します。ファイルを分野ごとに分け、出典とライセンスを先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に書いてください。再配布できないものや条件が分からないものは同梱しません。使いたい場合は、各自で `candidates.txt` の形式に変換して、Meltype のデータのフォルダーに置いてください。
+外部の辞書から作る分野の辞書 (`dictionaries/words/*.generated.txt`) は、GPL-3.0 と両立するライセンス (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) のものだけを同梱します。ファイルを分野ごとに分け、出典とライセンスを先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に書いてください。再配布できないものや条件が分からないものは同梱しません。使いたい場合は、各自で `candidates.txt` の形式に変換して、Meltype のデータのフォルダーに置いてください。
 
 <br>
 
@@ -117,11 +127,12 @@ dotnet test --project src/Meltype.Core.Tests   # 判定・変換のコアのテ�
 dotnet test --solution Meltype.sln
 ```
 
-打ったときの結果は、アプリを入れなくてもコマンドで確かめられます。変換に使う `mozc_server` は、先に `node tools/fetch-mozc.ts` で取得してください。
+打ったときの結果は、アプリを入れなくてもコマンドで確かめられます。漢字に変換するには、先に[変換辞書 `meltype.dic`](native/mozc/README.md#meltypedic-を手元で作る) を用意してください。辞書が無くても、`--judge-only` を付ければ日本語か英語かの判定だけを試せます。
 
 ```bash
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 表示と確定結果
-dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa         # 1 文字ずつの判定理由
+dotnet run --project src/Meltype.Core.DevTools -- --judge-only --repro kyouhagoogle enter   # 判定だけで打つ
+dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle      # 日本語と英語の区切り
 ```
 
 | 知りたいこと | 文書 |
@@ -156,15 +167,15 @@ Issue を直す Pull Request を送るときは、作業を始める前に `/sel
 本文は[テンプレート](.github/PULL_REQUEST_TEMPLATE.md)に沿って書きます。
 
 - **タイトル**: 先頭に、変更した場所のタグを付けます (例: `Core/Composition:`・`native/tip:`・`packaging:`・`bot:`)。
-- **期待する打鍵と変換**: 判定や変換を直したときは、本文の「## 期待する打鍵と変換」に「打ったもの → 期待する結果」を 1 行に 1 つ書きます。チェック「報告の再現」が、Pull Request のコードで確かめます。
+- **テストの例**: 判定や変換を直したときは、`src/Meltype.Core.Tests/Typing/ConversionCases/` に、直した挙動の名前の新しい TSV を作り、「打ったもの<Tab>期待する結果」を 1 行に 1 つ書きます ([足し方](src/Meltype.Core.Tests/AGENTS.md#tsv-の例の足し方))。チェック「core」が、Pull Request のコードで確かめます。
 
 ```
-- kyouhagoogle → 今日はgoogle
-- midika → 身近
-- midi → midi
+kyouhagoogle	今日はgoogle
+midika	身近
+midi	midi
 ```
 
-`→` か `->` を含む行はすべて例として読まれるので、補足は別の行に書いてください。直した例だけでなく、影響を受けそうで、今は正しく動いている例も入れると安心です。
+直した例だけでなく、影響を受けそうで、今は正しく動いている例も入れると安心です。
 
 Pull Request が 1 つの目的にまとまっているかなどは、メンテナーが判断します。対応が必要な場合は、理由をコメントして `PR要対応` を付けます。
 
@@ -183,21 +194,13 @@ Pull Request を作ると、変更した内容に応じて次のチェックが�
 
 | チェック | 実行されるとき | 内容 |
 |---|---|---|
-| test | いつも | Windows 版のテスト、ダミー配布物のインストール・更新・アンインストール |
-| core | いつも | 判定・変換のコアのテスト |
+| test | いつも | Windows 版のテスト、ダミー配布物のインストール・更新・アンインストール、C# のフォーマットと静的解析 |
+| core | いつも | 判定・変換のコアのテスト、ソースファイルの先頭の表記 (下の「[ソースファイルの先頭の表記](#ソースファイルの先頭の表記)」)、JavaScript・TypeScript のフォーマットと型検査、GitHub の bot のテスト、Meltype IME の Rust のフォーマットと静的解析。`dictionaries/` か `tools/` を変更したときは辞書の形式、判定・変換に関わる変更があるときは変更前後の精度の比較 (期待どおりだった例が外れたら失敗) |
 | mac / linux / tui | その OS に関係するコード (`mac/`・`linux/`・`tui/`・`src/Meltype.Core.CApi/` など) を変更したとき | その OS 向けのビルドとテスト |
 | web | `web/`・`docs/` の文書と画像などを変更したとき | Web のテスト |
-| 辞書の形式 | `dictionaries/` か `tools/` を変更したとき | 辞書の形式の検査 |
-| 精度の比較 | いつも (精度の計測は、関連する変更があるとき) | 変更前後の判定・変換の精度を比べ、期待どおりだった例が外れたら失敗 |
-| 報告の再現 | いつも | 本文の「## 期待する打鍵と変換」の例 |
-| CLA | いつも | 貢献者ライセンス同意 (上の「コードの貢献と貢献者ライセンス同意」) |
-| lint / csharp | いつも | C# のフォーマットと静的解析 |
-| lint / typescript | いつも | JavaScript・TypeScript のフォーマットと型検査、GitHub の bot のテスト |
-| lint / rust | いつも | Meltype IME の Rust のフォーマットと静的解析 |
-| lint / license-header | いつも | ソースファイルの先頭の表記 (上の「ソースファイルの先頭の表記」) |
+| CLA | いつも | 貢献者ライセンス同意 (下の「[コードの貢献と貢献者ライセンス同意](#コードの貢献と貢献者ライセンス同意-cla)」) |
 | nix | `flake.nix`・`nix/`・`linux/` などを変更したとき | Nix の flake のビルド |
-| vulnerability / codeql | いつも | セキュリティの解析 |
-| vulnerability / dependencies | いつも | 依存の脆弱性 |
+| codeql | いつも | セキュリティの解析、依存の脆弱性 |
 
 結果は各チェックの「Details」→「Summary」に表で表示されます。
 
@@ -245,7 +248,7 @@ Pull Request を作ると、チェックの実行後に、bot が CLA の全文�
 // Copyright (C) 2026 Meltype Contributors
 ```
 
-Pull Request ではチェック「license-header」が確認します。手元では `node tools/check-license-headers.ts` で確認できます。
+Pull Request では、チェック「core」のステップ「ライセンス表記」が確認します。手元では `node tools/check-license-headers.ts` で確認できます。
 
 <br>
 
@@ -262,7 +265,7 @@ Meltype の開発には AI (Claude Code など) を使っています (コミッ
 
 - **内容を理解し、責任を持てるものだけを送ってください。** 何をなぜ変えたかを自分の言葉で説明し、質問に答えられるようにしてください。
   AI の出力を、確かめずにそのまま送らないでください。
-- **自分で動かして確かめてください。** テストを実行し、判定や変換を変えた場合は実際に打って確かめてください (例を[期待する打鍵と変換](#書き方)に書くと、チェックでも確認されます)。
+- **自分で動かして確かめてください。** テストを実行し、判定や変換を変えた場合は実際に打って確かめてください (打った例を[テストに足す](#書き方)と、チェック「core」でも確認されます)。
 - **AI を使ったら、必ず Pull Request に書いてください。** 使った部分 (コードの下書き・テスト・文書・辞書など) を一言書けば十分です。書いてあれば、AI を使ったことを理由に断ることはありません。
   **AI を使ったと書かれていない Pull Request が AI で作られたものに見える場合は、メンテナーの判断で、確認せずにクローズすることがあります。**
   使っていないのにクローズされた場合は、そう伝えてもらえれば再オープンします。Issue も同じ扱いです (AI で作った報告をそのまま大量に送らないでください)。
@@ -343,15 +346,13 @@ Issue や Pull Request で、コメントの行の先頭にコマンドを書く
 |---|---|---|
 | `/repro <打ったキー> [space\|enter\|none]` | 最新のコード (と最新のリリース) で、Mozc だけと Mozc + Zenzai で打ってみて、結果を返す | だれでも |
 | `/repro <SHA> <打ったキー> [space\|enter\|none]` | Pull Request の前・Pull Request・main のコードで打ち、Pull Request で結果が変わったかを返す | メンテナー |
-| `/explain <打ったキー>` | 英数状態の検知での 1 文字ずつの判定理由 | だれでも |
-| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を出す (最新のコードと最新のリリース) | だれでも |
+| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を、Mozc だけと Mozc + Zenzai で出す (最新のコードと最新のリリース) | だれでも |
 | `/learn <打ったキー> [→ <確定した語>]` | 同じコメントの `/repro`・`/ca` の前に、別の入力欄で打って確定し、学習させる。確定した語を書くと、Space で変換して候補から選ぶ。5 行まで | だれでも |
 | `/context <前の文>` | 同じコメントの `/repro`・`/ca` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。200 文字まで | だれでも |
 | `/test <SHA>` | Pull Request のコードでテストを流す | メンテナー |
 | `/pack <SHA>` | Pull Request のコードで Windows のテスト版のインストーラー (setup.exe) を作る | メンテナー |
 | `/jht <出てほしい文> [/ 読み]` | 考えられるローマ字の打ち方で変換を試す | だれでも |
 | `/test-jht <SHA> <文> [/ 読み]` | Pull Request のコードで `/jht` | メンテナー |
-| `/test-explain <SHA> <打ったキー>` | Pull Request のコードで `/explain` | メンテナー |
 | `/release <版>`・`/pre-release <版>` | タグとリリースの下書きを作り、配布物のビルドを始める (コメントの 1 行目に書く) | メンテナー (admin / maintain) |
 | `/self-assign` | 自分を Issue の Assignees に入れる (担当になる)。`要トリアージ` の間はメンテナーだけ | だれでも |
 | `/help` | コマンドの一覧 | だれでも |

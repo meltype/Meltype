@@ -7,27 +7,8 @@ using System.Collections.Immutable;
 namespace Meltype.Composition;
 
 /// <summary>
-/// 英数で打ち始めた語の判定中の値。Keys は打った順のキー。ResumeAt は、英語と早く判定したときに通常の判定を再開する位置 (延長していなければ null)。
-/// Private は学習しない入力 (<see cref="LearningRecord.Private"/>)。InEnglishWord は英語と判定した語の続きか
-/// (打鍵の間が空いて語を英語と判定した (<see cref="CompositionDirectInput.Tick"/>) そのキーが英字なら、そのキーから新しい判定も始まる)。
-/// </summary>
-internal sealed record JudgedWord(ImmutableList<JudgedKey> Keys, long LastKeyTime, int? ResumeAt, bool Private, bool InEnglishWord)
-{
-    public string Letters => string.Concat(Keys.Select(k => k.Letter));
-
-    /// <summary>アプリに通した文字 (文字の無いキーは \0)。</summary>
-    public string Sent => string.Concat(Keys.Where(k => k.Sent is not null).Select(k => k.Sent!.Value));
-}
-
-/// <summary>
-/// 判定中に打ったキー。Letter は英字か -、Position は打ったキーの位置 (<see cref="KeyPress.Position"/>。かな入力で日本語に戻すとき、かなを位置で決める。- は 0)、
-/// Sent はアプリに通した文字 (文字の無いキーは \0。通していなければ null)。
-/// </summary>
-internal readonly record struct JudgedKey(char Letter, int Position, char? Sent);
-
-/// <summary>
 /// 入力欄でしていること。日本語 / 英数 (<see cref="CompositionState.Direct"/>) とは別に持つ。場面と一緒に終わる値は、その場面の型が持つ。
-/// 場面を移すのは <see cref="CompositionLifecycle"/> だけ。英数の判定 (<see cref="Judging"/>・<see cref="EnglishWord"/>) は英数のときだけ。
+/// 場面を移すのは <see cref="CompositionLifecycle"/> だけ。
 /// すべての場面で場合分けするときは <see cref="Match"/> を使う (場面を足すと、直していない所がコンパイルエラーになる)。
 /// </summary>
 internal abstract class CompositionScene
@@ -39,8 +20,6 @@ internal abstract class CompositionScene
     internal readonly record struct Cases<T>
     {
         public required Func<Idle, T> Idle { get; init; }
-        public required Func<Judging, T> Judging { get; init; }
-        public required Func<EnglishWord, T> EnglishWord { get; init; }
         public required Func<Typing, T> Typing { get; init; }
         public required Func<Converting, T> Converting { get; init; }
     }
@@ -53,24 +32,6 @@ internal abstract class CompositionScene
         private Idle() { }
 
         internal override T Match<T>(Cases<T> cases) => cases.Idle(this);
-    }
-
-    /// <summary>英数で打ち始めた語がローマ字かを判定している。打鍵はすぐアプリに送り (待たせない)、ローマ字と分かったら消して変換ボックスに入れ直す。</summary>
-    internal sealed class Judging(JudgedWord word) : CompositionScene
-    {
-        public JudgedWord Word { get; } = word;
-
-        internal override T Match<T>(Cases<T> cases) => cases.Judging(this);
-    }
-
-    /// <summary>英数で打ち始めた語を英語と判定して、その続きを打っている。</summary>
-    internal sealed class EnglishWord : CompositionScene
-    {
-        public static readonly EnglishWord Instance = new();
-
-        private EnglishWord() { }
-
-        internal override T Match<T>(Cases<T> cases) => cases.EnglishWord(this);
     }
 
     /// <summary>変換ボックスに入力がある。</summary>

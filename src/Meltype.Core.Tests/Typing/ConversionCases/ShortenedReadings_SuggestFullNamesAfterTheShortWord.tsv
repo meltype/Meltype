@@ -1,0 +1,19 @@
+# #3579: 略称の読みは、助詞が付いても正式な語が候補に出る (かなの入力は候補を確かめる)
+みんぱくほう	住宅宿泊事業法
+けいりんほう	自転車競技法
+かつてん	復活運転
+えるぴーじーほう	液化石油ガスの保安の確保及び取引の適正化に関する法律
+みずぎあずさ	アズサ（水着）
+なとー	NATO(北大西洋条約機構)
+すたばで	Starbucksで
+まいくらを	Minecraftを
+かねきが	金木研が
+# 最初の候補は略称のまま
+minpakuhou	民泊法
+minpakuhouwo	民泊法を
+keirinhou	競輪法
+katsuten	活転
+mizugiazusa	水着アズサ
+sutabadenomu	スタバで飲む
+maikurawosuru	マイクラをする
+kanekigakita	カネキが来た

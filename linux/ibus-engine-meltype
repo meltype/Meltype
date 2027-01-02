@@ -73,7 +73,8 @@ _focused = None
 
 
 def _refresh_focused():
-    if _focused is not None:
+    # 確定したあとに遅れて届いた結果では、作り直す表示が無い。送ると、出したばかりの入力モードの表示 (あ / A) まで消える
+    if _focused is not None and _focused._preedit_visible:
         _focused.send("ConversionFinished")
     return False
 
@@ -173,14 +174,9 @@ class MeltypeEngine(IBus.Engine):
         self._app = None
         # どの入力欄にもフォーカスが無いとき、IBus は仮の入力コンテキスト (クライアント名「fake」) にフォーカスを移す
         self._fake = False
-        # 確定し直しで前の文字を消したのに残っていた入力欄 (Wayland + Chromium) は、これからも消せないとみなす
-        self._delete_failed = False
-        self._replace_expect = None
         self._lookup = IBus.LookupTable.new(9, 0, True, True)
         self._lookup.set_orientation(IBus.Orientation.VERTICAL)
         self._candidates = []
-        # 候補で少し (1.5 秒) 止まったら、その候補の意味を補助テキストに出す (Windows 版と同じ)
-        self._meaning_key = None
         self._mode_shown = None
         # 入力欄に入ったときの入力モードの表示 (あ / A, 時間)。入ったあとアプリがキャレットの位置を知らせてから出す
         self._defer_mode = False
@@ -192,8 +188,10 @@ class MeltypeEngine(IBus.Engine):
         self._alt_keys = False
         self._alt_down = 0
         self._alt_interrupted = False
-        # 押しているキーの keycode。IBus は自動の繰り返しかを知らせない
-        self._held_keycodes = set()
+        # 押しているキーの keycode → 本体に送った押下の (仮想キーコード, アプリに通したか)。本体に送っていないキーは None。
+        # IBus は自動の繰り返しかを知らせないので、ここにあるキーの押下を繰り返しとする。
+        # 解放は押下と同じ仮想キーコードで送る (Shift を先に離すと、解放の keyval は押下と違う)
+        self._held = {}
         self._mode_property = IBus.Property(key="InputMode", prop_type=IBus.PropType.NORMAL, label=IBus.Text.new_from_string("あ"),
                                             symbol=IBus.Text.new_from_string("あ"), sensitive=False, visible=True)
         self._properties.append(self._mode_property)
@@ -208,7 +206,6 @@ class MeltypeEngine(IBus.Engine):
         host = _shared_host()
         if not host:
             return None
-        self._check_replace()
         event = {"version": IME_VERSION, "type": event_type, "instance": "ibus", "field": self._field(), **fields}
         reply = _take(_lib.meltype_ime_handle(host, json.dumps(event).encode()))
         if reply is None:
@@ -238,8 +235,7 @@ class MeltypeEngine(IBus.Engine):
     def _field(self):
         before, after, selection = self._surrounding_text()
         traits = self._traits + (["NonText"] if self._fake else [])
-        field = {"before": before, "after": after, "composing": self._preedit_visible, "traits": traits,
-                 "canRemove": self._surrounding and not self._delete_failed}
+        field = {"before": before, "after": after, "composing": self._preedit_visible, "traits": traits}
         if selection:
             field["selection"] = selection
         if self._app:
@@ -254,23 +250,37 @@ class MeltypeEngine(IBus.Engine):
         if vk in ALT_KEYS:
             return self._alt_key(vk, keyval, keycode, state, released)
         if released:
-            self._held_keycodes.discard(keycode)
-            return False
-        repeat = keycode in self._held_keycodes
-        # keycode の無い (0) キーは、ソフトが送ったもの
-        if keycode:
-            self._held_keycodes.add(keycode)
+            held = self._held.pop(keycode, None)
+            if held is None:
+                return False
+            # 本体の返事を待たずに決める: 押下をアプリに通したキーの解放だけを通す
+            pressed_vk, passed = held
+            self.send("KeyReleased", key={"vk": pressed_vk, "interrupted": False, "physical": self._physical(keycode)})
+            return not passed
+        repeat = keycode in self._held
         if self._alt_down:
             self._alt_interrupted = True
         if vk is None:
+            if keycode:
+                self._held.setdefault(keycode, None)
             return False
         output = self.send("KeyPressed", key={**self._key(vk, character, keycode, state), "repeat": repeat})
-        return bool(output and output["result"]["consumed"])
+        consumed = bool(output and output["result"]["consumed"])
+        # keycode の無い (0) キーは、ソフトが送ったもの。押下と解放を対にできないので、解放は送らずにアプリに通す。
+        # 自動の繰り返しのどれかをアプリに通したら、アプリはキーを押している状態なので、解放も通す
+        if keycode:
+            previous = self._held.get(keycode)
+            self._held[keycode] = (previous[0], previous[1] or not consumed) if previous else (vk, not consumed)
+        return consumed
+
+    @staticmethod
+    def _physical(keycode):
+        # IBus の keycode は evdev のキーコード (XKB のキーコードから 8 を引いた値)
+        return {"type": "Evdev", "code": keycode}
 
     @staticmethod
     def _key(vk, character, keycode, state):
-        # IBus の keycode は evdev のキーコード (XKB のキーコードから 8 を引いた値)
-        physical = {"physical": {"type": "Evdev", "code": keycode}} if keycode else {}
+        physical = {"physical": MeltypeEngine._physical(keycode)} if keycode else {}
         return {"vk": vk, "ch": character, **physical,
                 "shift": bool(state & IBus.ModifierType.SHIFT_MASK), "ctrl": bool(state & IBus.ModifierType.CONTROL_MASK),
                 "alt": bool(state & IBus.ModifierType.MOD1_MASK),
@@ -307,8 +317,13 @@ class MeltypeEngine(IBus.Engine):
         表示中の preedit は IBus がそのまま確定する (COMMIT モード)。エンジンがここで送る文字はフォーカスが外れたあとで
         届かないうえ、届いても順序が壊れるので、本体には「表示のまま確定された」と伝える。
         """
-        # Alt + Tab などでフォーカスが移ると、キーを離したことはこのエンジンに届かない。本体には、Alt を割り込まれて離したと伝える
-        self._held_keycodes.clear()
+        # Alt + Tab などでフォーカスが移ると、キーを離したことはこのエンジンに届かない。本体には、押していたキーを割り込まれて離したと伝える。
+        # Reset (Enter のたびに来るクライアントがある) では、キーを離したことがこのあと届くので、押しているキーを忘れない
+        if focus_out:
+            held, self._held = self._held, {}
+            for keycode, pressed in held.items():
+                if pressed is not None:
+                    self.send("KeyReleased", key={"vk": pressed[0], "interrupted": True, "physical": self._physical(keycode)})
         if self._alt_down:
             vk, self._alt_down, self._alt_interrupted = self._alt_down, 0, False
             self.send("KeyReleased", key={"vk": vk, "interrupted": True})
@@ -384,12 +399,6 @@ class MeltypeEngine(IBus.Engine):
 
     def _apply(self, result):
         for edit in result["commits"]:
-            # 確定し直し: 本体がキャレットの前と照合した前の文字 (removeBefore) を消してから入れる
-            if edit["removeBefore"] is not None:
-                # IBus は文字 (コードポイント) 単位で消す。消えたかどうかは送ったあとでしか分からないので、次の出来事のときに確かめる
-                length = len(edit["removeBefore"])
-                self._note_replace(length, edit["text"])
-                self.delete_surrounding_text(-length, length)
             # 消すだけの preedit 更新を確定の前に送らない。Chromium 系 (Wayland text-input-v3) は
             # それを変換中の文字の確定と解釈して挿入する (issue #486)。変換中の表示を消すのは確定のあと (下の else)
             if edit["text"]:
@@ -428,8 +437,9 @@ class MeltypeEngine(IBus.Engine):
         # IBus は「表示中の preedit」をそのまま確定する (COMMIT モード)。本体は確定される形を出すので、本体の確定と同じになる
         self.update_preedit_text_with_mode(preedit, _caret(text, view["caretBack"]), bool(text), IBus.PreeditFocusMode.COMMIT)
         self._preedit_visible = bool(text)
-        # 打ったキー・もしかして (書き間違い。Tab で直せる)・案内を、補助テキストに 1 行で出す
-        aux = "　".join(part for part in (view["typedKeys"], view["spellingSuggestion"], view["hint"]) if part)
+        # 打ったキー・もしかして (書き間違い。Tab で直せる)・案内・選んでいる候補の意味を、補助テキストに 1 行で出す
+        meaning = view["candidates"]["selectedMeaning"] if view["candidates"] else None
+        aux = "　".join(part for part in (view["typedKeys"], view["spellingSuggestion"], view["hint"], meaning) if part)
         if aux:
             self.update_auxiliary_text(IBus.Text.new_from_string(aux), True)
         else:
@@ -474,26 +484,8 @@ class MeltypeEngine(IBus.Engine):
         if 0 <= selected < len(candidates):
             self._lookup.set_cursor_pos(selected)
         self.update_lookup_table(self._lookup, True)
-        self._schedule_meaning(listed)
-
-    def _schedule_meaning(self, listed):
-        meaning = listed["selectedMeaning"]
-        key = f"{listed['selected']}:{meaning}" if meaning else None
-        if key == self._meaning_key:
-            return
-        self._meaning_key = key
-        if key is None:
-            return
-
-        def show():
-            if self._meaning_key == key and self._candidates:
-                self.update_auxiliary_text(IBus.Text.new_from_string(meaning), True)
-            return False
-
-        GLib.timeout_add(listed["meaningDelayMs"], show)
 
     def _hide_candidates(self):
-        self._meaning_key = None
         if self._candidates:
             self._lookup.clear()
             self._candidates = []
@@ -501,22 +493,11 @@ class MeltypeEngine(IBus.Engine):
 
     # ---- 入力欄の文字 ----
 
-    def _surrounding_value(self):
-        """入力欄の確定した文字列とキャレットの位置。入力欄が対応していない・読めなければ None。
-
-        IBus は、クライアントが周辺の文字を送ってこないときも空の文字列を返すので、空は入力欄の先頭と見分けられない (None にする)。
-        """
-        if not self._surrounding or "Password" in self._traits:
-            return None
-        try:
-            text, cursor, _anchor = self.get_surrounding_text()
-        except Exception:
-            return None
-        value = text.get_text() if text else ""
-        return (value, cursor) if value else None
-
     def _surrounding_text(self):
-        """選んでいる文字の前・後ろの文字列と、選んでいる文字。読めなければ (None, None, None)。"""
+        """選んでいる文字の前・後ろの文字列と、選んでいる文字。読めなければ (None, None, None)。
+
+        IBus は、クライアントが周辺の文字を送ってこないときも空の文字列を返すので、空は入力欄の先頭と見分けられない (読めないとする)。
+        """
         if not self._surrounding or "Password" in self._traits:
             return None, None, None
         try:
@@ -528,35 +509,6 @@ class MeltypeEngine(IBus.Engine):
             return None, None, None
         start, end = min(cursor, anchor), max(cursor, anchor)
         return value[max(0, start - BEFORE_LENGTH):start], value[end:end + AFTER_LENGTH], value[start:end]
-
-    def _note_replace(self, count, text):
-        """確定し直しのあと、実際に入力欄から消えているかを、次の入力のときに確かめるために期待する文字列を控える。"""
-        self._replace_expect = None
-        surrounding = self._surrounding_value()
-        if surrounding is None:
-            return
-        value, cursor = surrounding
-        if cursor >= count:
-            self._replace_expect = value[:cursor - count] + text
-
-    def _check_replace(self):
-        """前回の確定し直しが実際に効いていたかを確かめる。効いていなければ、この入力欄は消せないと本体に伝える。
-        入力欄の文字を読めなければ、次に読めるときまで確かめるのを待つ。
-        """
-        expected = self._replace_expect
-        if expected is None:
-            return
-        surrounding = self._surrounding_value()
-        if surrounding is None:
-            return
-        self._replace_expect = None
-        value, cursor = surrounding
-        if value[:cursor] == expected:
-            return
-        self._delete_failed = True
-        # ibus-daemon の stderr は journald に残るので、入力欄の文字は出さずに文字数だけを出す (本体の Log.Text の既定と同じ)
-        print("Meltype: この入力欄は文字を消せないため、確定し直しをやめます "
-              f"(期待 {len(expected)} 文字 / 実際 {cursor} 文字)", file=sys.stderr)
 
 
 # ---- 起動 ----

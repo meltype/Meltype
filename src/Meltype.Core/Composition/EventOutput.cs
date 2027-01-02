@@ -8,10 +8,6 @@ internal sealed class EventOutput
 {
     public readonly List<TextEdit> Commits = [];
 
-    public int PendingDelete;
-
-    public string? PendingExpect;
-
     /// <summary>今のキーをアプリに通すか。</summary>
     public bool PassedCurrent;
 

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as v from "valibot";
 import { codeCell } from "./markdown.ts";
+import { labelFromTitle } from "./title-label.ts";
 
 const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
 const repo = process.env.GITHUB_REPOSITORY;
@@ -25,6 +26,7 @@ const Comment = v.object({
 });
 const Issue = v.object({
   number: v.number(),
+  title: v.string(),
   body: v.optional(v.nullable(v.string())),
   state: v.string(),
   pull_request: v.optional(v.unknown()),
@@ -154,15 +156,13 @@ const Help = [
   "|---|---|---|",
   "| `/repro <打ったキー> [space\\|enter\\|none]` | main と最新リリースのコードで、Mozc だけと Mozc + Zenzai で打つ | だれでも |",
   "| `/repro <SHA> <打ったキー> [space\\|enter\\|none]` | `/repro` を PR の前・PR・main のコードで行い、PR で結果が変わったか比べる | メンテナー (PR のみ) |",
-  "| `/explain <打ったキー>` | 英数状態の検知での 1 文字ずつの判定理由 | だれでも |",
-  "| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を出す | だれでも |",
+  "| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を、Mozc だけと Mozc + Zenzai で出す | だれでも |",
   `| \`/learn <打ったキー> [→ <確定した語>]\` | 同じコメントの \`/repro\`・\`/ca\` の前に、別の入力欄で打って確定し、学習させる (確定した語があれば Space で変換して候補から選ぶ)。${MaxLessons} 行まで | だれでも |`,
   `| \`/context <前の文>\` | 同じコメントの \`/repro\`・\`/ca\` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。${MaxContext} 文字まで | だれでも |`,
   "| `/jht <出てほしい文> [/ 読み]` | 考えられるローマ字打ちで変換テスト (読みはオプション) | だれでも |",
   "| `/test <SHA>` | Pull Request のコードでテストを流す | メンテナー |",
   "| `/pack <SHA>` | Pull Request のコードでテスト版のインストーラー (setup.exe) を作る | メンテナー |",
   "| `/test-jht <SHA> <文> [/ 読み]` | PR のコードで `/jht` | メンテナー |",
-  "| `/test-explain <SHA> <キー>` | PR のコードで `/explain` | メンテナー |",
   "| `/release <版>` | 版 (例: `1.2.3`) のタグとリリースの下書きを作り、Windows・Mac・Linux の配布物のビルドを始める。src/Directory.Build.props・Info.plist の版が <版> でないか、docs/release-notes/<版>.md が無ければ止める | メンテナー (admin / maintain) |",
   "| `/pre-release <版>` | `/release` のプレリリース版 (版は `1.2.3-pre.1`・`1.2.3-rc.1` の形) | メンテナー (admin / maintain) |",
   "| `/self-assign` | 自分を Issue の Assignees に入れる (担当になる)。`要トリアージ` の間はメンテナーだけ | だれでも |",
@@ -312,8 +312,12 @@ async function parse() {
   if (!event.comment) {
     if (event.action !== "opened" && event.action !== "edited")
       return output({ action: "none" });
-    if (event.action === "opened")
-      await gh("POST", `/issues/${issue}/labels`, { labels: [Untriaged] });
+    if (event.action === "opened") {
+      const titleLabel = labelFromTitle(event.issue.title);
+      await gh("POST", `/issues/${issue}/labels`, {
+        labels: [Untriaged, ...(titleLabel ? [titleLabel] : [])],
+      });
+    }
 
     const form = parseForm(event.issue.body);
     const misdetection =
@@ -362,7 +366,7 @@ async function parse() {
     .map(
       (l) =>
         l.match(
-          /^\/(self-assign|repro|explain|ca|jht|test-jht|test-explain|test|pack|pre-release|release|help|learn|context)(?=\s|$)\s*(.*)$/,
+          /^\/(self-assign|repro|ca|jht|test-jht|test|pack|pre-release|release|help|learn|context)(?=\s|$)\s*(.*)$/,
         ) as [string, string, string] | null,
     )
     .filter(
@@ -433,7 +437,7 @@ async function parse() {
   }
   // matched が空でなく、/learn だけのコメントは上で返しているので commands[0] はある
   const [, command, rest] = commands[0]!;
-  const prOnly = ["test", "pack", "test-jht", "test-explain"];
+  const prOnly = ["test", "pack", "test-jht"];
 
   if (command === "release" || command === "pre-release") {
     // 権限の広い処理は parse では行わない (parse はだれのコメントでも動くので、権限は contents: read のまま)。
@@ -502,11 +506,8 @@ async function parse() {
     const args = rest.trim().slice(given.length).trim();
     const head = await verifiedHead(
       unquote(given).toLowerCase(),
-      (
-        { "test-jht": " <文>", "test-explain": " <キー>" } as Partial<
-          Record<string, string>
-        >
-      )[command] ?? "",
+      ({ "test-jht": " <文>" } as Partial<Record<string, string>>)[command] ??
+        "",
     );
     if (!head) return output({ action: "none" });
     await react("eyes");
@@ -616,13 +617,6 @@ async function parse() {
     ]);
   }
   await react("eyes");
-  if (command === "explain")
-    return output({
-      action: command,
-      issue,
-      keys: requests[0]!.keys,
-      comment: event.comment.id,
-    });
   // 手順は Repro.cs の --learn に「打ったキー → 確定した語」で渡す
   const learn = lessons.map((l) => (l.text ? `${l.keys} → ${l.text}` : l.keys));
   const [context] = contexts;
@@ -732,6 +726,8 @@ const ReproOutcome = v.object({
   committed: v.nullish(v.string()),
   composing: v.nullish(v.string()),
   converted: v.nullish(v.string()),
+  clauses: v.nullish(v.array(v.string())),
+  candidates: v.nullish(v.array(v.string())),
   error: v.nullish(v.string()),
 });
 type ReproOutcome = v.InferOutput<typeof ReproOutcome>;
@@ -741,8 +737,6 @@ const ReproResult = v.object({
   zenzai: v.nullish(ReproOutcome),
   learned: v.nullish(v.array(v.nullable(v.string()))),
   context: v.nullish(v.string()),
-  clauses: v.nullish(v.array(v.string())),
-  candidates: v.nullish(v.array(v.string())),
 });
 type ReproResult = v.InferOutput<typeof ReproResult>;
 type VersionResult = { name: string; r: ReproResult | null };
@@ -778,7 +772,6 @@ async function report() {
   const issue = process.env.BOT_ISSUE!;
   const dir = process.env.BOT_RESULTS ?? "results";
   const runUrl = `${process.env.GITHUB_SERVER_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-  const keys = process.env.BOT_KEYS;
 
   // repro・ca の結果は results/<repros の番号>/repro-<版>.json。/repro <SHA> の版は BOT_VERSIONS の name で、その順に並べる
   const repros = v.parse(
@@ -1022,14 +1015,24 @@ async function report() {
       );
       return;
     }
-    const clauseCell = ({ r }: VersionResult) => {
+    // 版ごとに、Mozc だけの結果と、Zenzai も使った結果 (Zenzai を試した版だけ) を並べる
+    const columns = results.flatMap(({ name, r }) =>
+      r?.zenzai
+        ? [
+            { name: `${name} (Mozc)`, r: r as ReproOutcome },
+            { name: `${name} (Mozc + Zenzai)`, r: r.zenzai },
+          ]
+        : [{ name, r: r as ReproOutcome | null }],
+    );
+    const clauseCell = ({ r }: { r: ReproOutcome | null }) => {
       if (!r) return "(失敗)";
+      if (r.error) return `⚠️ ${md(r.error)}`;
       if (r.clauses) return r.clauses.map(cell).join(" ｜ ");
       // 変換中でも文節に分かれていないときは clauses が無い (Repro.cs)。変換した結果をそのまま出す
       if (r.candidates) return cell(r.converted);
       return `変換されず ${cell((r.committed ?? "") + (r.composing ?? ""))} と確定しました`;
     };
-    const names = results.map((v) => md(v.name));
+    const names = columns.map((v) => md(v.name));
     const lines = [
       ...learnNotes(repros[0]?.learn, results),
       ...contextNotes(repros[0]?.context, results),
@@ -1037,12 +1040,12 @@ async function report() {
       "",
       "| 版 | 文節 |",
       "|---|---|",
-      ...results.map((v) => `| ${md(v.name)} | ${clauseCell(v)} |`),
+      ...columns.map((v) => `| ${md(v.name)} | ${clauseCell(v)} |`),
       "",
     ];
     const count = Math.max(
       0,
-      ...results.map((v) => v.r?.candidates?.length ?? 0),
+      ...columns.map((v) => v.r?.candidates?.length ?? 0),
     );
     if (count > 0) {
       lines.push(
@@ -1052,7 +1055,7 @@ async function report() {
         `|---|${names.map(() => "---").join("|")}|`,
       );
       for (let i = 0; i < count; i++) {
-        const cells = results.map((v) => {
+        const cells = columns.map((v) => {
           const c = v.r?.candidates?.[i];
           return c == null ? "" : cell(c);
         });
@@ -1062,22 +1065,6 @@ async function report() {
     }
     lines.push(`<sub>変換エンジン: ${md(engine)}。[実行結果](${runUrl})</sub>`);
     await upsertComment(issue, marker, lines.join("\n"));
-    return;
-  }
-
-  if (action === "explain" || action === "test-explain") {
-    const text = readText(path.join(dir, "explain.txt"));
-    const head =
-      action === "test-explain"
-        ? ` (PR ${process.env.BOT_SHA?.slice(0, 7)})`
-        : "";
-    await upsertComment(
-      issue,
-      `explain-${process.env.BOT_COMMENT_ID}`,
-      text
-        ? `${code(keys)} の判定理由 (英数状態の検知)${head}:\n\n${fence(text.trim())}`
-        : `判定理由を出せませんでした ([実行結果](${runUrl}))。`,
-    );
     return;
   }
 

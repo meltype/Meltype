@@ -104,6 +104,13 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void Blender_DropsTypedText()
+    {
+        Assert.True(ForegroundTracker.DropsTypedTextClass("GHOST_WindowClass"), "Blender (#1289)");
+        Assert.True(!ForegroundTracker.DropsTypedTextClass("Chrome_WidgetWin_1"), "ふつうのアプリ");
+    }
+
+    [StaFact]
     public static void Games_AreDetectedFromInstallFolder()
     {
         Assert.True(ForegroundTracker.LooksLikeGame(@"D:\SteamLibrary\steamapps\common\Apex Legends\r5apex.exe"), "Steam のゲーム");
@@ -147,32 +154,6 @@ public static class WindowsTests
     private sealed class RecreatableTextBox : TextBox
     {
         public void Recreate() => RecreateHandle();
-    }
-
-    [StaFact]
-    public static void Mozc_DoesNotRestartAfterDispose()
-    {
-        // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。mozc_server を起動し直さない
-        var server = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
-            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
-        if (!File.Exists(server)) return; // mozc_server が無い環境
-        var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-dispose-{Environment.ProcessId}");
-        static int Servers() => System.Diagnostics.Process.GetProcessesByName("mozc_server").Length;
-        var mozc = new MozcConverter(new MozcServer(server, profile));
-        try
-        {
-            if (mozc.Convert(new ConversionRequest("てすと", null)) is null) return; // 起動できない環境
-            mozc.Dispose();
-            var before = Servers();
-            Assert.Equal(before, Servers(), "Dispose のあとで覚えさせても、mozc_server を起動しない");
-            Assert.True(mozc.Convert(new ConversionRequest("てすと", null)) is null, "Dispose のあとは変換しない");
-            Assert.Equal(before, Servers(), "Dispose のあとで変換しても、mozc_server を起動しない");
-        }
-        finally
-        {
-            mozc.Dispose();
-            try { Directory.Delete(profile, recursive: true); } catch { }
-        }
     }
 
     [StaFact]
@@ -592,6 +573,27 @@ public static class WindowsTests
                     if (p.R == r && p.G == g && p.B == b) return true;
                 }
             return false;
+        }
+    }
+
+    [StaFact]
+    public static void Meaning_IsPlacedAtSelectedCandidateRow()
+    {
+        // 打ったキーの行を出していると、意味の枠だけがその行の分だけ上にずれていた (#2351)
+        using var window = new CompositionWindow();
+        foreach (var (typed, suggestion) in new (string?, string?)[] { (null, null), ("kawa", null), ("kawa", "かわ") })
+        {
+            var view = new CompositionView("川", ["川", "河", "皮", "革"], 2, true, "", ["川"], 0, Meaning: "皮膚", Suggestion: suggestion, Typed: typed);
+            window.ShowView(view, new Point(100, 100));
+            var popup = Application.OpenForms.Cast<Form>().Single(f => f.GetType().Name == "MeaningPopup" && f.Visible);
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(0, 0, window.Width, window.Height));
+            // 選んでいる候補の背景は左の端 (x = 4 から) まで塗る。x = 5 の列にはほかに何も描かない
+            var background = image.GetPixel(5, 2);
+            var highlightTop = Enumerable.Range(3, image.Height - 6).First(y => image.GetPixel(5, y) != background);
+            var popupTop = popup.Top - window.Top;
+            Assert.True(Math.Abs(popupTop - highlightTop) <= 4, $"打ったキー {typed ?? "なし"}・もしかして {suggestion ?? "なし"}: 意味の枠 {popupTop} と選んでいる候補 {highlightTop}");
+            window.Hide();
         }
     }
 

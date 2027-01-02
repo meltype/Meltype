@@ -87,7 +87,22 @@ brew install --cask meltype/Meltype/meltype
 | 入れ方 | 更新のしかた |
 | --- | --- |
 | ZIP・DMG | [Releases](https://github.com/meltype/Meltype/releases/latest) から新しい ZIP・DMG をダウンロードして、入れたときと同じ手順でインストールする |
-| Homebrew | `brew upgrade --cask meltype` |
+| Homebrew | `brew upgrade --cask meltype` (プレリリース版は `brew upgrade --cask meltype@pre`) |
+
+<a name="プレリリース版"></a>
+
+### プレリリース版
+
+プレリリース版は、正式版の前に試してもらうための版で、不具合や動作の不安定さが含まれることがあります。Homebrew では、cask `meltype@pre` に入れ替えると、`brew upgrade --cask meltype@pre` でプレリリース版と正式版のうち新しいほうに更新されます。設定と学習データはそのまま使えます。
+
+```bash
+brew uninstall --cask meltype
+brew install --cask meltype/Meltype/meltype@pre
+```
+
+正式版に戻すときは、`meltype@pre` を外して `meltype` を入れます。
+
+ZIP・DMG で入れたときは、設定の「更新」→「プレリリース版も含める」を ON にすると、「今すぐ更新を確認」がプレリリース版も確認します。
 
 <a name="使い方"></a>
 
@@ -99,7 +114,7 @@ brew install --cask meltype/Meltype/meltype
 
 設定・ユーザー辞書・学習データは、Launchpad の「Meltype」(入力メニューの「Meltype の設定…」でも開けます) で変えます。ファイルは `~/Library/Application Support/Meltype` にあります (入力メニューの「Meltype のデータフォルダを開く」)。Meltype を初めて起動したときは、使い方を出します (「Meltype」の最初のページの「使い方…」でまた開けます)。更新したあとに Meltype が最初に起動したときは、その版のリリースノートを一度だけ出します。あとから見るときは、「Meltype」の最初のページの「リリースノート…」から開けます。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます。
 
-かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype」の「Zenzai を使う」を OFF にします。自分の llama-server・モデルは「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で「参照…」からファイルを選ぶか、パスを入力して指定できます (`config.json` では `UseZenzai`・`ZenzaiServerPath`・`ZenzaiModelPath`)。
+かな漢字変換は、同梱の変換エンジン MeltCore で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype」の「Zenzai を使う」を OFF にします。自分の llama-server・モデルは「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で「参照…」からファイルを選ぶか、パスを入力して指定できます (`config.json` では `UseZenzai`・`ZenzaiServerPath`・`ZenzaiModelPath`)。
 
 <a name="入力モードのショートカット"></a>
 
@@ -131,7 +146,7 @@ brew install --cask meltype/Meltype/meltype
 
 ### ユーザー辞書
 
-「Meltype」の「ユーザー辞書」で登録・編集できます。ファイルを直接編集する場合は、Meltype を終了してから、データフォルダ (`~/Library/Application Support/Meltype`) の `userdict.txt` に、1 行に「読み<Tab>単語」(UTF-8、読みはひらがな) で書きます。動詞・形容詞などは「読み<Tab>単語<Tab>品詞」と 3 列目に品詞 (`動詞ラ行五段`・`形容詞` など。Google 日本語入力・Microsoft IME の品詞名も使えます) を書くと、活用した形も変換できます。品詞を書かなければ名詞です。登録した語は Mozc のユーザー辞書に入り、ほかの語の途中の読み (わたしのことがすき の しの) には当てはめません。
+「Meltype」の「ユーザー辞書」で登録・編集できます。ファイルを直接編集する場合は、Meltype を終了してから、データフォルダ (`~/Library/Application Support/Meltype`) の `userdict.txt` に、1 行に「読み<Tab>単語」(UTF-8、読みはひらがな) で書きます。動詞・形容詞などは「読み<Tab>単語<Tab>品詞」と 3 列目に品詞 (`動詞ラ行五段`・`形容詞` など。Google 日本語入力・Microsoft IME の品詞名も使えます) を書くと、活用した形も変換できます。品詞を書かなければ名詞です。登録した語は、ほかの語の途中の読み (わたしのことがすき の しの) には当てはめません。
 
 macOS の「ユーザ辞書」の語は、次の手順で `userdict.txt` に取り込めます。
 

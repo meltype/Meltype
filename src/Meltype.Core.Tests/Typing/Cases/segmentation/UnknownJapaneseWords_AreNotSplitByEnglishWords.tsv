@@ -1,0 +1,8 @@
+# 辞書に無い日本語の語 (作った名前) は、途中の英単語 (pip・mog・gebo) や助詞で区切らず、ひと続きのかなにする
+gebonosuke	げぼのすけ
+peropippi	ぺろぴっぴ
+domugoro	どむごろ
+mogurappanotonari	もぐらっぱのとなり
+# 英単語と日本語の語が並んだものは、かなとして読めても英単語のまま
+webiketa	webいけた
+swapiretai	swapいれたい

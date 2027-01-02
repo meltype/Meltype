@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Frozen;
 using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
@@ -11,7 +10,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Meltype.Libraries.Lexicon;
+using Meltype.Engines;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion.Engines;
 
@@ -19,12 +19,10 @@ namespace Meltype.Conversion.Engines;
 /// Zenzai (azooKey のニューラルかな漢字変換モデル zenz) で変換する。モデルは llama.cpp の llama-server を別のプロセスで動かして使う。
 ///
 /// 読み (ひらがな) をカタカナにして、zenz v3 系の入力の形 (U+EE02 文脈 U+EE00 読み U+EE01) で llama-server の /completion に頼み、
-/// 貪欲に生成した文字列を変換結果にする。サーバーが無い・起動できない・応答しないときは null を返すので、呼び出し側で別の変換エンジンを使う。
-/// 起動はバックグラウンドで行い、準備できるまでの変換は待たずに null を返す。
-/// 答えは、Mozc の文節ごとの候補でつなげて作れるときだけ、その文節に分けて返す (<see cref="MozcConverter.BuildNow"/>)。
-/// 作れない答え (モデルが読みに無いものを続けた・読みを英字に書き換えた: はーどうぇ → ハードウェアウェア、ざい → Zei) は使わない。
+/// 貪欲に生成した文字列を答えにする。サーバーが無い・起動できない・応答しないときは null を返すので、呼び出し側で別の変換エンジンを使う。
+/// 起動はバックグラウンドで行い、準備できるまでは待たずに null を返す。答えを文節に分けて確かめるのは <see cref="EngineConverter"/>。
 /// </summary>
-internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
+public sealed partial class ZenzaiConverter : IDisposable
 {
     private const char InputMark = '';
     private const char OutputMark = '';
@@ -33,9 +31,14 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private const int StartTimeoutMs = 30000;
     private const int MaxReading = 80;
 
-    // ワーカーで待つ時間。入力は止めないので、CPU だけで計算する PC でも答えが届く長さにする (Space で待つのは ConversionRequest.Deadline まで)
-    private const int DefaultTimeoutMs = 1500;
-    private const int MaxCache = 256;
+    /// <summary>
+    /// GPU で変換を受ける前に、1 回ずつ計算させるトークン数 (<see cref="PrepareGpu"/>)。ggml-vulkan は、一度に計算するトークン数の範囲ごとに違うシェーダーを、
+    /// 初めて使うときにコンパイルする。RTX 3060 Ti (b11719) では、1〜8 がそれぞれ別、あとは 9・32・65・129・257 から先が別だった。1 つに最長で約 6 秒かかる。
+    /// </summary>
+    internal static readonly int[] PreparedTokens = [1, 2, 3, 4, 5, 6, 7, 8, 9, 32, 65, 129, 257];
+
+    // ドライバーのキャッシュが空のときの PrepareGpu は、RTX 3060 Ti で約 28 秒かかった (キャッシュがあれば約 0.1 秒)
+    private static readonly TimeSpan PrepareTimeout = TimeSpan.FromMinutes(3);
 
     /// <summary>
     /// 前の文脈が無いときに代わりに渡す文脈。文脈なしの入力はモデルの学習データにほとんど無く、迷う (きょう → 強 / 今 / 鏡 / 京 がほぼ同じ確率 0.13、
@@ -46,17 +49,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private readonly string _serverPath;
     private readonly string _modelPath;
-    private readonly int _timeoutMs;
+    private readonly ZenzaiDevice _device;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
-    // 読み (文脈つき) → 答え。null は答えが無かった読み (失敗した)。控えに無い読みは、まだ答えていない (頼んでいる途中か、まだ頼んでいない)。
-    // 答えが無かった読みは頼み直さない。頼み直すと、答えを待つライブ変換の表示 (ZenzaiUse.Require) に知らせるたびに再描画が同じ読みを頼み、
-    // 同じ失敗 (温度 0 なので、捨てる答え (Clean) は毎回同じ) が続いて諦めてしまう。一時的な失敗でも、その読みは Mozc の答えを使う
-    // 答えは、Mozc の候補で作った文節の並び
-    private readonly Dictionary<string, IReadOnlyList<ConversionClause>?> _cache = new(StringComparer.Ordinal);
-    // 読み (文脈つき) → Mozc が答えなかったので文節に分けられなかった llama-server の答え。次に頼まれたら推論せずに文節に分け直す
-    // (控えないと、Mozc が答えない間 (起動の途中・失敗が続いて休む 1 分間)、知らせるたびの再描画が同じ読みを推論させ続ける)
-    private readonly Dictionary<string, string> _unbuilt = new(StringComparer.Ordinal);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private AuthenticationHeaderValue? _authorization;
     private Process? _process;
@@ -66,14 +61,16 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private volatile bool _disposed;
     private volatile int _failures;
     private volatile bool _hasAnswered;
-    private readonly LatestRequestWorker<LiveRequest> _worker;
-    private readonly MozcConverter _mozc;
 
     private readonly TimeProvider _time;
     // 応答が遅かった (CPU の負荷が高いなど) ときは、しばらく使わず Mozc に任せる。
     internal static readonly TimeSpan Pause = TimeSpan.FromSeconds(5);
     // 休み始めた時刻 (_time.GetTimestamp。休んだことが無ければ 0)
     private long _pausedAt;
+    // SlowAnswer より遅い答えの続いた回数と、その時間・読みの文字数の合計。_gate の中で読み書きする
+    private (int Count, double Milliseconds, int Characters) _slowRun;
+    private double? _slowPace;
+    private volatile bool _foundNoGpu;
     // 続けて間に合わなくなった最初の時刻 (_time.GetTimestamp。間に合えば 0)。_gate の中で読み書きする
     private long _timingOutSince;
 
@@ -83,28 +80,32 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// </summary>
     internal static readonly TimeSpan GiveUpAfter = TimeSpan.FromMinutes(1);
 
+    /// <summary>これより遅い答えが <see cref="SlowAnswers"/> 回続いたら、デバイスが遅いとみなす。ライブ変換の表示がこのくらい遅れると、入力が重く感じる。</summary>
+    internal static readonly TimeSpan SlowAnswer = TimeSpan.FromMilliseconds(300);
+
+    // 1 回だけ遅い答え (ほかの処理が一瞬だけ重い・GPU が省電力から戻る) では、時間切れでも遅いとみなさない
+    internal const int SlowAnswers = 3;
+
     /// <param name="serverPath">llama-server の実行ファイル。</param>
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
+    /// <param name="device">計算に使うデバイス。AnyGpu でも、GPU が無ければ CPU で計算する (<see cref="FoundNoGpu"/>)。</param>
     /// <param name="serverRecords">起動した llama-server の記録を置くフォルダー (<see cref="ServerRecords"/>)。</param>
-    /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
-    /// <param name="mozc">答えを確かめて文節に分ける Mozc (<see cref="DropUntypedReading"/>・<see cref="MozcConverter.BuildNow"/>)。止めるのは持ち主。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null)
+    public ZenzaiConverter(string serverPath, string modelPath, ZenzaiDevice device, string serverRecords, TimeProvider? time = null)
     {
         _serverRecords = serverRecords;
-        _mozc = mozc;
         _time = time ?? TimeProvider.System;
         _serverPath = serverPath;
         _modelPath = modelPath;
-        _timeoutMs = timeoutMs;
-        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground);
+        _device = device;
     }
 
     /// <summary>
-    /// llama-server に渡す引数。-ngl 0 で CPU だけで計算する。
+    /// llama-server に渡す引数。
+    /// GPU に載せる層の数は渡さず、llama-server に任せる (空いている VRAM に合わせる)。
     /// ポートは 0 にして llama-server に選ばせ、選んだポートは出力から読む (<see cref="ListeningEndpoint"/>)。Meltype が空きを調べてから渡すと、llama-server が待ち受けるまでにほかのプロセスがそのポートを取れる。
     /// Meltype は /completion しか使わないので、スロットの情報 (/slots) と Web UI は出さない。
     /// </summary>
-    internal static List<string> ServerArguments(string modelPath)
+    internal static List<string> ServerArguments(string modelPath, ZenzaiDevice device)
     {
         // -c (KV キャッシュのトークン数) は、文脈 (EngineContext.Passage の 100 文字。語彙に無い字は 1 文字 3 トークン) と読み (MaxReading の 80 文字)・
         // 特殊トークン・生成 (n_predict の 96) が入る 512 にする。いちばん長い要求 (語彙に無い字 100 文字の文脈と 80 文字の読み) は、b11719 で
@@ -114,12 +115,21 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "512", "--parallel", "1",
             "--cache-ram", "0",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
-            "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0" };
+            "--override-kv", "tokenizer.ggml.pre=str:gpt-2" };
+        arguments.AddRange(device switch
+        {
+            // -ngl 0 では、GPU 版の llama-server が GPU を初期化して一部の計算に使う
+            ZenzaiDevice.Cpu => ["--device", "none"],
+            // zenz は小さいので、GPU が 2 つ以上あっても 1 つだけに載せる (既定では層を分け、GPU の間のコピーが増える)
+            ZenzaiDevice.AnyGpu => ["--split-mode", "none"],
+            ZenzaiDevice.Named { Name: var name } => ["--device", name],
+            _ => throw new System.Diagnostics.UnreachableException(),
+        });
         return arguments;
     }
 
     /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, MozcConverter mozc, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", mozc, timeoutMs, time)
+    public ZenzaiConverter(Uri endpoint, TimeProvider? time = null) : this("", "", new ZenzaiDevice.Cpu(), "", time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -141,10 +151,20 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <summary>応答が遅かったので、しばらく使わずに休んでいるか。</summary>
     public bool IsResting => Interlocked.Read(ref _pausedAt) is not 0 and var pausedAt && _time.GetElapsedTime(pausedAt) < Pause;
 
+    /// <summary>デバイスが遅いとき、読み 1 文字あたりの時間 (ms)。続いた遅い答えに時間切れがあれば無限大。遅くなければ null。</summary>
+    public double? SlowPace { get { lock (_gate) return _slowPace; } }
+
+    /// <summary>AnyGpu で起動しようとしたが GPU が無く、CPU で動かしているか。</summary>
+    public bool FoundNoGpu => _foundNoGpu;
+
     /// <summary>一度でも答えたか (ZenzaiHolder が、使えていたあとの失敗を一時的なものと見るのに使う)。</summary>
     public bool HasAnswered => _hasAnswered;
 
-    public event Action? ResultReady;
+    /// <summary>今頼めば推論するか (使えて、起動していて、休んでいない)。</summary>
+    public bool CanAnswer => IsAvailable && IsReady && !IsResting;
+
+    /// <summary>llama-server が起動した (<see cref="CanAnswer"/> が変わった)。起動したスレッドで呼ぶ。</summary>
+    public event Action? Started;
 
     /// <summary>サーバーの起動をバックグラウンドで始める (入力を始める前に呼ぶ)。</summary>
     public void WarmUp()
@@ -153,127 +173,60 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         lock (_gate) EnsureStarting();
     }
 
-    /// <summary>文脈は、文をまたぐ文章 (<see cref="EngineContext.Passage"/>)。無ければ「。」(文の始まり)。</summary>
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
+    /// <summary>
+    /// 読みの答え (<see cref="Clean"/> した文字列)。文脈は、文をまたぐ文章 (<see cref="EngineContext.Passage"/>)。無ければ「。」(文の始まり)。
+    /// late を過ぎたら推論を止めて null にし、遅かったのでしばらく休む (<see cref="Pause"/>)。cancel (答えが要らなくなった) で止めたときは、遅かったとは数えない。
+    /// 読みが長すぎる・使えない・休んでいる・起動していない (起動を始める) 間と、失敗したら null。
+    /// </summary>
+    public async Task<string?> AnswerAsync(string hiragana, string? before, CancellationToken late, CancellationToken cancel)
     {
-        if (Live(request) is not { } live) return null;
+        if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || IsResting) return null;
         lock (_gate)
         {
-            if (_cache.TryGetValue(live.Key, out var cached)) return cached;
             EnsureStarting();
             if (!_ready || _endpoint is null) return null;
         }
-        if (!_worker.SubmitAndWait(live, request.Deadline)) return null;
-        lock (_gate) return _cache.TryGetValue(live.Key, out var answered) ? answered : null;
-    }
-
-    /// <summary>答えの控えを捨てる (DevTools の --zenzai-perf が、同じ読みを毎回 llama-server に頼んで測る)。</summary>
-    internal void ClearCache()
-    {
-        lock (_gate)
-        {
-            _cache.Clear();
-            _unbuilt.Clear();
-        }
-    }
-
-    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
-    {
-        if (Live(request) is not { } live) return null;
-        lock (_gate) return _cache.TryGetValue(live.Key, out var cached) ? cached : null;
-    }
-
-
-    /// <summary>
-    /// request に答えられるか (答えが控えにある・起動していて頼める)。読みが長すぎる・使えない・休んでいる・起動していない間と、
-    /// 前に答えが無かった読みは false。
-    /// </summary>
-    public bool CanAnswer(ConversionRequest request)
-    {
-        if (Live(request) is not { } live) return false;
-        lock (_gate) return _cache.TryGetValue(live.Key, out var cached) ? cached is not null : _ready;
-    }
-
-    /// <summary>request の控えのキー。変換しない読み・使えない・休んでいる間は null。</summary>
-    private LiveRequest? Live(ConversionRequest request)
-    {
-        var (hiragana, before) = (request.Hiragana, request.Before);
-        if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || IsResting) return null;
-        var context = EngineContext.Passage(before) ?? NeutralContext;
-        return new LiveRequest(hiragana, context, context + "\u0000" + hiragana);
-    }
-
-    private readonly record struct LiveRequest(string Hiragana, string Context, string Key);
-
-    private void ProcessBackground(LiveRequest request)
-    {
         try
         {
-            // 答えが無くても知らせる。ライブ変換の表示 (ZenzaiUse.Require) は Zenzai の答えを待って Mozc の答えを見せていないので、
-            // 時間切れで休む・続けて失敗して諦めると、Mozc の答えに替える。知らせないと、次の打鍵まで表示がかなのまま。
-            // 知らせて再描画しても、休む間は頼まず、答えが無かった読みは頼み直さない (_cache) ので、同じ読みを頼み続けない。
-            // Mozc が答えなかったときは知らせない。表示が変わる答えが無く、知らせると Mozc が休む間、再描画が同じ読みを頼み続ける
-            if (ConvertNow(request.Hiragana, request.Context, request.Key)) ResultReady?.Invoke();
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(late, cancel);
+            var started = _time.GetTimestamp();
+            var answer = await CompleteAsync(Prompt(hiragana, EngineContext.Passage(before) ?? NeutralContext), stop.Token).ConfigureAwait(false);
+            if (cancel.IsCancellationRequested) return null;
+            // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも上限より短く測れて、失敗に数えてしまう
+            var slow = late.IsCancellationRequested;
+            RecordPace(slow, _time.GetElapsedTime(started), hiragana.Length);
+            lock (_gate)
+            {
+                // 遅いときは休む (休む間は頼まない)
+                if (slow) Interlocked.Exchange(ref _pausedAt, _time.GetTimestamp());
+                if (answer is null && slow)
+                {
+                    if (_timingOutSince == 0) _timingOutSince = _time.GetTimestamp();
+                    else if (_time.GetElapsedTime(_timingOutSince) >= GiveUpAfter) _failures = 3;
+                }
+                else if (answer is null) _failures++;
+                else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
+            }
+            return answer;
         }
         catch
         {
-            // 失敗は ConvertNow の中で null にするので、ここに来るのはコードの誤り。使い続けると要求のたびに同じ例外になるので諦め
-            // (ZenzaiHolder が止めて作り直す)、例外は背景の処理の一番外 (LatestRequestWorker) に投げてログに 1 回書く
+            // 失敗は CompleteAsync の中で null にするので、ここに来るのはコードの誤り。使い続けると要求のたびに同じ例外になるので諦め
+            // (ZenzaiHolder が止めて作り直す)、例外は呼んだ側 (変換サービス) に投げてログに 1 回書く
             Fail();
             throw;
         }
     }
 
-    // Mozc が答えなかったので答えを文節に分けられなかった (Mozc が戻るまで結果が決まらない) なら false
-    private bool ConvertNow(string hiragana, string context, string key)
+    private void RecordPace(bool timedOut, TimeSpan elapsed, int characters)
     {
-        string? completed;
-        lock (_gate) _unbuilt.Remove(key, out completed);
-        var slow = false;
-        if (completed is null)
-        {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
-            completed = Complete(Prompt(hiragana, context), timeout.Token);
-            // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
-            slow = timeout.IsCancellationRequested;
-        }
-        var answer = completed is null ? null : DropUntypedReading(_mozc, hiragana, completed);
-        // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
-        // Mozc の候補で作れない答えは使わない。llama-server は答えたので、失敗には数えない
-        var built = answer is null ? null : _mozc.BuildNow(hiragana, answer);
-        var clauses = (built as ClauseBuild.Built)?.Clauses;
         lock (_gate)
         {
-            if (slow) Interlocked.Exchange(ref _pausedAt, _time.GetTimestamp());
-            if (answer is null && slow)
-            {
-                if (_timingOutSince == 0) _timingOutSince = _time.GetTimestamp();
-                else if (_time.GetElapsedTime(_timingOutSince) >= GiveUpAfter) _failures = 3;
-            }
-            else if (answer is null) _failures++;
-            else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
-            if (_cache.Count >= MaxCache) _cache.Clear();
-            if (_unbuilt.Count >= MaxCache) _unbuilt.Clear();
-            // 遅いときは覚えない (休み明けにまた頼む)。答えが無かったことは覚える (_cache)
-            if (built is ClauseBuild.Unanswered) _unbuilt[key] = completed!;
-            else if (!slow) _cache[key] = clauses;
+            // 時間切れは、かかったはずの時間が分からないので無限大にする。上限は変換 1 回の分割した要求で共有するので、後の要求は経過時間が短くても時間切れになる
+            _slowRun = !timedOut && elapsed <= SlowAnswer ? default
+                : (_slowRun.Count + 1, _slowRun.Milliseconds + (timedOut ? double.PositiveInfinity : elapsed.TotalMilliseconds), _slowRun.Characters + characters);
+            _slowPace = _slowRun.Count >= SlowAnswers ? _slowRun.Milliseconds / _slowRun.Characters : null;
         }
-        return built is not ClauseBuild.Unanswered;
-    }
-
-    /// <summary>
-    /// Zenzai の答えが、まだ打っていない読みまで補っていれば (にゅうりょ → 入力、せっていをへんこ → 設定を変更)、最後の漢字の並びを打った読みのかなに戻す (issue #1511)。
-    /// 漢字は読みの何文字にも当たるので、<see cref="IsPlausible"/> では分からない。
-    /// Mozc の候補で作れる答えは、逆変換の読みが打った読みより長くても正しい (ぶんぴ → 分泌 の逆変換は ぶんぴつ)。
-    /// Mozc が答えるまで待つので、ワーカーから呼ぶ。
-    /// </summary>
-    internal static string DropUntypedReading(MozcConverter mozc, string hiragana, string answer)
-    {
-        // かなが読みと合わない答えは、ここでは直さない (Mozc の候補で作れなければ使わない: MozcConverter.BuildNow)
-        if (!IsPlausible(hiragana, answer) || mozc.IsBuiltFromCandidatesNow(hiragana, answer) != false || mozc.Reading(answer) is not { } reading
-            || reading.Length <= hiragana.Length || !reading.StartsWith(hiragana, StringComparison.Ordinal)) return answer;
-        var head = answer[..(answer.AsSpan().LastIndexOfAnyInRange('ぁ', 'ヿ') + 1)];
-        return mozc.Reading(head) is { } typed && hiragana.StartsWith(typed, StringComparison.Ordinal) ? head + hiragana[typed.Length..] : hiragana;
     }
 
     /// <summary>zenz v3 系に渡す文は、文脈を先に置く。v2 の順序では前の文章が変換結果に混ざることがある。</summary>
@@ -302,7 +255,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 span[i] = source[i] is >= 'ぁ' and <= 'ゖ' ? (char)(source[i] + 0x60) : source[i];
         });
 
-    private string? Complete(string prompt, CancellationToken timeout)
+    // ストリームで受け取る。ストリームでない応答は、llama-server が書き込むときまで接続が切れたことに気づかず、取り消した推論を最後まで続ける
+    // (後の要求がその分だけ待たされる。b11719 で、0.1 秒で切った 400 トークンの推論の後の要求が、ストリームでなければ約 900 ms、ストリームなら約 27 ms 待った)
+    private async Task<string?> CompleteAsync(string prompt, CancellationToken stop)
     {
         try
         {
@@ -314,21 +269,35 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 ["top_k"] = 1,
                 ["cache_prompt"] = true,
                 ["parse_special"] = true,
+                ["stream"] = true,
             }.ToJsonString();
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
-                Headers = { Authorization = _authorization },
+                // llama-server はストリームの応答を返し終えると、Connection: close を付けずに接続を閉じる。.NET が閉じられる前の接続を次の要求に使い回すと、
+                // その要求が HttpIOException (ResponseEnded) で失敗し、失敗に数える (CPU に負荷があって続けて頼むと起きる)。要求ごとに接続する
+                Headers = { Authorization = _authorization, ConnectionClose = true },
             };
-            using var response = _http.Send(request, timeout);
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return null;
-            using var reader = new StreamReader(response.Content.ReadAsStream(timeout), Encoding.UTF8);
-            using var json = JsonDocument.Parse(reader.ReadToEnd());
-            // 形の違う答え (content が無い・文字列でない) は、答えなかったのと同じ (失敗として数え、続けば諦める)
-            var content = json.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String
-                ? c.GetString()
-                : null;
-            return Clean(content);
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false), Encoding.UTF8);
+            var content = new StringBuilder();
+            // 生成したトークンごとに「data: {"content":"…","stop":false}」の 1 行が届き、最後の行が "stop":true
+            while (await reader.ReadLineAsync(stop).ConfigureAwait(false) is { } line)
+            {
+                if (!line.StartsWith("data: ", StringComparison.Ordinal)) continue;
+                using var json = JsonDocument.Parse(line.AsMemory("data: ".Length));
+                // 形の違う答え (content が文字列でない) は、答えなかったのと同じ (失敗として数え、続けば諦める)
+                if (json.RootElement is not { ValueKind: JsonValueKind.Object } chunk) return null;
+                if (chunk.TryGetProperty("content", out var piece))
+                {
+                    if (piece.ValueKind != JsonValueKind.String) return null;
+                    content.Append(piece.GetString());
+                }
+                if (chunk.TryGetProperty("stop", out var done) && done.ValueKind == JsonValueKind.True) return Clean(content.ToString());
+            }
+            // 最後の行の前に切れた
+            return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or IOException or ObjectDisposedException)
         {
@@ -338,7 +307,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     /// <summary>
     /// 答えが読みと合っているか。答えのかな (カタカナはひらがなとして) と記号は、読みのその位置の文字と同じでないといけない。
-    /// 漢字 1 文字と数字の並び 1 つは、読みの 1 文字以上に当たるとみなす (今日 → きょう)。英字の並び 1 つは、読みの同じ英字か、知っている英単語なら読みの 1 文字以上に当たる (Microsoft → まいくろそふと)。
+    /// 漢字 1 文字と数字の並び 1 つは、読みの 1 文字以上に当たるとみなす (今日 → きょう)。英字の並び 1 つは、読みの同じ英字に当たる。
     /// モデルが読みに無いものを続けた答え (はーどうぇ → ハードウェアウェア: issue #1675、きょうはで → 今日はでで・直前の文節の混入: issue #1511) は合わない。
     /// </summary>
     internal static bool IsPlausible(string hiragana, string answer)
@@ -362,20 +331,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             return false;
         }
 
-        // 英字の並びは、読みの同じ英字か、知っている英単語なら読みのかな 1 文字以上 (Microsoft → まいくろそふと) に当たる。
-        // 知らない綴りをかなに当てると、モデルが読みのかなを英字に書き換えた答え (ざい → Zei、なー → ner、かじゅある → cageal: issue #2563) も合ってしまう
-        bool MatchLetters(int t, int r, string text)
-        {
-            if (r + text.Length <= reading.Length && text.Select(Normalize).SequenceEqual(reading[r..(r + text.Length)]) && Match(t + 1, r + text.Length)) return true;
-            if (!KnownEnglish.Value.Contains(text.ToLowerInvariant()) && !DictionarySource.EnglishWords.Contains(text.ToLowerInvariant())) return false;
-            for (var end = r + 1; end <= reading.Length && !char.IsAsciiLetterOrDigit(reading[end - 1]); end++)
-                if (Match(t + 1, end)) return true;
-            return false;
-        }
+        bool MatchLetters(int t, int r, string text) =>
+            r + text.Length <= reading.Length && text.Select(Normalize).SequenceEqual(reading[r..(r + text.Length)]) && Match(t + 1, r + text.Length);
     }
-
-    // 英字の答えをかなの読みに当ててよい語: 知っている英単語 (DictionarySource.LoadEnglish) と英語の固有名詞 (ProperNouns)。english-words.txt は MatchLetters で引く
-    private static readonly Lazy<FrozenSet<string>> KnownEnglish = new(() => [.. DictionarySource.LoadEnglish(null), .. Detection.ProperNouns.Load(null).LowercaseWords]);
 
     private static bool IsSymbol(char c) => char.IsPunctuation(c) || char.IsSymbol(c) || char.IsWhiteSpace(c);
 
@@ -439,8 +397,12 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private void Start()
     {
+        // 起動したが _process に入れていない llama-server。_process に入れる前に例外になった・止められたときは、ここで終わらせる
+        // (_process に入れたものは Dispose が終わらせる)
+        Process? process = null;
         try
         {
+            _foundNoGpu = _device is ZenzaiDevice.AnyGpu && !HasGpu();
             var info = new ProcessStartInfo(_serverPath)
             {
                 UseShellExecute = false,
@@ -448,7 +410,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            foreach (var argument in ServerArguments(_modelPath))
+            foreach (var argument in ServerArguments(_modelPath, _foundNoGpu ? new ZenzaiDevice.Cpu() : _device))
                 info.ArgumentList.Add(argument);
             // API キーは llama-server の起動時だけ作る。Android の NativeAOT では乱数生成に APK 未同梱の OpenSSL が必要。
             // ほかのプロセスから変換を頼めないようにし、ほかのユーザーからも読める引数にはキーを入れない。
@@ -469,7 +431,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             info.ArgumentList.Add("0");
             info.Environment.TryAdd("KMP_BLOCKTIME", "5");
             EndStaleServers(_serverRecords);
-            var process = Process.Start(info);
+            process = Process.Start(info);
             if (process is null) { Fail(); return; }
             // Meltype が強制終了されても、llama-server が残らないようにする (Windows: ジョブに入れる。入れておくと、親が消えたとき OS が一緒に終わらせる)
             BindToThisProcess(process);
@@ -484,38 +446,113 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             process.ErrorDataReceived += read;
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
+            var started = process;
             lock (_gate)
             {
                 if (_disposed)
                 {
-                    Kill(process);
-                    DeletePidFile();
+                    Abandon(started);
                     return;
                 }
-                _process = process;
+                _process = started;
+                process = null;
             }
             // llama-server は、モデルを読み込んで変換を受けられるようになってから待ち受けたアドレスを書く
             var deadline = Environment.TickCount64 + StartTimeoutMs;
-            while (Environment.TickCount64 < deadline && !process.HasExited && !_disposed)
+            while (Environment.TickCount64 < deadline && !started.HasExited && !_disposed)
             {
                 if (listening.Task.Wait(200))
                 {
+                    var endpoint = listening.Task.Result;
+                    var authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                    if (_device is not ZenzaiDevice.Cpu && !_foundNoGpu) PrepareGpu(endpoint, authorization);
                     lock (_gate)
                     {
-                        _endpoint = listening.Task.Result;
-                        _authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                        // 待つ間に Dispose されたら、使えるようにせず知らせない (llama-server は Dispose が終わらせた)
+                        if (_disposed) return;
+                        _endpoint = endpoint;
+                        _authorization = authorization;
                         _ready = true;
                     }
-                    ResultReady?.Invoke();
+                    Started?.Invoke();
                     return;
                 }
             }
             Fail();
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException or CryptographicException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException or CryptographicException
+            or HttpRequestException or OperationCanceledException)
         {
+            // 起動した直後に llama-server が終わると、_process に入れる前に投げることがある (Linux の StartStamp は /proc/[pid]/stat が消えて IOException)
+            if (process is not null) Abandon(process);
             Fail();
         }
+    }
+
+    /// <summary>
+    /// GPU のシェーダーをコンパイルさせておく。変換の途中でコンパイルすると時間切れになり、GPU が遅いとみなして CPU に移してしまう。
+    /// 使えるようになる前に行うので、その間は Mozc が変換する。止めると (Dispose) 例外で終わる。
+    /// </summary>
+    private void PrepareGpu(Uri endpoint, AuthenticationHeaderValue authorization)
+    {
+        using var timeout = new CancellationTokenSource(PrepareTimeout);
+        foreach (var count in PreparedTokens)
+        {
+            // トークン数だけが意味を持つので、トークンは語彙にあるどれでもよい。cache_prompt だと、前の要求と同じ部分を計算しない
+            var body = new JsonObject
+            {
+                ["prompt"] = new JsonArray([.. Enumerable.Repeat(1000, count).Select(token => (JsonNode)token)]),
+                ["n_predict"] = 1,
+                ["cache_prompt"] = false,
+            }.ToJsonString();
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "completion"))
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                // 接続を使い回さない理由は CompleteAsync と同じ
+                Headers = { Authorization = authorization, ConnectionClose = true },
+            };
+            using var response = _http.SendAsync(request, timeout.Token).GetAwaiter().GetResult();
+            response.EnsureSuccessStatusCode();
+        }
+    }
+
+    // GPU のドライバーが応答しないときに、起動を待つ上限
+    private static readonly TimeSpan ListDevicesTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>llama-server が使える GPU があるか。GPU が無くても llama-server は何も言わずに CPU で動くので、起動する前に聞く。</summary>
+    private bool HasGpu()
+    {
+        using var process = Process.Start(new ProcessStartInfo(_serverPath, "--list-devices")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        });
+        if (process is null) return false;
+        BindToThisProcess(process);
+        process.ErrorDataReceived += (_, _) => { };
+        process.BeginErrorReadLine();
+        var output = process.StandardOutput.ReadToEndAsync();
+        var deadline = Environment.TickCount64 + (long)ListDevicesTimeout.TotalMilliseconds;
+        while (Environment.TickCount64 < deadline && !_disposed)
+            if (output.Wait(200)) return ListsGpu(output.Result);
+        Kill(process);
+        return false;
+    }
+
+    /// <summary>--list-devices の出力に GPU の行 (  Vulkan0: Intel(R) Iris(R) Xe Graphics (…)) があるか。CPU は出ない。無いときは (none) か、見出しだけ。</summary>
+    internal static bool ListsGpu(string output) => DeviceLine().IsMatch(output);
+
+    [GeneratedRegex(@"^ +\w+: ", RegexOptions.Multiline)]
+    private static partial Regex DeviceLine();
+
+    /// <summary>_process に入れずに諦める llama-server を終わらせ、記録を消す。</summary>
+    private void Abandon(Process process)
+    {
+        Kill(process);
+        process.Dispose();
+        DeletePidFile();
     }
 
     /// <summary>llama-server の出力の 1 行が待ち受けたアドレスの行 (… listening on http://127.0.0.1:54986) なら、そのアドレス。</summary>
@@ -535,7 +572,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     // 起動した llama-server 1 つにつき 1 ファイル。同じ PC で Meltype が複数動く (IME と自己診断など) ので、持ち主の Meltype も書く。
     // 置き場所はユーザーのデータフォルダー。一時フォルダーは Linux ではすべてのユーザーが書ける /tmp なので、ほかのユーザーが置いた記録を読まないように使わない。
     // 前の版が一時フォルダー (meltype-zenzai) に書いた記録は読まない
-    internal static string ServerRecords(string dataDirectory) => Path.Combine(dataDirectory, "zenzai-servers");
+    public static string ServerRecords(string dataDirectory) => Path.Combine(dataDirectory, "zenzai-servers");
 
     private readonly string _serverRecords;
     private string? _pidFile;
@@ -651,7 +688,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     public void Dispose()
     {
-        _worker.Dispose();
         Process? process;
         lock (_gate)
         {
@@ -665,7 +701,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             Kill(process);
             process.Dispose();
         }
+        // 起動の途中 (記録を書いてから _pidFile・_process に入れるまで) なら、ここでは記録を消せず、起動するスレッドが _disposed を見て llama-server を終わらせ、記録を消す。
+        // Dispose はキーを処理するスレッド (ZenzaiHolder.Get が設定の変更で止める) からも呼ぶので、それを待たない。終了するときは WaitForStart で待つ
         DeletePidFile();
         _http.Dispose();
+    }
+
+    /// <summary>
+    /// Dispose した後に、起動するスレッドが終わるまで待つ (上限 5 秒)。Dispose が起動の途中だったときは、起動するスレッドが llama-server を終わらせて記録を消すので、
+    /// Meltype を終了するときに呼ぶ (Mac・Linux にはジョブオブジェクトが無く、終了した後に llama-server を終わらせるプロセスが無い)。起動するスレッドは _disposed を見てすぐ終わるので、長く待たない。
+    /// </summary>
+    internal void WaitForStart()
+    {
+        // 起動するスレッドの例外は投げない (Wait は投げる。投げるとほかの変換エンジンを解放しない)
+        if (_starting is { } starting) Task.WaitAny([starting], TimeSpan.FromSeconds(5));
     }
 }

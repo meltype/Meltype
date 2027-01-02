@@ -18,7 +18,7 @@ internal sealed class PhraseHistory
     private const int MaxEntries = 3000;
     private readonly string? _path;
     private Dictionary<(string Reading, string Text), (int Count, long Used)> _entries;
-    // 裏のスレッドからも消す (MeltypeRuntime.ForgetZenzaiHallucinations) ので、読むときも取る
+    // 保存 (DeferredSaver) はタイマーのスレッドで読むので取る
     private readonly object _gate = new();
     private readonly object _fileGate = new();
     private readonly DeferredSaver _saver;
@@ -136,12 +136,6 @@ internal sealed class PhraseHistory
         return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order);
     }
 
-    /// <summary>覚えている語句 (読みと語句) の一覧。</summary>
-    public IReadOnlyList<(string Reading, string Text)> Entries()
-    {
-        lock (_gate) return _entries.Keys.ToList();
-    }
-
     /// <summary>覚えている語句の読みのうち、typed で始まるもの (予測の候補を確定したときに、同じ読みで覚え直すため)。</summary>
     public string? ReadingOf(string text, string typed) =>
         Matches(typed, 1).FirstOrDefault(m => m.Text == text).Reading;
@@ -159,18 +153,6 @@ internal sealed class PhraseHistory
         }
         _saver.WriteNow();
         return keys.Count;
-    }
-
-    /// <summary>読み reading で覚えた語句 text だけを忘れる。忘れたかを返す。</summary>
-    public bool Forget(string reading, string text)
-    {
-        lock (_gate)
-        {
-            if (!_entries.Remove((reading, text))) return false;
-            _version++;
-        }
-        _saver.WriteNow();
-        return true;
     }
 
     public void Clear()
@@ -236,8 +218,8 @@ internal sealed class PhraseHistory
 /// <summary>
 /// 予測変換の候補 (issue #38)。打っている途中の読み・英字から、続きの候補を出す。
 ///   日本語: 2 回以上確定した語句 (PhraseHistory) → ユーザー辞書 → 1 回だけ確定した語句 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
-///   英語: 知っている英単語 (DictionarySource.LoadEnglish) → 同梱の英単語の一覧 (english-words.txt) の、前方一致する語 (短い順)
-///   英字の名前 (設定が ON のとき、issue #890): 英字の固有名詞 (社名・サービス名) → 英字で書く語 (loanwords.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
+///   英語: 知っている英単語 (DictionarySource.LoadEnglish) → 同梱の英単語の一覧 (english-words.generated.txt) の、前方一致する語 (短い順)
+///   英字の名前 (設定が ON のとき、issue #890): 英字の固有名詞 (社名・サービス名) → 英字で書く語 (loanwords.generated.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
 /// </summary>
 internal sealed class Predictor
 {
@@ -329,7 +311,7 @@ internal sealed class Predictor
         var result = new List<string>(MaxPredictions);
         TakeMatching(result, common, lower, MaxPredictions, skip: null);
         if (result.Count < MaxPredictions)
-            TakeMatching(result, DictionarySource.EnglishWords, lower, MaxPredictions - result.Count, skip: common);
+            TakeMatching(result, DictionarySource.CommonEnglishWords, lower, MaxPredictions - result.Count, skip: common, extra: DictionarySource.ExtraEnglishWords);
         for (var i = 0; i < result.Count; i++) result[i] = MatchCase(result[i], raw);
         return result;
     }
@@ -384,19 +366,29 @@ internal sealed class Predictor
             .Select(parts => (parts[0], parts[1], parts[2])).ToArray();
 
     /// <summary>prefix より長い一致を短い順 (同じ長さは一覧の順) に足す。skip の語は足さない。</summary>
-    private static void TakeMatching(List<string> result, PackedWordSet sorted, ReadOnlySpan<char> prefix, int max, PackedWordSet? skip)
+    private static void TakeMatching(List<string> result, PackedWordSet sorted, ReadOnlySpan<char> prefix, int max, PackedWordSet? skip, PackedWordSet? extra = null)
     {
-        // 候補に残らなかった語を文字列にしないよう、索引の番号だけで並べる。
+        // 同じ長さの候補は綴り順に残すので、両方の一覧を併合しながら重複を除く。
+        // 追加の一覧の番号はビット反転して負にし、候補に残った語だけを文字列にする。
+        extra ??= PackedWordSet.Empty;
+        ReadOnlySpan<char> Word(int index) => index >= 0 ? sorted.Word(index) : extra.Word(~index);
+
         Span<int> best = stackalloc int[MaxPredictions];
         var count = 0;
-        for (var i = sorted.LowerBound(prefix); i < sorted.Count; i++)
+        var left = sorted.LowerBound(prefix);
+        var right = extra.LowerBound(prefix);
+        while (left < sorted.Count || right < extra.Count)
         {
-            var word = sorted.Word(i);
+            var order = right >= extra.Count ? -1 : left >= sorted.Count ? 1
+                : sorted.Word(left).SequenceCompareTo(extra.Word(right));
+            var i = order <= 0 ? left++ : ~right;
+            if (order >= 0) right++;
+            var word = Word(i);
             if (!word.StartsWith(prefix, StringComparison.Ordinal)) break;
-            if (word.Length <= prefix.Length || (count == max && word.Length >= sorted.Word(best[count - 1]).Length) ||
+            if (word.Length <= prefix.Length || (count == max && word.Length >= Word(best[count - 1]).Length) ||
                 word.ContainsAnyExceptInRange('a', 'z') || skip?.Contains(word) == true) continue;
             var at = Math.Min(count, max - 1);
-            while (at > 0 && word.Length < sorted.Word(best[at - 1]).Length)
+            while (at > 0 && word.Length < Word(best[at - 1]).Length)
             {
                 best[at] = best[at - 1];
                 at--;
@@ -404,7 +396,7 @@ internal sealed class Predictor
             best[at] = i;
             count = Math.Min(count + 1, max);
         }
-        foreach (var index in best[..count]) result.Add(sorted.Word(index).ToString());
+        foreach (var index in best[..count]) result.Add(Word(index).ToString());
     }
 
     private static string MatchCase(string word, string typed)

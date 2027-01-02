@@ -31,7 +31,7 @@ public static class CommittedClausesTests
         var (state, env) = Composing("tanniwotoru", liveConversion: false);
         Press(state, env, VirtualKeys.Space, ' ');
         Press(state, env, VirtualKeys.Left);
-        CompositionController.Press(state, env, new KeyPress(VirtualKeys.Left, VirtualKeys.Left, null, Shift: true, false, false, false, state.Keys.LastPress.TimeMs + 100));
+        CompositionController.Press(state, env, new KeyPress(VirtualKeys.Left, null, Shift: true, false, false, false, 0));
         Assert.Equal("たんい|単位|単位 / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
         Press(state, env, VirtualKeys.F6);
         Assert.Equal("たんい|単位|たんい / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
@@ -179,7 +179,7 @@ public static class CommittedClausesTests
 
     private sealed class ItteConverter : TestConverter
     {
-        public override IReadOnlyList<Conversion.Engines.ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
+        public override IReadOnlyList<Engines.ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
         {
             "いって" => [new("いって", "言って")],
             "です" => [new("です", "です")],
@@ -190,7 +190,7 @@ public static class CommittedClausesTests
         };
     }
 
-    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Conversion.Engines.IKanjiConverter? converter = null, CompositionServices? services = null,
+    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engines.IConversionEngine? converter = null, CompositionServices? services = null,
         bool lateResults = false)
     {
         var state = new CompositionState();
@@ -205,7 +205,7 @@ public static class CommittedClausesTests
     }
 
     private static void Press(CompositionState state, CompositionEnv env, int vk, char? ch = null) =>
-        CompositionController.Press(state, env, new KeyPress(vk, vk, ch, false, false, false, false, state.Keys.LastPress.TimeMs + 100));
+        CompositionController.Press(state, env, new KeyPress(vk, ch, false, false, false, false, 0));
 
     private static CompositionScene.WithInput Scene(CompositionState state) => (CompositionScene.WithInput)state.Scene;
 

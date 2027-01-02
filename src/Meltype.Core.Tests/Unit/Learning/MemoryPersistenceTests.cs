@@ -21,7 +21,7 @@ public static class MemoryPersistenceTests
         phrases.Remember("ver", "Meltype-1.8.0");
         Assert.Equal("今日", conversions.Get("きょう"), "曜日で通常の変換を上書きしない");
         Assert.Equal(1, phrases.Count, "版は確定直後も予測に残らない");
-        Assert.Equal("バージョン", phrases.Entries().Single().Text, "通常の語は覚える");
+        Assert.Equal("バージョン", phrases.StartingWith("ば").Single(), "通常の語は覚える");
     }
 
     [Fact]

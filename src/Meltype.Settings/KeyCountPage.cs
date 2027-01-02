@@ -76,7 +76,7 @@ internal static class KeyCountPage
             Pages.Show(message, "打鍵数を 0 に戻しました。");
             Reload();
         });
-        var lists = SettingEditors.Button("キーごと・日ごとの一覧…", async () => await Pages.Popup(owner, "打鍵数の一覧", 460, Lists(counter)));
+        var lists = SettingEditors.Button("キーごと・日ごと・時間帯ごとの一覧…", async () => await Pages.Popup(owner, "打鍵数の一覧", 460, Lists(counter)));
 
         // 開いている間も、入力している Meltype が保存した数にする (数が変わったときと、日付が変わったときだけ作り直す)
         var refresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -501,22 +501,12 @@ internal static class KeyCountPage
         };
     }
 
-    /// <summary>キーごと・日ごとの全部の一覧 (開いたときの数)。</summary>
-    private static TabControl Lists(KeyCounter counter)
+    /// <summary>キーごと・日ごと・時間帯ごとの全部の一覧 (開いたときの数。図は 1 秒ごとに作り直すが、一覧は読んでいる間に変わらない)。</summary>
+    private static TabControl Lists(KeyCounter counter) => new()
     {
-        var keys = counter.TopKeys();
-        var total = Math.Max(1, keys.Sum(p => p.Value));
-        var keyLines = keys.Select(p => $"{p.Key}\t{N(p.Value)}\t{100.0 * p.Value / total:0.0}%");
-        var dayLines = counter.RecentDays().Select(p => $"{p.Key}\t{N(p.Value)}");
-        static SelectableTextBlock Table(IEnumerable<string> lines) => new() { Text = string.Join('\n', lines), FontFamily = "monospace" };
-        return new TabControl
-        {
-            Margin = new Thickness(20, 12),
-            ItemsSource = new[]
-            {
-                new TabItem { Header = "キーごと", Content = Table(keyLines) },
-                new TabItem { Header = "日ごと", Content = Table(dayLines) },
-            },
-        };
-    }
+        Margin = new Thickness(20, 12),
+        ItemsSource = counter.Tables(CultureInfo.CurrentCulture)
+            .Select(t => new TabItem { Header = t.Title, Content = new SelectableTextBlock { Text = string.Join('\n', t.Lines), FontFamily = "monospace" } })
+            .ToArray(),
+    };
 }

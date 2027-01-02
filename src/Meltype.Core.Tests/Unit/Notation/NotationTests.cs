@@ -103,4 +103,32 @@ public static class NotationTests
             Assert.Equal("モーニング娘。、。", NotationRules.Read(written, style), style.ToString());
         }
     }
+
+    /// <summary>
+    /// 読みのまま見せる文字を設定の句読点にする (<see cref="Punctuation.Rewrite"/>) と、区間から書いた文字 (<see cref="NotationRules.Write"/>) と同じになる。
+    /// 変換の候補は 1 語ずつなので、区間を作らずにこちらで書く (ClauseCandidates.DistinctShown)。
+    /// </summary>
+    [Fact]
+    public static void Punctuation_RewritingAReadingEqualsWritingItsSpans()
+    {
+        foreach (var style in Enum.GetValues<PunctuationStyle>())
+            foreach (var reading in new[] { "、", "。", "、。", "きょう、は。", "モーニング娘。", "、a、", "あ。い、う" })
+                Assert.Equal(NotationRules.Write(ComposedText.Kana(reading), style), Punctuation.Rewrite(reading, style), $"{style} {reading}");
+    }
+
+    [Fact]
+    public static void Text_IsTheSpansAndIsBuiltOnlyWhenRead()
+    {
+        Assert.Equal("", ComposedText.Empty.Text);
+        Assert.Equal("", ComposedText.Of(SpanKind.Japanese, "").Text);
+        var text = Text(J("今日は"), E("GitHub"), P("資料")) + ComposedText.Kana("、");
+        TextSpan[] spans =
+        [
+            new(SpanKind.Japanese, "今日は"), new(SpanKind.English, "GitHub"), new(SpanKind.Protected, "資料"), new(SpanKind.Punctuation, "、"),
+        ];
+        Assert.Equal(spans, text.Spans);
+        Assert.Equal("今日はGitHub資料、", text.Text);
+        Assert.Equal(text.Text.Length, text.Length);
+        Assert.Equal("今日はGitHub資料、", text.ToString());
+    }
 }

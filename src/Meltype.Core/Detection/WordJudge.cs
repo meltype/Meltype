@@ -12,9 +12,8 @@ namespace Meltype.Detection;
 internal sealed class WordJudge
 {
     private readonly EnglishDetector _english;
-    private readonly KanaDetector _kana;
 
-    public WordJudge(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, KanaDetector kana, IEnumerable<string> userJapaneseWords)
+    public WordJudge(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, IEnumerable<string> userJapaneseWords)
     {
         var userJapanese = new HashSet<string>(StringComparer.Ordinal);
         var userJapanesePrefixes = new HashSet<string>(StringComparer.Ordinal);
@@ -27,7 +26,6 @@ internal sealed class WordJudge
         Romaji = romaji;
         _english = english;
         ProperNouns = proper;
-        _kana = kana;
         UserJapanese = userJapanese;
         UserJapanesePrefixes = userJapanesePrefixes;
     }
@@ -36,7 +34,7 @@ internal sealed class WordJudge
 
     public ProperNouns ProperNouns { get; }
 
-    /// <summary>ユーザーの辞書フォルダーの japanese.txt の語の読み。ラティスの日本語のノードにする (同梱の treat-as-japanese.txt の語はノードにしない)。</summary>
+    /// <summary>ユーザーの辞書フォルダーの japanese.txt の語の読み。ラティスの日本語のノードにする。</summary>
     internal IReadOnlySet<string> UserJapanese { get; }
 
     /// <summary><see cref="UserJapanese"/> の読みの頭 (さくらざか の さ・さく…)。ラティスが日本語の語を探し続けるかの判定に使う。</summary>
@@ -73,19 +71,7 @@ internal sealed class WordJudge
     /// <summary>日本語の文の中でも英字のまま書くことの多い技術用語か (github, push, share)。</summary>
     public static bool IsTechnicalEnglishWord(ReadOnlySpan<char> lower) => TechnicalEnglishWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
 
-    /// <summary>
-    /// Space を押した時点で、かなにならない子音が残る英単語か (my, by, meeting)。日本語として変換しても子音が残るだけなので、
-    /// 英語として確定して空白を入れる。
-    /// </summary>
-    public bool IsEnglishAtWordEnd(string raw, bool manual)
-    {
-        if (manual || raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return false;
-        var lower = raw.ToLowerInvariant();
-        if (Romaji.Analyze(lower, final: true) is not { IsValid: true, Partial.Length: > 0 }) return false;
-        return _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
-    }
-
-    /// <summary>同梱のよく使う英単語の一覧 (english-words.txt) にある語か。</summary>
+    /// <summary>同梱のよく使う英単語の一覧 (english-words.generated.txt) にある語か。</summary>
     internal static bool IsCommonEnglishWord(ReadOnlySpan<char> lower) => BuiltInWordChecker.Shared.IsWord(lower);
 
     /// <summary>同梱の英単語の辞書・固有名詞にある語か、ユーザーが英字に直して覚えた語か (ok、github)。よく使う英単語の一覧は使わない。</summary>
@@ -131,12 +117,9 @@ internal sealed class WordJudge
     private static readonly FrozenSet<string> HyphenPrefixes = ["e", "x", "re", "co", "ex", "non", "anti", "semi", "multi", "pre", "sub", "post", "mid", "self", "well"];
 
     // 接頭辞の規則では拾えない、- の入ったよく使う英単語 (後ろが 2 文字以下など)
-    private static readonly FrozenSet<string> HyphenatedWords = ["bio-break", "co-op", "re-do", "x-ray", "t-shirt", "wi-fi", "hi-fi", "lo-fi", "sci-fi", "e-book", "e-sports", "k-pop", "j-pop", "j-rock", "j-core", "p-hub", "talk-admin", "r-18", "sub-6", "gpt-6.7", "a-z", "u-turn", "check-in", "log-in", "sign-in", "add-on", "plug-in", "built-in", "follow-up", "set-up", "pop-up", "drop-down", "blu-ray", "binge-watch", "ad-blocker"];
+    private static readonly FrozenSet<string> HyphenatedWords = ["bio-break", "co-op", "re-do", "x-ray", "t-shirt", "wi-fi", "hi-fi", "lo-fi", "sci-fi", "e-book", "e-sports", "k-pop", "j-pop", "j-rock", "j-core", "p-hub", "talk-admin", "r-18", "sub-6", "gpt-6.7", "a-z", "u-turn", "check-in", "log-in", "sign-in", "add-on", "plug-in", "built-in", "opt-in", "add-in", "drop-in", "mix-in", "all-in", "hands-on", "one-to-one", "follow-up", "set-up", "pop-up", "drop-down", "blu-ray", "binge-watch", "ad-blocker"];
     // 日本語のローマ字の途中を英語の接頭辞と誤認しないよう、日本語に続けて拾うのは明示した英数字表記だけ。
     internal static readonly FrozenSet<string> NumericHyphenatedWords = ["r-18", "sub-6", "gpt-6.7"];
-
-    /// <summary>- を付けて使う英語の接頭辞か (e、re、co …)。英数状態で、- の後を見てから英語か決めるのに使う。</summary>
-    public static bool IsHyphenPrefix(string lower) => HyphenPrefixes.Contains(lower);
 
     /// <summary>- の入った英単語か (e-mail、co-op、re-do、x-ray)。</summary>
     public bool IsHyphenatedEnglishWord(LanguageMemory? learning, string lower)
@@ -149,10 +132,10 @@ internal sealed class WordJudge
         if (!HyphenPrefixes.Contains(lower[..dash]) || rest.Length < 3 || !rest.All(char.IsAsciiLetterLower) || !IsLatticeEnglishWord(learning, rest)) return false;
         // - の後ろがローマ字として最後まで読める語は、- が長音の日本語 (re-toga = れーとが) と区別できないので、
         // よく使う英単語の一覧 (toga) にあるだけでは英語にしない。同梱の英単語の辞書・固有名詞・覚えた語 (re-make) なら英語
-        return Romaji.AnalyzeFragment(rest) is not { IsValid: true, Partial: "" } || IsListedEnglishWord(learning, rest);
+        return !Romaji.IsCompleteFragment(rest) || IsListedEnglishWord(learning, rest);
     }
 
-    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/special/names.txt) になるか (Takahashi・Sato)。</summary>
+    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/special/names.generated.txt) になるか (Takahashi・Sato)。</summary>
     internal bool IsJapaneseName(ReadOnlySpan<char> span, ReadOnlySpan<char> lower)
     {
         for (var i = 1; i < span.Length; i++)
@@ -179,7 +162,7 @@ internal sealed class WordJudge
     }
 
     /// <summary>
-    /// 小文字で打った、treat-as-japanese.txt の語と同じ綴りの固有名詞か (wakatte は わかって、Wakatte.TV は固有名詞)。
+    /// 小文字で打った、ユーザーの japanese.txt の語と同じ綴りの固有名詞か。
     /// 英単語の辞書には固有名詞の小文字も入っているので、固有名詞で見分ける。
     /// </summary>
     internal bool IsLowercaseJapaneseProperNoun(LanguageMemory? learning, ReadOnlySpan<char> span)
@@ -187,7 +170,7 @@ internal sealed class WordJudge
         for (var i = 0; i < span.Length; i++)
             if (!char.IsAsciiLetterLower(span[i])) return false;
         return learning?.Get(span) is null && ProperNouns.Contains(span) &&
-            _kana.IsJapaneseWord(Romaji.ConvertLenient(span.ToString(), final: true));
+            UserJapanese.Contains(Romaji.ConvertLenient(span.ToString(), final: true));
     }
 
     /// <summary>
@@ -195,7 +178,7 @@ internal sealed class WordJudge
     /// 1 文字は a・i と、チャットの略し方の u (you)・r (are) だけ。
     /// </summary>
     /// <remarks>
-    /// 知っている英単語 (DictionarySource.LoadEnglish) の -s の形 (deploys) も語にする。english-words.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
+    /// 知っている英単語 (DictionarySource.LoadEnglish) の -s の形 (deploys) も語にする。english-words.generated.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
     /// </remarks>
     internal bool IsLatticeEnglishWord(LanguageMemory? learning, ReadOnlySpan<char> lower)
     {
@@ -209,8 +192,11 @@ internal sealed class WordJudge
     /// <summary>知っている英単語 (DictionarySource.LoadEnglish) と固有名詞の小文字の語か。</summary>
     internal bool IsDictionaryWord(ReadOnlySpan<char> lower) => _english.Words.ContainsWord(lower);
 
-    /// <summary>同梱の英単語の辞書の語の頭か (打ちかけの英単語)。</summary>
-    internal bool IsEnglishPrefix(ReadOnlySpan<char> span) => _english.IsPrefix(span);
+    /// <summary>
+    /// 同梱の英単語の辞書・固有名詞・よく使う英単語の一覧の語の頭か (打ちかけの英単語)。
+    /// 一覧を <see cref="IsLatticeEnglishWord"/> と揃える: 打ち終わると英語になる語 (dissatisfaction) の途中 (dissatisfactio) を、かなと英字に割らない (#1482)。
+    /// </summary>
+    internal bool IsEnglishPrefix(ReadOnlySpan<char> lower) => _english.IsPrefix(lower) || BuiltInWordChecker.Shared.HasPrefix(lower);
 
     /// <summary>english-even-if-romaji.txt (ローマ字として読めても英単語として読むことが多い語) の語か。</summary>
     internal static bool IsReadableEnglish(ReadOnlySpan<char> lower) => ReadableEnglish.Value.Contains(lower);

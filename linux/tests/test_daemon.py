@@ -91,7 +91,7 @@ class PrivateDaemonTests(unittest.TestCase):
         cls.socket = cls.root / "ibus.socket"
         cls.set_environment("IBUS_ADDRESS", "unix:path=" + str(cls.socket))
         (cls.root / "settings/config.json").write_text(json.dumps({
-            "LiveConversion": False, "SpaceAroundEnglish": True, "SigilWordsDirect": False}), encoding="utf-8")
+            "LiveConversion": False, "SpaceAroundEnglish": True, "SigilWordsDirect": False, "EnglishMentions": True}), encoding="utf-8")
 
         # Set the private addresses before GI or the native library is initialized.
         import gi
@@ -606,7 +606,7 @@ def main():
         package = args.package.resolve(strict=True)
     except FileNotFoundError:
         parser.error("package directory does not exist")
-    for relative in ("ibus-engine-meltype", "libMeltypeNative.so", "mozc/mozc_server"):
+    for relative in ("ibus-engine-meltype", "libMeltypeNative.so", "meltype.dic"):
         if not (package / relative).is_file():
             parser.error("package is missing " + relative)
     PrivateDaemonTests.package = package

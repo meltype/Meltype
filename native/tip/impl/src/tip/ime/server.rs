@@ -212,7 +212,7 @@ impl Ime {
         if previous.is_none_or(|p| (p == Handling::Active) != (handling == Handling::Active)) {
             log!("Meltype.exe: {}", if handling == Handling::Active { "受け持ちます" } else { "受け持ちません" });
         }
-        self.server.replace(Server::Known(Known { handling, mode: state.language_mode, capture: state.capture.clone() }));
+        self.server.replace(Server::Known(Known { handling, mode: state.language_mode, capture: Rc::new(state.capture.clone()) }));
         self.refresh_preserved_keys();
         if handling == Handling::Active && state.ime_open != self.open() {
             self.pending_open.set(Some(state.ime_open));

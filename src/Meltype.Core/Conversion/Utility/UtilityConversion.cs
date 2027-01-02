@@ -25,7 +25,7 @@ internal interface IUtilityConversion
 
 /// <summary>
 /// 変換を始めたときの入力。Reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。
-/// 打った英字は Text.Raw (かな入力では物理キーの表記)。Direct は英数 (Composition の CompositionState.Direct) か。
+/// 打った英字は Text.Raw。Direct は英数 (Composition の CompositionState.Direct) か。
 /// </summary>
 internal sealed record UtilityInput(TypedText Text, string? Reading, bool Direct, UtilityContext Context);
 
@@ -33,12 +33,25 @@ internal sealed record UtilityInput(TypedText Text, string? Reading, bool Direct
 internal sealed record UtilityContext(
     Settings Settings,
     DateTime Now,
-    Func<string?> Clipboard,
-    Func<(string Title, string Artist)?> NowPlaying,
-    GitHubIssueTitles? GitHubTitles,
-    Func<string?> OtherTipVersion,
+    UtilitySources Sources,
     string? PrecedingText,
+    UserDictionary? UserDictionary,
     string? SelectionAtStart = null);
+
+/// <summary>候補に使う、OS とネットワークの値。変換した瞬間に読む (読めなければ null)。</summary>
+internal sealed record UtilitySources
+{
+    /// <summary>クリップボードの文字。文字ではない・履歴に残さない印がある (パスワード管理ソフトなど) ときも null。</summary>
+    public Func<string?> Clipboard { get; init; } = () => null;
+
+    /// <summary>今再生している曲 (曲名・アーティスト。「なう」の候補に出す)。再生していなければ null。</summary>
+    public Func<(string Title, string Artist)?> NowPlaying { get; init; } = () => null;
+
+    /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (Ime の IImeEnvironment.OtherTipVersion。「ばーじょん」の候補に出す)。</summary>
+    public Func<string?> OtherTipVersion { get; init; } = () => null;
+
+    public Func<GitHubIssueTitles?> GitHubTitles { get; init; } = () => null;
+}
 
 internal enum UtilityPlacement
 {
@@ -107,6 +120,8 @@ internal static class UtilityConversions
     /// <summary>ユーティリティ変換の一覧。いくつかが一致したら、この順に候補を並べる。</summary>
     internal static readonly ImmutableArray<IUtilityConversion> All =
     [
+        // 登録した語は、ほかの変換の候補より前
+        new RegisteredReadingConversion(),
         new BracketConversion(),
         new RepeatedPeriodsConversion(),
         new CalculatorConversion(),
@@ -130,7 +145,9 @@ internal static class UtilityConversions
         new TraditionalUnitConversion(),
         new PitchConversion(),
         new ElementConversion(),
+        new ConstantConversion(),
         new KeigoWordConversion(),
+        new EnglishAbbreviationConversion(),
         new CurrencyConversion(),
         new ClipboardConversion(),
         new UuidConversion(),

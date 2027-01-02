@@ -1,7 +1,7 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 
-# Zenzai を配布物に同梱するために、llama.cpp の llama-server (CPU 版) と zenz のモデルを取ってきて native\zenzai\bin に置く (issue #1120)。
+# Zenzai を配布物に同梱するために、llama.cpp の llama-server (Vulkan 版。GPU が無ければ CPU で計算する) と zenz のモデルを取ってきて native\zenzai\bin に置く (issue #1120)。
 # 版とハッシュはここで固定する。ハッシュが合わなければ止める (取ってきたものを確かめずに配らない)。
 # Build-Package.ps1 がこれを実行し、native\zenzai\bin を app\zenzai に同梱する。
 param([string]$OutDir = (Join-Path $PSScriptRoot 'bin'))
@@ -11,12 +11,12 @@ $ProgressPreference = 'SilentlyContinue'
 
 # 版とハッシュは zenzai.env に 1 か所だけ書く (mac/build.sh と共通)
 $versions = @{}
-Get-Content -LiteralPath (Join-Path $PSScriptRoot 'zenzai.env') | Where-Object { $_ -match '^\s*([A-Z0-9_]+)=(.*)$' } | ForEach-Object { $versions[$Matches[1]] = $Matches[2].Trim() }
+Get-Content -LiteralPath (Join-Path $PSScriptRoot 'zenzai.env') -Encoding UTF8 | Where-Object { $_ -match '^\s*([A-Z0-9_]+)=(.*)$' } | ForEach-Object { $versions[$Matches[1]] = $Matches[2].Trim() }
 # llama.cpp (MIT License)
 $llamaBuild = $versions['LLAMA_BUILD']
-$llamaUrl = "https://github.com/ggml-org/llama.cpp/releases/download/$llamaBuild/llama-$llamaBuild-bin-win-cpu-x64.zip"
+$llamaUrl = "https://github.com/ggml-org/llama.cpp/releases/download/$llamaBuild/llama-$llamaBuild-bin-win-vulkan-x64.zip"
 $llamaSha256 = $versions['LLAMA_SHA256']
-# zenz-v3.2-small (Apache License 2.0)。版はコミットで固定する
+# zenz-v3.2-small (CC BY-SA 4.0)。版はコミットで固定する
 $modelCommit = $versions['ZENZ_COMMIT']
 $modelUrl = "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/$modelCommit/ggml-model-Q5_K_M.gguf"
 $modelSha256 = $versions['ZENZ_SHA256']
@@ -81,6 +81,8 @@ while ($queue.Count -gt 0) {
             $placed.Add($runtime.Name)
             $queue.Enqueue($runtime.FullName)
         }
+        # GPU のドライバーが入れる。無い PC では llama-server が ggml-vulkan.dll を読まずに CPU で動く
+        elseif ($dll -eq 'vulkan-1.dll') { continue }
         elseif ($dll -notlike 'api-ms-win-*' -and $dll -notlike 'ext-ms-*' -and -not (Test-Path -LiteralPath (Join-Path $system $dll))) {
             throw "llama-server が使う $dll が、Visual C++ のランタイム ($($crt.FullName)) にも Windows にもありません。"
         }
@@ -93,7 +95,7 @@ Write-Host "Visual C++ のランタイムを置きました ($($crt.FullName)): 
 
 # zip に llama.cpp 自身のライセンスは入っていないので、同じ版のものを置く
 Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ggml-org/llama.cpp/$llamaBuild/LICENSE" -OutFile (Join-Path $OutDir 'LICENSE-llama.cpp.txt') -UseBasicParsing
-Invoke-WebRequest -Uri 'https://www.apache.org/licenses/LICENSE-2.0.txt' -OutFile (Join-Path $OutDir 'LICENSE-zenz.txt') -UseBasicParsing
+Invoke-WebRequest -Uri 'https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt' -OutFile (Join-Path $OutDir 'LICENSE-zenz.txt') -UseBasicParsing
 
 $model = Join-Path $cache $modelName
 Get-Verified $modelUrl $model $modelSha256
@@ -101,6 +103,6 @@ Copy-Item -LiteralPath $model -Destination (Join-Path $OutDir $modelName) -Force
 
 @"
 llama.cpp $llamaBuild (MIT License, Copyright (c) 2023-2026 The ggml authors): https://github.com/ggml-org/llama.cpp
-zenz-v3.2-small $modelCommit (Apache License 2.0, Miwa-Keita): https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf
+zenz-v3.2-small $modelCommit (CC BY-SA 4.0, Miwa-Keita): https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf
 "@ | Set-Content -LiteralPath (Join-Path $OutDir 'ZENZAI-NOTICE.txt') -Encoding UTF8
 Write-Host "Zenzai (llama-server $llamaBuild と $modelName) を $OutDir に置きました。"

@@ -106,4 +106,30 @@ public static class WindowsUpdateTests
         Assert.False(new WindowsUpdate(directory.Path, "1.9.0").ApplyStagedAtStartup(enabled: true, allowPrerelease: false, out failed));
         Assert.Null(failed);
     }
+
+    [Theory]
+    [InlineData("1.9.0-rc.1")] // 更新した版
+    [InlineData("1.9.0")] // 更新した版より新しい版を手で入れた
+    public static void ApplyStagedAtStartup_ForgetsTheInstalledVersion(string installed)
+    {
+        // 入れ終えた版の記録が残ると、前の版に戻したときに、前の版が起動時に入れ直す (issue #3476)
+        using var directory = new TempDirectory();
+        var setup = directory.Write("Meltype-1.9.0-rc.1-setup.exe", "setup");
+        directory.Write("ready.txt", $"1.9.0-rc.1\t{setup}");
+        // 設定アプリから手動で更新する人 (自動更新が OFF) の記録も消す
+        Assert.False(new WindowsUpdate(directory.Path, installed).ApplyStagedAtStartup(enabled: false, allowPrerelease: true, out _));
+        Assert.Null(new WindowsUpdate(directory.Path, "1.9.0-pre.1").Staged(allowPrerelease: true));
+    }
+
+    [Fact]
+    public static void ApplyStagedAtStartup_KeepsANewerVersion()
+    {
+        // 自動更新が OFF の間にダウンロードした新しい版は、設定アプリから入れられるように残す
+        using var directory = new TempDirectory();
+        var setup = directory.Write("Meltype-1.9.0-setup.exe", "setup");
+        directory.Write("ready.txt", $"1.9.0\t{setup}");
+        var update = new WindowsUpdate(directory.Path, "1.8.0");
+        Assert.False(update.ApplyStagedAtStartup(enabled: false, allowPrerelease: false, out _));
+        Assert.Equal(("1.9.0", setup), update.Staged(allowPrerelease: false));
+    }
 }

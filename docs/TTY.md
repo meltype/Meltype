@@ -11,7 +11,6 @@
 - Linux (x86_64 / ARM64)、glibc 2.34 以降
 - python3 (3.9 以降) と ICU (`libicu`)
 - 日本語を表示できる端末。Linux のコンソール (`/dev/tty1` など) は日本語を表示できないので、fbterm などの中で起動します
-- root 以外のユーザー。root で起動すると、漢字に変換しません (かなのまま確定します。変換に使う Mozc が root では動かないため)
 
 ## インストール
 
@@ -39,7 +38,7 @@ sudo・ssh などがパスワードを尋ねている間 (打った文字を表�
 
 ## 設定
 
-設定画面はありません。Mozc と Zenzai は配布フォルダーに同梱され、変換は端末内で行います。Zenzai を使わないときは `config.json` に `"UseZenzai": false` と書きます。
+設定画面はありません。変換エンジンの MeltCore と Zenzai は配布フォルダーに同梱され、変換は端末内で行います。Zenzai を使わないときは `config.json` に `"UseZenzai": false` と書きます。
 
 設定と学習データは `~/.local/share/Meltype` にあり、設定は Windows 版と同じ `config.json` を直接編集します。先頭に `"$schema"` を書くと、エディターで項目の補完と説明が出ます。IBus・fcitx5 の版と同じ PC で使うと、設定と学習データを共有します。
 

@@ -13,9 +13,10 @@ internal static class CompositionCommit
 
     /// <summary>
     /// 選んでいる文節までを確定し、残りの文節は読み (英語の文節は打った英字) を
-    /// 未確定の入力として残す (残りは選び直した候補を忘れ、変換前に戻る)。issue #493
+    /// 未確定の入力として残す。残りは、選び直した候補を忘れて変換前に戻る (issue #493)。
+    /// keepConverting なら、残りの文節と選び直した候補をそのままにして、変換を続ける。
     /// </summary>
-    internal static void ThroughSelectedClause(CompositionState state, CompositionScene.Converting scene, CompositionEnv env)
+    internal static void ThroughSelectedClause(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, bool keepConverting = false)
     {
         var conversion = scene.Conversion;
         var all = conversion.ChosenClauses;
@@ -52,7 +53,10 @@ internal static class CompositionCommit
                 text = text.AppendReading(clause.Reading);
             }
         }
-        CompositionLifecycle.UpdateInput(state, input, input with { Text = text });
+        var remaining = CompositionLifecycle.UpdateInput(state, input, input with { Text = text }).Input;
+        // 残りの区切りは、確定した文節と一緒に見て決めたものなので、短くなった読みへの変換エンジンの答えで作り直さない (Resized)
+        if (keepConverting)
+            CompositionLifecycle.Convert(state, remaining, conversion with { Clauses = [.. conversion.Clauses.Skip(conversion.Selected + 1)], Edits = conversion.Edits with { Selected = 0, Resized = true } });
     }
 
     internal static void CommitIfAny(CompositionState state, CompositionEnv env, bool preserveText = false)
@@ -106,7 +110,7 @@ internal static class CompositionCommit
     /// 文脈がない単独の語 (mine → みね) は、今までどおり確定時の判定に任せる (null)。
     /// </summary>
     private static string? ShownLettersInEnglishContext(CompositionInput input, CompositionEnv env, ComposedText text) =>
-        input.Text.Mode == DisplayMode.Auto && !input.Text.Options.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input.Text, env, final: false) is { Length: > 0 } shown &&
+        input.Text.Mode == DisplayMode.Auto && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input.Text, env, final: false) is { Length: > 0 } shown &&
         shown.All(char.IsAsciiLetter) && shown != text.Text && text.Text.Any(c => c > 0x7F) ? shown : null;
 
     /// <summary>確定した入力 (変換した文節 clauses。変換していなければ null) の学習。</summary>
@@ -242,7 +246,8 @@ internal static class CompositionCommit
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
-        if (CompositionLifecycle.Learning(input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)]));
+        if (CompositionLifecycle.Learning(input, env))
+            env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], env.Context().PrecedingText ?? "", env.Context().FollowingText ?? ""));
     }
 
     /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>
@@ -283,8 +288,4 @@ internal static class CompositionCommit
 
     private static bool HasEnglishSegment(CompositionTextState text, CompositionEnv env) =>
         text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments().Any(s => s.IsEnglish);
-
-    /// <summary>変換ボックスの最後が英語の区間か (Space を空白として扱うか)。</summary>
-    internal static bool EndsWithEnglish(CompositionTextState text, CompositionEnv env) =>
-        text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments() is { Count: > 0 } segments && segments[^1].IsEnglish;
 }

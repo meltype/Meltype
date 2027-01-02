@@ -68,6 +68,8 @@ cat > "$stage/meltype.spec" << 'EOF'
 %global __os_install_post %{nil}
 %global target /opt/meltype
 %global __provides_exclude_from ^%{target}/zenzai/.*$
+# libvulkan.so.1 が無ければ llama-server は CPU で計算するので、Requires でなく Recommends にする
+%global __requires_exclude_from ^%{target}/zenzai/libggml-vulkan\\.so$
 %global __requires_exclude ^lib(llama|llama-common|llama-server-impl|mtmd|ggml|ggml-base|ggml-cpu-.*)\\.so
 
 Name: meltype
@@ -77,7 +79,7 @@ Summary: Japanese input method without the Hankaku/Zenkaku key
 License: GPL-3.0-or-later
 URL: https://github.com/meltype/Meltype
 Requires: libicu, python3 >= 3.9, python3-gobject, fontconfig, libX11, libICE, libSM, libXcursor, libXext, libXfixes, libXi, libXrandr
-Recommends: ibus
+Recommends: ibus, vulkan-loader
 
 %description
 Meltype is a Japanese input method (IBus engine and fcitx5 addon).
@@ -108,15 +110,17 @@ pkill -f %{target}/ibus-engine-meltype > /dev/null 2>&1 || :
 %files
 %dir %{target}
 %{target}/libMeltypeNative.so
+%{target}/meltype.dic
 %{target}/ibus-engine-meltype
 %{target}/meltype-settings
 %{target}/libSkiaSharp.so
 %{target}/libHarfBuzzSharp.so
 %{target}/icon.png
-%{target}/mozc
 %{target}/zenzai
 %{target}/THIRD-PARTY-NOTICES.md
 %license %{target}/LICENSE
+%license %{target}/MOZC-LICENSE.txt
+%license %{target}/MOZC-UT-NOTICE.txt
 %{_datadir}/ibus/component/meltype.xml
 %{_bindir}/meltype-settings
 %{_datadir}/applications/ibus-setup-meltype.desktop

@@ -1,0 +1,7 @@
+# Issue #2843: 小文字で打った日本人の名前の後半が英単語になっていた (たけかわゆきhide)。名前の読み (names.generated.txt) を日本語の語にする。
+takekawayukihide	たけかわゆきひで
+yukihidega	ゆきひでが
+# 名前の一部でない英単語は英語のまま
+hide	hide
+hideshita	hideした
+kyouhahidewokiku	きょうはhideをきく

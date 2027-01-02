@@ -14,7 +14,7 @@ public sealed record LearnedLanguage(string Word, bool English, int Count, DateT
 /// 次からその語は、自動の判定より覚えた方を優先する (api と打って F10 で英字にして確定 → 次から api は英字)。
 /// %LOCALAPPDATA%\Meltype\languages.json に「打った英字 → 英語か」だけを保存する。
 /// </summary>
-internal sealed class LanguageMemory
+internal sealed class LanguageMemory : MeltCore.Detection.IDetectionMemory
 {
     private const int MaxEntries = 3000;
     private readonly string? _path;
@@ -50,7 +50,7 @@ internal sealed class LanguageMemory
     public Func<string, bool>? IsReadableRomaji { get; set; }
 
     /// <summary><see cref="IsReadableRomaji"/> の決め方: 途中までではなく、全体がローマ字として読める。</summary>
-    internal static Func<string, bool> ReadableBy(RomajiDetector romaji) => word => romaji.AnalyzeFragment(word) is { IsValid: true, Partial: "" };
+    internal static Func<string, bool> ReadableBy(RomajiDetector romaji) => word => romaji.IsCompleteFragment(word);
 
     /// <summary>英語として覚えるのに 2 回要る語か。</summary>
     private bool NeedsTwice(string word, Entry entry) =>
@@ -111,6 +111,9 @@ internal sealed class LanguageMemory
     /// <summary>覚えている語なら英語か (true) 日本語か (false)。覚えていなければ null。word は小文字の英字。</summary>
     public bool? Get(string word) => Get(word.AsSpan());
 
+    MeltCore.Detection.SpanKind? MeltCore.Detection.IDetectionMemory.Lookup(ReadOnlySpan<char> lowerWord) =>
+        Get(lowerWord) switch { true => MeltCore.Detection.SpanKind.English, false => MeltCore.Detection.SpanKind.Japanese, null => null };
+
     internal bool? Get(ReadOnlySpan<char> word)
     {
         lock (_gate)
@@ -123,7 +126,7 @@ internal sealed class LanguageMemory
 
     /// <summary>
     /// ユーザーが英字 / かなに直した語を覚える (2 文字以上の英字だけ)。
-    /// explicitChoice は F10 / F6 / Tab ではっきり直したとき (変換の候補から選んだだけなら false)。
+    /// explicitChoice は F10 / F6 / Tab ではっきり直したとき (変換の候補から選んだだけなら false)。覚えた向きと逆にはっきり直したら、忘れる。
     /// </summary>
     /// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
     public void Remember(string word, bool english, bool explicitChoice = false, bool recordText = false)
@@ -137,6 +140,15 @@ internal sealed class LanguageMemory
     private void RememberLocked(string word, bool english, bool explicitChoice, bool recordText)
     {
         Version++;
+        // 覚えて効いている向きと逆にはっきり直したら、逆を覚えずに忘れて自動の判定に戻す (#2549)。
+        // F10 で英字として覚えた文 (kyouhagoogle) を F6 で直すと、すべてかなとして覚えて、自動の判定 (きょうはgoogle) に戻せなかった。
+        // はっきり直して覚えるのは自動の判定と違う方を選んだときだけなので、忘れると覚える前の自動の判定に戻る。
+        if (explicitChoice && _entries.TryGetValue(word, out var learned) && learned.English != english && !NeedsTwice(word, learned))
+        {
+            _entries.Remove(word);
+            Diagnostics.Log.Decision($"{Diagnostics.Log.Text(word, recordText)}は逆に直したので、学習を忘れて自動で判定します。");
+            return;
+        }
         if (_entries.TryGetValue(word, out var old) && old.English == english)
         {
             old.Used = DateTime.UtcNow;

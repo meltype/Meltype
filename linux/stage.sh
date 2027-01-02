@@ -38,7 +38,7 @@ fi
 src="$1"
 destdir="$2"
 
-for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server mozc/mozc.data mozc/MOZC-UT-NOTICE.txt zenzai/llama-server; do
+for f in libMeltypeNative.so meltype.dic ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md MOZC-LICENSE.txt MOZC-UT-NOTICE.txt zenzai/llama-server; do
     if [[ ! -e "$src/$f" ]]; then
         echo "必要なファイルがありません: $src/$f (先に linux/build.sh を実行してください)" >&2
         exit 1
@@ -54,13 +54,13 @@ fi
 
 root="$destdir$meltype_dir"
 install -d -m 755 "$root" "$destdir$prefix/share/ibus/component" "$destdir$prefix/share/applications" "$destdir$prefix/bin"
-install -m 644 "$src/libMeltypeNative.so" "$src/libSkiaSharp.so" "$src/libHarfBuzzSharp.so" "$src/icon.png" "$src/LICENSE" "$src/THIRD-PARTY-NOTICES.md" "$root/"
+install -m 644 "$src/libMeltypeNative.so" "$src/meltype.dic" "$src/libSkiaSharp.so" "$src/libHarfBuzzSharp.so" "$src/icon.png" "$src/LICENSE" "$src/THIRD-PARTY-NOTICES.md" "$src/MOZC-LICENSE.txt" "$src/MOZC-UT-NOTICE.txt" "$root/"
 install -m 755 "$src/ibus-engine-meltype" "$src/meltype-settings" "$root/"
 # -L: Nix は組み立てたフォルダーを読み取り専用のファイルへのシンボリックリンクで渡す。実体をコピーし、下の chmod をコピーにかける
-cp -RL "$src/mozc" "$src/zenzai" "$root/"
-find "$root/mozc" "$root/zenzai" -type d -exec chmod 755 {} +
+cp -RL "$src/zenzai" "$root/"
+find "$root/zenzai" -type d -exec chmod 755 {} +
 find "$root/zenzai" -type f -exec chmod 644 {} +
-chmod 755 "$root/mozc/mozc_server" "$root/zenzai/llama-server"
+chmod 755 "$root/zenzai/llama-server"
 sed "s|@DIR@|$meltype_dir|g" "$src/meltype.xml" > "$destdir$prefix/share/ibus/component/meltype.xml"
 sed "s|@DIR@|$meltype_dir|g" "$src/ibus-setup-meltype.desktop" > "$destdir$prefix/share/applications/ibus-setup-meltype.desktop"
 chmod 644 "$destdir$prefix/share/ibus/component/meltype.xml" "$destdir$prefix/share/applications/ibus-setup-meltype.desktop"

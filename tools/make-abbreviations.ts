@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// JMdict (EDRDG、CC BY-SA 4.0) から、英字の略語に日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.txt を作る
+// JMdict (EDRDG、CC BY-SA 4.0) から、英字の略語に日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.generated.txt を作る
 // (なとー → NATO(北大西洋条約機構) の候補)。正式名の読みに略語を添える向き (北大西洋条約機構(NATO)) は出さない。
 // 正式名はふつうの語として打つことが多く、略語を添えて書く場面は少ない。
 //   node tools/make-abbreviations.ts JMdict_e.xml
@@ -141,7 +141,7 @@ const namesOf = new Map<string, number>();
 for (const [a] of sorted) namesOf.set(a, (namesOf.get(a) ?? 0) + 1);
 
 // 読みは、変換で打てるひらがな (と ー) だけのもの。
-// 読みは SHORTENED (ライブ変換で出さず、Space の候補の後ろにだけ出す。Mozc に渡さない) と RARE (日英の判定で重い語にし、読みで文節をまとめない) にする。
+// 読みは SHORTENED (略語そのものの後ろの候補に出す) と RARE (日英の判定で重い語にし、読みで文節をまとめない) にする。
 // 括弧を添えた形は、打った語の言い換えでなく補足なので、ライブ変換や最初の候補にはしない
 const typeable = /^[ぁ-ゖー]+$/;
 const line = (surface: string, readings: string[]) =>
@@ -164,9 +164,9 @@ const lines = [
   ...words,
 ];
 writeFileSync(
-  join(root, "dictionaries", "words", "abbreviations.txt"),
+  join(root, "dictionaries", "words", "abbreviations.generated.txt"),
   lines.join("\n") + "\n",
 );
 console.log(
-  `dictionaries/words/abbreviations.txt を作りました (${sorted.length} 組、${words.length} 語)`,
+  `dictionaries/words/abbreviations.generated.txt を作りました (${sorted.length} 組、${words.length} 語)`,
 );
