@@ -3,12 +3,12 @@
 
 import Foundation
 
-/// 画面のキー。width は文字のキーを 1 とした幅。
+/// 画面のキー。width は文字のキーを 1 とした幅 (1 行の幅は 10)。
 struct Key: Equatable {
     enum Action: Equatable {
-        /// send は本体に送る文字
-        case character(Character)
-        case shift, backspace, nextKeyboard, language, space, enter
+        /// 1 文字ずつ本体に送る
+        case text(String)
+        case shift, backspace, nextKeyboard, space, enter
         case page(KeyPage)
     }
 
@@ -16,10 +16,10 @@ struct Key: Equatable {
     let action: Action
     var width: Double = 1
 
-    /// 画面のテストと読み上げで使う名前
+    /// 画面のテストで使う名前
     var identifier: String {
         switch action {
-        case .character(let character): "key-\(character)"
+        case .text(let text): "key-\(text)"
         case .page(let page): "key-page-\(page)"
         default: "key-\(action)"
         }
@@ -27,47 +27,57 @@ struct Key: Equatable {
 }
 
 enum KeyPage: Equatable {
-    case letters, numbers, symbols
+    case letters, symbols, symbols2
 }
 
+/// キーの並び。Android 版 (android/.../layout/Layouts.kt) と同じにする。
+/// 違うのは地球儀のキーだけ。ホームボタンのある iPhone では、キーボードが自分で出す決まりになっている。
 enum KeyLayout {
     static func rows(page: KeyPage, japanese: Bool, showsNextKeyboard: Bool) -> [[Key]] {
-        let middle: [[Key]] = switch page {
+        let globe: [Key] = showsNextKeyboard ? [Key(label: "", action: .nextKeyboard, width: globeWidth)] : []
+        let back = Key(label: japanese ? "あa" : "abc", action: .page(.letters), width: 2.2)
+        let symbolsBottom: [Key] = [back] + globe + [space(5.5, showsNextKeyboard), enter(2.3)]
+        switch page {
         case .letters:
-            [
-                characters("qwertyuiop"),
-                // 長音は打つ回数が多いので、日本語では文字のページに置く (Android 版と同じ)
-                characters("asdfghjkl") + (japanese ? [Key(label: "ー", action: .character("-"))] : []),
-                [Key(label: "⇧", action: .shift, width: 1.4)] + characters("zxcvbnm") + [backspace],
-            ]
-        case .numbers:
-            [
-                characters("1234567890"),
-                characters("-/:;()&@\"'"),
-                [Key(label: "#+=", action: .page(.symbols), width: 1.4)] + punctuation(japanese) + characters("!?~") + [backspace],
+            let long: [Key] = japanese ? [Key(label: "ー", action: .text("-"))] : []
+            let shift = Key(label: "", action: .shift, width: 1.5)
+            let symbols = Key(label: "?123", action: .page(.symbols), width: 1.65)
+            let comma = text(japanese ? "、" : ",")
+            let period = text(japanese ? "。" : ".")
+            return [
+                texts("qwertyuiop"),
+                texts("asdfghjkl") + long,
+                [shift] + texts("zxcvbnm") + [backspace(1.5)],
+                [symbols] + globe + [comma, space(4.45, showsNextKeyboard), period, enter(1.9)],
             ]
         case .symbols:
-            [
-                characters("[]{}#%^*+="),
-                characters("_\\|<>$`"),
-                [Key(label: "123", action: .page(.numbers), width: 1.4)] + punctuation(japanese) + characters("!?~") + [backspace],
+            let more = Key(label: "#+=", action: .page(.symbols2), width: 1.5)
+            return [
+                texts("1234567890"),
+                texts("-/:@()「」¥&"),
+                [more] + texts("。、?!", 1.3) + [text("^^", 1.5), backspace(1.8)],
+                symbolsBottom,
+            ]
+        case .symbols2:
+            let first = Key(label: "123", action: .page(.symbols), width: 1.5)
+            return [
+                texts("[]{}#%^*+="),
+                texts("_\\;|<>\"'$€"),
+                [first] + texts(".,?!", 1.3) + [text("•", 1.5), backspace(1.8)],
+                symbolsBottom,
             ]
         }
-        let pageKey = page == .letters ? Key(label: "123", action: .page(.numbers), width: 1.3) : Key(label: "ABC", action: .page(.letters), width: 1.3)
-        let bottom = [pageKey]
-            + (showsNextKeyboard ? [Key(label: "🌐", action: .nextKeyboard, width: 1.1)] : [])
-            + [Key(label: japanese ? "あ" : "A", action: .language, width: 1.1), Key(label: "空白", action: .space, width: 3.4)]
-            + (page == .letters ? punctuation(japanese) : [])
-            + [Key(label: "改行", action: .enter, width: 1.8)]
-        return middle + [bottom]
     }
 
-    private static func characters(_ text: String) -> [Key] { text.map { Key(label: String($0), action: .character($0)) } }
+    private static let globeWidth = 1.2
 
-    /// 句読点の形 (、。 か ，．) は本体の設定で決まるので、本体には , . を送る
-    private static func punctuation(_ japanese: Bool) -> [Key] {
-        [Key(label: japanese ? "、" : ",", action: .character(",")), Key(label: japanese ? "。" : ".", action: .character("."))]
+    /// 地球儀のキーの幅は、空白キーから取る
+    private static func space(_ width: Double, _ showsNextKeyboard: Bool) -> Key {
+        Key(label: "", action: .space, width: showsNextKeyboard ? width - globeWidth : width)
     }
 
-    private static let backspace = Key(label: "⌫", action: .backspace, width: 1.4)
+    private static func text(_ text: String, _ width: Double = 1) -> Key { Key(label: text, action: .text(text), width: width) }
+    private static func texts(_ characters: String, _ width: Double = 1) -> [Key] { characters.map { text(String($0), width) } }
+    private static func backspace(_ width: Double) -> Key { Key(label: "", action: .backspace, width: width) }
+    private static func enter(_ width: Double) -> Key { Key(label: "", action: .enter, width: width) }
 }

@@ -89,7 +89,7 @@ final class KeyboardViewController: UIInputViewController {
         case .numberPad, .decimalPad, .phonePad, .asciiCapableNumberPad, .numbersAndPunctuation: true
         default: false
         }
-        keys.reset(page: startsWithNumbers ? .numbers : .letters)
+        keys.reset(page: startsWithNumbers ? .symbols : .letters)
         session.focusEntered()
         refresh()
     }
@@ -101,20 +101,13 @@ final class KeyboardViewController: UIInputViewController {
         case .character(let character, let shift): session.type(character, shift: shift)
         case .key(let key): session.press(key)
         case .space: session.type(" ")
-        case .language: session.toggleLanguage()
-        case .drag(let forward):
-            if session.isComposing, session.view?.converting != true {
-                // 文節の区切りを動かすには、先に変換を始める (Android 版と同じ)
-                session.type(" ")
-            } else {
-                // 変換中の Shift+←→ は、選んでいる文節の区切りを動かす
-                session.press(forward ? .right : .left, shift: session.isComposing)
-            }
+        case .language(let language): session.select(language)
+        case .drag(let forward): session.drag(forward: forward)
         }
     }
 
     private func refresh() {
-        keys.update(japanese: session.japanese, enterTitle: session.isComposing ? "確定" : enterTitle)
+        keys.status = .init(language: session.language, isComposing: session.isComposing, returnKey: textDocumentProxy.returnKeyType ?? .default)
         bar.show(session.view?.candidates, message: message)
     }
 
@@ -125,16 +118,5 @@ final class KeyboardViewController: UIInputViewController {
         #else
         return nil
         #endif
-    }
-
-    private var enterTitle: String {
-        switch textDocumentProxy.returnKeyType ?? .default {
-        case .go: "開く"
-        case .search, .google, .yahoo: "検索"
-        case .send: "送信"
-        case .next: "次へ"
-        case .done: "完了"
-        default: "改行"
-        }
     }
 }

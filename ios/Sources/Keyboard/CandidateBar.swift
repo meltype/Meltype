@@ -27,12 +27,13 @@ final class CandidateBar: UIScrollView {
         buttons = (candidates?.items ?? []).enumerated().map { index, item in
             let selected = index == candidates?.selected
             var configuration = UIButton.Configuration.plain()
-            configuration.title = item
-            configuration.baseForegroundColor = selected ? Palette.accentInk : Palette.keyInk
-            configuration.background.backgroundColor = selected ? Palette.accent : .clear
-            configuration.background.cornerRadius = 8
+            // 選んでいる候補は、地を塗らずに太字と色で示す (Android 版と同じ)
+            configuration.attributedTitle = AttributedString(item, attributes: .init([
+                .font: UIFont.systemFont(ofSize: 20, weight: selected ? .bold : .regular),
+                .foregroundColor: selected ? Palette.accent : Palette.ink,
+            ]))
             configuration.titleLineBreakMode = .byTruncatingTail
-            configuration.contentInsets = .init(top: 4, leading: 12, bottom: 4, trailing: 12)
+            configuration.contentInsets = .init(top: 4, leading: 15, bottom: 4, trailing: 15)
             let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in self?.chosen?(index) })
             button.accessibilityIdentifier = "candidate-\(index)"
             addSubview(button)

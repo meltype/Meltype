@@ -28,6 +28,14 @@ final class TypingUITests: XCTestCase {
         key("enter").tap()
         XCTAssertEqual(field.value as? String, "今日はGoogle")
         attach("committed")
+        key("page-symbols").tap()
+        attach("symbols")
+        key("page-letters").tap()
+        // 空白キーを長押しし、指を離さずに、すぐ上の「English」まで動かす
+        key("space").press(forDuration: 0.8, thenDragTo: key("b"))
+        attach("english")
+        for character in "ok" { key(String(character)).tap() }
+        XCTAssertEqual(field.value as? String, "今日はGoogleok")
         print("MEMORY 拡張: \(app.staticTexts["bar-message"].firstMatch.label)")
     }
 

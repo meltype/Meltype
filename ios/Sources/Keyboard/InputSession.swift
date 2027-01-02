@@ -18,8 +18,8 @@ final class InputSession {
     private var expected: [String] = []
 
     private(set) var view: CompositionView?
-    private(set) var japanese = true
-    /// view・japanese が変わった
+    private(set) var language = LanguageMode.japanese
+    /// view・language が変わった
     var changed: (() -> Void)?
 
     init(editor: Editor, core: MeltypeCore = .shared) {
@@ -51,8 +51,15 @@ final class InputSession {
         }
     }
 
-    func toggleLanguage() {
-        core.whenReady { [self] in _ = send("ModeToggleRequested") }
+    func select(_ language: LanguageMode) {
+        core.whenReady { [self] in _ = send(language == .japanese ? "JapaneseModeSelected" : "AlphanumericModeSelected") }
+    }
+
+    /// 空白キーの長押しで動かした。変換中は選んでいる文節の区切りを、変換していなければカーソルを動かす。
+    func drag(forward: Bool) {
+        // 打っている途中なら、まず → で変換を始めて先頭の文節を選ぶ (Android 版と同じ)
+        if isComposing, view?.converting != true { press(.right) }
+        press(forward ? .right : .left, shift: isComposing && view?.converting == true)
     }
 
     func chooseCandidate(_ index: Int) {
@@ -154,7 +161,7 @@ final class InputSession {
             }
         }
         view = output.result.view
-        japanese = output.state.languageMode == .japanese
+        language = output.state.languageMode
         changed?()
     }
 

@@ -9,74 +9,114 @@ final class KeyboardView: UIView {
         case character(Character, shift: Bool)
         case key(InputSession.VirtualKey)
         case space
-        case language
+        case language(LanguageMode)
         /// 空白キーを長押しして左右に動かした (1 文字分ごと)
         case drag(forward: Bool)
     }
 
+    /// 入力の状態のうち、キーの見た目と空白キーの長押しを決めるもの
+    struct Status: Equatable {
+        var language = LanguageMode.japanese
+        var isComposing = false
+        var returnKey = UIReturnKeyType.default
+    }
+
     private enum Shift { case off, once, locked }
+
+    private enum SpacePress {
+        case none
+        /// 離したときに空白を入れるが、離す前に次のキーを押したら先に入れる (速く打つと、次のキーのほうが先に届く)
+        case pending(start: CGPoint)
+        /// 長押しで、カーソルか文節の区切りを動かしている
+        case dragging(origin: CGFloat)
+        case choosing(LanguageMenu)
+    }
 
     var handler: ((Event) -> Void)?
     /// 地球儀のキー。長押しの一覧を iOS が出すので、タッチをそのまま渡す
     var nextKeyboard: (target: Any, action: Selector)?
+    var status = Status() {
+        didSet { if status != oldValue { refresh() } }
+    }
 
     private var page = KeyPage.letters
     private var shift = Shift.off
     private var lastShiftTap = Date.distantPast
-    private var japanese = true
-    private var enterTitle = "改行"
     private var rows: [[KeyButton]] = []
-
     private var repeatTimer: Timer?
     private var spaceTimer: Timer?
-    /// 押している空白キー。離したときに入力するが、離す前に次のキーを押したら先に入力する (速く打つと、次のキーのほうが先に届く)
-    private var pendingSpace = false
-    private var dragOrigin: CGFloat?
+    private var space = SpacePress.none
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        rebuild()
+        refresh()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) は使わない") }
 
-    func update(japanese: Bool, enterTitle: String) {
-        guard japanese != self.japanese || enterTitle != self.enterTitle else { return }
-        (self.japanese, self.enterTitle) = (japanese, enterTitle)
-        rebuild()
-    }
-
-    /// 入力欄に入ったとき、文字のページに戻す。
+    /// 入力欄に入ったとき、そのページから始める。
     func reset(page: KeyPage) {
-        stopTimers()
+        cancelPress()
         (self.page, shift) = (page, .off)
-        rebuild()
+        refresh()
     }
 
-    private func rebuild() {
-        rows.joined().forEach { $0.removeFromSuperview() }
-        rows = KeyLayout.rows(page: page, japanese: japanese, showsNextKeyboard: nextKeyboard != nil).map { $0.map(button) }
-        rows.joined().forEach(addSubview)
+    /// 並びと表示を今の状態に合わせる。同じキーのボタンは使い回す。押している間に作り直すと、
+    /// 指を離したことが届かず、⌫ の連続削除が止まらなくなる。
+    private func refresh() {
+        let old: [String: KeyButton] = rows.joined().reduce(into: [:]) { $0[$1.key.identifier] = $1 }
+        rows = KeyLayout.rows(page: page, japanese: status.language == .japanese, showsNextKeyboard: nextKeyboard != nil).map { row in
+            row.map { key in
+                if let button = old[key.identifier], button.key == key { button } else { makeButton(key) }
+            }
+        }
+        let current = Set(rows.joined())
+        old.values.filter { !current.contains($0) }.forEach { $0.removeFromSuperview() }
+        for button in rows.joined() {
+            button.show(face(button.key))
+            if button.superview == nil { addSubview(button) }
+        }
         setNeedsLayout()
     }
 
-    private func button(_ key: Key) -> KeyButton {
-        let title = switch key.action {
-        case .character where shift != .off: key.label.uppercased()
-        case .shift where shift == .locked: "⇪"
-        case .enter: enterTitle
-        default: key.label
+    private func face(_ key: Key) -> KeyButton.Face {
+        switch key.action {
+        case .text, .page: .text(shift == .off ? key.label : key.label.uppercased())
+        case .shift:
+            switch shift {
+            case .off: .symbol("shift", name: "シフト")
+            case .once: .symbol("shift.fill", name: "シフト、次の 1 文字")
+            case .locked: .symbol("capslock.fill", name: "シフト、固定")
+            }
+        case .backspace: .symbol("delete.left", name: "削除")
+        case .nextKeyboard: .symbol("globe", name: "次のキーボード")
+        case .space: .blank(mark: page == .letters && status.language == .japanese ? "あ" : "", name: "空白")
+        case .enter: returnFace
         }
-        let button = KeyButton(key, title: title, highlighted: key.action == .shift && shift != .off)
+    }
+
+    private var returnFace: KeyButton.Face {
+        switch status.returnKey {
+        case .search, .google, .yahoo: .symbol("magnifyingglass", name: "検索")
+        case .send: .symbol("paperplane.fill", name: "送信")
+        case .done: .symbol("checkmark", name: "完了")
+        case .go, .join, .route: .symbol("arrow.right", name: "開く")
+        case .next, .continue: .symbol("arrow.right", name: "次へ")
+        default: .symbol("return", name: "改行")
+        }
+    }
+
+    private func makeButton(_ key: Key) -> KeyButton {
+        let button = KeyButton(key)
         switch key.action {
         case .nextKeyboard:
             if let nextKeyboard { button.addTarget(nextKeyboard.target, action: nextKeyboard.action, for: .allTouchEvents) }
         case .space:
             button.addTarget(self, action: #selector(spaceDown), for: .touchDown)
-            button.addTarget(self, action: #selector(spaceDragged), for: [.touchDragInside, .touchDragOutside])
+            button.addTarget(self, action: #selector(spaceMoved), for: [.touchDragInside, .touchDragOutside])
             button.addTarget(self, action: #selector(spaceUp), for: [.touchUpInside, .touchUpOutside])
-            button.addTarget(self, action: #selector(spaceCancelled), for: .touchCancel)
+            button.addTarget(self, action: #selector(cancelPress), for: .touchCancel)
         default:
             button.addTarget(self, action: #selector(down), for: .touchDown)
             button.addTarget(self, action: #selector(up), for: [.touchUpInside, .touchUpOutside, .touchCancel])
@@ -86,11 +126,10 @@ final class KeyboardView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard !rows.isEmpty else { return }
         let height = bounds.height / CGFloat(rows.count)
         for (index, row) in rows.enumerated() {
             let total = row.reduce(0) { $0 + $1.key.width }
-            // 短い行 (a〜l) のキーは、上の行と同じ幅にして中央に寄せる
+            // 短い行 (英語の a〜l) のキーは、上の行と同じ幅にして中央に寄せる
             let unit = bounds.width / max(10, total)
             var x = (bounds.width - unit * total) / 2
             for button in row {
@@ -103,34 +142,34 @@ final class KeyboardView: UIView {
     // ---- 押したとき ----
 
     @objc private func down(_ button: KeyButton) {
-        flushSpace()
+        finishSpace()
         switch button.key.action {
-        case .character(let character):
-            let shifted = shift != .off
-            handler?(.character(shifted ? Character(character.uppercased()) : character, shift: shifted))
+        case .text(let text):
+            for character in text {
+                let shifted = shift != .off && character.isASCII && character.isLetter
+                handler?(.character(shifted ? Character(character.uppercased()) : character, shift: shifted))
+            }
             if shift == .once {
                 shift = .off
-                rebuild()
+                refresh()
             }
         case .backspace:
             handler?(.key(.back))
             repeatTimer?.invalidate()
             repeatTimer = .scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
-                self?.repeatTimer = .scheduledTimer(withTimeInterval: 0.07, repeats: true) { [weak self] _ in self?.handler?(.key(.back)) }
+                self?.repeatTimer = .scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.handler?(.key(.back)) }
             }
         case .enter:
             handler?(.key(.enter))
-        case .language:
-            handler?(.language)
         case .shift:
             let isDoubleTap = Date().timeIntervalSince(lastShiftTap) < 0.3
             lastShiftTap = Date()
-            shift = isDoubleTap ? .locked : shift == .off ? .once : .off
-            rebuild()
+            shift = isDoubleTap && shift == .once ? .locked : shift == .off ? .once : .off
+            refresh()
         case .page(let page):
             self.page = page
             shift = .off
-            rebuild()
+            refresh()
         case .space, .nextKeyboard:
             break
         }
@@ -140,53 +179,76 @@ final class KeyboardView: UIView {
         if button.key.action == .backspace { repeatTimer?.invalidate() }
     }
 
+    // ---- 空白キー ----
+
     @objc private func spaceDown(_ button: KeyButton, event: UIEvent) {
-        flushSpace()
-        pendingSpace = true
-        let start = event.touches(for: button)?.first?.location(in: self).x ?? 0
-        spaceTimer = .scheduledTimer(withTimeInterval: 0.35, repeats: false) { [weak self] _ in
-            guard let self, pendingSpace else { return }
-            pendingSpace = false
-            dragOrigin = start
+        finishSpace()
+        space = .pending(start: position(button, event) ?? button.center)
+        spaceTimer = .scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in self?.spaceHeld() }
+    }
+
+    /// 文字のページでは言語のメニューを出す。変換中と記号のページでは、カーソルか文節の区切りを動かす (Android 版と同じ)。
+    private func spaceHeld() {
+        guard case .pending(let start) = space else { return }
+        guard page == .letters, !status.isComposing else {
+            space = .dragging(origin: start.x)
+            return
+        }
+        let menu = LanguageMenu(current: status.language)
+        let size = LanguageMenu.size
+        menu.frame.origin = CGPoint(
+            x: min(max(0, start.x - size.width / 2), bounds.width - size.width),
+            y: bounds.height * CGFloat(rows.count - 1) / CGFloat(rows.count) - size.height
+        )
+        addSubview(menu)
+        space = .choosing(menu)
+    }
+
+    @objc private func spaceMoved(_ button: KeyButton, event: UIEvent) {
+        guard let position = position(button, event) else { return }
+        switch space {
+        case .none, .pending:
+            break
+        case .dragging(var origin):
+            let step: CGFloat = 12
+            while abs(position.x - origin) >= step {
+                let forward = position.x > origin
+                handler?(.drag(forward: forward))
+                origin += forward ? step : -step
+            }
+            space = .dragging(origin: origin)
+        case .choosing(let menu):
+            menu.hover(convert(position, to: menu))
         }
     }
 
-    @objc private func spaceDragged(_ button: KeyButton, event: UIEvent) {
-        guard var origin = dragOrigin, let x = event.touches(for: button)?.first?.location(in: self).x else { return }
-        let step: CGFloat = 11
-        while abs(x - origin) >= step {
-            let forward = x > origin
-            handler?(.drag(forward: forward))
-            origin += forward ? step : -step
+    @objc private func spaceUp() { finishSpace() }
+
+    private func finishSpace() {
+        let finished = space
+        cancelSpace()
+        switch finished {
+        case .pending: handler?(.space)
+        case .choosing(let menu): if let language = menu.chosen { handler?(.language(language)) }
+        case .none, .dragging: break
         }
-        dragOrigin = origin
     }
 
-    @objc private func spaceUp() {
-        flushSpace()
-        dragOrigin = nil
-    }
-
-    @objc private func spaceCancelled() {
-        pendingSpace = false
-        stopTimers()
-    }
-
-    private func flushSpace() {
+    private func cancelSpace() {
         spaceTimer?.invalidate()
-        guard pendingSpace else { return }
-        pendingSpace = false
-        handler?(.space)
+        if case .choosing(let menu) = space { menu.removeFromSuperview() }
+        space = .none
     }
 
-    private func stopTimers() {
+    @objc private func cancelPress() {
         repeatTimer?.invalidate()
-        spaceTimer?.invalidate()
-        dragOrigin = nil
+        cancelSpace()
     }
+
+    private func position(_ button: KeyButton, _ event: UIEvent) -> CGPoint? { event.touches(for: button)?.first?.location(in: self) }
 
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
-        if newWindow == nil { stopTimers() }
+        if newWindow == nil { cancelPress() }
     }
 }

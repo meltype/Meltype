@@ -5,52 +5,72 @@ import UIKit
 
 /// 1 つのキー。隣のキーとの隙間も押せるように、見えるキーより広い範囲で触れる。
 final class KeyButton: UIControl {
+    /// キーに書くもの。name は読み上げに使う
+    enum Face {
+        case text(String)
+        case symbol(String, name: String)
+        /// 空白キー。mark は右下に小さく書く文字
+        case blank(mark: String, name: String)
+    }
+
     let key: Key
     private let face = UIView()
     private let label = UILabel()
+    private let icon = UIImageView()
+    private let mark = UILabel()
 
-    init(_ key: Key, title: String, highlighted: Bool) {
+    init(_ key: Key) {
         self.key = key
         super.init(frame: .zero)
-        let isCharacter = if case .character = key.action { true } else { key.action == .space }
-        let isAccent = highlighted || key.action == .enter
-        face.backgroundColor = isAccent ? Palette.accent : isCharacter ? Palette.key : Palette.functionKey
-        label.textColor = isAccent ? Palette.accentInk : isCharacter ? Palette.keyInk : Palette.functionKeyInk
-        label.text = title
-        label.font = .systemFont(ofSize: isCharacter && key.action != .space ? 23 : 16)
+        let isAccent = key.action == .enter
+        face.backgroundColor = isAccent ? Palette.accent : Palette.key
+        face.layer.cornerRadius = 8
+        face.isUserInteractionEnabled = false
+        addSubview(face)
+        label.textColor = Palette.ink
         label.textAlignment = .center
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.6
-        face.layer.cornerRadius = 7
-        face.isUserInteractionEnabled = false
-        addSubview(face)
-        face.addSubview(label)
+        icon.tintColor = isAccent ? Palette.accentInk : Palette.ink
+        icon.contentMode = .center
+        icon.preferredSymbolConfiguration = .init(pointSize: 18)
+        mark.textColor = Palette.muted
+        mark.textAlignment = .right
+        mark.font = .systemFont(ofSize: 11)
+        [label, icon, mark].forEach(face.addSubview)
         isAccessibilityElement = true
         accessibilityIdentifier = key.identifier
-        accessibilityLabel = Self.spokenName(key) ?? title
         accessibilityTraits = .keyboardKey
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) は使わない") }
 
+    func show(_ content: Face) {
+        (label.text, icon.image, mark.text) = (nil, nil, nil)
+        switch content {
+        case .text(let text):
+            label.text = text
+            label.font = .systemFont(ofSize: text.count > 1 ? 16 : 23)
+            accessibilityLabel = text
+        case .symbol(let symbol, let name):
+            icon.image = UIImage(systemName: symbol)
+            accessibilityLabel = name
+        case .blank(let text, let name):
+            mark.text = text
+            accessibilityLabel = name
+        }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        face.frame = bounds.insetBy(dx: 2.5, dy: 4)
+        face.frame = bounds.insetBy(dx: 3, dy: 5)
         label.frame = face.bounds.insetBy(dx: 2, dy: 0)
+        icon.frame = face.bounds
+        mark.frame = CGRect(x: 0, y: face.bounds.height - 20, width: face.bounds.width - 9, height: 16)
     }
 
     override var isHighlighted: Bool {
         didSet { face.alpha = isHighlighted ? 0.55 : 1 }
-    }
-
-    private static func spokenName(_ key: Key) -> String? {
-        switch key.action {
-        case .shift: "シフト"
-        case .backspace: "削除"
-        case .nextKeyboard: "次のキーボード"
-        case .language: "日本語と英数の切り替え"
-        default: nil
-        }
     }
 }
