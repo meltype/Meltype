@@ -125,9 +125,10 @@ impl DownKeys {
     /// 受け取った押下。解放も受け取れるよう記録し、押したままの繰り返しかを返す
     pub fn eat(&mut self, vk: u8) -> bool {
         let was_down = std::mem::replace(&mut self.eaten[usize::from(vk)], true);
-        // JIS 配列の英数 (CapsLock の位置) は解放の通知が来ず、押し直しても
-        // lParam の bit 30 が立ったままになることがある。押下ごとに別の打鍵として送る (#2995)。
-        was_down && vk != VK_EISU
+        // JIS 配列の英数 (CapsLock の位置) とカタカナ/ひらがな (VK_OEM_COPY -> VK_KANA) は
+        // 解放の通知が来ず、押し直しても lParam の bit 30 が立ったままになることがある。
+        // 押下ごとに別の打鍵として送る (#2995, #3664)。
+        was_down && !matches!(vk, VK_EISU | VK_KANA)
     }
 
     /// 受け取った押下をアプリに送り直した: 解放もアプリに渡す
@@ -408,6 +409,15 @@ mod tests {
         assert!(!down.eat(VK_EISU));
         // 遅れて解放が届いたら、アプリに渡さず受け取る。
         assert!(down.release(VK_EISU, Phase::Handle).eat);
+    }
+
+    #[test]
+    fn kana_presses_without_key_up_are_distinct() {
+        let mut down = DownKeys::default();
+        assert!(!down.eat(VK_KANA));
+        assert!(!down.eat(VK_KANA));
+        // 遅れて解放が届いたら、アプリに渡さず受け取る (#3664)。
+        assert!(down.release(VK_KANA, Phase::Handle).eat);
     }
 
     #[test]
