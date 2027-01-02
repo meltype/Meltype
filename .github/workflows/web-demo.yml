@@ -51,7 +51,7 @@ jobs:
           unzip -q "$dir/$asset" 'Meltype-linux/meltype.dic' -d "$dir/dic"
           dic="$dir/dic/Meltype-linux/meltype.dic"
           test -s "$dic"
-          "MELTYPE_DIC=$dic" >> "$GITHUB_ENV"
+          echo "MELTYPE_DIC=$dic" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag }}
