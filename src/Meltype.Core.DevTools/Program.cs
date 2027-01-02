@@ -65,6 +65,10 @@ internal static class Program
                 ZenzaiPerformance.Measure(henkan, args.ElementAtOrDefault(1), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : ZenzaiPerformance.DefaultSamples);
                 henkan.Shutdown();
                 return 0;
+            case "--zenzai-hybrid-bench":
+                ZenzaiHybridBench.Run(args[1], args[2]);
+                henkan.Shutdown();
+                return 0;
             case "--perf-compare":
                 // --perf-compare 前.json 後.json: --perf の結果を 2 つ比べる
                 Performance.Compare(args[1], args[2]);

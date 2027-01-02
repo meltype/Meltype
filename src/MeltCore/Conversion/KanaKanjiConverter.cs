@@ -815,6 +815,111 @@ public sealed partial class KanaKanjiConverter
         return int.MaxValue;
     }
 
+    internal readonly record struct ClauseChoice(string Surface, List<Node> Words, int Cost);
+
+    internal readonly record struct ClauseSlot(int Start, int End, string Reading, TextBefore Follows, int RightLid, List<Node> After, bool Protected, List<ClauseChoice> Choices);
+
+    internal readonly record struct ConversionPlan(Lattice Lattice, List<Node> BestPath, List<ClauseSlot> Clauses, bool HasUnknown);
+
+    /// <summary>Builds the lattice, finds the best path, and collects per-clause competing candidates for hybrid Zenzai scoring.</summary>
+    internal ConversionPlan Plan(string reading, IUserWords? user, TextBefore before, int ambiguityMargin, int maxChoices = 4)
+    {
+        var lat = Build(reading, user, before);
+        var ways = Search(lat, before, 1);
+        if (ways.Count == 0) return new ConversionPlan(lat, [], [], HasUnknown: true);
+        var path = ways[0].Words;
+        path.ForEach(Identify);
+        bool hasUnknown = HasUnknownOrFragmented(path);
+        if (hasUnknown) return new ConversionPlan(lat, path, [], HasUnknown: true);
+
+        bool isWord = IsOneWord(lat, path);
+        var spans = new List<(int Start, int End, int Lid, int Rid)>();
+        for (int i = 0; i < path.Count; i++)
+        {
+            var nd = path[i];
+            if (i == 0 || !isWord && _dict.IsBoundary(path[i - 1].Rid, nd.Lid)) spans.Add((nd.Begin, nd.End, nd.Lid, nd.Rid));
+            else spans[^1] = (spans[^1].Start, nd.End, spans[^1].Lid, nd.Rid);
+        }
+
+        var clauses = new List<ClauseSlot>(spans.Count);
+        for (int s = 0; s < spans.Count; s++)
+        {
+            var (start, endPos, _, _) = spans[s];
+            int rightLid = s == spans.Count - 1 ? 0 : spans[s + 1].Lid;
+            var words = path.Where(p => p.Begin >= start && p.End <= endPos).ToList();
+            var follows = s == 0 ? before : Following([.. path.TakeWhile(p => p.End <= start)], before.Content);
+            var after = path.Where(p => p.Begin >= endPos).Take(WordsAfter).ToList();
+            bool isProtected = words.Exists(w => w.Source == WordSource.UserDictionary || (w.Flags & WordFlags.Meltype) != 0);
+            var bestSurface = TextOf(words, lat.InDigits, follows.Last, after.FirstOrDefault());
+            var choices = new List<ClauseChoice>();
+            if (!isProtected)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                var nbest = NBest(lat, start, endPos, follows.Last.Rid, rightLid, maxChoices * 4)
+                    .Select(p => (p.Words, Surface: TextOf(p.Words, lat.InDigits, follows.Last, after.FirstOrDefault()), Cost: p.Cost + Weigh(p.Words, after, follows)))
+                    .OrderBy(p => p.Cost)
+                    .ToList();
+                int bestCost = nbest.FirstOrDefault(p => p.Surface == bestSurface).Cost;
+                if (!nbest.Exists(p => p.Surface == bestSurface))
+                    bestCost = nbest.Count > 0 ? nbest[0].Cost : 0;
+                // Keep bestSurface first, then close competitors within ambiguityMargin
+                var bestMatch = nbest.FirstOrDefault(p => p.Surface == bestSurface);
+                choices.Add(new ClauseChoice(bestSurface, bestMatch.Words ?? words, bestCost));
+                seen.Add(bestSurface);
+                foreach (var p in nbest)
+                {
+                    if (choices.Count >= maxChoices) break;
+                    if (p.Cost - bestCost > ambiguityMargin) continue;
+                    if (seen.Add(p.Surface))
+                        choices.Add(new ClauseChoice(p.Surface, p.Words, p.Cost));
+                }
+            }
+            else
+            {
+                choices.Add(new ClauseChoice(bestSurface, words, 0));
+            }
+            clauses.Add(new ClauseSlot(start, endPos, reading[start..endPos], follows, rightLid, after, isProtected, choices));
+        }
+        return new ConversionPlan(lat, path, clauses, HasUnknown: false);
+    }
+
+    private bool HasUnknownOrFragmented(List<Node> words)
+    {
+        int shortRun = 0;
+        for (int i = 0; i < words.Count; i++)
+        {
+            var w = words[i];
+            if (w.Cost >= UnknownCost) return true;
+            var kind = _dict.Pos.Kind(w.Lid);
+            bool isSingleKanaContent = w.End - w.Begin == 1 && kind is not (PosKind.Particle or PosKind.AuxVerb or PosKind.Symbol or PosKind.Number or PosKind.BosEos);
+            // 1 文字の平仮名・カタカナ単独語が高コストで挟まっている場合 (基地+げ+解放 など) は辞書未登録語の可能性が高い
+            if (isSingleKanaContent && w.Cost >= 5500 && w.Surface.Length == 1 && Kana.IsHiragana(w.Surface[0])) return true;
+            if (isSingleKanaContent)
+            {
+                if (++shortRun >= 3) return true;
+            }
+            else
+            {
+                shortRun = 0;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Whether words that together are one of the dictionary (地位 and 側 for ちいかわ) stay in one bunsetsu, which then has that word
+    /// among its candidates.</summary>
+    private bool IsOneWord(Lattice lat, List<Node> path)
+    {
+        var startNodes = lat.BeginAt[0];
+        bool isWord = false;
+        for (int i = 0; i < startNodes.Count; i++)
+            if (startNodes[i].End == lat.Reading.Length) { isWord = true; break; }
+        if (!isWord) return false;
+        for (int i = 0; i < path.Count; i++)
+            if (_dict.Pos.Kind(path[i].Lid) is PosKind.Particle or PosKind.AuxVerb) return false;
+        return true;
+    }
+
     /// <summary>Converts the whole reading. <paramref name="written"/> is what a model wrote for the reading or its beginning.</summary>
     internal List<Segment> Convert(string reading, IUserWords? user, int candidateLimit, TextBefore before, WrittenSentence? written = null)
     {
@@ -830,15 +935,7 @@ public sealed partial class KanaKanjiConverter
             path = Search(lat, before, 1)[0].Words;
             if (written is not null) path = TakeOver(written, path, lat);
             for (int i = 0; i < path.Count; i++) Identify(path[i]);
-            // words that together are one of the dictionary (地位 and 側 for ちいかわ) stay in one bunsetsu, which then has that word among
-            // its candidates
-            isWord = false;
-            var startNodes = lat.BeginAt[0];
-            for (int i = 0; i < startNodes.Count; i++)
-                if (startNodes[i].End == reading.Length) { isWord = true; break; }
-            if (isWord)
-                for (int i = 0; i < path.Count; i++)
-                    if (_dict.Pos.Kind(path[i].Lid) is PosKind.Particle or PosKind.AuxVerb) { isWord = false; break; }
+            isWord = IsOneWord(lat, path);
             // Detach winning nodes before releasing the pool because candidate closures capture follows/after.
             if (scratch is not null)
                 for (int i = 0; i < path.Count; i++) path[i] = path[i].Clone();
@@ -847,6 +944,18 @@ public sealed partial class KanaKanjiConverter
         {
             scratch?.Release();
         }
+        return BuildSegments(reading, user, candidateLimit, before, inDigits, isWord, path);
+    }
+
+    /// <summary>The bunsetsu of <paramref name="path"/>, a way through <paramref name="lat"/> (not a pooled one: the candidates keep its nodes).</summary>
+    internal List<Segment> BuildSegments(string reading, IUserWords? user, int candidateLimit, TextBefore before, Lattice lat, List<Node> path)
+    {
+        for (int i = 0; i < path.Count; i++) Identify(path[i]);
+        return BuildSegments(reading, user, candidateLimit, before, lat.InDigits, IsOneWord(lat, path), path);
+    }
+
+    private List<Segment> BuildSegments(string reading, IUserWords? user, int candidateLimit, TextBefore before, bool inDigits, bool isWord, List<Node> path)
+    {
         var segments = new List<Segment>();
         // group into bunsetsu
         var spans = new List<(int Start, int End, int Lid, int Rid)>();
