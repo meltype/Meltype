@@ -71,7 +71,9 @@ impl ModeKey {
 
 impl Ime {
     fn captures(&self, vk: u8, param: KeyParam) -> bool {
-        keys::captures(&self.server.borrow().capture(), keyboard::shortcut_key(vk, param), keyboard::shortcut_modifiers(param))
+        // 応答の状態は借りずに写しを受け取る (この後で TSF を呼ぶ)
+        let capture = self.server.borrow().capture();
+        keys::captures(&capture, keyboard::shortcut_key(vk, param), keyboard::shortcut_modifiers(param))
     }
 
     pub(super) fn unpreserve_keys(&self) {
@@ -86,7 +88,8 @@ impl Ime {
 
     /// Meltype.exe から受け取った切り替えキーのうち、修飾キー付きのものを TSF (PreserveKey) に登録し直す
     pub(super) fn refresh_preserved_keys(&self) {
-        let wanted = if self.secure { Vec::new() } else { keys::preserved_keys(&self.server.borrow().capture().shortcuts, keyboard::grave_key()) };
+        let capture = self.server.borrow().capture();
+        let wanted = if self.secure { Vec::new() } else { keys::preserved_keys(&capture.shortcuts, keyboard::grave_key()) };
         if self.preserved.borrow().iter().map(|(k, _)| *k).eq(wanted.iter().copied()) {
             return;
         }

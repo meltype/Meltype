@@ -3,7 +3,7 @@
 
 using Meltype.Config;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
+using Meltype.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 
@@ -127,7 +127,7 @@ public static class PunctuationSpanTests
     {
         // 英日の区切りの別案があると文全体が 1 つの文節になる。文の途中の打った 。 (娘。 の後ろ) も、確定と同じ文字を見せる
         var k = new TypingHarness.Keyboard(converter: new MorningConverter()) { Punctuation = Period };
-        k.Type("tanniwotoru,mo-ningumusume.suki. ");
+        k.Type("zenninngaatumaru,mo-ningumusume.suki. ");
         Assert.Equal(1, k.Host.View!.Clauses!.Count, "文全体の 1 文節: " + string.Join("|", k.Host.View.Clauses));
         var shown = k.Showing;
         k.Type("\n");

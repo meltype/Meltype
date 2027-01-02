@@ -17,6 +17,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Meltype.Core.Tests" />
     <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
   </ItemGroup>
   <!-- Linux-bionic .so needs a stable SONAME. macOS clang does not support

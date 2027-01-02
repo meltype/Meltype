@@ -26,11 +26,9 @@ if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then VERSION="${GITHUB_REF_NAME#v}";
 APP="$BUILD/Meltype.app"
 # 設定アプリ (src/Meltype.Settings)。入力メソッドの Meltype.app は Launchpad に出ない場所 (~/Library/Input Methods) に入るので、別の .app にする
 SETTINGS_APP="$BUILD/Meltype Settings.app"
-MOZC=../native/mozc/bin/mac
-# mozc.patch・MOZC_COMMIT は build-mozc.sh が隣に置く写しで、今のものと違えば別の Mozc からビルドしたもの
-if [[ ! -x "$MOZC/mozc_server" || ! -f "$MOZC/mozc.data" ]] ||
-    ! cmp -s ../native/mozc/mozc.patch "$MOZC/mozc.patch" || ! cmp -s ../native/mozc/MOZC_COMMIT "$MOZC/MOZC_COMMIT"; then
-    echo 'Mozc (mozc_server と mozc.data) が無いか、今の mozc.patch・MOZC_COMMIT からビルドしたものではありません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置いてください。' >&2
+DIC="${MELTYPE_DIC:-../native/dictionary/meltype.dic}"
+if [[ ! -f "$DIC" ]]; then
+    echo "変換の辞書 (meltype.dic) がありません ($DIC)。MELTYPE_DIC を指定するか native/dictionary/meltype.dic に生成してください。" >&2
     exit 1
 fi
 rm -rf "$BUILD/native" "$BUILD/settings" "$APP" "$SETTINGS_APP"
@@ -81,11 +79,10 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/icon.tiff "$APP/Contents/Resources/icon.tiff"
 # システム設定の入力ソースの一覧に出す名前
 cp -R Resources/ja.lproj Resources/en.lproj "$APP/Contents/Resources/"
-# Mozc (mozc_server) (本体が Contents/Resources/mozc/mozc_server を起動し、隣の mozc.data を読ませる)
-# mozc.patch・MOZC_COMMIT は、mac/README.md の手順で成果物から native/mozc/bin/mac/ に取り出したときに、上の確認が通るように入れる
-mkdir -p "$APP/Contents/Resources/mozc"
-cp "$MOZC/mozc_server" "$MOZC/mozc.data" "$MOZC/MOZC-LICENSE.txt" "$MOZC/MOZC-CREDITS.html" "$MOZC/MOZC-UT-NOTICE.txt" \
-    "$MOZC/mozc.patch" "$MOZC/MOZC_COMMIT" "$APP/Contents/Resources/mozc/"
+# 変換の辞書 (meltype.dic。本体が Contents/Resources/meltype.dic を読む)
+cp "$DIC" "$APP/Contents/Resources/meltype.dic"
+cp ../native/mozc/MOZC-LICENSE.txt "$APP/Contents/Resources/MOZC-LICENSE.txt"
+cp ../native/mozc/MOZC-UT-NOTICE.txt "$APP/Contents/Resources/MOZC-UT-NOTICE.txt"
 # Zenzai: llama.cpp の llama-server (MIT) と zenz-v3.2-small (CC BY-SA 4.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
 # 版とハッシュは native/zenzai/zenzai.env (Windows と共通)。
 # 取れないとき: リリースのビルド (タグ v*) なら止める (Zenzai は既定 ON なので、無いまま配らない)。
@@ -168,8 +165,8 @@ done < <(find "$APP/Contents" "$SETTINGS_APP/Contents" -type f -print0)
 if [[ $too_new -ne 0 ]]; then exit 1; fi
 # 署名: 環境変数 MELTYPE_MAC_IDENTITY (Developer ID Application の証明書の名前) があれば配布用に署名する
 # (Hardened Runtime・タイムスタンプ付き。公証 (notarization) は mac.yml で行う)。無ければ自分の Mac で使うための署名。
-# Contents/Resources の実行ファイル・ライブラリ (Mozc (mozc_server)・llama-server) は --deep では署名されないので、1 つずつ署名する
-nested=("$APP/Contents/Frameworks/"* "$APP/Contents/Resources/mozc/mozc_server" "$SETTINGS_APP/Contents/MacOS/"*.dylib)
+# Contents/Resources の実行ファイル・ライブラリ (llama-server) は --deep では署名されないので、1 つずつ署名する
+nested=("$APP/Contents/Frameworks/"* "$SETTINGS_APP/Contents/MacOS/"*.dylib)
 for item in "$ZENZAI"/llama-server "$ZENZAI"/*.dylib; do
     if [[ -e "$item" ]]; then nested+=("$item"); fi
 done

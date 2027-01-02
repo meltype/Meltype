@@ -16,7 +16,7 @@ internal sealed class NowConversion : IUtilityConversion
     {
         if (input.Reading is not ("いま" or "なう")) return null;
         var times = UtilityCandidates.Rankable("now-time", Times(input.Context.Now));
-        if (input.Reading == "なう" && input.Context.Settings.NowPlayingCandidates && Songs(input.Context.NowPlaying()) is { Count: > 0 } songs)
+        if (input.Reading == "なう" && input.Context.Settings.NowPlayingCandidates && Songs(input.Context.Sources.NowPlaying()) is { Count: > 0 } songs)
             return times with { Candidates = [.. songs, .. times.Candidates] };
         return times;
     }

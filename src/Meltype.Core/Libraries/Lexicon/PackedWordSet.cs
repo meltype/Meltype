@@ -12,6 +12,8 @@ namespace Meltype.Libraries.Lexicon;
 /// </summary>
 internal sealed class PackedWordSet
 {
+    public static PackedWordSet Empty { get; } = new("", [0]);
+
     private readonly string _chars;
     private readonly ImmutableArray<int> _starts; // 語 k は _chars[_starts[k].._starts[k + 1]]
     private readonly HashIndex<int> _index; // 語の番号 + 1
@@ -63,6 +65,7 @@ internal sealed class PackedWordSet
     {
         // 作った語は並んでいないので、文字列のまま並べてから詰める (Pack で位置を並べ替えるより速い。順序はどちらも UTF-16 の符号単位の順)
         var sorted = new List<string>(words);
+        if (sorted.Count == 0) return Empty;
         sorted.Sort(StringComparer.Ordinal);
         var text = new System.Text.StringBuilder();
         var positions = new List<(int Start, int Length)>();

@@ -40,18 +40,20 @@ if (windowsSetup) {
   const wingetDir = `winget/manifests/y/Yukishiro/Meltype/${version}`;
   write(
     `${wingetDir}/${id}.yaml`,
-    `PackageIdentifier: ${id}
+    `# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
+PackageIdentifier: ${id}
 PackageVersion: ${version}
 DefaultLocale: ja-JP
 ManifestType: version
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
 `,
   );
   // インストーラー (src/Meltype.Setup。このユーザーだけに入れる・管理者権限なし)。Meltype の自動更新と同じインストーラーを使う (issue #367)。
   // 独自のインストーラー (InstallerType: exe) なので、引数を書く。ProductCode は「設定 → アプリ」の項目の名前 (Installer.UninstallKey)
   write(
     `${wingetDir}/${id}.installer.yaml`,
-    `PackageIdentifier: ${id}
+    `# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: ${id}
 PackageVersion: ${version}
 InstallerType: exe
 Scope: user
@@ -60,8 +62,8 @@ InstallModes:
   - silent
   - silentWithProgress
 InstallerSwitches:
-  Silent: /VERYSILENT
-  SilentWithProgress: /SILENT
+  Silent: /VERYSILENT /MERGETASKS="!meltypeime"
+  SilentWithProgress: /SILENT /MERGETASKS="!meltypeime"
   Log: /LOG="<LOGPATH>"
 UpgradeBehavior: install
 ProductCode: Meltype
@@ -70,16 +72,18 @@ Installers:
     InstallerUrl: ${release}/${path.basename(windowsSetup)}
     InstallerSha256: ${sha256(windowsSetup).toUpperCase()}
 ManifestType: installer
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
 `,
   );
   write(
     `${wingetDir}/${id}.locale.ja-JP.yaml`,
-    `PackageIdentifier: ${id}
+    `# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+PackageIdentifier: ${id}
 PackageVersion: ${version}
 PackageLocale: ja-JP
 Publisher: Yukishiro
 PublisherUrl: https://github.com/yksr-melt
+PrivacyUrl: ${repo}#プライバシー
 PackageName: Meltype
 PackageUrl: ${repo}
 License: GPL-3.0-or-later
@@ -91,7 +95,7 @@ Tags:
   - input-method
   - 日本語入力
 ManifestType: defaultLocale
-ManifestVersion: 1.6.0
+ManifestVersion: 1.28.0
 `,
   );
 }

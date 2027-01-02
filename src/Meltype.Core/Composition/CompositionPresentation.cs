@@ -13,12 +13,13 @@ internal static class CompositionPresentation
     /// </summary>
     internal static void UpdateView(CompositionState state, CompositionEnv env)
     {
-        var view = state.Scene.Match(new CompositionScene.Cases<ComposedView?>
+        var view = state.Scene switch
         {
-            Idle = _ => null,
-            Typing = typing => TypingView(state, typing, env),
-            Converting = converting => ConvertingPresentation.ConvertingView(Expanded(state, converting, env), env),
-        });
+            CompositionScene.Idle => null,
+            CompositionScene.Typing typing => TypingView(state, typing, env),
+            CompositionScene.Converting converting => ConvertingPresentation.ConvertingView(Expanded(state, converting, env), env),
+            _ => throw new InvalidOperationException(),
+        };
         if (view is null) CompositionOutput.Hide(env);
         else CompositionOutput.Show(env, view);
     }
@@ -26,6 +27,7 @@ internal static class CompositionPresentation
     /// <summary>予測の候補と入力中の文節の候補を今の打ちかけから作り直して場面に入れ、打っている間の表示を作る。</summary>
     private static ComposedView TypingView(CompositionState state, CompositionScene.Typing scene, CompositionEnv env)
     {
+        using var livePass = env.Conversion.BeginLivePass();
         var hints = TypingPresentation.Hints(scene.Input, env);
         var predicted = CompositionPredictions.WithPredictions(scene.Input, env, state.Direct, blocked: hints.BlocksPredictions);
         var typing = TypingCandidates.TypingConversion(predicted, env);

@@ -88,6 +88,7 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: ./.github/actions/build-dictionary
       - name: 共有 Core のテスト
         run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: ビルドに必要な依存関係をインストールする
@@ -95,8 +96,6 @@ jobs:
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y patchelf curl git python3 build-essential
           sdkmanager 'ndk;28.2.13676358'
-      - name: 固定バージョンの Mozc をソースからビルドする
-        run: bash android/tools/build-mozc.sh
       - name: 共有 Core を Android 向けにビルドする
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"

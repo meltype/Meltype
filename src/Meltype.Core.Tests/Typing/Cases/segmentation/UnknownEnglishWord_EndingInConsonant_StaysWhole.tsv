@@ -1,0 +1,8 @@
+# 辞書に無い綴りの最後の子音は、かなの打ちかけと決めない
+midium	midium
+Opus5.5 midium	Opus5.5 midium
+korehamidium	これはmidium
+# 打ちかけの日本語
+arigat	ありがt
+arigatougozaim	ありがとうございm
+korehamidorid	これはみどりd
