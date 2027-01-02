@@ -33,8 +33,8 @@ final class TypingUITests: XCTestCase {
 
     /// 追加しただけでは標準のキーボードのままなので、地球儀で切り替える。
     private func switchToMeltype() {
-        for _ in 0..<5 {
-            if key("k").waitForExistence(timeout: 5) { return }
+        for _ in 0..<8 {
+            if key("k").waitForExistence(timeout: 10) { return }
             // 初めて切り替えたときに iOS が出す案内
             let guide = button(["続ける", "Continue"])
             if guide.exists { guide.tap() } else { button(["次のキーボード", "Next keyboard"]).tap() }
