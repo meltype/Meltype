@@ -10,7 +10,7 @@ struct MeltypeApp: App {
     }
 }
 
-/// キーボードを追加する手順と、追加する前に試せる入力欄。
+/// キーボードを追加する手順と、追加したキーボードを試す入力欄。
 struct GuideView: View {
     @State private var text = ""
 
@@ -26,11 +26,11 @@ struct GuideView: View {
                     }
                 }
                 Section {
-                    TrialField(text: $text).frame(minHeight: 88)
+                    TextField("ここをタップ", text: $text, axis: .vertical).lineLimit(3...).accessibilityIdentifier("trial")
                 } header: {
                     Text("ためす")
                 } footer: {
-                    Text("この欄では、追加する前でも Meltype で打てます。例: kyouhagoogledekensaku")
+                    Text("追加したら、地球儀のキーで Meltype に切り替えて打ってみてください。例: kyouhagoogledekensaku")
                 }
                 Section("プライバシー") {
                     Text("変換と学習は、すべてこの端末の中で行います。打った文字を外に送りません。")
@@ -39,36 +39,4 @@ struct GuideView: View {
             .navigationTitle("Meltype")
         }
     }
-}
-
-private struct TrialField: UIViewRepresentable {
-    @Binding var text: String
-
-    func makeUIView(context: Context) -> MeltypeTextView {
-        let view = MeltypeTextView()
-        view.font = .preferredFont(forTextStyle: .body)
-        view.backgroundColor = .clear
-        view.accessibilityIdentifier = "trial"
-        view.delegate = context.coordinator
-        return view
-    }
-
-    func updateUIView(_ view: MeltypeTextView, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
-
-    final class Coordinator: NSObject, UITextViewDelegate {
-        private let text: Binding<String>
-
-        init(text: Binding<String>) { self.text = text }
-
-        func textViewDidChange(_ view: UITextView) { text.wrappedValue = view.text }
-    }
-}
-
-/// 端末で選んでいるキーボードに関係なく、Meltype のキーボードを出す入力欄。
-final class MeltypeTextView: UITextView {
-    private let keyboard = KeyboardViewController()
-
-    override var inputViewController: UIInputViewController? { keyboard }
 }

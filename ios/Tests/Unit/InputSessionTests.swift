@@ -2,9 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 
 import XCTest
-@testable import Meltype
 
-/// 本物の Core と辞書で打つ (アプリの中で動かすので、拡張に入れた辞書を読む)。
+/// 本物の Core と辞書で打つ。
 final class InputSessionTests: XCTestCase {
     private var editor = FakeEditor()
     private var session: InputSession!

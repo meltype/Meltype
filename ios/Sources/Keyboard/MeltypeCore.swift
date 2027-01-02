@@ -48,7 +48,8 @@ final class MeltypeCore {
     }
 
     private static func open() -> UnsafeMutableRawPointer? {
-        guard let dictionary = dictionaryDirectory,
+        // 単体テストでも、テスト自身に入れた辞書を読む
+        guard let resources = Bundle(for: MeltypeCore.self).resourceURL,
               let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         else { return nil }
         // .NET は最初の呼び出しで起動し、そのときに GC の設定を読む。空いた領域を残さず詰めて iOS に返す
@@ -56,18 +57,11 @@ final class MeltypeCore {
         setenv("DOTNET_GCConserveMemory", "9", 1)
         // Core は最初に使うときに保存先を決めるので、meltype_init より前に渡す
         setenv("MELTYPE_DATA_DIR", support.appendingPathComponent("Meltype").path, 1)
-        guard meltype_init(dictionary.path) == 1 else { return nil }
+        guard meltype_init(resources.path) == 1 else { return nil }
         meltype_set_conversion_ready {
             DispatchQueue.main.async { MeltypeCore.shared.conversionReady?() }
         }
         return meltype_ime_create()
-    }
-
-    /// meltype.dic (70 MB) はキーボードの拡張にだけ入れ、アプリの「ためす」欄も同じファイルを読む。
-    private static var dictionaryDirectory: URL? {
-        [Bundle.main.resourceURL, Bundle.main.builtInPlugInsURL?.appendingPathComponent("MeltypeKeyboard.appex")]
-            .compactMap { $0 }
-            .first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("meltype.dic").path) }
     }
 
     /// 出来事 (ImeEvent) を送って応答を受け取る。本体が処理できなければ nil。

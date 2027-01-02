@@ -30,7 +30,7 @@ Mac が無いときは、ワークフロー [ios-preview](../.github/workflows/i
 
 1. `Meltype-unsigned.ipa` を、Sideloadly などで自分の Apple ID で署名して入れる。拡張 (`PlugIns/MeltypeKeyboard.appex`) を外さない。無料の Apple ID では 7 日で使えなくなるので、入れ直す。
 2. 「設定」→「一般」→「VPN とデバイス管理」で、自分の Apple ID を信頼する。iOS が求めたら「デベロッパモード」をオンにする。
-3. アプリの「ためす」欄で打てることを確かめ、画面の手順でキーボードを追加する。
+3. アプリの画面の手順でキーボードを追加し、「ためす」欄で打つ。
 
 試用版は、候補が無いときに候補の欄へメモリの使用量と残りを出す。iOS は上限を超えたキーボードを終わらせるので、いろいろなアプリで打ち、残りが少なくならないかを見る。
 
@@ -40,5 +40,5 @@ Mac が無いときは、ワークフロー [ios-preview](../.github/workflows/i
 | --- | --- |
 | `Sources/Keyboard/` | キーボード。`InputSession` が打ったキーを Core に送り、応答を入力欄に適用する |
 | `Sources/App/` | 追加の手順と「ためす」欄 |
-| `Tests/Unit/`・`Tests/UI/` | 本物の Core で打つテスト・画面のキーを押すテスト |
+| `Tests/Unit/`・`Tests/UI/` | 本物の Core で打つテスト・「設定」でキーボードを追加して画面のキーを押すテスト |
 | `project.yml` | XcodeGen の定義 |

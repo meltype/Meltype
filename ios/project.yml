@@ -12,7 +12,6 @@ settings:
     TARGETED_DEVICE_FAMILY: '1,2'
     # Core (NativeAOT) のシミュレーター向けは Apple シリコンだけを作る
     EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
-    SWIFT_OBJC_BRIDGING_HEADER: Sources/Keyboard/MeltypeNative.h
     # 試用版の印。候補の欄に、実機で測るためのメモリの使用量を出す
     SWIFT_ACTIVE_COMPILATION_CONDITIONS: PREVIEW
     MARKETING_VERSION: '0.1.0'
@@ -23,12 +22,13 @@ targets:
     platform: iOS
     sources:
       - Sources/App
-      - Sources/Keyboard
       - build/Assets.xcassets
     dependencies:
       - target: MeltypeKeyboard
+      # 使うのは拡張だけ。拡張の中には framework を入れられないので、アプリに入れる
       - framework: build/MeltypeNative.xcframework
         embed: true
+        link: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.meltype.ios
@@ -59,6 +59,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.meltype.ios.keyboard
         LD_RUNPATH_SEARCH_PATHS: '$(inherited) @executable_path/../../Frameworks'
         APPLICATION_EXTENSION_API_ONLY: true
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Keyboard/MeltypeNative.h
     info:
       path: build/Keyboard-Info.plist
       properties:
@@ -77,23 +78,20 @@ targets:
   MeltypeTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests/Unit]
+    # 拡張はテストを載せて動かせないので、キーボードのソースをテストに直接入れる
+    sources:
+      - Tests/Unit
+      - Sources/Keyboard
+      - path: ../native/dictionary/meltype.dic
+        buildPhase: resources
     dependencies:
       - target: Meltype
+      - framework: build/MeltypeNative.xcframework
+        embed: false
     settings:
       base:
         GENERATE_INFOPLIST_FILE: true
-        SWIFT_OBJC_BRIDGING_HEADER: ''
-  KeyboardHost:
-    type: application
-    platform: iOS
-    sources: [Tests/Host]
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.meltype.ios.testhost
-        GENERATE_INFOPLIST_FILE: true
-        INFOPLIST_KEY_UILaunchScreen_Generation: true
-        SWIFT_OBJC_BRIDGING_HEADER: ''
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/Keyboard/MeltypeNative.h
   MeltypeUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -103,12 +101,10 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: true
-        SWIFT_OBJC_BRIDGING_HEADER: ''
 schemes:
   Meltype:
     build:
       targets:
         Meltype: all
-        KeyboardHost: [test]
     test:
       targets: [MeltypeTests, MeltypeUITests]

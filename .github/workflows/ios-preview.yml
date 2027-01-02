@@ -46,12 +46,7 @@ jobs:
           device="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')"
           # Mac のキーボードをつないだ扱いだと、シミュレーターは画面のキーボードを出さない
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          xcodebuild build-for-testing -quiet -project ios/Meltype.xcodeproj -scheme Meltype -destination "id=$device" -derivedDataPath ios/build/derived-simulator
-          # ほかのアプリ (テスト用の入力欄) は xcodebuild が入れないので、先に入れる
-          xcrun simctl boot "$device"
-          xcrun simctl bootstatus "$device"
-          xcrun simctl install "$device" ios/build/derived-simulator/Build/Products/Debug-iphonesimulator/KeyboardHost.app
-          xcodebuild test-without-building -project ios/Meltype.xcodeproj -scheme Meltype -destination "id=$device" \
+          xcodebuild test -project ios/Meltype.xcodeproj -scheme Meltype -destination "id=$device" \
             -derivedDataPath ios/build/derived-simulator -resultBundlePath ios/build/tests.xcresult | tee ios/build/test.log | grep -E 'Test Case|error:|MEMORY|\*\*'
       - name: Screenshots
         if: always()

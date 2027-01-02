@@ -3,28 +3,40 @@
 
 import XCTest
 
-/// 画面のキーを押して、入力欄に入る文字を確かめる。
+/// 利用者と同じ手順で、キーボードを追加して打つ。
 final class TypingUITests: XCTestCase {
-    private var app = XCUIApplication()
+    private let app = XCUIApplication()
 
     override func setUp() { continueAfterFailure = false }
 
-    func testTrialField_TypesMixedText() {
+    func testAddedKeyboard_TypesMixedText() {
+        addKeyboardInSettings()
         app.launch()
-        typeMixedText(in: app.textViews["trial"], name: "trial")
+        let field = app.descendants(matching: .any)["trial"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        switchToMeltype()
+        attach("keyboard")
+        for character in "kyouhagoogle" { key(String(character)).tap() }
+        let converted = expectation(for: NSPredicate(format: "value == %@", "今日はGoogle"), evaluatedWith: field)
+        let result = XCTWaiter.wait(for: [converted], timeout: 20)
+        attach("typing")
+        XCTAssertEqual(result, .completed, "表示: \(field.value ?? "")")
+        key("enter").tap()
+        XCTAssertEqual(field.value as? String, "今日はGoogle")
+        attach("committed")
+        print("MEMORY 拡張: \(app.staticTexts["bar-message"].firstMatch.label)")
     }
 
-    /// 端末に追加した拡張を、ほかのアプリで使う。拡張はアプリと別のプロセスで動く。
-    func testExtension_TypesInAnotherApp() {
-        addKeyboardInSettings()
-        app = XCUIApplication(bundleIdentifier: "app.meltype.ios.testhost")
-        app.launch()
-        app.textFields["host"].tap()
-        // 追加しただけでは標準のキーボードのままなので、地球儀で切り替える
-        let next = app.buttons["Next keyboard"]
-        for _ in 0..<4 where !key("k").waitForExistence(timeout: 5) && next.exists { next.tap() }
-        typeMixedText(in: app.textFields["host"], name: "extension")
-        print("MEMORY 拡張: \(app.staticTexts["bar-message"].firstMatch.label)")
+    /// 追加しただけでは標準のキーボードのままなので、地球儀で切り替える。
+    private func switchToMeltype() {
+        for _ in 0..<5 {
+            if key("k").waitForExistence(timeout: 5) { return }
+            // 初めて切り替えたときに iOS が出す案内
+            if app.buttons["Continue"].exists { app.buttons["Continue"].tap() } else { app.buttons["Next keyboard"].tap() }
+        }
+        attach("not-switched")
+        XCTFail("Meltype のキーボードに切り替わらない")
     }
 
     /// アプリの画面に書いた手順どおりに、キーボードを追加する。
@@ -41,22 +53,6 @@ final class TypingUITests: XCTestCase {
             row.tap()
         }
         attach("settings-added")
-    }
-
-    private func typeMixedText(in field: XCUIElement, name: String) {
-        XCTAssertTrue(field.waitForExistence(timeout: 20))
-        field.tap()
-        let appeared = key("k").waitForExistence(timeout: 20)
-        attach("\(name)-keyboard")
-        XCTAssertTrue(appeared)
-        for character in "kyouhagoogle" { key(String(character)).tap() }
-        let converted = expectation(for: NSPredicate(format: "value == %@", "今日はGoogle"), evaluatedWith: field)
-        let result = XCTWaiter.wait(for: [converted], timeout: 20)
-        attach("\(name)-typing")
-        XCTAssertEqual(result, .completed, "表示: \(field.value ?? "")")
-        key("enter").tap()
-        XCTAssertEqual(field.value as? String, "今日はGoogle")
-        attach("\(name)-committed")
     }
 
     private func key(_ name: String) -> XCUIElement { app.descendants(matching: .any)["key-\(name)"].firstMatch }

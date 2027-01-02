@@ -3,7 +3,7 @@
 
 import UIKit
 
-/// キーボードの画面。拡張の入口と、アプリの「ためす」欄の両方で使う。
+/// キーボードの画面。拡張の入口 (ios/project.yml の NSExtensionPrincipalClass)。
 final class KeyboardViewController: UIInputViewController {
     private let bar = CandidateBar()
     private let keys = KeyboardView()
@@ -15,9 +15,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // アプリの中の入力欄に出すときは、どちらも無いと高さが 0 になる (拡張では iOS が高さを決めてから、下の制約で広げる)
-        inputView?.allowsSelfSizing = true
-        view.frame.size.height = keyboardHeight
         for part in [bar, keys] {
             part.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(part)
