@@ -62,6 +62,12 @@ public static class FrontProtocolTests
             Unused: ["version", "handlesInput", "imeOpen", "capture", "printableAscii", "layoutKeys", "shortcuts", "vk", "modifiers",
                 "ctrlKeysWhileComposing", "revision", "insertByPaste", "altKeys"],
             Others: []),
+        new("iOS", "ios/Sources/Keyboard/ImeOutput.swift", source => source, new([], Fields: "let"),
+            // 画面のキーだけを受けるので capture を見ない。言語モードはキーに出す。候補の欄は 1 行なので、注記・色見本・意味・案内は出さない
+            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "capture", "printableAscii", "layoutKeys", "shortcuts", "vk", "modifiers",
+                "ctrlKeysWhileComposing", "revision", "insertByPaste", "altKeys", "hint", "spellingSuggestion", "typedKeys", "notes", "colors",
+                "numbered", "selectedMeaning"],
+            Others: []),
     ];
 
     [Fact]

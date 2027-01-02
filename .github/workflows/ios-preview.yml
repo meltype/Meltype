@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# iOS 版 (ios/) をビルドし、シミュレーターでテストして、署名していない .ipa を Artifacts (meltype-ios) に置く。
+# 試作中なので、ふつうの Pull Request では動かさない (macOS のランナーは数が少なく、ほかの PR を待たせる)。
+name: ios-preview
+
+on:
+  workflow_dispatch:
+  # main に無いワークフローは手動で実行できないので、試作のブランチへの push で動かす
+  push:
+    branches: [feat/ios]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - name: Tools
+        run: |
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          xcrun simctl list devices available
+      - uses: ./.github/actions/build-dictionary
+      - name: Build
+        run: bash ios/tools/build.sh ipa
+      - name: Test
+        run: |
+          device="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')"
+          xcodebuild test -project ios/Meltype.xcodeproj -scheme Meltype -destination "id=$device" \
+            -derivedDataPath ios/build/derived-simulator -resultBundlePath ios/build/tests.xcresult | tee ios/build/test.log | grep -E 'Test Case|error:|MEMORY|\*\*'
+      - name: Screenshots
+        if: always()
+        run: |
+          test ! -d ios/build/tests.xcresult || xcrun xcresulttool export attachments --path ios/build/tests.xcresult --output-path ios/build/attachments
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: meltype-ios
+          path: |
+            ios/build/Meltype-unsigned.ipa
+            ios/build/attachments/
+            ios/build/test.log
+          retention-days: 14
+          if-no-files-found: warn

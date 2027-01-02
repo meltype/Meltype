@@ -17,6 +17,10 @@ legacy/
 mac/.build/
 mac/build/
 
+# iOS 版のビルド結果
+ios/build/
+ios/Meltype.xcodeproj/
+
 # エディター関連
 .vs/
 .vscode/

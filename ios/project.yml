@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# XcodeGen の定義。Meltype.xcodeproj はここから作り、git には入れない (ios/tools/build.sh)。
+name: Meltype
+options:
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    TARGETED_DEVICE_FAMILY: '1,2'
+    # Core (NativeAOT) のシミュレーター向けは Apple シリコンだけを作る
+    EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+    SWIFT_OBJC_BRIDGING_HEADER: Sources/Keyboard/MeltypeNative.h
+    # 試用版の印。候補の欄に、実機で測るためのメモリの使用量を出す
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS: PREVIEW
+    MARKETING_VERSION: '0.1.0'
+    CURRENT_PROJECT_VERSION: '1'
+targets:
+  Meltype:
+    type: application
+    platform: iOS
+    sources:
+      - Sources/App
+      - Sources/Keyboard
+      - build/Assets.xcassets
+    dependencies:
+      - target: MeltypeKeyboard
+      - framework: build/MeltypeNative.xcframework
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.meltype.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: build/App-Info.plist
+      properties:
+        CFBundleDisplayName: Meltype
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: ja
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  MeltypeKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Sources/Keyboard
+      - path: ../native/dictionary/meltype.dic
+        buildPhase: resources
+    dependencies:
+      # アプリの Frameworks に入れたものを読む
+      - framework: build/MeltypeNative.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.meltype.ios.keyboard
+        LD_RUNPATH_SEARCH_PATHS: '$(inherited) @executable_path/../../Frameworks'
+        APPLICATION_EXTENSION_API_ONLY: true
+    info:
+      path: build/Keyboard-Info.plist
+      properties:
+        CFBundleDisplayName: Meltype
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            PrimaryLanguage: ja
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            # 打った文字を外に送れないことを iOS に保証させる
+            RequestsOpenAccess: false
+  MeltypeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/Unit]
+    dependencies:
+      - target: Meltype
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        SWIFT_OBJC_BRIDGING_HEADER: ''
+  MeltypeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UI]
+    dependencies:
+      - target: Meltype
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+        SWIFT_OBJC_BRIDGING_HEADER: ''
+schemes:
+  Meltype:
+    build:
+      targets:
+        Meltype: all
+    test:
+      targets: [MeltypeTests, MeltypeUITests]
