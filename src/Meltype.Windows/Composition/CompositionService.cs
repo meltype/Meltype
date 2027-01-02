@@ -451,6 +451,9 @@ internal sealed class CompositionService : IDisposable
         }
     }
 
+    /// <summary>画面座標が変換ボックスの候補の上にあれば、その候補の番号。それ以外は -1 (#3583)。</summary>
+    public int HitCandidate(int screenX, int screenY) => _window.HitCandidate(new Point(screenX, screenY));
+
     public void Hide()
     {
         _committedWhileVisible = "";

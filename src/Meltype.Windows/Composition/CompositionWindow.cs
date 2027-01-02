@@ -270,6 +270,25 @@ internal sealed class CompositionWindow : PopupForm
     private static (IReadOnlyList<string> Items, int Selected, bool Numbered) List(CompositionView view) =>
         view.Predictions is { Count: > 0 } predictions ? (predictions, view.SelectedPrediction, false) : (view.Candidates, view.SelectedIndex, SessionResult.Numbered(view));
 
+    /// <summary>画面座標にある候補の一覧の番号。候補の上でなければ -1 (#3583)。</summary>
+    public int HitCandidate(Point screenPoint)
+    {
+        if (!Visible || _view is not { } view || !Bounds.Contains(screenPoint)) return -1;
+        var (items, selectedItem, _) = List(view);
+        return CandidateIndexAt(screenPoint.Y - Top, ListTop(view), _candidateFont.Height + 4, items.Count, selectedItem);
+    }
+
+    /// <summary>変換ボックス内の Y 座標にある候補の番号。範囲外なら -1。</summary>
+    internal static int CandidateIndexAt(int clientY, int listTop, int rowHeight, int totalCount, int selectedIndex)
+    {
+        if (totalCount <= 0 || rowHeight <= 0) return -1;
+        var first = Math.Max(0, selectedIndex) / PageSize * PageSize;
+        var visibleCount = Math.Min(totalCount - first, PageSize);
+        var offset = clientY - (listTop - 2);
+        if (offset < 0 || offset >= visibleCount * rowHeight) return -1;
+        return first + offset / rowHeight;
+    }
+
     /// <summary>view を出したときの変換ボックスの大きさ (出す場所を決めるのにも使う)。</summary>
     public Size Measure(CompositionView view)
     {

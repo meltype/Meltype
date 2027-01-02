@@ -57,6 +57,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     // 押下を本体に送った左右の Alt (ImeCapture.AltKeys) と、押している間にほかのキー・マウスのボタンを押したか。フックのスレッドだけが使う
     private int _alt;
     private bool _altInterrupted;
+    // 変換ボックスの候補クリックで左ボタンの押下を消費した。続く左ボタンの解放もアプリに通さない (#3583)
+    private volatile bool _consumeLeftUp;
     // フォーカスが移ってから、本体の状態をまだ受け取っていない (その間は、入力欄にフォーカスがあればキーを本体に聞く)
     private volatile bool _stale = true;
     private int _pumpScheduled;
@@ -178,7 +180,13 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         lock (_gate)
         {
             if (_waiting > 0 || _busy || _composing) return Enqueue(new Input(Mouse: e));
+            if (e.Message == Native.WM_LBUTTONUP && _consumeLeftUp)
+            {
+                _consumeLeftUp = false;
+                return true;
+            }
             if (!down) return false;
+            _consumeLeftUp = false;
             _composition.Focus.NoteClick();
             _composition.Focus.Invalidate();
             Enqueue(new Input(Caret: new ImeCaret { Moved = true, PassedKey = 0 }));
@@ -363,8 +371,22 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (input.Mouse is { } mouse)
         {
             FlushDeferredView();
+            if (mouse.Message == Native.WM_LBUTTONDOWN && _composition.HitCandidate(mouse.X, mouse.Y) is >= 0 and var index)
+            {
+                // 変換ボックスの候補をクリックした: 未確定の文字を確定せず、その候補を選ぶ (#3583)。
+                // 続く左ボタンの解放もアプリに通さない
+                _consumeLeftUp = true;
+                Send(new ImeEvent.CandidateClicked(index));
+                return;
+            }
+            if (mouse.Message == Native.WM_LBUTTONUP && _consumeLeftUp)
+            {
+                _consumeLeftUp = false;
+                return;
+            }
             if (mouse.Message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN)
             {
+                _consumeLeftUp = false;
                 _composition.Focus.NoteClick();
                 _composition.Focus.Invalidate();
                 Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0 }));
@@ -534,6 +556,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     {
         if (_composing) Send(new ImeEvent.CommitRequested(new ImeCaret { Moved = true, PassedKey = 0, FocusLeft = true }), apply: false);
         _composing = false;
+        _consumeLeftUp = false;
         _deferredView = null;
         _shownView = null;
         _composition.Hide();
