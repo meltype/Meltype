@@ -98,7 +98,7 @@ impl Layout {
     }
 
     pub(super) fn paint(&self, target: &ID2D1RenderTarget) {
-        let p = Palette::current();
+        let p = Palette::of(self.view.preset);
         let candidate = format(CANDIDATE_FONT_SIZE * self.view.font_scale, self.view.font_family.as_ref());
         let note = format(SMALL_FONT_SIZE * self.view.font_scale, self.view.font_family.as_ref());
         let width = self.width;

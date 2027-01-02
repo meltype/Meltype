@@ -360,6 +360,7 @@ fn candidate_view(view: &View) -> CandidateView {
         meaning: list.and_then(|l| l.selected_meaning.clone()).unwrap_or_default(),
         font_scale: view.candidate_scale_percent.map_or(1.0, |p| p as f32 / 100.0),
         font_family: view.candidate_font.clone().filter(|f| !f.is_empty()),
+        preset: view.candidate_palette.as_ref().and_then(Preset::parse),
         numbered: list.is_some_and(|l| l.numbered),
         typed: view.typed_keys.clone().unwrap_or_default(),
         hint: view.hint.clone(),

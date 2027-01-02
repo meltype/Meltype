@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Meltype.Composition;
+using Meltype.Config;
 using Meltype.Input;
 
 namespace Meltype.Ime;
@@ -388,7 +389,7 @@ public sealed record ImeOutput(ImeState State, SessionResult Result)
     /// <summary>{"version":…,"state":{…},"result":{…}}。result は <see cref="SessionResult.ToJson"/> と同じ形。</summary>
     public string ToJson() => ToJson(null, null);
 
-    public string ToJson(int? candidateScalePercent, string? candidateFont)
+    public string ToJson(int? candidateScalePercent, string? candidateFont, CompositionPalette? candidatePalette = null)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
@@ -398,7 +399,7 @@ public sealed record ImeOutput(ImeState State, SessionResult Result)
             writer.WritePropertyName("state");
             JsonSerializer.Serialize(writer, State, ImeJsonContext.Default.ImeState);
             writer.WritePropertyName("result");
-            writer.WriteRawValue(Result.ToJson(candidateScalePercent, candidateFont), skipInputValidation: true);
+            writer.WriteRawValue(Result.ToJson(candidateScalePercent, candidateFont, candidatePalette), skipInputValidation: true);
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

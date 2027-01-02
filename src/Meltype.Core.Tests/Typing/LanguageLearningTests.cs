@@ -350,7 +350,7 @@ public static class LanguageLearningTests
         Assert.Equal(CompositionOpacity.Percent80, loaded.CompositionOpacity);
         Assert.Equal(0.8, loaded.CompositionOpacityValue);
         Assert.Equal(CompositionPlacement.AboveCaret, loaded.CompositionPlacement);
-        foreach (var (theme, opacity) in new[] { (CompositionTheme.Light, CompositionOpacity.Percent90), (CompositionTheme.Dark, CompositionOpacity.Percent70) })
+        foreach (var (theme, opacity) in new[] { (CompositionTheme.Light, CompositionOpacity.Percent90), (CompositionTheme.Dark, CompositionOpacity.Percent70), (CompositionTheme.Sakura, CompositionOpacity.Opaque) })
         {
             new Settings { CompositionTheme = theme, CompositionOpacity = opacity }.Save(path);
             Assert.Equal(theme, Settings.Load(path).CompositionTheme);

@@ -16,10 +16,10 @@ namespace Meltype.Composition;
 /// </summary>
 internal sealed class CompositionService : IDisposable
 {
-    internal (int ScalePercent, string Font) TipCandidateAppearance()
+    internal (int ScalePercent, string Font, Config.CompositionPalette? Palette) TipCandidateAppearance()
     {
         var settings = _settings();
-        return (_textScalePercent, settings.CompositionFont);
+        return (_textScalePercent, settings.CompositionFont, Config.CompositionPalette.Of(settings.CompositionTheme));
     }
 
     // Windows の「テキストのサイズ」は画面の DPI とは別の倍率。打鍵ごとにレジストリを読まない。
@@ -377,7 +377,8 @@ internal sealed class CompositionService : IDisposable
         Diagnostics.Log.Info($"変換ボックスを出す入力位置: {(caret is { } r ? $"{r.X},{r.Y} 高さ {r.Height}" : "分からない")}");
         _window.SetFontFamily(_settings().CompositionFont);
         var settings = _settings();
-        _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue);
+        _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue,
+            Config.CompositionPalette.Of(settings.CompositionTheme));
         // 出すモニターの拡大率に合わせる (入力位置のモニター。分からなければ変換ボックスを置く位置のモニター)
         var monitorScale = MonitorScale(caret?.Location ?? FindAnchor(caret, caretSearched: true));
         _window.SetMonitorScale(monitorScale);

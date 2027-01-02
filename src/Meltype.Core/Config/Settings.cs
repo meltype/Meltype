@@ -57,6 +57,14 @@ public enum CompositionTheme
     [Description("ライト")] Light,
     /// <summary>Windows の「既定のアプリ モード」(ライト / ダーク) に合わせる。</summary>
     [Description("Windows の設定に合わせる")] System,
+    // ここから下はプリセット。色は CompositionPalette
+    [Description("水色")] Sky,
+    [Description("桜色")] Sakura,
+    [Description("ミント")] Mint,
+    [Description("レモン")] Lemon,
+    [Description("夜空 (暗い紺)")] NightSky,
+    [Description("夜桜 (暗いピンク)")] NightSakura,
+    [Description("ぶどう (暗い紫)")] Grape,
 }
 
 /// <summary>変換ボックスの不透明度。</summary>
@@ -392,7 +400,8 @@ public sealed class Settings
     [Category("表示"), DisplayName("変換ボックスのフォント"), Platforms(Platform.Windows)]
     public string CompositionFont { get; set; } = "";
 
-    [Category("表示"), DisplayName("変換ボックスの色"), Platforms(Platform.Windows)]
+    [Category("表示"), DisplayName("変換ボックスの色"), Platforms(Platform.Windows),
+     Description("Meltype IME の候補の一覧は、ダーク・ライトを選んでも Windows の設定の色で出ます。")]
     [JsonConverter(typeof(CompositionThemeJsonConverter))]
     public CompositionTheme CompositionTheme { get; set; } = CompositionTheme.Dark;
 

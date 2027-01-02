@@ -85,10 +85,7 @@ impl Shared {
             )
         };
         match hwnd {
-            Ok(hwnd) => {
-                prepare_window(hwnd, Palette::current().border);
-                Some(hwnd)
-            }
+            Ok(hwnd) => Some(hwnd),
             Err(error) => {
                 log!("候補の窓を作れません (所有者 {owner_window:?}): {error}");
                 // WM_NCCREATE が来なかった・失敗した: 渡したものはウィンドウに渡っていない
@@ -121,11 +118,14 @@ impl Shared {
                     && l.view.hint == view.hint
                     && l.view.font_scale == view.font_scale
                     && l.view.font_family == view.font_family
+                    && l.view.preset == view.preset
             })
         };
+        let preset = view.preset;
         let empty_list = view.candidates.is_empty();
         self.set_view(view, place);
         if !same_place {
+            prepare_window(hwnd, Palette::of(preset).border);
             {
                 let mut state = self.state.borrow_mut();
                 if let Some(list) = &mut state.list {
@@ -180,17 +180,18 @@ impl Shared {
     fn show_meaning(self: &Rc<Self>) {
         let (list, place, existing) = {
             let state = self.state.borrow();
-            let place = state.layout.as_ref().filter(|l| l.view.selected.is_some() && !l.view.meaning.is_empty()).map(|l| l.place);
+            let place = state.layout.as_ref().filter(|l| l.view.selected.is_some() && !l.view.meaning.is_empty()).map(|l| (l.place, l.view.preset));
             (state.list.as_ref().map(|w| w.hwnd), place, state.meaning.as_ref().map(|w| w.hwnd))
         };
         let Some(list) = list else { return };
-        let Some(place) = place.filter(|_| unsafe { IsWindowVisible(list) }.as_bool()) else {
+        let Some((place, preset)) = place.filter(|_| unsafe { IsWindowVisible(list) }.as_bool()) else {
             if let Some(meaning) = existing {
                 let _ = unsafe { ShowWindow(meaning, SW_HIDE) };
             }
             return;
         };
         let Some(meaning) = self.window(Pane::Meaning, place.window) else { return };
+        prepare_window(meaning, Palette::of(preset).border);
         self.place_meaning();
         unsafe {
             let _ = ShowWindow(meaning, SW_SHOWNOACTIVATE);
@@ -287,7 +288,7 @@ impl Shared {
         match pane {
             Pane::List => layout.paint(&render),
             Pane::Meaning => {
-                let p = Palette::current();
+                let p = Palette::of(layout.view.preset);
                 unsafe { render.Clear(Some(&p.background)) };
                 let format = layout.meaning_format();
                 let area = rect_f(12.0, 10.0, client.right as f32 / layout.scale - 12.0, client.bottom as f32 / layout.scale - 10.0);

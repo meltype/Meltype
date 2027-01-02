@@ -27,12 +27,20 @@ internal sealed class CompositionWindow : PopupForm
         public static readonly Palette Light = new(Color.FromArgb(250, 250, 252), Color.FromArgb(20, 20, 24), Color.FromArgb(60, 60, 66), Color.FromArgb(105, 105, 112),
             Color.FromArgb(120, 120, 120), Color.FromArgb(0, 103, 192), Color.FromArgb(214, 150, 0), Color.FromArgb(128, 80, 0),
             Color.FromArgb(240, 242, 246), Color.FromArgb(30, 30, 30));
+
+        public static Palette From(Config.CompositionPalette preset)
+        {
+            var (background, text, secondary, accent) = (ColorTranslator.FromHtml(preset.Background), ColorTranslator.FromHtml(preset.Text),
+                ColorTranslator.FromHtml(preset.Secondary), ColorTranslator.FromHtml(preset.Accent));
+            return new(background, text, Candidate: text, Hint: secondary, Underline: secondary, accent,
+                SuggestionEdge: accent, SuggestionText: text, MeaningBackground: background, MeaningText: text);
+        }
     }
 
-    /// <summary>色 (ライト / ダーク) と不透明度。変わったときだけ描き直す。</summary>
-    public void SetAppearance(bool light, double opacity)
+    /// <summary>色 (プリセットがあればその色、無ければライト / ダーク) と不透明度。変わったときだけ描き直す。</summary>
+    public void SetAppearance(bool light, double opacity, Config.CompositionPalette? preset = null)
     {
-        var palette = light ? Palette.Light : Palette.Dark;
+        var palette = preset is not null ? Palette.From(preset) : light ? Palette.Light : Palette.Dark;
         opacity = Math.Clamp(opacity, 0.3, 1.0);
         if (Math.Abs(Opacity - opacity) > 0.001)
         {
