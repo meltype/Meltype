@@ -72,7 +72,6 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
   - `tone` / `soretone`
   - `dottonetto` / `dottonet`
   - 大分 → だいぶ / だいぶん / おおいた
-  - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い / `genteigachakiterujan` → 限定ガチャ来てるじゃん
   - Zenzai のハルシネーション: `suiikirokujou` → 水域測定値上 (#3007)
 - 辞書の `*.generated.txt` は手で編集せず、先頭のコメントに書いてある生成元のスクリプトを実行して作り直す。
 
@@ -128,7 +127,7 @@ dotnet build Meltype.sln
 # コアのテスト（Linux / macOS / Windows どれでも。xUnit）
 dotnet test --project src/Meltype.Core.Tests
 dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests' # クラスの名前で絞る (--filter-method でメソッドの名前)
-dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests' # Mozc の変換の例
+dotnet test --project src/Meltype.Core.Tests --filter-class '*ConversionCaseTests' # MeltCore の変換の例
 
 # Windows 専用のテストも含めたすべてのテスト（Windows）
 dotnet test --solution Meltype.sln
@@ -230,7 +229,7 @@ Windows の必須チェック `test` はダミー配布物でのインストー�
 
 報告された例は `src/Meltype.Core.Tests/Typing/ConversionCases/` に、この PR で直した挙動の名前の新しい TSV を作り、`打ったもの<Tab>期待する結果` の形で書く (既存の TSV に足すと、ほかの PR とコンフリクトする。[src/Meltype.Core.Tests/AGENTS.md](src/Meltype.Core.Tests/AGENTS.md#tsv-の例の足し方))。
 
-競合の無い語を辞書に足すだけの PR でも、`ConversionCases/` に TSV を足す。期待する結果は Mozc で変換した結果を書く (`--judge-only --repro` が出す、かなのままの結果は書かない)。
+競合の無い語を辞書に足すだけの PR でも、`ConversionCases/` に TSV を足す。期待する結果は MeltCore で変換した結果を書く (`--judge-only --repro` が出す、かなのままの結果は書かない)。
 
 PR の実装で満たせない変換の期待は `*.skip.tsv` に置く。ほかのテストでは、満たせない期待をテストにしない。残すならコメントに書く。
 
