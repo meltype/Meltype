@@ -407,6 +407,25 @@ function mergeTreeConflicts(base: string, head: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * cwd で main をコミットせずに merge する。元の行 (diff3 の |||||||) を出させ、main 側が既存の行を直したコンフリクトを
+ * resolveConflictMarkers が断れるようにする (git の既定では元の行が出ず、直す前の行と直した行の両方が残る)。
+ */
+export function mergeMain(cwd: string, mainSha: string) {
+  return git(
+    [
+      "-c",
+      "merge.conflictStyle=diff3",
+      "merge",
+      "--no-commit",
+      "--no-ff",
+      mainSha,
+    ],
+    cwd,
+    true,
+  );
+}
+
 /** PR の辞書コンフリクトを安全条件つきで自動解消し、PR ブランチに push する。 */
 export async function resolvePrDictConflict(prNumber: number): Promise<void> {
   const pr = v.parse(PullDetail, await gh("GET", `/pulls/${prNumber}`));
@@ -517,11 +536,7 @@ export async function resolvePrDictConflict(prNumber: number): Promise<void> {
       worktreeDir,
     );
 
-    const mergeRes = git(
-      ["merge", "--no-commit", "--no-ff", mainSha],
-      worktreeDir,
-      true,
-    );
+    const mergeRes = mergeMain(worktreeDir, mainSha);
     if (mergeRes.ok) {
       await comment("コンフリクトは発生しませんでした。");
       return;

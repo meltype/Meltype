@@ -2,12 +2,17 @@
 // Copyright (C) 2026 Meltype Contributors
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import {
   extractAddedLines,
   findDuplicateKeys,
   isAdditionsOnlyDiff,
   isAutoResolvableDictFile,
+  mergeMain,
   resolveConflictMarkers,
   validateResolvedDictionary,
 } from "./dict-conflict.ts";
@@ -158,4 +163,41 @@ test("validateResolvedDictionary: 解消後の語辞書と special 辞書の構�
     ),
     [],
   );
+});
+
+test("mergeMain: 両側の追記は両方残し、main が直した行の隣への追記は自動で解消しない", () => {
+  const resolve = (base: string, main: string, pr: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dict-conflict-test-"));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+      const commit = (text: string) => {
+        fs.writeFileSync(path.join(dir, "general.txt"), text);
+        git("add", ".");
+        git("commit", "--quiet", "-m", "test");
+        return git("rev-parse", "HEAD");
+      };
+      git("init", "--quiet");
+      git("config", "user.name", "test");
+      git("config", "user.email", "test@example.com");
+      git("config", "core.autocrlf", "false");
+      const baseSha = commit(base);
+      const mainSha = commit(main);
+      git("checkout", "--quiet", "--detach", baseSha);
+      commit(pr);
+      assert.equal(mergeMain(dir, mainSha).ok, false);
+      return resolveConflictMarkers(
+        fs.readFileSync(path.join(dir, "general.txt"), "utf8"),
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  assert.deepEqual(resolve("a\nb\n", "a\nb\nmain\n", "a\nb\npr\n"), {
+    ok: true,
+    resolved: "a\nb\npr\nmain\n",
+    blocks: 1,
+  });
+  assert.equal(resolve("a\nb\n", "a\nb2\n", "a\nb\npr\n").ok, false);
 });
