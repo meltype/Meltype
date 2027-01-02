@@ -51,6 +51,9 @@ final class MeltypeCore {
         guard let dictionary = dictionaryDirectory,
               let support = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         else { return nil }
+        // .NET は最初の呼び出しで起動し、そのときに GC の設定を読む。空いた領域を残さず詰めて iOS に返す
+        // (既定では、使っている 24 MB に対して 50 MB 前後を確保したままにする。iOS はメモリの上限を超えたキーボードを終わらせる)
+        setenv("DOTNET_GCConserveMemory", "9", 1)
         // Core は最初に使うときに保存先を決めるので、meltype_init より前に渡す
         setenv("MELTYPE_DATA_DIR", support.appendingPathComponent("Meltype").path, 1)
         guard meltype_init(dictionary.path) == 1 else { return nil }

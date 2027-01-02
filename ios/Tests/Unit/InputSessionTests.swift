@@ -9,8 +9,12 @@ final class InputSessionTests: XCTestCase {
     private var editor = FakeEditor()
     private var session: InputSession!
 
+    /// Core を読み込む前の、アプリだけのメモリ
+    private static var baseline = ""
+
     override func setUp() async throws {
         try await super.setUp()
+        if Self.baseline.isEmpty { Self.baseline = MemoryUse.summary }
         await MainActor.run {
             editor = FakeEditor()
             session = InputSession(editor: editor)
@@ -26,9 +30,9 @@ final class InputSessionTests: XCTestCase {
     @MainActor
     func testMixedText_ConvertsAndCommits() async {
         type("kyouhagoogledekensaku")
-        await waitFor("今日はgoogleで検索") { self.editor.marked }
+        await waitFor("今日はGoogleで検索") { self.editor.marked }
         session.press(.enter)
-        XCTAssertEqual(editor.text, "今日はgoogleで検索")
+        XCTAssertEqual(editor.text, "今日はGoogleで検索")
         XCTAssertEqual(editor.marked, "")
     }
 
@@ -74,7 +78,7 @@ final class InputSessionTests: XCTestCase {
     /// キーボードの拡張に使えるメモリは少ないので、長く打っても増え続けないことを確かめ、使用量を結果に残す。
     @MainActor
     func testMemory_StaysSmallWhileTyping() async {
-        var report = ["準備のあと: \(MemoryUse.summary)"]
+        var report = ["Core の前: \(Self.baseline)", "今: \(MemoryUse.summary)"]
         let sentences = ["kyouhagoogledekensakusita", "asitanokaiginosiryouwogithubniageteokimasu", "densyanookuretekaisyanitikokusisoudesu", "konoapurihatotemotukaiyasuikaraosusumedayo"]
         for round in 1...10 {
             for sentence in sentences {

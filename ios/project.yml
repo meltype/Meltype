@@ -84,6 +84,15 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: true
         SWIFT_OBJC_BRIDGING_HEADER: ''
+  KeyboardHost:
+    type: application
+    platform: iOS
+    sources: [Tests/Host]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.meltype.ios.testhost
+        GENERATE_INFOPLIST_FILE: true
+        SWIFT_OBJC_BRIDGING_HEADER: ''
   MeltypeUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -99,5 +108,6 @@ schemes:
     build:
       targets:
         Meltype: all
+        KeyboardHost: [test]
     test:
       targets: [MeltypeTests, MeltypeUITests]
