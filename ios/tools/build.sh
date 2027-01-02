@@ -23,7 +23,7 @@ framework() {
     -p:InvariantGlobalization=true -p:ConcurrentGarbageCollection=false -p:OptimizationPreference=Size
   rm -rf "$bundle"
   mkdir -p "$bundle"
-  cp "$publish/MeltypeNative.dylib" "$bundle/MeltypeNative"
+  cp "$publish"/*MeltypeNative.dylib "$bundle/MeltypeNative"
   install_name_tool -id @rpath/MeltypeNative.framework/MeltypeNative "$bundle/MeltypeNative"
   plutil -create xml1 "$bundle/Info.plist"
   plutil -insert CFBundleExecutable -string MeltypeNative "$bundle/Info.plist"

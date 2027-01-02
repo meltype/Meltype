@@ -47,6 +47,7 @@ CONTRIBUTING.md の原則「打ち方は変えさせない」を守るための�
 | Linux: fcitx5 | `linux/fcitx5/meltype.cpp` | `libMeltypeNative.so` を dlopen する |
 | 端末 (pty) | `tui/meltype-tty` | 同じフォルダーの `libMeltypeNative.so` を dlopen する。`tui/build.sh` が同梱する |
 | Android | `android/app/src/main/kotlin/app/meltype/keyboard/KeyboardService.kt`・`core/ImeJson.kt` (イベントと応答の JSON) | `src/Meltype.Core.CApi` を Android 向けにビルドした `libMeltypeNative.so` を JNI (`android/app/src/main/cpp/meltype_jni.cpp`) から呼ぶ |
+| iOS (試作) | `ios/Sources/Keyboard/InputSession.swift` | `src/Meltype.Core.CApi` を iOS 向けにビルドした `MeltypeNative.framework` をリンクする |
 
 変換エンジンは Core 内の `MeltCore` (`meltype.dic` を読み込み、インプロセスで同期変換) を使う。Zenzai は llama.cpp の `llama-server` を別プロセスで実行する (Android には Zenzai を同梱しない)。
 
