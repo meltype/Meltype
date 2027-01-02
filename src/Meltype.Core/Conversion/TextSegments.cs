@@ -219,7 +219,7 @@ internal static class TextSegments
             BeforeEnglish = (to is null || to == text.Raw.Length) && context.FollowingEnglish == true,
             Manual = text.EffectiveManual,
             EnglishMentions = text.EnglishMentions,
-            SlashAsDot = from == 0 && text.Units is [{ Kana: "・", Raw: "/" }, ..],
+            SlashAsDot = from == 0 && text.Units is [var first, ..] && IsSlashAsDot(first),
             AfterEnglish = from == 0 && context.PrecedingEnglish == true,
             // キャレットの前が空白で終わる英語なら英文の続きなので、英単語のすぐ後ろの , . も半角のまま
             PunctuateAfterEnglish = !context.EndsWithEnglishAndSpace,
@@ -330,7 +330,7 @@ internal static class TextSegments
     }
 
     /// <summary>
-    /// 打ち始めに打った / (/repro のコマンド) は、打った時点ではまだ後ろが分からないので中黒になる。続けて打った / ごと、
+    /// 打ち始めに打った / (/repro のコマンド) は、打った時点ではまだ後ろが分からないので ・ や ／ になる。続けて打った / ごと、
     /// すぐ後ろが英語なら半角にする (・repro: issue #1736)。半角にする単位の番号を返す。
     /// ほかの記号 (*excel の *) の形は、表示・確定するときに決める (<see cref="NotationRules.Show"/>)。
     /// </summary>
@@ -384,12 +384,12 @@ internal static class TextSegments
 
     /// <summary>今の原文の保護区間 (原文が変わったら再計算する)。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(this TypedText text) =>
-        ProtectedSpans(text.Raw, text.Units is [{ Kana: "・", Raw: "/" }, ..], text.EnglishMentions);
+        ProtectedSpans(text.Raw, text.Units is [var first, ..] && IsSlashAsDot(first), text.EnglishMentions);
 
-    /// <summary>打った文字 raw の保護区間。slashAtStart なら、先頭の / は打ち始めの / を ・ にしたもの。</summary>
+    /// <summary>打った文字 raw の保護区間。slashAtStart なら、先頭の / は打ち始めの / を ・ や ／ にしたもの。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(string raw, bool slashAtStart, bool englishMentions)
     {
-        // 打ち始めの / を ・ にしたときは、続けて打った文字と合わせて / から始まるパス (/kyou) にしない。
+        // 打ち始めの / を ・ や ／ にしたときは、続けて打った文字と合わせて / から始まるパス (/kyou) にしない。
         var spans = slashAtStart ? ProtectedSpanScanner.Scan(raw[1..]).Select(s => s with { Start = s.Start + 1 }).ToList() : ProtectedSpanScanner.Scan(raw);
         return englishMentions ? spans : spans.Where(s => s.Kind != ProtectedKind.Mention).ToList();
     }

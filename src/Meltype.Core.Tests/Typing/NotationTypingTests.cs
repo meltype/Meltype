@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using Meltype.Composition;
+using Meltype.Conversion.Engines;
 using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
@@ -1136,6 +1137,42 @@ public static class NotationTypingTests
             Assert.Equal(expected, k.Host.Document, typed);
         }
     }
+    [Theory]
+    [InlineData("／")]
+    [InlineData("・")]
+    [InlineData("/")]
+    public static void SlashAtStart_UsesChosenForm(string form)
+    {
+        var detector = CompositionDetector.CreateDefault();
+        var k = new Keyboard(converter: new EngineConverter(detector.Engine), detector: detector) { Symbols = { ["/"] = form } };
+        k.Type("/");
+        Assert.Equal(form, k.Showing);
+        k.Type(" ");
+        Assert.Equal(form, k.Host.View!.Candidates[0]);
+        Assert.Contains("/", k.Host.View.Candidates);
+        k.Type("\n");
+        Assert.Equal(form, k.Host.Document);
+
+        var code = new Keyboard { Code = true, Symbols = { ["/"] = form } };
+        code.Type("/help");
+        Assert.Equal("/help", code.Host.Document);
+    }
+
+    [Fact]
+    public static void FullWidthSlash_DoesNotChangeCommandsOrFractions()
+    {
+        foreach (var (typed, expected) in new[] { ("/kyou", "／きょう"), ("/help", "/help"), ("3/4", "3/4") })
+        {
+            var k = new Keyboard { Symbols = { ["/"] = "／" } };
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+        // /command の直接入力を切っていても、単独の / は選んだ形にする。
+        var single = new Keyboard { SigilWords = false, Symbols = { ["/"] = "／" } };
+        single.Type("/ ");
+        Assert.Equal("／", single.Host.View!.Candidates[0]);
+    }
+
     [Fact]
     public static void SlashAtStart_IsMiddleDotInText()
     {

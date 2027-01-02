@@ -8,7 +8,7 @@ namespace Meltype.Notation;
 
 /// <summary>
 /// 日本語の区間に打った記号 (<see cref="SpanKind.Symbol"/> の区間) の形を決める。記号 1 つずつの形は <see cref="SymbolForms.Japanese"/>。
-/// / は、かな・漢字のすぐ後ろだけ日本語の中の形にする (いろん/ますく → いろん・ますく: issue #502)。英字・数字の後ろ (and/or、3/4、URL) と入力の始め (/help) は / のまま (issue #122)。
+/// / は、単独のときと、かな・漢字のすぐ後ろで日本語の中の形にする (いろん/ますく → いろん・ますく: issue #502)。英字・数字の後ろ (and/or、3/4、URL) と入力の始め (/help) は / のまま (issue #122)。
 /// 対になる記号 ([ ] ( ) { } ' ") は並び全体で幅を決める。設定「記号の形」で形を決めた記号は、英語のそばでもその形にする。ここから下は、Meltype が決める記号の規則。
 /// 開きと閉じの記号は同じ幅にする。すぐ後ろが英語 ((Ooh) か、開きか閉じの記号の片方が半角 ("…Go Through!"・printf("にほんご")) なら、両方を半角にする。
 /// 閉じの記号が英語の語のすぐ後ろ (間の記号 ! . は飛ばす: …Through!") なら、閉じも、間の記号も半角にする。
@@ -60,7 +60,7 @@ internal static class TypedSymbols
             var (spanKind, shown) = kind switch
             {
                 SpanKind.Symbol when forms[i] is { } form => (form < 0x80 ? SpanKind.English : SpanKind.Japanese, form.ToString()),
-                SpanKind.Symbol when half[i] || c == '/' && !(i > 0 && chars[i - 1] is { Kind: SpanKind.Japanese, C: >= '\u3000' }) => (SpanKind.English, c.ToString()),
+                SpanKind.Symbol when half[i] || c == '/' && chars.Count > 1 && !(i > 0 && chars[i - 1] is { Kind: SpanKind.Japanese, C: >= '\u3000' }) => (SpanKind.English, c.ToString()),
                 SpanKind.Symbol => (SpanKind.Japanese, SymbolForms.Japanese(c, style, closing[i]).ToString()),
                 // 半角にした記号の間の句読点 ("Go Through, ok") は、打った , . のまま。ほかの記号 (Go！) も打った半角にする
                 SpanKind.Punctuation when half[i] => (SpanKind.English, c == '、' ? "," : "."),

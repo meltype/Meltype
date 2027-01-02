@@ -52,8 +52,9 @@ internal static class ConversionStart
     private static Conversion KeepChoices(CompositionInput input, CompositionEnv env, List<Clause> built, ConversionTrigger trigger, bool preferJapanese)
     {
         List<Clause> clauses = [.. built.Select(c => !c.IsUnit && input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
-        // 打ち始めの ・ は、Space で / にする。
-        if (TypedText.Of(input.Text, env).IsSlashAtStart && clauses is [var slash]) clauses = [ClauseCandidates.Prefer(slash, "/")];
+        // 打ち始めの / は、設定が自動のときだけ Space で ・ から / にする。
+        if (TypedText.Of(input.Text, env) is { IsSlashAtStart: true } typed && clauses is [var slash])
+            clauses = [ClauseCandidates.Prefer(slash, NotationRules.Symbol('/', typed.Symbols, closing: false).ToString())];
         var conversion = new Conversion(clauses, trigger, preferJapanese, Sentences.InitialClause(env, clauses));
         foreach (var clause in clauses.Where(c => c.IsUnit))
             conversion = KeepChoice(input, conversion, clause);
