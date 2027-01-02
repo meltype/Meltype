@@ -17,10 +17,13 @@ Dior	CLASS PROPER_NOUN	SPELLING dior
 Dobby	CLASS PROPER_NOUN	SPELLING dobby
 Sheeran	CLASS PROPER_NOUN	SPELLING sheeran
 Beabadoobee	CLASS PROPER_NOUN	SPELLING beabadoobee
-# ラッパー・ボカロP・トラックメイカー (Issue #1651・#1460)
+# ラッパー・ボカロP・トラックメイカー (Issue #1651・#1460・#2037)
 nqrse	CLASS PROPER_NOUN	SPELLING nqrse
 picco	CLASS PROPER_NOUN	SPELLING picco
 PSYQUI	CLASS PROPER_NOUN	SPELLING psyqui	READING さいき
+YUC'e	CLASS PROPER_NOUN	SPELLING yuc'e
+t+pazolite	CLASS PROPER_NOUN	SPELLING t+pazolite
+pazolite	CLASS PROPER_NOUN	SPELLING pazolite
 # livetune が live常、emocosine が 絵も越しね、kobaryo が コバ呂 になっていた
 livetune	CLASS PROPER_NOUN	SPELLING livetune	READING らいぶちゅーん
 EmoCosine	CLASS PROPER_NOUN	SPELLING emocosine	READING えもこさいん

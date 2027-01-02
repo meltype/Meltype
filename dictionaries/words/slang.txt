@@ -34,3 +34,5 @@ ASMR	CLASS PROPER_NOUN	SPELLING asmr
 GG	CLASS PROPER_NOUN	SPELLING gg
 # OK を崩した言い方
 おけ	CLASS PROPER_NOUN	READING おけ
+# Issue #2037 (大文字始まりの Tsundere が Tsunでれ に割れていた。小文字は日本語のツンデレにするため RARE)
+Tsundere	CLASS PROPER_NOUN	SPELLING tsundere RARE

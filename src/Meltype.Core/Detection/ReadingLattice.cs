@@ -320,7 +320,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (state.PreviousEnglish && edge.Start > 0 && char.IsAsciiLetterLower(text[edge.Start - 1]) && edge.Kana is [var head, ..] &&
                 ("ぁぃぅぇぉ".Contains(head) || "あいうえお".Contains(head) && !"aeiou".Contains(text[edge.Start - 1]) &&
                  (edge.Kana.Length == 1 || !IsDictionaryEnglish(from.Edge)))) counts[(int)LinkFeature.VowelAfterEnglish]++;
-            if (!edge.Particle && from.Edge.Name && from.Edge.End == edge.Start && edge.Start < length && char.IsAsciiLetterLower(text[edge.Start])) counts[(int)LinkFeature.NameSplit]++;
+            if (IsNameSplit(from.Edge, edge)) counts[(int)LinkFeature.NameSplit]++;
             counts[(int)LinkFeature.SpelledSokuon] += SpelledSokuons(edge.Start, edge.End);
             if (edge.Kana == "っ" && DoubledAt(edge.Start) && state.Side != Side.Japanese) counts[(int)LinkFeature.DanglingSokuon]++;
             // 語の終わりの っ (ぶっ・まっ) の後ろに、和語では っ の後ろに来ない音 (濁音・な行・あ行など) で始まる付属語が続く (ぶっ|が):
@@ -364,6 +364,13 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         }
 
         private bool IsDictionaryEnglish(LatticeEdge edge) => edge.English && lattice.Words.IsDictionaryWord(lowerText.AsSpan(edge.Start, edge.End - edge.Start));
+
+        // 大文字で始まる英語の語を、後ろの小文字で切って付属語でない日本語を続ける (Ta|なか・T|すんでれ: #2037)。
+        // 1〜2 文字の大文字 (T|su・S|ha) は Name にならないが、ローマ字 1 単位の途中 (unitAt[edge.Start] < 0) を切るのも同じ切り間違い。
+        // 既知の英単語 (Android|wa の dwa) や、単位の境目 (C言語 の C|gengo・Tシャツ の T|shatsu) は数えない
+        private bool IsNameSplit(LatticeEdge from, LatticeEdge edge) =>
+            !edge.Particle && from.End == edge.Start && edge.Start < length && char.IsAsciiLetterLower(text[edge.Start]) &&
+            (from.Name || from.English && from.End - from.Start <= 2 && unitAt[edge.Start] < 0 && char.IsAsciiLetterUpper(text[from.Start]));
 
         // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
         private bool IsShortReadableEnglish(LatticeEdge edge) =>
