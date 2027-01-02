@@ -221,10 +221,11 @@ public sealed class Settings
      Description("例: /command・$skill・@ファイル名")]
     public bool SigilWordsDirect { get; set; } = true;
 
-    // 英字の名前のメンション (@kuraido) を英字のまま入れるのが既定。日本語の名前でメンションするチャット (LINE WORKS・Discord) のために OFF にできるようにする
+    // 日本語の名前でメンションするチャット (Discord のロール・LINE WORKS) に合わせて、既定は OFF。英字の名前 (@kuraido) でメンションする人は ON にする。
+    // コードの入力欄の @ (@param・@src/app.ts) は、OFF でも SigilWords がそのままアプリへ渡す
     [Category("英語 / 日本語の判定"), DisplayName("@ の後ろを英語にする"),
-     Description("OFF: @tanakasan → @田中さん")]
-    public bool EnglishMentions { get; set; } = true;
+     Description("OFF: @tanakasan → @田中さん、ON: @tanakasan のまま")]
+    public bool EnglishMentions { get; set; }
 
     // コード入力のコメントの記号は、設定画面でこの順に並ぶ。言語ごとに探せるよう、組で使う // と /* を並べ、使う人の少ない REM を最後にする
     [Category("英語 / 日本語の判定"), DisplayName("コード入力の // コメント")]
@@ -441,7 +442,7 @@ public sealed class Settings
     internal bool? LegacyHankaku { get; set; }
 
     [JsonIgnore, Browsable(false)]
-    public IReadOnlyList<ToggleShortcut> EffectiveToggleShortcuts => ToggleShortcuts ?? ToggleShortcut.Defaults();
+    public IReadOnlyList<ToggleShortcut> EffectiveToggleShortcuts => ToggleShortcuts ?? ToggleShortcut.DefaultList;
 
     /// <summary>旧形式の追加キーを読み込むためだけの項目。正規化時に一覧へ移し、保存時には出力しない。</summary>
     [Browsable(false), JsonInclude, JsonPropertyName("ToggleKeyboardShortcuts")]

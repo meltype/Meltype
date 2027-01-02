@@ -164,19 +164,42 @@ internal static class TextComposer
     public static bool IsAlphanumeric(this TypedText text) => text.IsAlphanumericAt(final: false);
 
     /// <summary>今の表示が英字 (か数字) だけか。final なら打ち終わったとみなして判定する (Space・Enter のとき)。</summary>
-    public static bool IsAlphanumericAt(this TypedText text, bool final) => text.Mode switch
+    public static bool IsAlphanumericAt(this TypedText text, bool final)
     {
-        DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric => true,
-        DisplayMode.Auto => text.IsNumeric ? Numeric(text).Spans[^1].Kind == SpanKind.English : text.Segments().All(s => s.IsEnglish),
-        _ => false,
-    };
+        switch (text.Mode)
+        {
+            case DisplayMode.HalfWidthAlphanumeric:
+            case DisplayMode.FullWidthAlphanumeric:
+                return true;
+            case DisplayMode.Auto when text.IsNumeric:
+                return Numeric(text).Spans[^1].Kind == SpanKind.English;
+            case DisplayMode.Auto:
+                var segments = text.Segments();
+                for (var i = 0; i < segments.Count; i++) if (!segments[i].IsEnglish) return false;
+                return true;
+            default:
+                return false;
+        }
+    }
 
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(this TypedText text, string candidate, string? clauseRaw) =>
         text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.Raw, text.Symbols, text.OpenQuotes).Text;
 
-    public static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
-        TypedEnglish.Apply([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.English : SpanKind.Japanese, s.Raw))], env.TypedEnglish);
+    public static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env)
+    {
+        var spans = new TextSpan[segments.Count];
+        var english = false;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+            var kind = segment.IsProtected ? SpanKind.Protected : segment.IsEnglish ? SpanKind.English : SpanKind.Japanese;
+            spans[i] = new TextSpan(kind, segment.Raw);
+            english |= kind == SpanKind.English;
+        }
+        // 英語の区間が無ければ表記を直さない (合わせる文脈 (TypedEnglish) も作らない)
+        return english ? TypedEnglish.ApplyInPlace(spans, env.TypedEnglish) : spans;
+    }
 
     /// <summary>
     /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。
@@ -190,73 +213,96 @@ internal static class TextComposer
         if (text.IsHorizontalRule) return Literal(text, final, ComposedText.English(text.Raw));
         // 保護範囲 (技術的な文字列) は、幅変換・かな化・漢字変換をせずに原文のまま出す (INV-01)。
         if (text.IsProtectedRaw()) return [new TypingClause.Literal(text.Raw, ComposedText.Of(SpanKind.Protected, text.Raw))];
-        return [.. SegmentClauses(text, text.Segments(), final, answer).SelectMany(clauses => clauses)];
-    }
-
-    /// <summary>
-    /// 区間分け segments の区間ごとの文節 (区間と同じ数・順)。英語の区間は 1 つの文節、日本語の区間は answer の文節 (null ならかな)。
-    /// 入力途中の子音は、最後の区間に入っている分だけをその区間の最後の文節が持つ (#2417)。Space の変換の読み (<see cref="ConversionSegments"/>) もここから作る。
-    /// </summary>
-    private static List<IReadOnlyList<TypingClause>> SegmentClauses(TypedText text, IReadOnlyList<CompositionSegment> segments, bool final,
-        Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer)
-    {
-        var result = new List<IReadOnlyList<TypingClause>>(segments.Count);
-        // 並びのその区間より前の文字 (answer に渡す)
-        var before = new StringBuilder();
-        var typed = TypedSpans(segments, text.Env);
-        var units = text.Units;
+        var segments = text.Segments();
+        var clauses = new List<TypingClause>(segments.Count);
+        // answer は区間より前の文字を受け取る。answer が無ければ読まれないので作らない (1 区間なら常に空)
+        var before = answer is not null && segments.Count > 1 ? new StringBuilder() : null;
+        IReadOnlyList<TextSpan>? typed = null;
         for (var i = 0; i < segments.Count; i++)
         {
             var segment = segments[i];
             if (segment.IsEnglish)
             {
-                result.Add([new TypingClause.Typed(segment.Kana, typed[i]) { Raw = segment.Raw }]);
-                // 英語の区間は打った文字 (github) を変換エンジンに渡す。書き換えた表記 (GitHub) は見せる文字にだけ使う
-                before.Append(segment.Raw);
+                clauses.Add(new TypingClause.Typed(segment.Kana, (typed ??= TypedSpans(segments, text.Env))[i]) { Raw = segment.Raw });
+                before?.Append(segment.Raw);
                 continue;
             }
-            var isLast = i == segments.Count - 1;
-            var kana = segment.Kana;
-            var pending = isLast ? PendingText(text, segment, final) : "";
-            // 確定するときは、入力途中の子音 (…n の ん・mitoujr の r) も読みに入れて変換する (Space の変換の読みと同じ)
-            if (final && isLast)
+            foreach (var clause in JapaneseClauses(text, segments, i, final, answer, before?.ToString() ?? ""))
             {
-                kana += pending;
-                pending = "";
+                clauses.Add(clause);
+                before?.Append(clause.Shown.Text);
             }
-            // 打っている途中の w の連続 (くさ + www) は、確定のときと同じく笑いの w で見せる (ww を っw にしない。wwa = っわ は続きで読む)
-            if (!final && isLast && text.Mode == DisplayMode.Auto && pending is "w" or "W")
-            {
-                var laughter = 0;
-                while (laughter < units.Count && units[^(laughter + 1)] is { Raw: "w" or "W", Kana: "っ" }) laughter++;
-                if (laughter > 0 && kana.Length >= laughter)
-                {
-                    pending = string.Concat(units.Skip(units.Count - laughter).Select(u => u.Raw)) + pending;
-                    kana = kana[..^laughter];
-                }
-            }
-            IReadOnlyList<TypingClause.Japanese> answered = kana.Length == 0 ? [] : answer is not null ? answer(kana, before.ToString()) : [new TypingClause.Kana(kana)];
-            // 入力途中の子音だけの区間 (bug|w の w) は、読みが空の文節が子音を持つ
-            if (pending.Length > 0) answered = answered.Count > 0 ? [.. answered.Take(answered.Count - 1), answered[^1].WithPending(pending)] : [new TypingClause.Kana("", pending)];
-            result.Add(answered);
-            foreach (var clause in answered) before.Append(clause.Shown.Text);
         }
-        return result;
+        return clauses;
+    }
+
+    /// <summary>
+    /// 区間分け segments の日本語の区間 i の文節。入力途中の子音は、この区間の最後の文節が持つ。
+    /// before は、並びのその区間より前の文字 (answer に渡す)。
+    /// </summary>
+    private static IReadOnlyList<TypingClause.Japanese> JapaneseClauses(TypedText text, IReadOnlyList<CompositionSegment> segments, int i, bool final,
+        Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer, string before)
+    {
+        var units = text.Units;
+        var isLast = i == segments.Count - 1;
+        var kana = segments[i].Kana;
+        var pending = isLast ? PendingText(text, segments[i], final) : "";
+        // 確定するときは、入力途中の子音 (…n の ん・mitoujr の r) も読みに入れて変換する (Space の変換の読みと同じ)
+        if (final && isLast)
+        {
+            kana += pending;
+            pending = "";
+        }
+        // 打っている途中の w の連続 (くさ + www) は、確定のときと同じく笑いの w で見せる (ww を っw にしない。wwa = っわ は続きで読む)
+        if (!final && isLast && text.Mode == DisplayMode.Auto && pending is "w" or "W")
+        {
+            var laughter = 0;
+            while (laughter < units.Count && units[^(laughter + 1)] is { Raw: "w" or "W", Kana: "っ" }) laughter++;
+            if (laughter > 0 && kana.Length >= laughter)
+            {
+                pending = string.Concat(units.Skip(units.Count - laughter).Select(u => u.Raw)) + pending;
+                kana = kana[..^laughter];
+            }
+        }
+        IReadOnlyList<TypingClause.Japanese> answered = kana.Length == 0 ? [] : answer is not null ? answer(kana, before) : [new TypingClause.Kana(kana)];
+        // 入力途中の子音だけの区間 (bug|w の w) は、読みが空の文節が子音を持つ
+        if (pending.Length > 0) answered = answered.Count > 0 ? [.. answered.Take(answered.Count - 1), answered[^1].WithPending(pending)] : [new TypingClause.Kana("", pending)];
+        return answered;
     }
 
     private static IReadOnlyList<TypingClause> Literal(TypedText text, bool final, ComposedText shown) =>
         [new TypingClause.Literal(text.AllKana(final), shown)];
 
     /// <summary>文節の並びの見せる文字。打ったままの入力と表示の形を選んだ入力のほかは、見せる表記の規則を当てる。</summary>
-    public static ComposedText Shown(this TypedText text, IReadOnlyList<TypingClause> clauses) => clauses switch
+    public static ComposedText Shown(this TypedText text, IReadOnlyList<TypingClause> clauses)
     {
-        [TypingClause.Literal literal] => literal.Text,
-        [TypingClause.Formed formed] => formed.Text,
-        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), text.Raw, text.Symbols, text.OpenQuotes),
-    };
+        if (clauses.Count == 1)
+        {
+            if (clauses[0] is TypingClause.Literal literal) return literal.Text;
+            if (clauses[0] is TypingClause.Formed formed) return formed.Text;
+            return NotationRules.Show(clauses[0].Shown, text.Raw, text.Symbols, text.OpenQuotes);
+        }
+        var totalSpans = 0;
+        for (var i = 0; i < clauses.Count; i++) totalSpans += clauses[i].Shown.Spans.Count;
+        var spans = new TextSpan[totalSpans];
+        var at = 0;
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            var part = clauses[i].Shown.Spans;
+            for (var j = 0; j < part.Count; j++) spans[at++] = part[j];
+        }
+        return NotationRules.Show(ComposedText.OfSpans(spans), text.Raw, text.Symbols, text.OpenQuotes);
+    }
 
     /// <summary>英語判定を無視してすべてかなにしたもの (F6)。</summary>
-    public static string AllKana(this TypedText text, bool final) => string.Concat(TypedMarks.Read(text).Select(u => u.Kana)) + PendingText(text, final);
+    public static string AllKana(this TypedText text, bool final)
+    {
+        var units = TypedMarks.Read(text);
+        var builder = new StringBuilder();
+        for (var i = 0; i < units.Count; i++) builder.Append(units[i].Kana);
+        builder.Append(PendingText(text, final));
+        return builder.ToString();
+    }
 
     private static string PendingText(TypedText text, bool final) =>
         text.Pending.Length == 0 ? "" : text.Env.Detector.Romaji.ConvertLenient(text.Pending.ToLowerInvariant(), final);
@@ -295,11 +341,23 @@ internal static class TextComposer
         return alternatives;
     }
 
-    /// <summary>日本語の区間の読みを、確定するときの文節の並び (<see cref="SegmentClauses"/>) の読みと入力途中の子音にする。</summary>
+    /// <summary>日本語の区間の読みを、確定するときの文節の並び (<see cref="JapaneseClauses"/>) の読みと入力途中の子音にする。</summary>
     private static List<CompositionSegment> ConversionReadings(TypedText text, IReadOnlyList<CompositionSegment> segments)
     {
-        var clauses = SegmentClauses(text, segments, final: true, answer: null);
-        return [.. segments.Select((segment, i) => segment.IsEnglish ? segment : segment with { Kana = string.Concat(clauses[i].OfType<TypingClause.Japanese>().Select(c => c.Reading + c.Pending)) })];
+        var result = new List<CompositionSegment>(segments.Count);
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+            if (segment.IsEnglish)
+            {
+                result.Add(segment);
+                continue;
+            }
+            var reading = new StringBuilder();
+            foreach (var clause in JapaneseClauses(text, segments, i, final: true, answer: null, before: "")) reading.Append(clause.Reading).Append(clause.Pending);
+            result.Add(segment with { Kana = reading.ToString() });
+        }
+        return result;
     }
 
     /// <summary>打った英字をすべてローマ字として読んだ、日本語の 1 区間の区間分け (botto → ぼっと)。ローマ字として読めない英字は残る (google → ごおgぇ)。</summary>
@@ -309,10 +367,13 @@ internal static class TextComposer
     public static string? Suggestion(this TypedText text)
     {
         if (text.Mode != DisplayMode.Auto || !text.EffectiveManual || text.IsNumeric) return null;
-        var suggested = text.Env.Detector.Segment(TypedMarks.Read(text), text.Pending, text.Conditions() with { Manual = false });
+        var suggested = text.Env.Detector.Segment(text.PreparedOf(TypedMarks.Read(text)), text.Pending, text.Conditions() with { Manual = false });
         if (!suggested.Any(s => s.IsEnglish) || suggested.SequenceEqual(text.Segments())) return null;
         return string.Join(" ", TypedSpans(suggested, text.Env).Where(s => s.Kind != SpanKind.Japanese).Select(s => s.Text));
     }
+
+    /// <summary>単位ごとの英語判定をスタックに置く上限。これを超える入力だけヒープに取る。</summary>
+    private const int StackEnglishUnits = 128;
 
     /// <summary>
     /// 日本語の部分の読みに書き間違い (ブレスレッド) があれば、その位置 (単位の範囲) と正しい読みを返す。
@@ -322,7 +383,9 @@ internal static class TextComposer
     {
         var count = text.Units.Count;
         if (text.Mode != DisplayMode.Auto || count == 0) return null;
-        var english = UnitIsEnglish(text);
+        // 1 打鍵ごとに通るので、短い入力の英語判定はヒープに取らない
+        Span<bool> english = count <= StackEnglishUnits ? stackalloc bool[count] : new bool[count];
+        UnitIsEnglish(text, english);
         // 保護区間の ASCII 原文を、日本語の誤字候補としてかなへ書き換えない。
         // 英語と同じく検索対象から外す。保護区間の外の日本語は従来どおり検査する。
         var spans = text.ProtectedSpans();
@@ -335,8 +398,10 @@ internal static class TextComposer
             if (spanIndex < spans.Count && spans[spanIndex].Start < end) english[i] = true;
             rawOffset = end;
         }
-        // 日本語の単位が続く範囲ごとに探す。
+        // 語末の入力途中の子音も、確定したときの読みにする (しゅみれーしょn の n は ん)。
+        var tail = PendingTail(text);
         var units = TypedMarks.Read(text);
+        // 日本語の単位が続く範囲ごとに探す。書き間違いが見つかったときだけ、単位の位置を数える。
         var start = 0;
         while (start < count)
         {
@@ -347,46 +412,71 @@ internal static class TextComposer
             }
             var end = start;
             while (end < count && !english[end]) end++;
-            var offsets = new List<int>();
-            var reading = new StringBuilder();
-            for (var i = start; i < end; i++)
+            var withTail = end == count && tail is not null;
+            if (dictionary.Find(ReadingOf(units, start, end, withTail ? tail : null)) is not { } found)
             {
-                offsets.Add(reading.Length);
-                reading.Append(units[i].Kana);
+                start = end;
+                continue;
             }
-            offsets.Add(reading.Length);
-            // 語末の入力途中の子音も、確定したときの読みにする (しゅみれーしょn の n は ん)。
-            if (end == count && text.Env.Detector.Romaji.AnalyzeFragment(text.Pending.ToLowerInvariant(), final: true) is { IsValid: true, Partial: "", Kana: { Length: > 0 } tail })
-            {
-                reading.Append(tail);
-                offsets.Add(reading.Length);
-            }
-            if (dictionary.Find(reading.ToString()) is { } found)
-            {
-                var first = offsets.IndexOf(found.Start);
-                var last = offsets.IndexOf(found.Start + found.Length);
-                if (first >= 0 && last > first) return (start + first, start + last, found);
-            }
+            var (first, last) = UnitRange(units, start, end, withTail ? tail : null, found);
+            if (first >= 0 && last > first) return (start + first, start + last, found);
             start = end;
         }
         return null;
     }
 
-    /// <summary>単位ごとに、英語として見せている区間に入っているか。</summary>
-    private static bool[] UnitIsEnglish(TypedText text)
+    /// <summary>語末の入力途中の子音を、確定したときの読みにしたもの。無ければ null。</summary>
+    private static string? PendingTail(TypedText text) =>
+        text.Pending.Length > 0 && text.Env.Detector.Romaji.TryConvertFragment(text.Pending, final: true, out var tail) && tail.Length > 0 ? tail : null;
+
+    /// <summary>単位 [start, end) の読み (tail は語末の入力途中の子音の読み)。</summary>
+    private static string ReadingOf(IReadOnlyList<CompositionUnit> units, int start, int end, string? tail)
     {
-        var result = new bool[text.Units.Count];
+        // 単位が 1 つの読み (入力中のほとんど) は、単位の読みをそのまま使う
+        if (end - start == 1 && tail is null) return units[start].Kana;
+        var length = tail?.Length ?? 0;
+        for (var i = start; i < end; i++) length += units[i].Kana.Length;
+        return string.Create(length, (units, start, end, tail), static (chars, state) =>
+        {
+            var at = 0;
+            for (var i = state.start; i < state.end; i++)
+            {
+                state.units[i].Kana.CopyTo(chars[at..]);
+                at += state.units[i].Kana.Length;
+            }
+            state.tail?.CopyTo(chars[at..]);
+        });
+    }
+
+    /// <summary>読みの中の書き間違いの範囲が、単位 [start, end) のどの境目に当たるか (単位の番号のずれ)。</summary>
+    private static (int First, int Last) UnitRange(IReadOnlyList<CompositionUnit> units, int start, int end, string? tail, Misspelling found)
+    {
+        var first = found.Start == 0 ? 0 : -1;
+        var last = -1;
+        var offset = 0;
+        for (var i = start; i < end; i++)
+        {
+            offset += units[i].Kana.Length;
+            if (first < 0 && offset == found.Start) first = i - start + 1;
+            if (last < 0 && offset == found.Start + found.Length) last = i - start + 1;
+        }
+        if (tail is not null && offset + tail.Length == found.Start + found.Length) last = end - start + 1;
+        return (first, last);
+    }
+
+    /// <summary>単位ごとに、英語として見せている区間に入っているか。</summary>
+    private static void UnitIsEnglish(TypedText text, Span<bool> result)
+    {
         var unit = 0;
         foreach (var segment in text.Segments())
         {
             var remaining = segment.Raw.Length;
-            while (unit < text.Units.Count && remaining > 0)
+            while (unit < result.Length && remaining > 0)
             {
                 result[unit] = segment.IsEnglish;
                 remaining -= text.Units[unit].Raw.Length;
                 unit++;
             }
         }
-        return result;
     }
 }

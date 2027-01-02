@@ -541,7 +541,6 @@ internal sealed class SetupWindow : Window
     [
         (Payload.RootPart, "Meltype 本体・設定アプリ", Sky),
         ("tip", "Meltype IME", Color.Parse("#FF8AB4")),
-        ("mozc", "かな漢字変換 (Mozc)", Color.Parse("#7391EE")),
         ("zenzai", "AI 変換 (Zenzai)", Color.Parse("#4FD1A5")),
         ("dotnet", ".NET ランタイム", Color.Parse("#F5C451")),
     ];

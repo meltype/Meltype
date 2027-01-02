@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Config;
 using Meltype.Conversion;
 using Meltype.Input;
@@ -30,11 +31,13 @@ internal sealed record Keymap(
         key.Control && key.Ch is ';' or ':' ? SemicolonOrColon : key.Vk,
         (key.Shift ? ShortcutModifiers.Shift : ShortcutModifiers.None) | (key.Control ? ShortcutModifiers.Control : ShortcutModifiers.None));
 
-    /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー (仮想キーコード)。</summary>
-    internal IEnumerable<int> ControlKeys(bool converting) =>
-        Typing.Keys.Concat(converting ? Converting.Keys : [])
-            .Where(chord => chord.Modifiers == ShortcutModifiers.Control && chord.Vk != SemicolonOrColon)
-            .Select(chord => chord.Vk);
+    /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー (仮想キーコード)。変換前と変換中で起動設定ごとに一度だけ作る。</summary>
+    internal ImmutableArray<int> TypingControlKeys { get; } = ControlKeysOf(Typing.Keys);
+
+    internal ImmutableArray<int> ConvertingControlKeys { get; } = ControlKeysOf(Typing.Keys.Concat(Converting.Keys));
+
+    private static ImmutableArray<int> ControlKeysOf(IEnumerable<Chord> chords) =>
+        [.. chords.Where(chord => chord.Modifiers == ShortcutModifiers.Control && chord.Vk != SemicolonOrColon).Select(chord => chord.Vk).Distinct().Order()];
 
     /// <summary>キーの働きを決める設定の値。表はこの値だけから作る。</summary>
     private sealed record KeySettings(
@@ -114,15 +117,15 @@ internal sealed record Keymap(
         // 候補の一覧のページ送り (Microsoft IME と同じ。アプリに通すと確定してしまっていた: issue #1016)
         AddConverting(VirtualKeys.PageDown, new ConvertingAction.NextPage());
         AddConverting(VirtualKeys.PageUp, new ConvertingAction.PreviousPage());
-        // 設定「ATOK の変換キー」: ← → で文節の区切りを変え、Shift + ← → で文節を移る。↓ で選んだ文節までを確定する
+        // 設定「ATOK の変換キー」: ← → で文節の区切りを変え、Shift + ← → で文節を移る。↓ で選んだ文節までを確定し、残りの文節の変換を続ける (↓ を続けて押すと、文節ずつ確定できる)
         var atok = settings.AtokConversionKeys;
         converting[new(VirtualKeys.Left, atok ? ShortcutModifiers.Shift : ShortcutModifiers.None)] = new ConvertingAction.PreviousClause();
         converting[new(VirtualKeys.Right, atok ? ShortcutModifiers.Shift : ShortcutModifiers.None)] = new ConvertingAction.NextClause();
         converting[new(VirtualKeys.Left, atok ? ShortcutModifiers.None : ShortcutModifiers.Shift)] = new ConvertingAction.ShrinkClause();
         converting[new(VirtualKeys.Right, atok ? ShortcutModifiers.None : ShortcutModifiers.Shift)] = new ConvertingAction.ExtendClause();
-        AddConverting(VirtualKeys.Down, atok ? new ConvertingAction.CommitThroughClause() : new ConvertingAction.NextCandidate());
+        AddConverting(VirtualKeys.Down, atok ? new ConvertingAction.CommitThroughClause(KeepConverting: true) : new ConvertingAction.NextCandidate());
         converting[new(VirtualKeys.Return, ShortcutModifiers.None)] = new ConvertingAction.Commit();
-        converting[new(VirtualKeys.Return, ShortcutModifiers.Shift)] = settings.PartialCommit ? new ConvertingAction.CommitThroughClause() : new ConvertingAction.Commit();
+        converting[new(VirtualKeys.Return, ShortcutModifiers.Shift)] = settings.PartialCommit ? new ConvertingAction.CommitThroughClause(KeepConverting: false) : new ConvertingAction.Commit();
         // 変換中の F6〜F10 (と同じ働きの Ctrl+U/I/O/P など) は、文節の区切りを動かした後は、設定によらず選んだ文節だけに効かせる。
         // 区切りは利用者が手で決めたもので、入力全体の形にすると消える (後から届いた変換エンジンの答えで作り直さないのと同じ: ConversionEdits.Resized)
         foreach (var (vk, mode, _) in functionKeys) AddConverting(vk, new ConvertingAction.ClauseForm(mode, settings.FunctionKeysAffectSelectedClause));

@@ -2,10 +2,10 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Mozc のデータ (MOZC_COMMIT)・Mozc-UT 辞書 (UT_DICTIONARIES)・Meltype の辞書 (dictionaries/) から
-# V2 変換エンジン用の単一辞書 meltype.dic を生成し、MELTYPE_DIC 環境変数に設定する。
+# 変換エンジン MeltCore 用の単一辞書 meltype.dic を生成し、MELTYPE_DIC 環境変数に設定する。
 # Windows / macOS / Linux / Android の全ワークフローから共通で利用する。
 name: build-dictionary
-description: Build meltype.dic for Meltype.Engine
+description: Build meltype.dic for MeltCore
 
 inputs:
   dictionaries:
@@ -22,7 +22,7 @@ runs:
       id: dic-cache
       with:
         path: ${{ inputs.out }}
-        key: meltype-dic-v1-${{ hashFiles('native/mozc/MOZC_COMMIT', 'native/mozc/UT_DICTIONARIES', 'dictionaries/**', 'src/Meltype.Engine/**') }}-${{ inputs.dictionaries }}
+        key: meltype-dic-v1-${{ hashFiles('native/mozc/MOZC_COMMIT', 'native/mozc/UT_DICTIONARIES', 'dictionaries/**', 'src/MeltCore/**') }}-${{ inputs.dictionaries }}
 
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: steps.dic-cache.outputs.cache-hit != 'true'

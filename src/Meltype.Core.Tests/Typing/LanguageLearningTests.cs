@@ -503,8 +503,9 @@ public static class LanguageLearningTests
             ("atarashiifeaturewotsuika", "あたらしいfeatureをついか"), ("kyouharemotedesu", "きょうはremoteです"),
         })
         {
-            // 先頭の @ の語 (#193) はそのままアプリへ渡すので、ここは変換ボックスに入れたときの扱いを確かめる。
+            // 設定「@ の後ろを英語にする」が ON のときの、変換ボックスに入れた @ の語の扱いも確かめる (先頭の @ の語はそのままアプリへ渡すので、SigilWords を OFF にする: #193)
             var k = new TypingHarness.Keyboard { SigilWords = false };
+            k.Settings.EnglishMentions = true;
             k.Type(typed + "\n");
             // 変換ボックスが空のときの Enter は、改行としてアプリに届く
             Assert.Equal(expected, k.Host.Document.TrimEnd('\n'), typed);
