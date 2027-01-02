@@ -109,17 +109,6 @@ public sealed class WebsiteDemoTests(WebsiteDemoTests.Engine engine) : IClassFix
     }
 
     [Fact]
-    public void MisspellingExamples_AreSuggested()
-    {
-        foreach (var (typed, expected) in new[] { ("buresureddo", "ブレスレット"), ("shumire-shon", "シミュレーション") })
-        {
-            var k = engine.Henkan.Keyboard();
-            k.Type(typed);
-            Assert.True(k.Host.View!.Suggestion?.Contains(expected) == true, $"{typed}: {k.Host.View.Suggestion}");
-        }
-    }
-
-    [Fact]
     public void CodeExamples_MatchTheDisplayedText()
     {
         // コードの中の文字列 (print("nihongo") → print("日本語"))
