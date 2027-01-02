@@ -7,13 +7,14 @@ namespace Meltype.Conversion;
 
 /// <summary>
 /// <see cref="TypedEnglish"/> に渡す文脈。Canonical は小文字の語を固有名詞の一覧の表記にする (一覧に無ければ null。ユーザーが小文字で確定した語も null)。
+/// Continued は、語の前の文字と小文字の語を受け取り、空白で区切って書く名前の続きの語ならその表記 ("Google " の後ろの chrome → Chrome) にする。
 /// Common は、小文字の綴りが普通の英単語 (固有名詞を足す前の英単語の辞書にある語: apple・zoom) か。
 /// Quoted は、区間の並びの中で語より前に打った文字を受け取り、その後ろ (語の位置) が引用符・コードの中か。
 /// Preceding・Following は、入力欄のキャレットの前・後ろの確定済みの文字。Quoted・Preceding・Following は確定済みの文字を読むので、使うときだけ呼ぶ。
 /// ExpandAbbreviations は、設定「英語の短縮語を自動でひらく」。
 /// </summary>
 internal sealed record TypedEnglishContext(Func<string, string?> Canonical, Func<string, bool> Common, Func<string, bool>? Quoted = null,
-    Func<string?>? Preceding = null, Func<string?>? Following = null, bool ExpandAbbreviations = false);
+    Func<string?>? Preceding = null, Func<string?>? Following = null, bool ExpandAbbreviations = false, Func<string, string, string?>? Continued = null);
 
 /// <summary>
 /// 打った英語の区間を、短縮語をひらいた形 (<see cref="EnglishAbbreviations"/>)・固有名詞の表記 (<see cref="ProperNounCase"/>) にする。
@@ -43,9 +44,15 @@ internal static class TypedEnglish
     {
         if (spans[i].Kind != SpanKind.English) return null;
         var expanded = context.ExpandAbbreviations ? EnglishAbbreviations.ExpandInSentence(spans, i, context) : null;
-        if ((expanded ?? ProperNounCase.Recase(spans[i].Text, context)) is not { } shown) return null;
+        if ((expanded ?? ContinuedName(spans, i, context) ?? ProperNounCase.Recase(spans[i].Text, context)) is not { } shown) return null;
         return StandsAlone(spans, i, context) ? shown : null;
     }
+
+    /// <summary>空白で区切って書く名前の続きの語の表記。普通の英単語の綴り (drive) でも、前の語 (Google) で名前と分かる。</summary>
+    private static string? ContinuedName(IReadOnlyList<TextSpan> spans, int i, TypedEnglishContext context) =>
+        context.Continued is { } continued && Outward(spans, i, -1, context, 0, out var before) && before.Char == ' '
+            ? continued(context.Preceding?.Invoke() + string.Concat(spans.Take(i).Select(s => s.Text)), spans[i].Text)
+            : null;
 
     /// <summary>
     /// ASCII の英数字につながる語 (github.com・src/github・github-actions・googleIME) は、ドメイン・パス・識別子・英文の一部。

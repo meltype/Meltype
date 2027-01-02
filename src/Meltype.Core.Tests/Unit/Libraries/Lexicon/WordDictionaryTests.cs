@@ -168,6 +168,25 @@ public static class WordDictionaryTests
     }
 
     [Fact]
+    public static void JoinedSpellings_DoNotLookLikeTheFirstWordAndAParticle()
+    {
+        // googleworkspace があると、googlewo は打ちかけの英語に見えて Googleを にならない。空白を含む綴り (google workspace) で書く
+        string[] particles = ["wo", "ga", "ha", "ni", "de", "to", "no", "mo", "he", "ya", "ka", "na", "ne", "yo", "da"];
+        var names = WordDictionary.SpelledWords.Where(w => w.Class == WordClass.ProperNoun).Select(w => w.Spelling).ToHashSet(StringComparer.Ordinal);
+        var conflicts =
+            from word in WordDictionary.SpelledWords
+            where word.Class == WordClass.ProperNoun && !word.Spelling.Contains(' ')
+            let words = word.Surface.ToLowerInvariant().Split(' ')
+            from count in Enumerable.Range(1, words.Length - 1)
+            let first = string.Concat(words.Take(count))
+            where names.Contains(first) || DictionarySource.CommonEnglishWords.Contains(first) // 1 語目だけで英語として打つ語 (KURO GAMES の kuro は日本語)
+            from particle in particles
+            where word.Spelling.StartsWith(first + particle, StringComparison.Ordinal)
+            select $"{word.Surface}: {first + particle}";
+        Assert.Empty(conflicts);
+    }
+
+    [Fact]
     public static void Parse_ReadsWordAndReadingFacts()
     {
         var words = WordDictionary.Parse("test.txt", string.Join('\n',

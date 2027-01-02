@@ -30,6 +30,9 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
     /// <summary>小文字の語 word を固有名詞の一覧の表記にする (一覧に無ければ null)。学習を持つ <see cref="ConversionEnv"/> は、ユーザーが小文字で確定した語を null にする。</summary>
     protected virtual string? ProperNounCanonical(string word) => Detector.ProperNouns.Canonical(word);
 
+    /// <summary>before の後ろに打った小文字の語 word を、空白で区切って書く名前の続きの表記にする (続きでなければ null)。学習の扱いは <see cref="ProperNounCanonical"/> と同じ。</summary>
+    protected virtual string? ContinuedName(string before, string word) => Detector.ProperNouns.Continued(before, word);
+
     /// <summary>
     /// <see cref="Conversion.TypedEnglish"/> に渡す文脈。引用符・コードの中かは、入力欄の種類によらず、キャレットの前の確定済みの文字と打った文字だけで決める
     /// (チャット・Markdown に書くコードも同じ)。決まりはコードの入力欄の文字列の判定と共通。
@@ -43,7 +46,7 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
             var expand = Settings.ExpandEnglishAbbreviations;
             if (Volatile.Read(ref _typed) is { } cached && ReferenceEquals(cached.Owner, this) && cached.Expand == expand) return cached.English;
             var english = new TypedEnglishContext(ProperNounCanonical, word => DictionarySource.CommonEnglishWords.Contains(word),
-                typed => CodeText.Classify(Context().PrecedingText + typed, Settings) == LineKind.String, () => Context().PrecedingText, () => Context().FollowingText, expand);
+                typed => CodeText.Classify(Context().PrecedingText + typed, Settings) == LineKind.String, () => Context().PrecedingText, () => Context().FollowingText, expand, ContinuedName);
             // 参照を 1 つ書くだけにして、並列に読んでも中途半端な組を見ないようにする
             Volatile.Write(ref _typed, new(this, expand, english));
             return english;

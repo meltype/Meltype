@@ -53,7 +53,13 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
         Sources.History?.Get(reading, preceding, engineText, following, Detector.Engine.SurfaceCost);
 
     /// <inheritdoc/>
-    protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
+    protected override string? ProperNounCanonical(string word) => KeptLowercase(word) ? null : base.ProperNounCanonical(word);
+
+    /// <inheritdoc/>
+    protected override string? ContinuedName(string before, string word) => KeptLowercase(word) ? null : base.ContinuedName(before, word);
+
+    /// <summary>ユーザーが小文字のまま確定して覚えた固有名詞か。</summary>
+    private bool KeptLowercase(string word) => Sources.History?.Get(word) == word;
 }
 
 /// <summary>文節を作る処理が使う辞書・学習データと、設定でない外の入力。Composition の CompositionServices がこれを継ぐ。</summary>

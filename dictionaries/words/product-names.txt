@@ -1,0 +1,895 @@
+# Meltype 語の辞書: 空白で区切って書く製品名 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 英語の製品・サービス・作品・ブランドの名前のうち、2 語以上のもの。分野の辞書 (apps.txt・games.txt など) に 1 語目の隣で書いた名前は、ここに書かない。
+# 読みは、カタカナでなく英字で書くことも多い名前にだけ付ける。
+# SPELLING に空白を含む名前は、空白を打ったときだけ直す (1 語目 + 助詞が打ちかけに見える・ローマ字として読める・続けて書いた語が別にある)。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+# Microsoft
+Microsoft Azure	CLASS PROPER_NOUN	SPELLING microsoftazure	READING まいくろそふとあじゅーる
+Microsoft Access	CLASS PROPER_NOUN	SPELLING microsoftaccess	READING まいくろそふとあくせす
+Microsoft Outlook	CLASS PROPER_NOUN	SPELLING microsoftoutlook	READING まいくろそふとあうとるっく
+Microsoft PowerPoint	CLASS PROPER_NOUN	SPELLING microsoftpowerpoint	READING まいくろそふとぱわーぽいんと
+Microsoft OneNote	CLASS PROPER_NOUN	SPELLING microsoftonenote	READING まいくろそふとわんのーと
+Microsoft Copilot	CLASS PROPER_NOUN	SPELLING microsoftcopilot	READING まいくろそふとこぱいろっと
+Microsoft Defender	CLASS PROPER_NOUN	SPELLING microsoft defender	READING まいくろそふとでぃふぇんだー
+Microsoft Entra	CLASS PROPER_NOUN	SPELLING microsoftentra
+Microsoft Exchange	CLASS PROPER_NOUN	SPELLING microsoftexchange
+Microsoft Fabric	CLASS PROPER_NOUN	SPELLING microsoftfabric
+Microsoft Forms	CLASS PROPER_NOUN	SPELLING microsoftforms	READING まいくろそふとふぉーむず
+Microsoft Graph	CLASS PROPER_NOUN	SPELLING microsoftgraph
+Microsoft Intune	CLASS PROPER_NOUN	SPELLING microsoftintune
+Microsoft Lists	CLASS PROPER_NOUN	SPELLING microsoftlists
+Microsoft Loop	CLASS PROPER_NOUN	SPELLING microsoftloop
+Microsoft Planner	CLASS PROPER_NOUN	SPELLING microsoftplanner
+Microsoft Purview	CLASS PROPER_NOUN	SPELLING microsoftpurview
+Microsoft Rewards	CLASS PROPER_NOUN	SPELLING microsoftrewards
+Microsoft Visio	CLASS PROPER_NOUN	SPELLING microsoftvisio
+Microsoft Whiteboard	CLASS PROPER_NOUN	SPELLING microsoftwhiteboard
+Microsoft Flight Simulator	CLASS PROPER_NOUN	SPELLING microsoftflightsimulator
+SQL Server	CLASS PROPER_NOUN	SPELLING sqlserver	READING えすきゅーえるさーばー
+SQL Server Management Studio	CLASS PROPER_NOUN	SPELLING sqlservermanagementstudio
+Windows Defender	CLASS PROPER_NOUN	SPELLING windows defender	READING うぃんどうずでぃふぇんだー
+Windows Hello	CLASS PROPER_NOUN	SPELLING windows hello	READING うぃんどうずはろー
+Windows Insider	CLASS PROPER_NOUN	SPELLING windowsinsider
+Windows Server	CLASS PROPER_NOUN	SPELLING windowsserver	READING うぃんどうずさーばー
+Windows Subsystem for Linux	CLASS PROPER_NOUN	SPELLING windowssubsystemforlinux
+Windows Terminal	CLASS PROPER_NOUN	SPELLING windowsterminal	READING うぃんどうずたーみなる
+Windows Update	CLASS PROPER_NOUN	SPELLING windowsupdate	READING うぃんどうずあっぷでーと
+Windows Vista	CLASS PROPER_NOUN	SPELLING windowsvista	READING うぃんどうずびすた
+Windows XP	CLASS PROPER_NOUN	SPELLING windows xp
+Internet Explorer	CLASS PROPER_NOUN	SPELLING internetexplorer	READING いんたーねっとえくすぷろーらー
+Active Directory	CLASS PROPER_NOUN	SPELLING activedirectory	READING あくてぃぶでぃれくとり
+Azure Blob Storage	CLASS PROPER_NOUN	SPELLING azureblobstorage
+Azure Cosmos DB	CLASS PROPER_NOUN	SPELLING azurecosmosdb
+Azure Data Factory	CLASS PROPER_NOUN	SPELLING azure data factory
+Azure DevOps	CLASS PROPER_NOUN	SPELLING azure devops	READING あじゅーるでぶおぷす
+Azure Functions	CLASS PROPER_NOUN	SPELLING azurefunctions
+Azure OpenAI	CLASS PROPER_NOUN	SPELLING azure openai
+Azure Pipelines	CLASS PROPER_NOUN	SPELLING azurepipelines
+Hyper-V Manager	CLASS PROPER_NOUN	SPELLING hyper-v manager
+Visual Basic	CLASS PROPER_NOUN	SPELLING visualbasic	READING びじゅあるべーしっく
+Surface Book	CLASS PROPER_NOUN	SPELLING surfacebook
+Surface Go	CLASS PROPER_NOUN	SPELLING surfacego	READING さーふぇすごー
+Surface Laptop	CLASS PROPER_NOUN	SPELLING surfacelaptop	READING さーふぇすらっぷとっぷ
+Surface Pen	CLASS PROPER_NOUN	SPELLING surfacepen
+Surface Studio	CLASS PROPER_NOUN	SPELLING surfacestudio
+Xbox Game Pass	CLASS PROPER_NOUN	SPELLING xbox game pass	READING えっくすぼっくすげーむぱす
+Xbox Live	CLASS PROPER_NOUN	SPELLING xboxlive	READING えっくすぼっくすらいぶ
+Xbox Series X	CLASS PROPER_NOUN	SPELLING xboxseriesx
+Xbox Series S	CLASS PROPER_NOUN	SPELLING xboxseriess
+# Google
+Google Ads	CLASS PROPER_NOUN	SPELLING googleads
+Google AI Studio	CLASS PROPER_NOUN	SPELLING googleaistudio
+Google Analytics	CLASS PROPER_NOUN	SPELLING googleanalytics	READING ぐーぐるあなりてぃくす
+Google Apps Script	CLASS PROPER_NOUN	SPELLING googleappsscript	READING ぐーぐるあっぷすすくりぷと
+Google Assistant	CLASS PROPER_NOUN	SPELLING googleassistant
+Google Authenticator	CLASS PROPER_NOUN	SPELLING googleauthenticator
+Google Books	CLASS PROPER_NOUN	SPELLING googlebooks
+Google Cardboard	CLASS PROPER_NOUN	SPELLING googlecardboard
+Google Chat	CLASS PROPER_NOUN	SPELLING googlechat	READING ぐーぐるちゃっと
+Google Cloud Platform	CLASS PROPER_NOUN	SPELLING googlecloudplatform	READING ぐーぐるくらうどぷらっとふぉーむ
+Google Cloud Storage	CLASS PROPER_NOUN	SPELLING googlecloudstorage
+Google Colaboratory	CLASS PROPER_NOUN	SPELLING googlecolaboratory
+Google Contacts	CLASS PROPER_NOUN	SPELLING googlecontacts
+Google DeepMind	CLASS PROPER_NOUN	SPELLING google deepmind	READING ぐーぐるでぃーぷまいんど
+Google Duo	CLASS PROPER_NOUN	SPELLING googleduo
+Google Earth	CLASS PROPER_NOUN	SPELLING googleearth	READING ぐーぐるあーす
+Google Fit	CLASS PROPER_NOUN	SPELLING googlefit
+Google Fonts	CLASS PROPER_NOUN	SPELLING googlefonts
+Google Gemini	CLASS PROPER_NOUN	SPELLING googlegemini
+Google Home	CLASS PROPER_NOUN	SPELLING googlehome	READING ぐーぐるほーむ
+Google Lens	CLASS PROPER_NOUN	SPELLING googlelens	READING ぐーぐるれんず
+Google Messages	CLASS PROPER_NOUN	SPELLING googlemessages
+Google Nest	CLASS PROPER_NOUN	SPELLING google nest	READING ぐーぐるねすと
+Google One	CLASS PROPER_NOUN	SPELLING googleone	READING ぐーぐるわん
+Google Photos	CLASS PROPER_NOUN	SPELLING googlephotos
+Google Play Store	CLASS PROPER_NOUN	SPELLING googleplaystore
+Google Scholar	CLASS PROPER_NOUN	SPELLING googlescholar
+Google Search Console	CLASS PROPER_NOUN	SPELLING googlesearchconsole	READING ぐーぐるさーちこんそーる
+Google Street View	CLASS PROPER_NOUN	SPELLING googlestreetview
+Google Tag Manager	CLASS PROPER_NOUN	SPELLING googletagmanager	READING ぐーぐるたぐまねーじゃー
+Google TV	CLASS PROPER_NOUN	SPELLING googletv
+Google Translate	CLASS PROPER_NOUN	SPELLING googletranslate
+Google Trends	CLASS PROPER_NOUN	SPELLING googletrends	READING ぐーぐるとれんど
+Google Wallet	CLASS PROPER_NOUN	SPELLING google wallet
+Android Auto	CLASS PROPER_NOUN	SPELLING androidauto	READING あんどろいどおーと
+Android TV	CLASS PROPER_NOUN	SPELLING androidtv
+Android Jetpack	CLASS PROPER_NOUN	SPELLING androidjetpack
+Jetpack Compose	CLASS PROPER_NOUN	SPELLING jetpackcompose	READING じぇっとぱっくこんぽーず
+Material Design	CLASS PROPER_NOUN	SPELLING material design	READING まてりあるでざいん
+Material UI	CLASS PROPER_NOUN	SPELLING material ui
+Nest Hub	CLASS PROPER_NOUN	SPELLING nesthub
+Nest Mini	CLASS PROPER_NOUN	SPELLING nestmini
+Pixel Buds	CLASS PROPER_NOUN	SPELLING pixelbuds	READING ぴくせるばっず
+Pixel Fold	CLASS PROPER_NOUN	SPELLING pixelfold
+Pixel Tablet	CLASS PROPER_NOUN	SPELLING pixeltablet
+Pixel Watch	CLASS PROPER_NOUN	SPELLING pixel watch	READING ぴくせるうぉっち
+Looker Studio	CLASS PROPER_NOUN	SPELLING lookerstudio	READING るっかーすたじお
+Wear OS	CLASS PROPER_NOUN	SPELLING wearos
+YouTube Kids	CLASS PROPER_NOUN	SPELLING youtubekids	READING ゆーちゅーぶきっず
+YouTube Shorts	CLASS PROPER_NOUN	SPELLING youtubeshorts
+YouTube Studio	CLASS PROPER_NOUN	SPELLING youtubestudio	READING ゆーちゅーぶすたじお
+YouTube TV	CLASS PROPER_NOUN	SPELLING youtubetv
+Gemini Advanced	CLASS PROPER_NOUN	SPELLING geminiadvanced
+Chrome Web Store	CLASS PROPER_NOUN	SPELLING chromewebstore
+# Apple
+Apple Arcade	CLASS PROPER_NOUN	SPELLING applearcade	READING あっぷるあーけーど
+Apple Books	CLASS PROPER_NOUN	SPELLING applebooks
+Apple Card	CLASS PROPER_NOUN	SPELLING applecard
+Apple Developer Program	CLASS PROPER_NOUN	SPELLING apple developer program
+Apple Fitness	CLASS PROPER_NOUN	SPELLING applefitness
+Apple Intelligence	CLASS PROPER_NOUN	SPELLING appleintelligence	READING あっぷるいんてりじぇんす
+Apple Maps	CLASS PROPER_NOUN	SPELLING applemaps
+Apple News	CLASS PROPER_NOUN	SPELLING apple news
+Apple One	CLASS PROPER_NOUN	SPELLING appleone
+Apple Podcasts	CLASS PROPER_NOUN	SPELLING applepodcasts
+Apple Silicon	CLASS PROPER_NOUN	SPELLING applesilicon	READING あっぷるしりこん
+Apple Store	CLASS PROPER_NOUN	SPELLING applestore	READING あっぷるすとあ
+Apple Vision Pro	CLASS PROPER_NOUN	SPELLING applevisionpro	READING あっぷるびじょんぷろ
+Vision Pro	CLASS PROPER_NOUN	SPELLING visionpro
+AirPods Max	CLASS PROPER_NOUN	SPELLING airpodsmax
+AirPods Pro	CLASS PROPER_NOUN	SPELLING airpodspro	READING えあーぽっずぷろ	READING えあぽっずぷろ
+App Store Connect	CLASS PROPER_NOUN	SPELLING appstoreconnect
+Beats Studio Buds	CLASS PROPER_NOUN	SPELLING beatsstudiobuds
+Core ML	CLASS PROPER_NOUN	SPELLING coreml
+Dynamic Island	CLASS PROPER_NOUN	SPELLING dynamicisland	READING だいなみっくあいらんど
+Face ID	CLASS PROPER_NOUN	SPELLING faceid	READING ふぇいすあいでぃー
+Touch ID	CLASS PROPER_NOUN	SPELLING touchid	READING たっちあいでぃー
+iCloud Drive	CLASS PROPER_NOUN	SPELLING iclouddrive
+iCloud Keychain	CLASS PROPER_NOUN	SPELLING icloudkeychain
+iPhone Air	CLASS PROPER_NOUN	SPELLING iphoneair
+iPhone Plus	CLASS PROPER_NOUN	SPELLING iphoneplus
+iPhone Pro	CLASS PROPER_NOUN	SPELLING iphonepro
+iPhone Pro Max	CLASS PROPER_NOUN	SPELLING iphonepromax
+iPhone SE	CLASS PROPER_NOUN	SPELLING iphonese
+iPod classic	CLASS PROPER_NOUN	SPELLING ipodclassic
+iPod shuffle	CLASS PROPER_NOUN	SPELLING ipodshuffle
+iPod touch	CLASS PROPER_NOUN	SPELLING ipod touch
+iMac Pro	CLASS PROPER_NOUN	SPELLING imacpro
+Mac Pro	CLASS PROPER_NOUN	SPELLING macpro
+Magic Keyboard	CLASS PROPER_NOUN	SPELLING magickeyboard	READING まじっくきーぼーど
+Magic Mouse	CLASS PROPER_NOUN	SPELLING magic mouse	READING まじっくまうす
+Magic Trackpad	CLASS PROPER_NOUN	SPELLING magictrackpad	READING まじっくとらっくぱっど
+Studio Display	CLASS PROPER_NOUN	SPELLING studiodisplay	READING すたじおでぃすぷれい
+Swift Playgrounds	CLASS PROPER_NOUN	SPELLING swiftplaygrounds
+Apple Watch Ultra	CLASS PROPER_NOUN	SPELLING apple watch ultra
+Safari Technology Preview	CLASS PROPER_NOUN	SPELLING safaritechnologypreview
+# Amazon・AWS
+Amazon Alexa	CLASS PROPER_NOUN	SPELLING amazon alexa
+Amazon Bedrock	CLASS PROPER_NOUN	SPELLING amazonbedrock
+Amazon CloudFront	CLASS PROPER_NOUN	SPELLING amazoncloudfront
+Amazon CloudWatch	CLASS PROPER_NOUN	SPELLING amazoncloudwatch
+Amazon DynamoDB	CLASS PROPER_NOUN	SPELLING amazondynamodb
+Amazon Echo	CLASS PROPER_NOUN	SPELLING amazon echo	READING あまぞんえこー
+Amazon EventBridge	CLASS PROPER_NOUN	SPELLING amazoneventbridge
+Amazon Fresh	CLASS PROPER_NOUN	SPELLING amazonfresh
+Amazon Kindle	CLASS PROPER_NOUN	SPELLING amazonkindle
+Amazon Kinesis	CLASS PROPER_NOUN	SPELLING amazonkinesis
+Amazon Lightsail	CLASS PROPER_NOUN	SPELLING amazonlightsail
+Amazon Photos	CLASS PROPER_NOUN	SPELLING amazonphotos
+Amazon Polly	CLASS PROPER_NOUN	SPELLING amazonpolly
+Amazon Prime Video	CLASS PROPER_NOUN	SPELLING amazonprimevideo
+Amazon Redshift	CLASS PROPER_NOUN	SPELLING amazonredshift
+Amazon Rekognition	CLASS PROPER_NOUN	SPELLING amazonrekognition
+Amazon SageMaker	CLASS PROPER_NOUN	SPELLING amazonsagemaker
+Amazon Web Services	CLASS PROPER_NOUN	SPELLING amazonwebservices
+AWS Amplify	CLASS PROPER_NOUN	SPELLING awsamplify
+AWS Batch	CLASS PROPER_NOUN	SPELLING awsbatch
+AWS CloudFormation	CLASS PROPER_NOUN	SPELLING awscloudformation
+AWS CodeBuild	CLASS PROPER_NOUN	SPELLING awscodebuild
+AWS CodePipeline	CLASS PROPER_NOUN	SPELLING awscodepipeline
+AWS Fargate	CLASS PROPER_NOUN	SPELLING awsfargate
+AWS Glue	CLASS PROPER_NOUN	SPELLING awsglue
+AWS Lambda	CLASS PROPER_NOUN	SPELLING awslambda
+AWS Organizations	CLASS PROPER_NOUN	SPELLING awsorganizations
+AWS Step Functions	CLASS PROPER_NOUN	SPELLING awsstepfunctions
+Fire TV	CLASS PROPER_NOUN	SPELLING firetv	READING ふぁいあーてぃーびー
+Fire TV Stick	CLASS PROPER_NOUN	SPELLING firetvstick	READING ふぁいあーてぃーびーすてぃっく
+Echo Show	CLASS PROPER_NOUN	SPELLING echoshow	READING えこーしょー
+Echo Pop	CLASS PROPER_NOUN	SPELLING echopop
+Echo Studio	CLASS PROPER_NOUN	SPELLING echostudio
+Kindle Paperwhite	CLASS PROPER_NOUN	SPELLING kindlepaperwhite	READING きんどるぺーぱーほわいと
+Kindle Scribe	CLASS PROPER_NOUN	SPELLING kindlescribe
+Kindle Unlimited	CLASS PROPER_NOUN	SPELLING kindleunlimited	READING きんどるあんりみてっど
+# AI
+ChatGPT Pro	CLASS PROPER_NOUN	SPELLING chatgptpro
+ChatGPT Team	CLASS PROPER_NOUN	SPELLING chatgptteam
+ChatGPT Enterprise	CLASS PROPER_NOUN	SPELLING chatgptenterprise
+Claude Desktop	CLASS PROPER_NOUN	SPELLING claude desktop
+Claude Opus	CLASS PROPER_NOUN	SPELLING claudeopus
+Claude Sonnet	CLASS PROPER_NOUN	SPELLING claudesonnet
+Claude Pro	CLASS PROPER_NOUN	SPELLING claudepro
+Claude Max	CLASS PROPER_NOUN	SPELLING claudemax
+Codex CLI	CLASS PROPER_NOUN	SPELLING codexcli
+Gemini CLI	CLASS PROPER_NOUN	SPELLING geminicli
+Gemini Flash	CLASS PROPER_NOUN	SPELLING geminiflash
+Gemini Pro	CLASS PROPER_NOUN	SPELLING geminipro
+Copilot Studio	CLASS PROPER_NOUN	SPELLING copilotstudio
+Copilot Workspace	CLASS PROPER_NOUN	SPELLING copilot workspace
+DeepSeek Coder	CLASS PROPER_NOUN	SPELLING deepseekcoder
+GPT Image	CLASS PROPER_NOUN	SPELLING gptimage
+GPT Store	CLASS PROPER_NOUN	SPELLING gptstore
+LM Studio	CLASS PROPER_NOUN	SPELLING lmstudio	READING えるえむすたじお
+Nano Banana	CLASS PROPER_NOUN	SPELLING nano banana	READING なのばなな
+OpenAI Codex	CLASS PROPER_NOUN	SPELLING openaicodex
+OpenAI API	CLASS PROPER_NOUN	SPELLING openai api
+Perplexity Pro	CLASS PROPER_NOUN	SPELLING perplexitypro
+Stability AI	CLASS PROPER_NOUN	SPELLING stabilityai
+Stable Audio	CLASS PROPER_NOUN	SPELLING stableaudio
+Stable Video Diffusion	CLASS PROPER_NOUN	SPELLING stablevideodiffusion
+Mistral Large	CLASS PROPER_NOUN	SPELLING mistrallarge
+Adobe Firefly	CLASS PROPER_NOUN	SPELLING adobefirefly	READING あどびふぁいあふらい
+Character AI	CLASS PROPER_NOUN	SPELLING characterai
+Model Context Protocol	CLASS PROPER_NOUN	SPELLING modelcontextprotocol
+Vertex AI	CLASS PROPER_NOUN	SPELLING vertexai	READING ばーてっくすえーあい
+# 開発ツール・言語・基盤
+Alpine Linux	CLASS PROPER_NOUN	SPELLING alpinelinux
+Amazon Linux	CLASS PROPER_NOUN	SPELLING amazonlinux
+Android SDK	CLASS PROPER_NOUN	SPELLING androidsdk
+Android NDK	CLASS PROPER_NOUN	SPELLING androidndk
+Angular Material	CLASS PROPER_NOUN	SPELLING angularmaterial
+Apache Airflow	CLASS PROPER_NOUN	SPELLING apacheairflow	READING あぱっちえあふろー
+Apache Ant	CLASS PROPER_NOUN	SPELLING apacheant
+Apache Beam	CLASS PROPER_NOUN	SPELLING apachebeam
+Apache Camel	CLASS PROPER_NOUN	SPELLING apachecamel
+Apache Cassandra	CLASS PROPER_NOUN	SPELLING apachecassandra
+Apache Flink	CLASS PROPER_NOUN	SPELLING apacheflink
+Apache Hive	CLASS PROPER_NOUN	SPELLING apache hive
+Apache HTTP Server	CLASS PROPER_NOUN	SPELLING apachehttpserver
+Apache Iceberg	CLASS PROPER_NOUN	SPELLING apacheiceberg
+Apache Kafka	CLASS PROPER_NOUN	SPELLING apache kafka	READING あぱっちかふか
+Apache Lucene	CLASS PROPER_NOUN	SPELLING apache lucene
+Apache Maven	CLASS PROPER_NOUN	SPELLING apache maven
+Apache Parquet	CLASS PROPER_NOUN	SPELLING apacheparquet
+Apache Solr	CLASS PROPER_NOUN	SPELLING apachesolr
+Apache Spark	CLASS PROPER_NOUN	SPELLING apachespark	READING あぱっちすぱーく
+Apache Superset	CLASS PROPER_NOUN	SPELLING apachesuperset
+Apache Tomcat	CLASS PROPER_NOUN	SPELLING apache tomcat	READING あぱっちとむきゃっと
+Arduino IDE	CLASS PROPER_NOUN	SPELLING arduinoide
+Arduino Uno	CLASS PROPER_NOUN	SPELLING arduinouno
+Argo CD	CLASS PROPER_NOUN	SPELLING argocd
+Argo Workflows	CLASS PROPER_NOUN	SPELLING argo workflows
+Atlassian Bamboo	CLASS PROPER_NOUN	SPELLING atlassianbamboo
+Azure Kubernetes Service	CLASS PROPER_NOUN	SPELLING azurekubernetesservice
+Bitbucket Pipelines	CLASS PROPER_NOUN	SPELLING bitbucketpipelines
+Cloudflare Access	CLASS PROPER_NOUN	SPELLING cloudflareaccess
+Cloudflare Pages	CLASS PROPER_NOUN	SPELLING cloudflarepages
+Cloudflare Tunnel	CLASS PROPER_NOUN	SPELLING cloudflaretunnel
+Cloudflare Workers	CLASS PROPER_NOUN	SPELLING cloudflare workers	READING くらうどふれあわーかーず
+Cloud Build	CLASS PROPER_NOUN	SPELLING cloudbuild
+Cloud Firestore	CLASS PROPER_NOUN	SPELLING cloudfirestore
+Cloud Foundry	CLASS PROPER_NOUN	SPELLING cloudfoundry
+Cloud Functions	CLASS PROPER_NOUN	SPELLING cloudfunctions
+Cloud Run	CLASS PROPER_NOUN	SPELLING cloudrun	READING くらうどらん
+Cloud SQL	CLASS PROPER_NOUN	SPELLING cloudsql
+Crystal Reports	CLASS PROPER_NOUN	SPELLING crystalreports
+Docker Compose	CLASS PROPER_NOUN	SPELLING dockercompose	READING どっかーこんぽーず
+Docker Engine	CLASS PROPER_NOUN	SPELLING dockerengine
+Docker Swarm	CLASS PROPER_NOUN	SPELLING dockerswarm
+Eclipse Adoptium	CLASS PROPER_NOUN	SPELLING eclipseadoptium
+Elastic Beanstalk	CLASS PROPER_NOUN	SPELLING elasticbeanstalk
+Elastic Stack	CLASS PROPER_NOUN	SPELLING elasticstack
+Entity Framework	CLASS PROPER_NOUN	SPELLING entityframework	READING えんてぃてぃふれーむわーく
+Entity Framework Core	CLASS PROPER_NOUN	SPELLING entityframeworkcore
+Expo Go	CLASS PROPER_NOUN	SPELLING expogo
+Firebase Authentication	CLASS PROPER_NOUN	SPELLING firebase authentication
+Firebase Hosting	CLASS PROPER_NOUN	SPELLING firebasehosting	READING ふぁいあべーすほすてぃんぐ
+GitHub Codespaces	CLASS PROPER_NOUN	SPELLING githubcodespaces	READING ぎっとはぶこーどすぺーす
+GitHub Enterprise	CLASS PROPER_NOUN	SPELLING githubenterprise
+GitHub Issues	CLASS PROPER_NOUN	SPELLING githubissues
+GitHub Mobile	CLASS PROPER_NOUN	SPELLING github mobile
+GitHub Packages	CLASS PROPER_NOUN	SPELLING githubpackages
+GitHub Projects	CLASS PROPER_NOUN	SPELLING githubprojects
+GitHub Sponsors	CLASS PROPER_NOUN	SPELLING githubsponsors
+GitLab Runner	CLASS PROPER_NOUN	SPELLING gitlabrunner
+Google Kubernetes Engine	CLASS PROPER_NOUN	SPELLING googlekubernetesengine
+Grafana Loki	CLASS PROPER_NOUN	SPELLING grafanaloki
+Grafana Tempo	CLASS PROPER_NOUN	SPELLING grafanatempo
+IBM Cloud	CLASS PROPER_NOUN	SPELLING ibmcloud
+Java Development Kit	CLASS PROPER_NOUN	SPELLING java development kit
+Jakarta EE	CLASS PROPER_NOUN	SPELLING jakartaee
+JetBrains Fleet	CLASS PROPER_NOUN	SPELLING jetbrainsfleet
+JetBrains Rider	CLASS PROPER_NOUN	SPELLING jetbrainsrider
+JetBrains Toolbox	CLASS PROPER_NOUN	SPELLING jetbrains toolbox
+Kotlin Multiplatform	CLASS PROPER_NOUN	SPELLING kotlinmultiplatform
+Laravel Forge	CLASS PROPER_NOUN	SPELLING laravelforge
+Laravel Sail	CLASS PROPER_NOUN	SPELLING laravelsail
+Let's Encrypt	CLASS PROPER_NOUN	SPELLING let's encrypt
+Mozilla Firefox	CLASS PROPER_NOUN	SPELLING mozillafirefox
+MySQL Workbench	CLASS PROPER_NOUN	SPELLING mysql workbench
+Nerd Fonts	CLASS PROPER_NOUN	SPELLING nerdfonts
+New Relic	CLASS PROPER_NOUN	SPELLING newrelic	READING にゅーれりっく
+Nuxt UI	CLASS PROPER_NOUN	SPELLING nuxtui
+Octopus Deploy	CLASS PROPER_NOUN	SPELLING octopus deploy
+OpenTelemetry Collector	CLASS PROPER_NOUN	SPELLING opentelemetrycollector
+Oracle Cloud	CLASS PROPER_NOUN	SPELLING oraclecloud
+Oracle Database	CLASS PROPER_NOUN	SPELLING oracle database	READING おらくるでーたべーす
+Oracle Linux	CLASS PROPER_NOUN	SPELLING oraclelinux
+Prisma Client	CLASS PROPER_NOUN	SPELLING prismaclient
+Prisma Studio	CLASS PROPER_NOUN	SPELLING prismastudio
+Qt Creator	CLASS PROPER_NOUN	SPELLING qtcreator
+Qt Quick	CLASS PROPER_NOUN	SPELLING qtquick
+Radix UI	CLASS PROPER_NOUN	SPELLING radix ui
+React Router	CLASS PROPER_NOUN	SPELLING reactrouter	READING りあくとるーたー
+React Query	CLASS PROPER_NOUN	SPELLING reactquery
+React Hook Form	CLASS PROPER_NOUN	SPELLING reacthookform
+React Compiler	CLASS PROPER_NOUN	SPELLING reactcompiler
+Redis Stack	CLASS PROPER_NOUN	SPELLING redisstack
+Redux Toolkit	CLASS PROPER_NOUN	SPELLING redux toolkit
+Rocky Linux	CLASS PROPER_NOUN	SPELLING rockylinux
+Kali Linux	CLASS PROPER_NOUN	SPELLING kalilinux	READING かりりなっくす
+Gentoo Linux	CLASS PROPER_NOUN	SPELLING gentoolinux
+Void Linux	CLASS PROPER_NOUN	SPELLING voidlinux
+Red Hat Enterprise Linux	CLASS PROPER_NOUN	SPELLING red hat enterprise linux
+Scala Native	CLASS PROPER_NOUN	SPELLING scala native
+Spring Batch	CLASS PROPER_NOUN	SPELLING springbatch
+Spring Cloud	CLASS PROPER_NOUN	SPELLING springcloud
+Spring Framework	CLASS PROPER_NOUN	SPELLING springframework	READING すぷりんぐふれーむわーく
+Spring MVC	CLASS PROPER_NOUN	SPELLING springmvc
+Spring Security	CLASS PROPER_NOUN	SPELLING springsecurity
+Styled Components	CLASS PROPER_NOUN	SPELLING styledcomponents
+Swagger UI	CLASS PROPER_NOUN	SPELLING swaggerui
+Swagger Editor	CLASS PROPER_NOUN	SPELLING swaggereditor
+Swift Package Manager	CLASS PROPER_NOUN	SPELLING swiftpackagemanager
+Tailwind CSS	CLASS PROPER_NOUN	SPELLING tailwind css	READING ているうぃんどしーえすえす
+Tailwind UI	CLASS PROPER_NOUN	SPELLING tailwindui
+TanStack Query	CLASS PROPER_NOUN	SPELLING tanstackquery
+TanStack Router	CLASS PROPER_NOUN	SPELLING tanstackrouter
+TanStack Start	CLASS PROPER_NOUN	SPELLING tanstackstart
+TanStack Table	CLASS PROPER_NOUN	SPELLING tanstacktable
+Terraform Cloud	CLASS PROPER_NOUN	SPELLING terraformcloud
+Unity Asset Store	CLASS PROPER_NOUN	SPELLING unityassetstore
+Unity Editor	CLASS PROPER_NOUN	SPELLING unityeditor	READING ゆにてぃえでぃたー
+Unity Cloud	CLASS PROPER_NOUN	SPELLING unitycloud
+Vercel Analytics	CLASS PROPER_NOUN	SPELLING vercelanalytics
+Visual Studio Installer	CLASS PROPER_NOUN	SPELLING visualstudioinstaller
+Visual Studio Live Share	CLASS PROPER_NOUN	SPELLING visualstudioliveshare
+Vue Router	CLASS PROPER_NOUN	SPELLING vuerouter
+Windows Forms	CLASS PROPER_NOUN	SPELLING windowsforms	READING うぃんどうずふぉーむ	READING うぃんどうずふぉーむず
+Windows Presentation Foundation	CLASS PROPER_NOUN	SPELLING windowspresentationfoundation
+Xcode Cloud	CLASS PROPER_NOUN	SPELLING xcodecloud
+Robot Framework	CLASS PROPER_NOUN	SPELLING robotframework
+Burp Suite	CLASS PROPER_NOUN	SPELLING burpsuite
+Cisco Packet Tracer	CLASS PROPER_NOUN	SPELLING ciscopackettracer
+Zed Editor	CLASS PROPER_NOUN	SPELLING zededitor
+# アプリ・業務
+Adobe Animate	CLASS PROPER_NOUN	SPELLING adobe animate
+Adobe Audition	CLASS PROPER_NOUN	SPELLING adobe audition	READING あどびおーでぃしょん
+Adobe Bridge	CLASS PROPER_NOUN	SPELLING adobebridge	READING あどびぶりっじ
+Adobe Creative Cloud	CLASS PROPER_NOUN	SPELLING adobecreativecloud	READING あどびくりえいてぃぶくらうど
+Adobe Dimension	CLASS PROPER_NOUN	SPELLING adobe dimension
+Adobe Dreamweaver	CLASS PROPER_NOUN	SPELLING adobedreamweaver
+Adobe Express	CLASS PROPER_NOUN	SPELLING adobeexpress	READING あどびえくすぷれす
+Adobe Fonts	CLASS PROPER_NOUN	SPELLING adobefonts	READING あどびふぉんと
+Adobe Fresco	CLASS PROPER_NOUN	SPELLING adobefresco	READING あどびふれすこ
+Adobe InDesign	CLASS PROPER_NOUN	SPELLING adobeindesign	READING あどびいんでざいん
+Adobe Lightroom	CLASS PROPER_NOUN	SPELLING adobelightroom	READING あどびらいとるーむ
+Adobe Media Encoder	CLASS PROPER_NOUN	SPELLING adobemediaencoder	READING あどびめでぃあえんこーだー
+Adobe Photoshop Elements	CLASS PROPER_NOUN	SPELLING adobephotoshopelements
+Adobe Reader	CLASS PROPER_NOUN	SPELLING adobereader	READING あどびりーだー
+Acrobat Reader	CLASS PROPER_NOUN	SPELLING acrobatreader	READING あくろばっとりーだー
+Adobe Stock	CLASS PROPER_NOUN	SPELLING adobestock
+Adobe Substance 3D	CLASS PROPER_NOUN	SPELLING adobe substance 3d
+Adobe XD	CLASS PROPER_NOUN	SPELLING adobexd
+Affinity Designer	CLASS PROPER_NOUN	SPELLING affinity designer	READING あふぃにてぃでざいなー
+Affinity Photo	CLASS PROPER_NOUN	SPELLING affinityphoto	READING あふぃにてぃふぉと
+Affinity Publisher	CLASS PROPER_NOUN	SPELLING affinitypublisher
+Autodesk Maya	CLASS PROPER_NOUN	SPELLING autodeskmaya
+Autodesk Inventor	CLASS PROPER_NOUN	SPELLING autodeskinventor
+Autodesk Revit	CLASS PROPER_NOUN	SPELLING autodeskrevit
+AutoCAD LT	CLASS PROPER_NOUN	SPELLING autocadlt
+Fusion 360	CLASS PROPER_NOUN	SPELLING fusion 360
+Canva Pro	CLASS PROPER_NOUN	SPELLING canvapro
+Character Animator	CLASS PROPER_NOUN	SPELLING characteranimator
+Cinema 4D	CLASS PROPER_NOUN	SPELLING cinema 4d	READING しねまふぉーでぃー
+Dropbox Paper	CLASS PROPER_NOUN	SPELLING dropboxpaper
+Evernote Web Clipper	CLASS PROPER_NOUN	SPELLING evernotewebclipper
+Figma Make	CLASS PROPER_NOUN	SPELLING figmamake
+Figma Slides	CLASS PROPER_NOUN	SPELLING figmaslides
+Foxit Reader	CLASS PROPER_NOUN	SPELLING foxitreader
+Jira Software	CLASS PROPER_NOUN	SPELLING jirasoftware
+Jira Service Management	CLASS PROPER_NOUN	SPELLING jiraservicemanagement
+Confluence Cloud	CLASS PROPER_NOUN	SPELLING confluencecloud
+Lightroom Classic	CLASS PROPER_NOUN	SPELLING lightroomclassic	READING らいとるーむくらしっく
+Substance Painter	CLASS PROPER_NOUN	SPELLING substancepainter	READING さぶすたんすぺいんたー
+LINE WORKS	CLASS PROPER_NOUN	SPELLING line works	READING らいんわーくす
+LINE Pay	CLASS PROPER_NOUN	SPELLING linepay	READING らいんぺい
+LINE Music	CLASS PROPER_NOUN	SPELLING linemusic
+LINE Camera	CLASS PROPER_NOUN	SPELLING line camera
+LINE Creators Market	CLASS PROPER_NOUN	SPELLING linecreatorsmarket
+Live2D Cubism	CLASS PROPER_NOUN	SPELLING live2d cubism
+Malwarebytes Premium	CLASS PROPER_NOUN	SPELLING malwarebytespremium
+Media Encoder	CLASS PROPER_NOUN	SPELLING mediaencoder	READING めでぃあえんこーだー
+Motion Canvas	CLASS PROPER_NOUN	SPELLING motioncanvas
+Mozilla Thunderbird	CLASS PROPER_NOUN	SPELLING mozillathunderbird
+Norton AntiVirus	CLASS PROPER_NOUN	SPELLING nortonantivirus
+Notion Calendar	CLASS PROPER_NOUN	SPELLING notioncalendar	READING のーしょんかれんだー
+Notion Mail	CLASS PROPER_NOUN	SPELLING notionmail
+Obsidian Publish	CLASS PROPER_NOUN	SPELLING obsidianpublish
+Obsidian Sync	CLASS PROPER_NOUN	SPELLING obsidiansync
+Obsidian Canvas	CLASS PROPER_NOUN	SPELLING obsidiancanvas
+Opera GX	CLASS PROPER_NOUN	SPELLING operagx	READING おぺらじーえっくす
+Brave Browser	CLASS PROPER_NOUN	SPELLING bravebrowser
+Brave Search	CLASS PROPER_NOUN	SPELLING bravesearch
+Arc Search	CLASS PROPER_NOUN	SPELLING arcsearch
+Paint Tool SAI	CLASS PROPER_NOUN	SPELLING paint tool sai	READING ぺいんとつーるさい
+Pixelmator Pro	CLASS PROPER_NOUN	SPELLING pixelmatorpro
+Power Pages	CLASS PROPER_NOUN	SPELLING powerpages
+Power Pivot	CLASS PROPER_NOUN	SPELLING powerpivot
+Power Platform	CLASS PROPER_NOUN	SPELLING powerplatform	READING ぱわーぷらっとふぉーむ
+Proton Drive	CLASS PROPER_NOUN	SPELLING proton drive
+Proton Mail	CLASS PROPER_NOUN	SPELLING proton mail
+Proton Pass	CLASS PROPER_NOUN	SPELLING proton pass
+Proton VPN	CLASS PROPER_NOUN	SPELLING proton vpn
+Salesforce Sales Cloud	CLASS PROPER_NOUN	SPELLING salesforcesalescloud
+Salesforce Service Cloud	CLASS PROPER_NOUN	SPELLING salesforceservicecloud
+Marketing Cloud	CLASS PROPER_NOUN	SPELLING marketingcloud
+Slack Connect	CLASS PROPER_NOUN	SPELLING slackconnect
+SketchUp Pro	CLASS PROPER_NOUN	SPELLING sketchuppro
+Toon Boom Harmony	CLASS PROPER_NOUN	SPELLING toon boom harmony
+Total Commander	CLASS PROPER_NOUN	SPELLING totalcommander
+Unity Remote	CLASS PROPER_NOUN	SPELLING unityremote
+VLC media player	CLASS PROPER_NOUN	SPELLING vlcmediaplayer
+Windows Media Player	CLASS PROPER_NOUN	SPELLING windowsmediaplayer	READING うぃんどうずめでぃあぷれーやー
+Zoom Meetings	CLASS PROPER_NOUN	SPELLING zoommeetings
+Zoom Rooms	CLASS PROPER_NOUN	SPELLING zoomrooms
+Zoom Workplace	CLASS PROPER_NOUN	SPELLING zoom workplace
+Tor Browser	CLASS PROPER_NOUN	SPELLING torbrowser
+WordPress VIP	CLASS PROPER_NOUN	SPELLING wordpressvip
+Movable Type	CLASS PROPER_NOUN	SPELLING movabletype
+Google Chrome Canary	CLASS PROPER_NOUN	SPELLING googlechromecanary
+Logi Options	CLASS PROPER_NOUN	SPELLING logioptions
+Blackmagic Design	CLASS PROPER_NOUN	SPELLING blackmagic design	READING ぶらっくまじっくでざいん
+Blackmagic RAW	CLASS PROPER_NOUN	SPELLING blackmagicraw
+VRoid Studio	CLASS PROPER_NOUN	SPELLING vroidstudio	READING ぶいろいどすたじお
+# Web サービス
+Amazon Music Unlimited	CLASS PROPER_NOUN	SPELLING amazonmusicunlimited
+Apple Music Classical	CLASS PROPER_NOUN	SPELLING applemusicclassical
+Disney Store	CLASS PROPER_NOUN	SPELLING disneystore
+Discord Nitro	CLASS PROPER_NOUN	SPELLING discord nitro	READING でぃすこーどにとろ
+Meta Quest	CLASS PROPER_NOUN	SPELLING metaquest	READING めたくえすと
+Meta Quest Pro	CLASS PROPER_NOUN	SPELLING metaquestpro
+Meta Horizon	CLASS PROPER_NOUN	SPELLING meta horizon
+GitHub Marketplace	CLASS PROPER_NOUN	SPELLING githubmarketplace
+LinkedIn Learning	CLASS PROPER_NOUN	SPELLING linkedinlearning
+LinkedIn Premium	CLASS PROPER_NOUN	SPELLING linkedinpremium
+Product Hunt	CLASS PROPER_NOUN	SPELLING producthunt
+Rakuten Mobile	CLASS PROPER_NOUN	SPELLING rakuten mobile
+Rakuten Pay	CLASS PROPER_NOUN	SPELLING rakutenpay
+SoundCloud Go	CLASS PROPER_NOUN	SPELLING soundcloudgo
+Spotify Connect	CLASS PROPER_NOUN	SPELLING spotifyconnect
+Spotify Premium	CLASS PROPER_NOUN	SPELLING spotifypremium	READING すぽてぃふぁいぷれみあむ
+Stack Exchange	CLASS PROPER_NOUN	SPELLING stackexchange
+Stack Overflow	CLASS PROPER_NOUN	SPELLING stack overflow	READING すたっくおーばーふろー
+Hacker News	CLASS PROPER_NOUN	SPELLING hacker news	READING はっかーにゅーす
+TikTok Lite	CLASS PROPER_NOUN	SPELLING tiktoklite
+TikTok Shop	CLASS PROPER_NOUN	SPELLING tiktokshop
+TuneCore Japan	CLASS PROPER_NOUN	SPELLING tunecore japan
+Twitch Prime	CLASS PROPER_NOUN	SPELLING twitchprime
+Twitch Turbo	CLASS PROPER_NOUN	SPELLING twitchturbo
+Uber Eats	CLASS PROPER_NOUN	SPELLING uber eats
+Vercel Edge Functions	CLASS PROPER_NOUN	SPELLING verceledgefunctions
+WhatsApp Business	CLASS PROPER_NOUN	SPELLING whatsappbusiness
+Yahoo Japan	CLASS PROPER_NOUN	SPELLING yahoo japan
+Creative Commons	CLASS PROPER_NOUN	SPELLING creativecommons	READING くりえいてぃぶこもんず
+Internet Archive	CLASS PROPER_NOUN	SPELLING internetarchive	READING いんたーねっとあーかいぶ
+Wayback Machine	CLASS PROPER_NOUN	SPELLING waybackmachine	READING うぇいばっくましん
+Wolfram Alpha	CLASS PROPER_NOUN	SPELLING wolframalpha
+Wikimedia Commons	CLASS PROPER_NOUN	SPELLING wikimediacommons
+Khan Academy	CLASS PROPER_NOUN	SPELLING khanacademy	READING かーんあかでみー
+Getty Images	CLASS PROPER_NOUN	SPELLING gettyimages
+Adobe Portfolio	CLASS PROPER_NOUN	SPELLING adobeportfolio
+# PC・スマートフォン・周辺機器
+AMD EPYC	CLASS PROPER_NOUN	SPELLING amdepyc
+AMD Radeon	CLASS PROPER_NOUN	SPELLING amdradeon
+AMD Ryzen	CLASS PROPER_NOUN	SPELLING amdryzen	READING えーえむでぃーらいぜん
+AMD Ryzen Threadripper	CLASS PROPER_NOUN	SPELLING amdryzenthreadripper
+Ryzen Threadripper	CLASS PROPER_NOUN	SPELLING ryzenthreadripper
+Radeon RX	CLASS PROPER_NOUN	SPELLING radeonrx
+Radeon Pro	CLASS PROPER_NOUN	SPELLING radeonpro
+Intel Arc	CLASS PROPER_NOUN	SPELLING intelarc	READING いんてるあーく
+Intel Celeron	CLASS PROPER_NOUN	SPELLING intelceleron
+Intel Core	CLASS PROPER_NOUN	SPELLING intelcore	READING いんてるこあ
+Intel Core Ultra	CLASS PROPER_NOUN	SPELLING intelcoreultra
+Core Ultra	CLASS PROPER_NOUN	SPELLING coreultra
+Intel Iris Xe	CLASS PROPER_NOUN	SPELLING intelirisxe
+Intel Pentium	CLASS PROPER_NOUN	SPELLING intelpentium
+Intel Xeon	CLASS PROPER_NOUN	SPELLING intelxeon
+NVIDIA GeForce	CLASS PROPER_NOUN	SPELLING nvidiageforce
+NVIDIA Jetson	CLASS PROPER_NOUN	SPELLING nvidia jetson
+NVIDIA Omniverse	CLASS PROPER_NOUN	SPELLING nvidiaomniverse
+NVIDIA Shield	CLASS PROPER_NOUN	SPELLING nvidiashield
+GeForce GTX	CLASS PROPER_NOUN	SPELLING geforcegtx
+GeForce NOW	CLASS PROPER_NOUN	SPELLING geforce now	READING じーふぉーすなう
+GeForce RTX	CLASS PROPER_NOUN	SPELLING geforcertx	READING じーふぉーすあーるてぃーえっくす
+Qualcomm Snapdragon	CLASS PROPER_NOUN	SPELLING qualcommsnapdragon
+Snapdragon Elite	CLASS PROPER_NOUN	SPELLING snapdragonelite
+ARM Cortex	CLASS PROPER_NOUN	SPELLING armcortex
+ASUS ROG	CLASS PROPER_NOUN	SPELLING asusrog
+ROG Ally	CLASS PROPER_NOUN	SPELLING rogally
+ROG Phone	CLASS PROPER_NOUN	SPELLING rogphone
+Anker Nebula	CLASS PROPER_NOUN	SPELLING anker nebula
+Anker Soundcore	CLASS PROPER_NOUN	SPELLING ankersoundcore
+Bose QuietComfort	CLASS PROPER_NOUN	SPELLING bosequietcomfort
+Canon EOS	CLASS PROPER_NOUN	SPELLING canoneos
+EOS Kiss	CLASS PROPER_NOUN	SPELLING eoskiss
+Corsair Vengeance	CLASS PROPER_NOUN	SPELLING corsairvengeance
+Crucial Ballistix	CLASS PROPER_NOUN	SPELLING crucialballistix
+Dell Inspiron	CLASS PROPER_NOUN	SPELLING dellinspiron
+Dell Latitude	CLASS PROPER_NOUN	SPELLING dell latitude
+Dell OptiPlex	CLASS PROPER_NOUN	SPELLING delloptiplex
+Dell XPS	CLASS PROPER_NOUN	SPELLING dellxps
+DJI Mavic	CLASS PROPER_NOUN	SPELLING djimavic
+DJI Mini	CLASS PROPER_NOUN	SPELLING djimini
+DJI Osmo	CLASS PROPER_NOUN	SPELLING djiosmo
+Osmo Pocket	CLASS PROPER_NOUN	SPELLING osmopocket
+Elgato Stream Deck	CLASS PROPER_NOUN	SPELLING elgato stream deck
+Framework Laptop	CLASS PROPER_NOUN	SPELLING frameworklaptop
+Galaxy Book	CLASS PROPER_NOUN	SPELLING galaxybook
+Galaxy Buds	CLASS PROPER_NOUN	SPELLING galaxybuds	READING ぎゃらくしーばっず
+Galaxy Fold	CLASS PROPER_NOUN	SPELLING galaxyfold
+Galaxy Ring	CLASS PROPER_NOUN	SPELLING galaxyring
+Galaxy Tab	CLASS PROPER_NOUN	SPELLING galaxytab
+Galaxy Watch	CLASS PROPER_NOUN	SPELLING galaxy watch	READING ぎゃらくしーうぉっち
+Galaxy Z Flip	CLASS PROPER_NOUN	SPELLING galaxyzflip
+Galaxy Z Fold	CLASS PROPER_NOUN	SPELLING galaxyzfold
+GoPro HERO	CLASS PROPER_NOUN	SPELLING gopro hero
+Happy Hacking Keyboard	CLASS PROPER_NOUN	SPELLING happy hacking keyboard	READING はっぴーはっきんぐきーぼーど
+HP Envy	CLASS PROPER_NOUN	SPELLING hpenvy
+HP Pavilion	CLASS PROPER_NOUN	SPELLING hppavilion
+HP Spectre	CLASS PROPER_NOUN	SPELLING hpspectre
+HTC Vive	CLASS PROPER_NOUN	SPELLING htcvive
+Huawei Mate	CLASS PROPER_NOUN	SPELLING huawei mate
+Lenovo Legion	CLASS PROPER_NOUN	SPELLING lenovo legion
+Logicool MX	CLASS PROPER_NOUN	SPELLING logicoolmx
+MX Keys	CLASS PROPER_NOUN	SPELLING mx keys
+MX Master	CLASS PROPER_NOUN	SPELLING mx master	READING えむえっくすますたー
+MX Ergo	CLASS PROPER_NOUN	SPELLING mx ergo
+MX Anywhere	CLASS PROPER_NOUN	SPELLING mx anywhere
+Mi Band	CLASS PROPER_NOUN	SPELLING miband
+Xiaomi Pad	CLASS PROPER_NOUN	SPELLING xiaomipad
+OnePlus Nord	CLASS PROPER_NOUN	SPELLING oneplus nord
+OPPO Find	CLASS PROPER_NOUN	SPELLING oppofind
+Razer Blade	CLASS PROPER_NOUN	SPELLING razerblade
+Razer Viper	CLASS PROPER_NOUN	SPELLING razerviper
+Samsung Galaxy	CLASS PROPER_NOUN	SPELLING samsung galaxy
+Samsung Pay	CLASS PROPER_NOUN	SPELLING samsungpay
+Seagate BarraCuda	CLASS PROPER_NOUN	SPELLING seagate barracuda
+Sony Alpha	CLASS PROPER_NOUN	SPELLING sonyalpha
+Sony Xperia	CLASS PROPER_NOUN	SPELLING sonyxperia
+Steam Controller	CLASS PROPER_NOUN	SPELLING steamcontroller
+Steam Machine	CLASS PROPER_NOUN	SPELLING steammachine
+Steam Frame	CLASS PROPER_NOUN	SPELLING steamframe
+SteelSeries Arctis	CLASS PROPER_NOUN	SPELLING steelseriesarctis
+Surface Duo	CLASS PROPER_NOUN	SPELLING surfaceduo
+ThinkPad Carbon	CLASS PROPER_NOUN	SPELLING thinkpadcarbon
+ThinkPad X1 Carbon	CLASS PROPER_NOUN	SPELLING thinkpad x1 carbon
+Valve Index	CLASS PROPER_NOUN	SPELLING valveindex	READING ばるぶいんでっくす
+WD Black	CLASS PROPER_NOUN	SPELLING wdblack
+WD Blue	CLASS PROPER_NOUN	SPELLING wdblue
+WD Red	CLASS PROPER_NOUN	SPELLING wdred
+Western Digital	CLASS PROPER_NOUN	SPELLING westerndigital	READING うぇすたんでじたる
+Xperia Ace	CLASS PROPER_NOUN	SPELLING xperiaace
+Xperia Pro	CLASS PROPER_NOUN	SPELLING xperiapro
+Cooler Master	CLASS PROPER_NOUN	SPELLING coolermaster	READING くーらーますたー
+Fractal Design	CLASS PROPER_NOUN	SPELLING fractal design	READING ふらくたるでざいん
+Nikon Zfc	CLASS PROPER_NOUN	SPELLING nikonzfc
+Rode Wireless	CLASS PROPER_NOUN	SPELLING rodewireless
+Roland Aerophone	CLASS PROPER_NOUN	SPELLING rolandaerophone
+Sharp AQUOS	CLASS PROPER_NOUN	SPELLING sharpaquos
+AQUOS sense	CLASS PROPER_NOUN	SPELLING aquossense
+AQUOS wish	CLASS PROPER_NOUN	SPELLING aquoswish
+AQUOS zero	CLASS PROPER_NOUN	SPELLING aquoszero
+Oculus Quest	CLASS PROPER_NOUN	SPELLING oculusquest	READING おきゅらすくえすと
+Oculus Rift	CLASS PROPER_NOUN	SPELLING oculusrift
+Raspberry Pi OS	CLASS PROPER_NOUN	SPELLING raspberrypios
+Raspberry Pi Pico	CLASS PROPER_NOUN	SPELLING raspberrypipico	READING らずべりーぱいぴこ
+Raspberry Pi Zero	CLASS PROPER_NOUN	SPELLING raspberrypizero
+Philips Hue	CLASS PROPER_NOUN	SPELLING philipshue
+Dyson Airwrap	CLASS PROPER_NOUN	SPELLING dysonairwrap
+Nespresso Vertuo	CLASS PROPER_NOUN	SPELLING nespressovertuo
+# ゲーム機・サービス
+Nintendo DS	CLASS PROPER_NOUN	SPELLING nintendods	READING にんてんどーでぃーえす
+Nintendo DSi	CLASS PROPER_NOUN	SPELLING nintendodsi
+Nintendo Entertainment System	CLASS PROPER_NOUN	SPELLING nintendoentertainmentsystem
+Nintendo Labo	CLASS PROPER_NOUN	SPELLING nintendo labo
+Nintendo Switch Lite	CLASS PROPER_NOUN	SPELLING nintendoswitchlite	READING にんてんどーすいっちらいと
+Nintendo Switch Online	CLASS PROPER_NOUN	SPELLING nintendoswitchonline	READING にんてんどーすいっちおんらいん
+Nintendo Direct	CLASS PROPER_NOUN	SPELLING nintendodirect	READING にんてんどーだいれくと
+Nintendo Classics	CLASS PROPER_NOUN	SPELLING nintendoclassics
+Nintendo Music	CLASS PROPER_NOUN	SPELLING nintendomusic
+PlayStation Move	CLASS PROPER_NOUN	SPELLING playstation move
+PlayStation Network	CLASS PROPER_NOUN	SPELLING playstation network	READING ぷれいすてーしょんねっとわーく
+PlayStation Plus	CLASS PROPER_NOUN	SPELLING playstationplus	READING ぷれいすてーしょんぷらす
+PlayStation Portable	CLASS PROPER_NOUN	SPELLING playstationportable
+PlayStation Portal	CLASS PROPER_NOUN	SPELLING playstationportal
+PlayStation Store	CLASS PROPER_NOUN	SPELLING playstationstore	READING ぷれいすてーしょんすとあ
+PlayStation Vita	CLASS PROPER_NOUN	SPELLING playstationvita
+PlayStation VR	CLASS PROPER_NOUN	SPELLING playstationvr
+PS Plus	CLASS PROPER_NOUN	SPELLING psplus
+PS Store	CLASS PROPER_NOUN	SPELLING psstore
+PS Vita	CLASS PROPER_NOUN	SPELLING psvita
+PS Portal	CLASS PROPER_NOUN	SPELLING psportal
+Epic Games Store	CLASS PROPER_NOUN	SPELLING epic games store
+Epic Online Services	CLASS PROPER_NOUN	SPELLING epiconlineservices
+Rockstar Games	CLASS PROPER_NOUN	SPELLING rockstar games
+Riot Games	CLASS PROPER_NOUN	SPELLING riot games	READING らいおっとげーむず
+Ubisoft Connect	CLASS PROPER_NOUN	SPELLING ubisoftconnect
+Electronic Arts	CLASS PROPER_NOUN	SPELLING electronicarts	READING えれくとろにっくあーつ
+Battle Pass	CLASS PROPER_NOUN	SPELLING battlepass
+EA Play	CLASS PROPER_NOUN	SPELLING eaplay
+EA Sports	CLASS PROPER_NOUN	SPELLING easports
+Game Boy	CLASS PROPER_NOUN	SPELLING gameboy	READING げーむぼーい
+Game Boy Advance	CLASS PROPER_NOUN	SPELLING gameboyadvance
+Game Boy Color	CLASS PROPER_NOUN	SPELLING gameboycolor
+Game Gear	CLASS PROPER_NOUN	SPELLING gamegear
+Mega Drive	CLASS PROPER_NOUN	SPELLING megadrive
+Sega Saturn	CLASS PROPER_NOUN	SPELLING segasaturn
+Steam Workshop	CLASS PROPER_NOUN	SPELLING steam workshop
+Steam Link	CLASS PROPER_NOUN	SPELLING steamlink	READING すちーむりんく
+Steam Guard	CLASS PROPER_NOUN	SPELLING steamguard
+Wii Fit	CLASS PROPER_NOUN	SPELLING wiifit
+Wii Sports	CLASS PROPER_NOUN	SPELLING wiisports
+Joy-Con Grip	CLASS PROPER_NOUN	SPELLING joy-con grip
+Arcade Archives	CLASS PROPER_NOUN	SPELLING arcadearchives
+# ゲーム
+Ace Combat	CLASS PROPER_NOUN	SPELLING acecombat
+Age of Empires	CLASS PROPER_NOUN	SPELLING ageofempires
+Apex Legends Mobile	CLASS PROPER_NOUN	SPELLING apex legends mobile
+ARMORED CORE	CLASS PROPER_NOUN	SPELLING armoredcore	READING あーまーどこあ
+Baba Is You	CLASS PROPER_NOUN	SPELLING baba is you
+BioShock Infinite	CLASS PROPER_NOUN	SPELLING bioshockinfinite
+Bloons TD	CLASS PROPER_NOUN	SPELLING bloonstd
+Blue Protocol	CLASS PROPER_NOUN	SPELLING blueprotocol
+Brawl Stars	CLASS PROPER_NOUN	SPELLING brawlstars	READING ぶろうるすたーず
+Call of Duty	CLASS PROPER_NOUN	SPELLING callofduty	READING こーるおぶでゅーてぃ
+Call of Duty Black Ops	CLASS PROPER_NOUN	SPELLING callofdutyblackops
+Call of Duty Modern Warfare	CLASS PROPER_NOUN	SPELLING call of duty modern warfare
+Chrono Cross	CLASS PROPER_NOUN	SPELLING chronocross
+Chrono Trigger	CLASS PROPER_NOUN	SPELLING chronotrigger
+Cities Skylines	CLASS PROPER_NOUN	SPELLING citiesskylines
+Clash of Clans	CLASS PROPER_NOUN	SPELLING clashofclans	READING くらっしゅおぶくらん
+Clash Royale	CLASS PROPER_NOUN	SPELLING clashroyale	READING くらっしゅろわいやる
+Cookie Clicker	CLASS PROPER_NOUN	SPELLING cookieclicker	READING くっきーくりっかー
+Core Keeper	CLASS PROPER_NOUN	SPELLING corekeeper
+Cult of the Lamb	CLASS PROPER_NOUN	SPELLING cultofthelamb
+Cyberpunk Edgerunners	CLASS PROPER_NOUN	SPELLING cyberpunkedgerunners
+Dark Souls	CLASS PROPER_NOUN	SPELLING darksouls
+Darkest Dungeon	CLASS PROPER_NOUN	SPELLING darkestdungeon
+Dead Cells	CLASS PROPER_NOUN	SPELLING deadcells	READING でっどせるず
+Death Stranding	CLASS PROPER_NOUN	SPELLING deathstranding	READING ですすとらんでぃんぐ
+Deep Rock Galactic	CLASS PROPER_NOUN	SPELLING deep rock galactic
+Demon's Souls	CLASS PROPER_NOUN	SPELLING demon's souls
+Devil May Cry	CLASS PROPER_NOUN	SPELLING devilmaycry
+Diablo Immortal	CLASS PROPER_NOUN	SPELLING diabloimmortal
+Disco Elysium	CLASS PROPER_NOUN	SPELLING discoelysium
+Divinity Original Sin	CLASS PROPER_NOUN	SPELLING divinityoriginalsin
+Doki Doki Literature Club	CLASS PROPER_NOUN	SPELLING dokidokiliteratureclub
+DJMAX RESPECT	CLASS PROPER_NOUN	SPELLING djmaxrespect
+Dragon Age	CLASS PROPER_NOUN	SPELLING dragonage
+Dragon's Dogma	CLASS PROPER_NOUN	SPELLING dragon's dogma
+Dwarf Fortress	CLASS PROPER_NOUN	SPELLING dwarffortress
+Escape from Tarkov	CLASS PROPER_NOUN	SPELLING escapefromtarkov
+Euro Truck Simulator	CLASS PROPER_NOUN	SPELLING eurotrucksimulator
+EVE Online	CLASS PROPER_NOUN	SPELLING eve online
+Fallout Shelter	CLASS PROPER_NOUN	SPELLING falloutshelter
+Far Cry	CLASS PROPER_NOUN	SPELLING farcry
+Farming Simulator	CLASS PROPER_NOUN	SPELLING farmingsimulator
+FINAL FANTASY	CLASS PROPER_NOUN	SPELLING finalfantasy
+FINAL FANTASY VII REBIRTH	CLASS PROPER_NOUN	SPELLING finalfantasyviirebirth
+Football Manager	CLASS PROPER_NOUN	SPELLING footballmanager
+Forza Horizon	CLASS PROPER_NOUN	SPELLING forzahorizon
+Garry's Mod	CLASS PROPER_NOUN	SPELLING garry's mod
+Gears of War	CLASS PROPER_NOUN	SPELLING gears of war
+Geometry Dash	CLASS PROPER_NOUN	SPELLING geometry dash
+Ghost of Tsushima	CLASS PROPER_NOUN	SPELLING ghostoftsushima
+God of War	CLASS PROPER_NOUN	SPELLING god of war
+Goat Simulator	CLASS PROPER_NOUN	SPELLING goatsimulator
+Gran Turismo	CLASS PROPER_NOUN	SPELLING granturismo	READING ぐらんつーりすも
+Grand Theft Auto	CLASS PROPER_NOUN	SPELLING grandtheftauto
+Guild Wars	CLASS PROPER_NOUN	SPELLING guild wars
+Guilty Gear	CLASS PROPER_NOUN	SPELLING guiltygear
+Guilty Gear Strive	CLASS PROPER_NOUN	SPELLING guiltygearstrive
+Half-Life Alyx	CLASS PROPER_NOUN	SPELLING half-life alyx
+Halo Infinite	CLASS PROPER_NOUN	SPELLING halo infinite
+Hearts of Iron	CLASS PROPER_NOUN	SPELLING heartsofiron
+Hogwarts Legacy	CLASS PROPER_NOUN	SPELLING hogwartslegacy	READING ほぐわーつれがしー
+Hollow Knight	CLASS PROPER_NOUN	SPELLING hollowknight	READING ほろうないと
+Hollow Knight Silksong	CLASS PROPER_NOUN	SPELLING hollowknightsilksong
+Honor of Kings	CLASS PROPER_NOUN	SPELLING honorofkings
+Horizon Forbidden West	CLASS PROPER_NOUN	SPELLING horizonforbiddenwest
+Horizon Zero Dawn	CLASS PROPER_NOUN	SPELLING horizon zero dawn
+Hotline Miami	CLASS PROPER_NOUN	SPELLING hotlinemiami
+Kerbal Space Program	CLASS PROPER_NOUN	SPELLING kerbalspaceprogram
+Killing Floor	CLASS PROPER_NOUN	SPELLING killingfloor
+KINGDOM HEARTS	CLASS PROPER_NOUN	SPELLING kingdom hearts
+Lethal Company	CLASS PROPER_NOUN	SPELLING lethalcompany
+Little Nightmares	CLASS PROPER_NOUN	SPELLING little nightmares	READING りとるないとめあ
+Lost Ark	CLASS PROPER_NOUN	SPELLING lostark
+Marvel Rivals	CLASS PROPER_NOUN	SPELLING marvelrivals
+Marvel Snap	CLASS PROPER_NOUN	SPELLING marvelsnap
+Mass Effect	CLASS PROPER_NOUN	SPELLING masseffect
+Metro Exodus	CLASS PROPER_NOUN	SPELLING metroexodus
+Microsoft Solitaire	CLASS PROPER_NOUN	SPELLING microsoftsolitaire
+Minecraft Dungeons	CLASS PROPER_NOUN	SPELLING minecraftdungeons	READING まいんくらふとだんじょんず
+Minecraft Realms	CLASS PROPER_NOUN	SPELLING minecraftrealms
+Mirror's Edge	CLASS PROPER_NOUN	SPELLING mirror's edge
+Monster Hunter Rise	CLASS PROPER_NOUN	SPELLING monsterhunterrise
+Monster Hunter Wilds	CLASS PROPER_NOUN	SPELLING monsterhunterwilds
+Monster Hunter World	CLASS PROPER_NOUN	SPELLING monster hunter world
+Monument Valley	CLASS PROPER_NOUN	SPELLING monumentvalley
+Mortal Kombat	CLASS PROPER_NOUN	SPELLING mortalkombat
+Muse Dash	CLASS PROPER_NOUN	SPELLING muse dash
+NieR Automata	CLASS PROPER_NOUN	SPELLING nier automata
+NieR Replicant	CLASS PROPER_NOUN	SPELLING nierreplicant
+Octopath Traveler	CLASS PROPER_NOUN	SPELLING octopathtraveler
+Outer Wilds	CLASS PROPER_NOUN	SPELLING outerwilds
+Oxygen Not Included	CLASS PROPER_NOUN	SPELLING oxygen not included
+Path of Exile	CLASS PROPER_NOUN	SPELLING path of exile
+Plague Inc	CLASS PROPER_NOUN	SPELLING plagueinc
+Plants vs Zombies	CLASS PROPER_NOUN	SPELLING plantsvszombies
+Pokemon Sleep	CLASS PROPER_NOUN	SPELLING pokemonsleep
+Pokemon UNITE	CLASS PROPER_NOUN	SPELLING pokemon unite
+Project Sekai	CLASS PROPER_NOUN	SPELLING projectsekai
+Project Zomboid	CLASS PROPER_NOUN	SPELLING projectzomboid
+PUBG Mobile	CLASS PROPER_NOUN	SPELLING pubg mobile
+Rainbow Six	CLASS PROPER_NOUN	SPELLING rainbowsix
+Rainbow Six Siege	CLASS PROPER_NOUN	SPELLING rainbowsixsiege	READING れいんぼーしっくすしーじ
+Red Dead Online	CLASS PROPER_NOUN	SPELLING red dead online
+Red Dead Redemption	CLASS PROPER_NOUN	SPELLING red dead redemption	READING れっどでっどりでんぷしょん
+Resident Evil	CLASS PROPER_NOUN	SPELLING residentevil
+Resident Evil Village	CLASS PROPER_NOUN	SPELLING residentevilvillage
+Rhythm Doctor	CLASS PROPER_NOUN	SPELLING rhythmdoctor
+Risk of Rain	CLASS PROPER_NOUN	SPELLING riskofrain
+Saints Row	CLASS PROPER_NOUN	SPELLING saintsrow
+Sea of Stars	CLASS PROPER_NOUN	SPELLING seaofstars
+Sea of Thieves	CLASS PROPER_NOUN	SPELLING seaofthieves
+Sid Meier's Civilization	CLASS PROPER_NOUN	SPELLING sid meier's civilization
+Silent Hill	CLASS PROPER_NOUN	SPELLING silenthill
+Slay the Princess	CLASS PROPER_NOUN	SPELLING slaytheprincess
+Slay the Spire	CLASS PROPER_NOUN	SPELLING slaythespire	READING すれいざすぱいあ
+Slime Rancher	CLASS PROPER_NOUN	SPELLING slimerancher
+Sniper Elite	CLASS PROPER_NOUN	SPELLING sniperelite
+Sonic Frontiers	CLASS PROPER_NOUN	SPELLING sonicfrontiers
+Stardew Valley	CLASS PROPER_NOUN	SPELLING stardew valley	READING すたーでゅーばれー
+Stellar Blade	CLASS PROPER_NOUN	SPELLING stellarblade
+Street Fighter	CLASS PROPER_NOUN	SPELLING streetfighter
+Subway Surfers	CLASS PROPER_NOUN	SPELLING subwaysurfers
+Super Mario Maker	CLASS PROPER_NOUN	SPELLING supermariomaker
+Super Mario Odyssey	CLASS PROPER_NOUN	SPELLING supermarioodyssey
+Super Meat Boy	CLASS PROPER_NOUN	SPELLING supermeatboy
+Super Smash Bros	CLASS PROPER_NOUN	SPELLING supersmashbros
+Team Fortress	CLASS PROPER_NOUN	SPELLING teamfortress
+Teamfight Tactics	CLASS PROPER_NOUN	SPELLING teamfighttactics
+Titan Quest	CLASS PROPER_NOUN	SPELLING titanquest
+Tomb Raider	CLASS PROPER_NOUN	SPELLING tombraider
+Tony Hawk	CLASS PROPER_NOUN	SPELLING tony hawk
+Trials of Mana	CLASS PROPER_NOUN	SPELLING trialsofmana
+Tower of Fantasy	CLASS PROPER_NOUN	SPELLING toweroffantasy
+Unreal Tournament	CLASS PROPER_NOUN	SPELLING unreal tournament
+Vampire Survivors	CLASS PROPER_NOUN	SPELLING vampiresurvivors	READING ゔぁんぱいあさばいばーず	READING ばんぱいあさばいばーず
+VRChat Plus	CLASS PROPER_NOUN	SPELLING vrchatplus
+Wallpaper Engine	CLASS PROPER_NOUN	SPELLING wallpaperengine	READING うぉーるぺーぱーえんじん
+War Thunder	CLASS PROPER_NOUN	SPELLING warthunder	READING うぉーさんだー
+Wuthering Waves	CLASS PROPER_NOUN	SPELLING wuthering waves
+World of Tanks	CLASS PROPER_NOUN	SPELLING worldoftanks
+World of Warcraft	CLASS PROPER_NOUN	SPELLING world of warcraft
+World of Warships	CLASS PROPER_NOUN	SPELLING world of warships
+Xenoblade Chronicles	CLASS PROPER_NOUN	SPELLING xenobladechronicles
+Yooka Laylee	CLASS PROPER_NOUN	SPELLING yookalaylee
+Zenless Zone Zero	CLASS PROPER_NOUN	SPELLING zenlesszonezero	READING ぜんれすぞーんぜろ
+Honkai Impact	CLASS PROPER_NOUN	SPELLING honkaiimpact
+Honkai Star Rail	CLASS PROPER_NOUN	SPELLING honkaistarrail
+Genshin Impact	CLASS PROPER_NOUN	SPELLING genshinimpact
+Arknights Endfield	CLASS PROPER_NOUN	SPELLING arknightsendfield
+Blue Archive	CLASS PROPER_NOUN	SPELLING bluearchive
+Azur Lane	CLASS PROPER_NOUN	SPELLING azurlane
+Girls Frontline	CLASS PROPER_NOUN	SPELLING girlsfrontline
+Goddess of Victory	CLASS PROPER_NOUN	SPELLING goddessofvictory
+Reverse Collapse	CLASS PROPER_NOUN	SPELLING reversecollapse
+# 音楽・音声
+Ableton Push	CLASS PROPER_NOUN	SPELLING abletonpush	READING えーぶるとんぷっしゅ
+Adobe Podcast	CLASS PROPER_NOUN	SPELLING adobepodcast
+Beats Solo	CLASS PROPER_NOUN	SPELLING beatssolo
+Cubase Pro	CLASS PROPER_NOUN	SPELLING cubasepro	READING きゅーべーすぷろ
+Cubase Elements	CLASS PROPER_NOUN	SPELLING cubaseelements
+Dolby Atmos	CLASS PROPER_NOUN	SPELLING dolbyatmos	READING どるびーあともす
+Dolby Vision	CLASS PROPER_NOUN	SPELLING dolbyvision	READING どるびーびじょん
+Fender Jazzmaster	CLASS PROPER_NOUN	SPELLING fenderjazzmaster
+Fender Precision Bass	CLASS PROPER_NOUN	SPELLING fenderprecisionbass
+Fender Stratocaster	CLASS PROPER_NOUN	SPELLING fenderstratocaster
+Fender Telecaster	CLASS PROPER_NOUN	SPELLING fendertelecaster
+Focusrite Scarlett	CLASS PROPER_NOUN	SPELLING focusritescarlett
+FabFilter Saturn	CLASS PROPER_NOUN	SPELLING fabfiltersaturn
+Gibson Les Paul	CLASS PROPER_NOUN	SPELLING gibsonlespaul
+Les Paul	CLASS PROPER_NOUN	SPELLING lespaul	READING れすぽーる
+Guitar Pro	CLASS PROPER_NOUN	SPELLING guitarpro	READING ぎたーぷろ
+Guitar Rig	CLASS PROPER_NOUN	SPELLING guitarrig	READING ぎたーりぐ
+Korg Gadget	CLASS PROPER_NOUN	SPELLING korg gadget
+Korg Kronos	CLASS PROPER_NOUN	SPELLING korgkronos
+Korg Minilogue	CLASS PROPER_NOUN	SPELLING korgminilogue
+Logic Remote	CLASS PROPER_NOUN	SPELLING logicremote
+Max for Live	CLASS PROPER_NOUN	SPELLING maxforlive	READING まっくすふぉーらいぶ
+Moog Minimoog	CLASS PROPER_NOUN	SPELLING moogminimoog
+Native Instruments	CLASS PROPER_NOUN	SPELLING nativeinstruments	READING ねいてぃぶいんすとぅるめんつ
+Maschine Mikro	CLASS PROPER_NOUN	SPELLING maschinemikro
+Komplete Kontrol	CLASS PROPER_NOUN	SPELLING kompletekontrol
+Kontakt Player	CLASS PROPER_NOUN	SPELLING kontaktplayer
+Reason Studios	CLASS PROPER_NOUN	SPELLING reasonstudios
+Roland Cloud	CLASS PROPER_NOUN	SPELLING rolandcloud
+Roland Juno	CLASS PROPER_NOUN	SPELLING rolandjuno
+Roland Jupiter	CLASS PROPER_NOUN	SPELLING rolandjupiter
+Steven Slate Drums	CLASS PROPER_NOUN	SPELLING stevenslatedrums
+Superior Drummer	CLASS PROPER_NOUN	SPELLING superiordrummer
+Universal Audio	CLASS PROPER_NOUN	SPELLING universalaudio	READING ゆにばーさるおーでぃお
+Vienna Symphonic Library	CLASS PROPER_NOUN	SPELLING viennasymphoniclibrary
+Xfer Records	CLASS PROPER_NOUN	SPELLING xferrecords
+Xfer Serum	CLASS PROPER_NOUN	SPELLING xferserum
+Pioneer DJ	CLASS PROPER_NOUN	SPELLING pioneerdj
+Serato DJ	CLASS PROPER_NOUN	SPELLING seratodj
+Serato Studio	CLASS PROPER_NOUN	SPELLING seratostudio
+Sonic Pi	CLASS PROPER_NOUN	SPELLING sonicpi
+Audio Hijack	CLASS PROPER_NOUN	SPELLING audiohijack
+Voicemeeter Banana	CLASS PROPER_NOUN	SPELLING voicemeeterbanana
+Voicemeeter Potato	CLASS PROPER_NOUN	SPELLING voicemeeterpotato
+Amazon Music HD	CLASS PROPER_NOUN	SPELLING amazonmusichd
+# 企業・ブランドの製品
+Air Jordan	CLASS PROPER_NOUN	SPELLING airjordan	READING えあーじょーだん
+Air Max	CLASS PROPER_NOUN	SPELLING airmax
+Nike Dunk	CLASS PROPER_NOUN	SPELLING nikedunk
+Nike Air Max	CLASS PROPER_NOUN	SPELLING nikeairmax
+New Balance	CLASS PROPER_NOUN	SPELLING newbalance	READING にゅーばらんす
+Adidas Originals	CLASS PROPER_NOUN	SPELLING adidasoriginals
+Converse All Star	CLASS PROPER_NOUN	SPELLING converseallstar
+Calvin Klein	CLASS PROPER_NOUN	SPELLING calvinklein	READING かるばんくらいん
+Ralph Lauren	CLASS PROPER_NOUN	SPELLING ralphlauren	READING らるふろーれん
+Saint Laurent	CLASS PROPER_NOUN	SPELLING saintlaurent
+Tommy Hilfiger	CLASS PROPER_NOUN	SPELLING tommyhilfiger
+Jimmy Choo	CLASS PROPER_NOUN	SPELLING jimmychoo
+Marc Jacobs	CLASS PROPER_NOUN	SPELLING marcjacobs
+Michael Kors	CLASS PROPER_NOUN	SPELLING michaelkors
+Tory Burch	CLASS PROPER_NOUN	SPELLING toryburch
+Vivienne Westwood	CLASS PROPER_NOUN	SPELLING viviennewestwood
+Canada Goose	CLASS PROPER_NOUN	SPELLING canada goose	READING かなだぐーす
+Dr Pepper	CLASS PROPER_NOUN	SPELLING drpepper
+Mountain Dew	CLASS PROPER_NOUN	SPELLING mountain dew
+Red Bull	CLASS PROPER_NOUN	SPELLING redbull
+Monster Energy	CLASS PROPER_NOUN	SPELLING monsterenergy	READING もんすたーえなじー
+Burger King	CLASS PROPER_NOUN	SPELLING burgerking	READING ばーがーきんぐ
+Krispy Kreme	CLASS PROPER_NOUN	SPELLING krispykreme
+Hard Rock Cafe	CLASS PROPER_NOUN	SPELLING hardrockcafe
+Blue Bottle Coffee	CLASS PROPER_NOUN	SPELLING bluebottlecoffee
+Pizza Hut	CLASS PROPER_NOUN	SPELLING pizzahut
+Taco Bell	CLASS PROPER_NOUN	SPELLING tacobell
+American Express	CLASS PROPER_NOUN	SPELLING americanexpress	READING あめりかんえくすぷれす
+Diners Club	CLASS PROPER_NOUN	SPELLING dinersclub	READING だいなーすくらぶ
+Goldman Sachs	CLASS PROPER_NOUN	SPELLING goldmansachs	READING ごーるどまんさっくす
+Morgan Stanley	CLASS PROPER_NOUN	SPELLING morganstanley	READING もるがんすたんれー
+Aston Martin	CLASS PROPER_NOUN	SPELLING astonmartin	READING あすとんまーてぃん
+Alfa Romeo	CLASS PROPER_NOUN	SPELLING alfaromeo	READING あるふぁろめお
+Land Rover	CLASS PROPER_NOUN	SPELLING landrover	READING らんどろーばー
+Range Rover	CLASS PROPER_NOUN	SPELLING rangerover	READING れんじろーばー
+Tesla Model X	CLASS PROPER_NOUN	SPELLING tesla model x
+Tesla Model Y	CLASS PROPER_NOUN	SPELLING tesla model y
+Tesla Cybertruck	CLASS PROPER_NOUN	SPELLING teslacybertruck
+Land Cruiser	CLASS PROPER_NOUN	SPELLING landcruiser
+General Electric	CLASS PROPER_NOUN	SPELLING generalelectric
+General Motors	CLASS PROPER_NOUN	SPELLING general motors
+Johnson Controls	CLASS PROPER_NOUN	SPELLING johnsoncontrols
+Texas Hold'em	CLASS PROPER_NOUN	SPELLING texas hold'em
+Warner Bros	CLASS PROPER_NOUN	SPELLING warnerbros
+Universal Studios	CLASS PROPER_NOUN	SPELLING universalstudios
+Cartoon Network	CLASS PROPER_NOUN	SPELLING cartoon network
+Disney Channel	CLASS PROPER_NOUN	SPELLING disneychannel
+Discovery Channel	CLASS PROPER_NOUN	SPELLING discoverychannel
+National Geographic	CLASS PROPER_NOUN	SPELLING nationalgeographic
+Warner Music	CLASS PROPER_NOUN	SPELLING warnermusic
+Sony Music	CLASS PROPER_NOUN	SPELLING sonymusic
+Sony Pictures	CLASS PROPER_NOUN	SPELLING sonypictures
+Star Wars	CLASS PROPER_NOUN	SPELLING star wars	READING すたーうぉーず
+Toy Story	CLASS PROPER_NOUN	SPELLING toystory
+Harry Potter	CLASS PROPER_NOUN	SPELLING harrypotter
+Magic the Gathering	CLASS PROPER_NOUN	SPELLING magic the gathering
+Rubik's Cube	CLASS PROPER_NOUN	SPELLING rubik's cube
+Hot Wheels	CLASS PROPER_NOUN	SPELLING hotwheels
+Chrome Remote Desktop	CLASS PROPER_NOUN	SPELLING chrome remote desktop

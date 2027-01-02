@@ -1,0 +1,50 @@
+# 空白で区切って書く製品名。続けて打っても、空白を打っても、正しい表記にする
+googlechrome	Google Chrome
+googlechromewotukau	Google Chromeを使う
+google chrome	Google Chrome
+google chromewotukau	Google Chromeを使う
+kyouhagoogle chromewotukau	今日はGoogle Chromeを使う
+visualstudiocodedehiraku	Visual Studio Codeで開く
+Visual studio codedehiraku	Visual Studio Codeで開く
+vscodedehiraku	VS Codeで開く
+githubactionsgaotiru	GitHub Actionsが落ちる
+github actionsgaotiru	GitHub Actionsが落ちる
+google drivenihozon	Google Driveに保存
+googledrivenihozon	Google Driveに保存
+microsoft teamsdehanasu	Microsoft Teamsで話す
+applemusicdekiku	Apple Musicで聞く
+Apple musicwotukau	Apple Musicを使う
+applewatchwokatta	Apple Watchを買った
+nintendoswitchwokatta	Nintendo Switchを買った
+nintendo switchwokatta	Nintendo Switchを買った
+unrealenginedetukuru	Unreal Engineで作る
+aftereffectsdetukuru	After Effectsで作る
+claude codedekaku	Claude Codeで書く
+Arch linuxwotukau	Arch Linuxを使う
+Stack overflowwomiru	Stack Overflowを見る
+abletonlivedetukuru	Ableton Liveで作る
+Nintendo Switch onlinewotukau	Nintendo Switch Onlineを使う
+amazonwebserviceswotukau	Amazon Web Servicesを使う
+Google Search consolewomiru	Google Search Consoleを見る
+Blackmagic rawwotukau	Blackmagic RAWを使う
+# 前の語を小文字で確定したら、続きの語だけを大文字にしない
+visual studio	visual studio
+apple watchwokatta	apple watchを買った
+# 境界: 名前の 1 語目 + 助詞は、続けて打った名前 (googleworkspace) の打ちかけにしない
+googlewo	Googleを
+microsoftwo	Microsoftを
+githubde	GitHubで
+dockerde	Dockerで
+steamde	steamで
+jupyterno	Jupyterの
+oracleda	oracleだ
+starde	starで
+proto	proと
+Google workspacewotukau	Google Workspaceを使う
+Steam deckwokatta	Steam Deckを買った
+# 境界: 名前の続きでない語・名前の一部でない語・ファイル名やパッケージ名
+google drivers	Google drivers
+google github	Google GitHub
+mygoogle chrome	mygoogle chrome
+googlechrome.exe	googlechrome.exe
+src/googlechrome	src/googlechrome

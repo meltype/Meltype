@@ -12,11 +12,15 @@ iPadOS	CLASS PROPER_NOUN	SPELLING ipados
 Android	CLASS PROPER_NOUN	SPELLING android	READING あんどろいど
 Unix	CLASS PROPER_NOUN	SPELLING unix
 explorer	CLASS PROPER_NOUN	SPELLING explorer	READING えくすぷろーらー
+Microsoft Store	CLASS PROPER_NOUN	SPELLING microsoftstore	READING まいくろそふとすとあ
+App Store	CLASS PROPER_NOUN	SPELLING appstore	READING あっぷすとあ
 # ブラウザー・メール
 Chrome	CLASS PROPER_NOUN	SPELLING chrome	READING くろーむ
+Google Chrome	CLASS PROPER_NOUN	SPELLING googlechrome	READING ぐーぐるくろーむ
 Firefox	CLASS PROPER_NOUN	SPELLING firefox	READING ふぁいあふぉっくす
 Safari	CLASS PROPER_NOUN	SPELLING safari	READING さふぁり
 Edge	CLASS PROPER_NOUN	SPELLING edge
+Microsoft Edge	CLASS PROPER_NOUN	SPELLING microsoftedge	READING まいくろそふとえっじ
 Opera	CLASS PROPER_NOUN	SPELLING opera
 Brave	CLASS PROPER_NOUN	SPELLING brave
 Vivaldi	CLASS PROPER_NOUN	SPELLING vivaldi
@@ -27,12 +31,22 @@ Thunderbird	CLASS PROPER_NOUN	SPELLING thunderbird
 Word	CLASS PROPER_NOUN	SPELLING word
 Excel	CLASS PROPER_NOUN	SPELLING excel	READING えくせる
 PowerPoint	CLASS PROPER_NOUN	SPELLING powerpoint	READING ぱわーぽいんと	READING ぱわぽ SHORTENED
+Microsoft Office	CLASS PROPER_NOUN	SPELLING microsoftoffice	READING まいくろそふとおふぃす
+Microsoft Word	CLASS PROPER_NOUN	SPELLING microsoft word	READING まいくろそふとわーど
+Microsoft Excel	CLASS PROPER_NOUN	SPELLING microsoftexcel	READING まいくろそふとえくせる
+Google Docs	CLASS PROPER_NOUN	SPELLING googledocs
+Google Sheets	CLASS PROPER_NOUN	SPELLING googlesheets
+Google Slides	CLASS PROPER_NOUN	SPELLING googleslides
+Google Forms	CLASS PROPER_NOUN	SPELLING googleforms
+Google Workspace	CLASS PROPER_NOUN	SPELLING google workspace	READING ぐーぐるわーくすぺーす
 OneNote	CLASS PROPER_NOUN	SPELLING onenote	READING わんのーと
 Access	CLASS PROPER_NOUN	SPELLING access
 Visio	CLASS PROPER_NOUN	SPELLING visio
 Acrobat	CLASS PROPER_NOUN	SPELLING acrobat	READING あくろばっと
 # ファイルの保管・メモ
 OneDrive	CLASS PROPER_NOUN	SPELLING onedrive	READING わんどらいぶ
+Google Drive	CLASS PROPER_NOUN	SPELLING googledrive
+Google Keep	CLASS PROPER_NOUN	SPELLING googlekeep
 SharePoint	CLASS PROPER_NOUN	SPELLING sharepoint	READING しぇあぽいんと
 iCloud	CLASS PROPER_NOUN	SPELLING icloud
 Dropbox	CLASS PROPER_NOUN	SPELLING dropbox	READING どろっぷぼっくす
@@ -44,6 +58,10 @@ quickshare	CLASS PROPER_NOUN	SPELLING quickshare
 # 共同作業・業務
 Slack	CLASS PROPER_NOUN	SPELLING slack	READING すらっく
 Teams	CLASS PROPER_NOUN	SPELLING teams	READING ちーむず	READING ちーむす
+Microsoft Teams	CLASS PROPER_NOUN	SPELLING microsoftteams	READING まいくろそふとちーむず	READING まいくろそふとちーむす
+Google Meet	CLASS PROPER_NOUN	SPELLING googlemeet	READING ぐーぐるみーと
+Google Calendar	CLASS PROPER_NOUN	SPELLING googlecalendar
+Google Classroom	CLASS PROPER_NOUN	SPELLING googleclassroom	READING ぐーぐるくらするーむ
 Zoom	CLASS PROPER_NOUN	SPELLING zoom
 Webex	CLASS PROPER_NOUN	SPELLING webex
 Skype	CLASS PROPER_NOUN	SPELLING skype	READING すかいぷ
@@ -66,14 +84,30 @@ HubSpot	CLASS PROPER_NOUN	SPELLING hubspot
 Zendesk	CLASS PROPER_NOUN	SPELLING zendesk
 Intercom	CLASS PROPER_NOUN	SPELLING intercom
 Salesforce	CLASS PROPER_NOUN	SPELLING salesforce	READING せーるすふぉーす
+Power BI	CLASS PROPER_NOUN	SPELLING powerbi	READING ぱわーびーあい
+Power Automate	CLASS PROPER_NOUN	SPELLING powerautomate	READING ぱわーおーとめいと
+Power Apps	CLASS PROPER_NOUN	SPELLING powerapps
+Power Query	CLASS PROPER_NOUN	SPELLING powerquery	READING ぱわーくえり
 # 画像・映像・3D
 Adobe	CLASS PROPER_NOUN	SPELLING adobe	READING あどび	READING あどーび
+Adobe Acrobat	CLASS PROPER_NOUN	SPELLING adobeacrobat	READING あどびあくろばっと
+Adobe Photoshop	CLASS PROPER_NOUN	SPELLING adobephotoshop	READING あどびふぉとしょっぷ
+Adobe Illustrator	CLASS PROPER_NOUN	SPELLING adobeillustrator	READING あどびいらすとれーたー
+Adobe Premiere Pro	CLASS PROPER_NOUN	SPELLING adobepremierepro	READING あどびぷれみあぷろ
+Adobe After Effects	CLASS PROPER_NOUN	SPELLING adobeaftereffects	READING あどびあふたーえふぇくつ
+Creative Cloud	CLASS PROPER_NOUN	SPELLING creativecloud	READING くりえいてぃぶくらうど
 Photoshop	CLASS PROPER_NOUN	SPELLING photoshop	READING ふぉとしょっぷ
 Illustrator	CLASS PROPER_NOUN	SPELLING illustrator	READING いらすとれーたー
 Premiere	CLASS PROPER_NOUN	SPELLING premiere	READING ぷれみあ
+Premiere Pro	CLASS PROPER_NOUN	SPELLING premierepro	READING ぷれみあぷろ
+After Effects	CLASS PROPER_NOUN	SPELLING aftereffects	READING あふたーえふぇくつ	READING あふたーえふぇくと
+Final Cut Pro	CLASS PROPER_NOUN	SPELLING finalcutpro	READING ふぁいなるかっとぷろ
+DaVinci Resolve	CLASS PROPER_NOUN	SPELLING davinciresolve	READING だゔぃんちりぞるぶ	READING だびんちりぞるぶ
+OBS Studio	CLASS PROPER_NOUN	SPELLING obsstudio	READING おーびーえすすたじお
 Lightroom	CLASS PROPER_NOUN	SPELLING lightroom	READING らいとるーむ
 InDesign	CLASS PROPER_NOUN	SPELLING indesign
 Blender	CLASS PROPER_NOUN	SPELLING blender	READING ぶれんだー
+CLIP STUDIO PAINT	CLASS PROPER_NOUN	SPELLING clipstudiopaint	READING くりっぷすたじおぺいんと
 Maya	CLASS PROPER_NOUN	SPELLING maya
 C4D	CLASS PROPER_NOUN	SPELLING c4d
 Pixelorama	CLASS PROPER_NOUN	SPELLING pixelorama	READING ぴくせろらま
