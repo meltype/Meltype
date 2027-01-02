@@ -201,6 +201,7 @@ internal abstract record ConvertingAction
         public required Func<CommitThroughClause, T> CommitThroughClause { get; init; }
         public required Func<ClauseForm, T> ClauseForm { get; init; }
         public required Func<ClauseHalfWidth, T> ClauseHalfWidth { get; init; }
+        public required Func<ClauseCycleKana, T> ClauseCycleKana { get; init; }
         public required Func<BackToTyping, T> BackToTyping { get; init; }
         public required Func<RevertClauseToKana, T> RevertClauseToKana { get; init; }
         public required Func<TabInConversion, T> TabInConversion { get; init; }
@@ -270,6 +271,12 @@ internal abstract record ConvertingAction
     internal sealed record ClauseHalfWidth(bool Always) : ConvertingAction
     {
         internal override T Match<T>(Cases<T> cases) => cases.ClauseHalfWidth(this);
+    }
+
+    /// <summary>選んだ文節だけを、押すたびに ひらがな → 全角カタカナ → 半角カタカナ と切り替える。文節が 1 つなら使わない。Always は <see cref="ClauseForm"/> と同じ。</summary>
+    internal sealed record ClauseCycleKana(bool Always) : ConvertingAction
+    {
+        internal override T Match<T>(Cases<T> cases) => cases.ClauseCycleKana(this);
     }
 
     internal sealed record BackToTyping : ConvertingAction
