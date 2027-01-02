@@ -19,6 +19,8 @@ import android.graphics.Color
 import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
+import java.io.File
+import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import android.inputmethodservice.InputMethodService
@@ -61,7 +63,8 @@ import app.meltype.keyboard.clipboard.clipboardPillThumbnailPx
 import app.meltype.keyboard.clipboard.decodeClipboardThumbnail
 import app.meltype.keyboard.core.CaretWatch
 import app.meltype.keyboard.core.CoreInputAdapter
-import app.meltype.keyboard.core.CoreMozcCallbacks
+import app.meltype.keyboard.core.CoreConversionCallback
+import app.meltype.keyboard.core.DictionaryAssets
 import app.meltype.keyboard.core.ImeFieldFacts
 import app.meltype.keyboard.core.ImeJson
 import app.meltype.keyboard.core.ImeView
@@ -104,9 +107,6 @@ import app.meltype.keyboard.view.ImeGlassSurface
 import app.meltype.keyboard.view.KeyboardTopEdgeHighlight
 import app.meltype.keyboard.view.Palette
 import app.meltype.keyboard.view.bottomPaddingPx
-import app.meltype.keyboard.mozc.MozcBackend
-import app.meltype.keyboard.mozc.MozcConverter
-import app.meltype.keyboard.mozc.MozcEngine
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -119,7 +119,7 @@ import java.util.UUID
  * 変換以外はすべて画面のスレッドで動く。
  */
 class KeyboardService : InputMethodService(), KeyListener {
-    /** Mozc を開く1本のスレッド。止めたあとに来た依頼は黙って捨てる。 */
+    /** meltype.dic を背景で展開する1本のスレッド。止めたあとに来た依頼は黙って捨てる。 */
     private val worker = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue(), ThreadPoolExecutor.DiscardPolicy(),
     )
@@ -133,19 +133,50 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
     private var core: MeltypeCoreHost? = null
     private var nativeCoreUnavailable = false
+    private var serviceDestroyed = false
+    private var dictionaryFile: File? = null
+    private var dictionaryError: Throwable? = null
+    /** 辞書の展開完了を待っている入力欄の種別。展開が終わったら focusEntered を送って引き継ぐ。 */
+    private var pendingFieldBinding = FieldBinding.NONE
 
-    /** The shared Core (ImeHost) takes every key, as on Windows/Mac/Linux. Null once it has failed. */
+    /** The shared Core (ImeHost) takes every key, as on Windows/Mac/Linux. Null while extracting or once failed. */
     private fun coreHost(): MeltypeCoreHost? {
         if (nativeCoreUnavailable) return null
         core?.let { return it }
+        dictionaryError?.let { error ->
+            enterEmergencyMode(error)
+            return null
+        }
+        val file = dictionaryFile ?: readyDictionaryFile(this)?.also { dictionaryFile = it } ?: return null
         return try {
-            MeltypeCoreHost.open(coreDataDirectory(this), coreCallbacks(this)).also { core = it }
+            MeltypeCoreHost.open(coreDataDirectory(this), file, coreCallbacks()).also { core = it }
         } catch (error: RuntimeException) {
             enterEmergencyMode(error)
             null
         } catch (error: LinkageError) {
             enterEmergencyMode(error)
             null
+        }
+    }
+
+    private fun onDictionaryReady(file: File) {
+        if (serviceDestroyed || nativeCoreUnavailable) return
+        dictionaryFile = file
+        val pending = pendingFieldBinding
+        if (pending != FieldBinding.NONE && fieldBinding == FieldBinding.NONE && currentInputConnection != null) {
+            pendingFieldBinding = FieldBinding.NONE
+            val instance = coreHost() ?: return
+            coreSend(instance, ImeJson.focusEntered(fieldFacts()), moved = true)
+            if (!nativeCoreUnavailable) fieldBinding = pending
+        }
+    }
+
+    private fun onDictionaryFailed(error: Throwable) {
+        if (serviceDestroyed || nativeCoreUnavailable) return
+        dictionaryError = error
+        if (pendingFieldBinding != FieldBinding.NONE || isInputViewShown) {
+            pendingFieldBinding = FieldBinding.NONE
+            enterEmergencyMode(error)
         }
     }
 
@@ -490,9 +521,22 @@ class KeyboardService : InputMethodService(), KeyListener {
         ClipboardCleanupJob.ensureScheduled(this)
         updateLatestClipboard()
         Settings(this).registerChangeListener(settingsListener)
-        // 辞書を写すので時間がかかる。開き終わるまで、Core の変換は待つ。
-        val mozc = mozc(this)
-        worker.execute { mozc.value }
+        dictionaryFile = readyDictionaryFile(this)
+        if (dictionaryFile == null) {
+            val appContext = applicationContext ?: this
+            worker.execute {
+                try {
+                    val extracted = extractDictionaryFile(appContext)
+                    mainHandler.post { onDictionaryReady(extracted) }
+                } catch (error: IOException) {
+                    Log.e(TAG, "meltype.dic の展開に失敗しました", error)
+                    mainHandler.post { onDictionaryFailed(error) }
+                } catch (error: RuntimeException) {
+                    Log.e(TAG, "meltype.dic の展開に失敗しました", error)
+                    mainHandler.post { onDictionaryFailed(error) }
+                }
+            }
+        }
     }
 
     // 設定が変わったら、開いているキーボードにもすぐ効かせる。弱い参照で持たれるので、フィールドで握る。
@@ -502,6 +546,8 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     override fun onDestroy() {
+        serviceDestroyed = true
+        pendingFieldBinding = FieldBinding.NONE
         if (activeForSmokeTest?.get() === this) activeForSmokeTest = null
         if (active?.get() === this) active = null
         clipboardDestroyed = true
@@ -1172,7 +1218,12 @@ class KeyboardService : InputMethodService(), KeyListener {
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
         caretWatch.reset(selStart, selEnd)
-        val instance = coreHost() ?: return
+        val instance = coreHost()
+        if (instance == null) {
+            if (!nativeCoreUnavailable) pendingFieldBinding = binding
+            return
+        }
+        pendingFieldBinding = FieldBinding.NONE
         coreSend(instance, ImeJson.focusEntered(fieldFacts()), moved = true)
         if (!nativeCoreUnavailable) fieldBinding = binding
     }
@@ -1232,6 +1283,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun leaveField() {
         altPress = null
         coreKeyPresses.clear()
+        pendingFieldBinding = FieldBinding.NONE
         if (fieldBinding == FieldBinding.NONE) return
         fieldBinding = FieldBinding.NONE
         if (coreInput.composing) currentInputConnection?.finishComposingText()
@@ -2033,33 +2085,44 @@ class KeyboardService : InputMethodService(), KeyListener {
         private const val TAG = "KeyboardService"
 
         // The native Core keeps the first callbacks for the whole process (meltype_android_init), so they must not
-        // hold a KeyboardService: Mozc is opened once per process, and results go to the service shown now.
-        private var mozc: Lazy<MozcBackend?>? = null
-        private var callbacks: CoreMozcCallbacks? = null
+        // hold a KeyboardService: results go to the service shown now.
+        private var callbacks: CoreConversionCallback? = null
 
         /** The service whose keyboard shows the Core's conversion results. */
         @Volatile private var active: WeakReference<KeyboardService>? = null
 
-        private fun mozc(context: Context): Lazy<MozcBackend?> =
-            mozc ?: lazy { openMozc(context.applicationContext) }.also { mozc = it }
-
-        private fun coreCallbacks(context: Context): CoreMozcCallbacks =
-            callbacks ?: CoreMozcCallbacks(mozc(context)) {
+        private fun coreCallbacks(): CoreConversionCallback =
+            callbacks ?: CoreConversionCallback {
                 active?.get()?.let { service -> service.mainHandler.post(service::coreConversionFinished) }
             }.also { callbacks = it }
 
-        /**
-         * Mozc を開く。開けなければ null（変換できないまま、かなの入力だけで動き続ける）。
-         * [worker] か Core の変換のスレッドで 1 回だけ呼ばれる。
-         */
-        private fun openMozc(context: Context): MozcBackend? = try {
-            val start = System.nanoTime()
-            MozcEngine.open(context)?.let { engine ->
-                MozcConverter(engine).also { PerfLog.event("mozc-open", (System.nanoTime() - start) / 1000) }
+        /** 展開済みで最新の meltype.dic があれば即座に返す (UI スレッドから呼ぶ)。 */
+        private fun readyDictionaryFile(context: Context): File? {
+            val appContext = context.applicationContext ?: context
+            return DictionaryAssets.readyFile(coreDataDirectory(appContext), dictionaryStamp(appContext))
+        }
+
+        /** APK アセットの meltype.dic をアプリ専用領域に展開してパスを返す (背景スレッド専用)。 */
+        private fun extractDictionaryFile(context: Context): File {
+            val appContext = context.applicationContext ?: context
+            return DictionaryAssets.extract(coreDataDirectory(appContext), dictionaryStamp(appContext)) {
+                appContext.assets.open(DictionaryAssets.FILE_NAME)
             }
-        } catch (t: Throwable) {
-            // Avoid logging text from the user's input.
-            Log.w(TAG, "mozc: ${t.javaClass.simpleName}")
+        }
+
+        private fun dictionaryStamp(context: Context): String? = try {
+            val pm = context.packageManager ?: return null
+            val name = context.packageName ?: return null
+            @Suppress("DEPRECATION")
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(name, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                pm.getPackageInfo(name, 0)
+            }
+            if (info.lastUpdateTime <= 0L) null else "${info.longVersionCode}:${info.lastUpdateTime}"
+        } catch (_: RuntimeException) {
+            null
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
             null
         }
     }

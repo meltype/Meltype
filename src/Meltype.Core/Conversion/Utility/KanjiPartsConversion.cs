@@ -21,11 +21,12 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
     // よく使う要素の説明 (さんずいにくさかんむり) は当てはまる字が多い。説明どおりの字から、候補の一覧で選べる数だけ出す
     private const int MaxCandidates = 30;
 
-    private static readonly Lazy<(FrozenDictionary<string, string> Names, ImmutableArray<(string Kanji, FrozenSet<string> Parts)> Kanji)> Data = new(() =>
-    {
-        var (names, kanji) = Load();
-        return (names.ToFrozenDictionary(names.Comparer), [.. kanji.Select(k => (k.Item1, k.Item2.ToFrozenSet(k.Item2.Comparer)))]);
-    });
+    private static readonly Lazy<FrozenDictionary<string, string>> Names = new(LoadNames);
+    // 部首の説明と分かったときだけ、漢字ごとの構成要素を読み込む。
+    private static readonly Lazy<ImmutableArray<(string Kanji, FrozenSet<string> Parts)>> Kanji = new(() =>
+        [.. DictionarySource.DataLines(DictionarySource.ReadEmbedded("kanji-parts.generated.txt"))
+            .Select(line => line.Split('\t'))
+            .Select(fields => (fields[0], fields[1].Split(' ').ToFrozenSet(StringComparer.Ordinal)))]);
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
@@ -40,7 +41,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
     internal static List<string> Find(string reading)
     {
         // 呼び名 2 つ以上。1 つだけ (ごんべん) は、その要素を含む字が多すぎて探す役に立たない
-        var (names, kanji) = Data.Value;
+        var names = Names.Value;
         // 先頭は部首にしか使わない名前 (ごんべん・さんずい) だけ。字の名前 (き・ひ・め) や、ふだんの語と同じ読みの名前
         // (かける・こころ・れっか = 劣化) で始まると、「名詞 に 動詞」の句 (きにかける = 気にかける、めにみる) と区別できない。
         // 2 つ目からは字の名前も使える (にんべんにき)
@@ -48,7 +49,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
         var descriptions = Parse(reading, names).Where(parts => parts.Count >= 2).ToList();
         if (descriptions.Count == 0) return [];
         // 説明どおりの字 (説明に無い要素の少ない字) を先に。同じなら kanji-parts.generated.txt の順 (よく使う字が先)。OrderBy は同じ値の順を保つ
-        return kanji
+        return Kanji.Value
             .Select(k => (k.Kanji, Extra: descriptions.Where(parts => parts.All(k.Parts.Contains)).Select(parts => k.Parts.Count(p => !parts.Contains(p))).DefaultIfEmpty(-1).Min()))
             .Where(k => k.Extra >= 0)
             .OrderBy(k => k.Extra)
@@ -84,7 +85,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
         }
     }
 
-    private static (Dictionary<string, string>, (string, HashSet<string>)[]) Load()
+    private static FrozenDictionary<string, string> LoadNames()
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var line in DictionarySource.DataLines(DictionarySource.ReadEmbedded("radicals.txt")))
@@ -92,10 +93,6 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
             var fields = line.Split('\t');
             if (fields.Length == 2) names[fields[0]] = fields[1];
         }
-        var kanji = DictionarySource.DataLines(DictionarySource.ReadEmbedded("kanji-parts.generated.txt"))
-            .Select(line => line.Split('\t'))
-            .Select(fields => (fields[0], fields[1].Split(' ').ToHashSet(StringComparer.Ordinal)))
-            .ToArray();
-        return (names, kanji);
+        return names.ToFrozenDictionary(names.Comparer);
     }
 }

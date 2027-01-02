@@ -25,6 +25,10 @@
 食べてえ	CLASS INTERJECTION	READING たべてえ
 見てえ	CLASS INTERJECTION	READING みてえ
 寝てえ	CLASS INTERJECTION	READING ねてえ
+教えてえ	CLASS INTERJECTION	READING おしえてえ
+忘れてえ	CLASS INTERJECTION	READING わすれてえ
+決めてえ	CLASS INTERJECTION	READING きめてえ
+勉強してえ	CLASS INTERJECTION	READING べんきょうしてえ
 # 見てえ があると、のみてえ が の見てえ になる
 飲みてえ	CLASS INTERJECTION	READING のみてえ
 # やべ (くだけた言い方) が 矢部 になっていた
@@ -40,3 +44,8 @@
 したいすねえ	CLASS INTERJECTION	READING したいすねえ
 # saigonoyousonoato が 最後のよう|その後 に区切られていた (#3414)
 要素の後	CLASS NOUN	READING ようそのあと
+# キリスト教進行・仏教進行 になっていた
+キリスト教信仰	CLASS NOUN	READING きりすときょうしんこう
+仏教信仰	CLASS NOUN	READING ぶっきょうしんこう
+# 音楽理論の 長二度 (music-theory.txt) が 超二度 に勝ち、長二度身 になる
+超二度見	CLASS NOUN	READING ちょうにどみ

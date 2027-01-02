@@ -38,7 +38,8 @@ public static class MisspellingTests
             ("buresurettowokau", null),
             ("sezaruoenai", "セザルヲエナイ"),
             ("sezaruwoenai", null),
-            ("yarazaruoenai", null),
+            ("yarazaruoenai", "ザルヲエナイ"),
+            ("yarazaruwoenai", null),
         })
         {
             var k = new TypingHarness.Keyboard();

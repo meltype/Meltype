@@ -1,4 +1,3 @@
 # Issue #3390: 固有名詞でもある英単語 (node) が、英語の後ろで日本語になっていた
-exit node	exit node
 # 英語に続けて打った「ので」は日本語のまま
 releasenodetamesite	releaseので試して

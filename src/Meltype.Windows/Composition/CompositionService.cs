@@ -61,7 +61,7 @@ internal sealed class CompositionService : IDisposable
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
         Runtime = runtime;
         _settings = settings;
-        // Mozc (同梱の mozc\mozc_server.exe) と Zenzai (zenzai\)
+        // 同梱の辞書 (meltype.dic) と Zenzai (zenzai\)
         runtime.StartConverter(AppContext.BaseDirectory);
         runtime.ConversionReady += () => ConversionReady?.Invoke();
     }
@@ -567,7 +567,7 @@ internal sealed class CompositionService : IDisposable
             _restoreClipboard.Stop();
             RestoreClipboard(_restoreClipboard, EventArgs.Empty);
         }
-        // 変換エンジン (Mozc・Zenzai) は作った MeltypeRuntime が止める
+        // 変換エンジンは作った MeltypeRuntime が止める
         Focus.Dispose();
         _window.Dispose();
         _indicator.Dispose();

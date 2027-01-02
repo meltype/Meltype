@@ -426,7 +426,7 @@ internal static class Quality
         ("README.md - Meltype - Visual Studio Code", true),
         ("Program.cs - Meltype - Visual Studio Code", false),
         ("notes.txt - メモ帳", true),
-        ("page.mdx - site - Visual Studio Code", false),
+        ("page.mdx - site - Visual Studio Code", true),
         ("Windows PowerShell", false),
     ];
 

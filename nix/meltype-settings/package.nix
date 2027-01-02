@@ -33,7 +33,9 @@ buildDotnetModule {
       ../../global.json
       ../../nuget.config
       ../../src/Directory.Build.props
+      ../../src/Meltype.Base
       ../../src/Meltype.Core
+      ../../src/MeltCore
       ../../src/Meltype.Settings
       ../../src/Meltype.Setup.Core
       ../../dictionaries/words

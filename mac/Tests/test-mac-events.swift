@@ -170,7 +170,7 @@ struct EventTests {
     case "Tab": _=key(controller,client,"\t",code:UInt16(kVK_Tab))
     default: controller.commitComposition(client)
     }
-    equal(client.document,"きょうは「@kuraido」あした")
+    equal(client.document, action == "Space" ? "今日は「@kuraido」明日" : "きょうは「@kuraido」あした")
     equal(client.marked,"")
    }
   }

@@ -1,24 +1,16 @@
 # サードパーティの表示
 
-## Mozc
+## Mozc / Mozc-UT 辞書データ
 
-- 名前: Mozc（かな漢字変換エンジンと辞書）
-- 入手元: https://github.com/google/mozc （版は `mozc/MOZC_COMMIT` に書いてある）
-- 使っているもの: `libmozc.so`（変換エンジン）、`mozc.data`（辞書）、`mozc/src/main/proto/protocol/*.proto`（命令定義の写し）
-- ライセンス: BSD 3-Clause。辞書のデータ（`src/data/dictionary*`）には、NAIST（IPAdic）と ICOT の条件が加わる。Mozc に組み込まれているほかのソフトウェア（Abseil など）の表示は Mozc のクレジット（`credits_en.html`）にある。
+- 名前: Mozc（辞書データ）および Mozc-UT 辞書
+- 入手元: https://github.com/google/mozc （版は `native/mozc/MOZC_COMMIT` に書いてある）
+- 使っているもの: 変換辞書 `meltype.dic` の生成元となる Mozc の辞書データ (`src/data/dictionary_oss/*`) と Mozc-UT 辞書 (`native/mozc/UT_DICTIONARIES`)
+- ライセンス: BSD 3-Clause。辞書のデータ（`src/data/dictionary_oss/*`）には、NAIST（IPAdic）・ICOT・沖縄辞書の条件が加わる。Mozc-UT の各辞書のライセンスは `MOZC-UT-NOTICE.txt` に記載。
 - 著作権表示:
   - Copyright 2010-2018, Google Inc. All rights reserved.
   - Copyright 2000, 2001, 2002, 2003 Nara Institute of Science and Technology. All Rights Reserved.
   - ICOT（財団法人 新世代コンピュータ技術開発機構）の辞書に由来する部分を含む。
-- 全文: アプリに入れている `MOZC_NOTICES.txt`（Mozc の `LICENSE` と `credits_en.html` をつなげたもの。`tools/build-mozc.sh` が作る）にある。
-
-## Protocol Buffers
-
-- 名前: Protocol Buffers（Java lite ランタイム `com.google.protobuf:protobuf-javalite`。`libmozc.so` の中にも C++ 版が、`libMeltypeNative.so` の中にも C# 版 `Google.Protobuf` が入っている）
-- 入手元: https://github.com/protocolbuffers/protobuf
-- ライセンス: BSD 3-Clause
-- 著作権表示: Copyright 2008, Google Inc. All rights reserved.
-- 全文: `MOZC_NOTICES.txt` の中の Protocol Buffers の節にある。
+- 全文: アプリに入れている `MOZC_NOTICES.txt`（`native/mozc/MOZC-LICENSE.txt` と `native/mozc/MOZC-UT-NOTICE.txt` をつなげたもの）にある。
 
 ## System.IO.Hashing と xxHash
 
