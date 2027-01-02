@@ -37,6 +37,7 @@ sealed interface KeyAction {
 /**
  * [label]: キーに書く文字。絵で出すキーでは空（絵は view が [action] から決める）。
  * [name]: 読み上げに使う、キーごとに決まった日本語の名前。打った文字では変わらない。
+ * [held]: 長押しで入れる記号。キーの右上に小さく書く。
  */
 data class Key(
     val action: KeyAction,
@@ -46,6 +47,7 @@ data class Key(
     val row: Int,
     val width: Float = 1f,
     val rowSpan: Int = 1,
+    val held: String? = null,
 )
 
 data class KeyboardLayout(val id: LayoutId, val columns: Float, val rows: Int, val keys: List<Key>) {

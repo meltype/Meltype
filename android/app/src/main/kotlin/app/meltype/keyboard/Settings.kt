@@ -30,6 +30,11 @@ class Settings(private val context: Context) {
         get() = prefs.getBoolean(KEY_HAPTIC_ENABLED, true)
         set(value) { prefs.edit().putBoolean(KEY_HAPTIC_ENABLED, value).apply() }
 
+    /** 文字の画面に、数字の段と長押しの記号を出すか。キーの高さが変わるので、選んだ人だけに出す。 */
+    var digitsAndSymbolsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DIGITS_AND_SYMBOLS_ENABLED, false)
+        set(value) { prefs.edit().putBoolean(KEY_DIGITS_AND_SYMBOLS_ENABLED, value).apply() }
+
     /** ライブ変換（Core の設定 LiveConversion。config.json に書く）。次に打つキーから効く。 */
     var liveConversionEnabled: Boolean
         get() = core.boolean(CoreConfig.LIVE_CONVERSION) ?: LIVE_CONVERSION_DEFAULT
@@ -185,6 +190,7 @@ class Settings(private val context: Context) {
     companion object {
         const val KEY_EMOJI_ENABLED = "emoji_enabled"
         const val KEY_HAPTIC_ENABLED = "haptic_enabled"
+        const val KEY_DIGITS_AND_SYMBOLS_ENABLED = "digits_and_symbols_enabled"
 
         /** config.json に LiveConversion が無いときの値（Core の Settings.LiveConversion の既定）。 */
         private const val LIVE_CONVERSION_DEFAULT = true

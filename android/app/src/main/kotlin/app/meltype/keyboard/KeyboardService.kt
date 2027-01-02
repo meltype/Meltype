@@ -2069,10 +2069,12 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun renderKeys() {
         val view = keyboardView ?: return
         view.hapticEnabled = Settings(this).hapticEnabled
+        view.digitsAndSymbols = Settings(this).digitsAndSymbolsEnabled
         val baseLayout = Layouts.of(nav.current)
         val layout = if (Settings(this).emojiEnabled) baseLayout else
             noEmojiLayouts.getOrPut(nav.current) { baseLayout.withoutEmoji() }
-        if (view.layout !== layout) view.layout = layout
+        // view.layout は画面に合わせて組み替えたものなので、渡した配列と比べる。毎回入れ直すと、押している指が取り消される。
+        if (view.sourceLayout !== layout) view.layout = layout
         if (view.shift != shift) view.shift = shift
         val kind = enterKind(imeOptions)
         if (view.enterKind != kind) view.enterKind = kind
