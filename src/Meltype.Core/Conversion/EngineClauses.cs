@@ -264,6 +264,10 @@ internal static class EngineClauses
 
         public IReadOnlyList<(string Text, double Score)>? ContextualRankedFor(string reading, string beforeClauses, string? engineText, string? afterClauses) =>
             _env.ContextualRankedConversions(reading, _before + beforeClauses, engineText, afterClauses);
+
+        public bool HasLearnedBoundaries => _env.HasLearnedBoundaries;
+
+        public IReadOnlyList<(string Reading, string Text)>? LearnedBoundariesFor(string reading) => _env.LearnedBoundaries(reading);
     }
 
     /// <summary>打ったものに英数字があるか (打った記号を戻すか決める <see cref="AnswerFixes"/>・<see cref="KeepTypedSymbols"/> が見る。ライブ変換の控えの key にも入れる)。</summary>

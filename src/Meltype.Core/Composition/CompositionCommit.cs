@@ -27,7 +27,7 @@ internal static class CompositionCommit
         }
         var done = all.Take(conversion.Selected + 1).ToList();
         var rest = all.Skip(conversion.Selected + 1).ToList();
-        LearnClauses(scene.Input, done, env);
+        LearnClauses(scene.Input, done, env, conversion.Edits.InitialReadings);
         // 確定のログ (今の場面から書く) に、確定する文節だけを出す
         var partial = CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
         if (scene.Input.Reconversion is not null)
@@ -97,11 +97,11 @@ internal static class CompositionCommit
         {
             rules.Add("選択していた文字の再変換");
             // 学習の文脈は確定する前のキャレットの前 (確定した文字を入れる前)
-            if (clauses is not null) LearnClauses(input, clauses, env);
+            if (clauses is not null) LearnClauses(input, clauses, env, conversion?.Edits.InitialReadings);
             CommitReplacingSelection(state, scene, env, text + ComposedText.English(suffix), string.Join("、", rules));
             return;
         }
-        LearnCommitted(input, clauses, env, text, english);
+        LearnCommitted(input, clauses, env, text, english, conversion?.Edits.InitialReadings);
         CommitText(state, env, text + ComposedText.English(suffix), preserveText, string.Join("、", rules));
     }
 
@@ -114,9 +114,9 @@ internal static class CompositionCommit
         shown.All(char.IsAsciiLetter) && shown != text.Text && text.Text.Any(c => c > 0x7F) ? shown : null;
 
     /// <summary>確定した入力 (変換した文節 clauses。変換していなければ null) の学習。</summary>
-    private static void LearnCommitted(CompositionInput input, IReadOnlyList<ChosenClause>? clauses, CompositionEnv env, ComposedText text, bool english)
+    private static void LearnCommitted(CompositionInput input, IReadOnlyList<ChosenClause>? clauses, CompositionEnv env, ComposedText text, bool english, IReadOnlyList<string>? initialReadings = null)
     {
-        if (clauses is not null) LearnClauses(input, clauses, env);
+        if (clauses is not null) LearnClauses(input, clauses, env, initialReadings);
         else if (CompositionLifecycle.Learning(input, env) && !input.Learning.EscReverted)
         {
             env.Output.Learned.Add(new LearningEffect.Language(TypedText.Of(input.Text, env), TypedText.Of(input.Text.Automatic(), env).Segments()));
@@ -244,10 +244,10 @@ internal static class CompositionCommit
 
     /// <summary>確定した文節を学習する。設定 Settings.LearningEnabled が OFF なら覚えない (issue #277)</summary>
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
-    private static void LearnClauses(CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
+    private static void LearnClauses(CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env, IReadOnlyList<string>? initialReadings = null)
     {
         if (CompositionLifecycle.Learning(input, env))
-            env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], env.Context().PrecedingText ?? "", env.Context().FollowingText ?? ""));
+            env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], env.Context().PrecedingText ?? "", env.Context().FollowingText ?? "", initialReadings));
     }
 
     /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>

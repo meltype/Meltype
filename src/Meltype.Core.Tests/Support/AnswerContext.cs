@@ -16,9 +16,14 @@ internal sealed record AnswerContext(
     Func<string, string, string?, string?, IReadOnlyList<(string Text, double Score)>>? ContextualRanked = null,
     Func<string, bool>? HasContextRule = null,
     Func<string, bool>? HasContextualLearning = null,
-    Func<string>? LazySurrounding = null) : IAnswerContext
+    Func<string>? LazySurrounding = null,
+    Func<string, IReadOnlyList<(string Reading, string Text)>?>? BoundaryLearned = null) : IAnswerContext
 {
     string IAnswerContext.FollowingText => Following;
+
+    bool IAnswerContext.HasLearnedBoundaries => BoundaryLearned is not null;
+
+    IReadOnlyList<(string Reading, string Text)>? IAnswerContext.LearnedBoundariesFor(string reading) => BoundaryLearned?.Invoke(reading);
 
     string IAnswerContext.SurroundingText() => LazySurrounding?.Invoke() ?? Surrounding;
 

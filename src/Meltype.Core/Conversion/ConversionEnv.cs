@@ -52,6 +52,13 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     public string? LearnedConversion(string reading, string? preceding, string? engineText = null, string? following = null) =>
         Sources.History?.Get(reading, preceding, engineText, following, Detector.Engine.SurfaceCost);
 
+    /// <summary>文節区切り学習が 1 件以上あるか。</summary>
+    public bool HasLearnedBoundaries => (Sources.History?.Boundaries.Count ?? 0) > 0;
+
+    /// <summary>読み reading に一致する学習済みの文節区切り。無ければ null。</summary>
+    public IReadOnlyList<(string Reading, string Text)>? LearnedBoundaries(string reading) =>
+        Sources.History?.GetBoundary(reading);
+
     /// <inheritdoc/>
     protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);
 }

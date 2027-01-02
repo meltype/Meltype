@@ -148,6 +148,9 @@ internal sealed class ConversionHistory
     /// <summary>文脈の手がかり (語 + 助詞) と語のレア度に基づく共起学習テーブル。</summary>
     internal ContextualLearning Contextual { get; }
 
+    /// <summary>Shift+←→ で直して確定した文節の区切り学習。</summary>
+    internal ClauseBoundaryLearning Boundaries { get; }
+
     internal sealed class Entry
     {
         public string Text { get; set; } = "";
@@ -186,11 +189,15 @@ internal sealed class ConversionHistory
         _stamp = new FileStamp(path);
         _entries = new(StringComparer.Ordinal);
         Contextual = new ContextualLearning(ContextualPath(path), saves, time);
+        Boundaries = new ClauseBoundaryLearning(BoundariesPath(path), saves, time);
         Reload();
     }
 
     private static string? ContextualPath(string? path) =>
         path is null ? null : Path.Combine(Path.GetDirectoryName(path) ?? "", "contextual-conversions.json");
+
+    private static string? BoundariesPath(string? path) =>
+        path is null ? null : Path.Combine(Path.GetDirectoryName(path) ?? "", "clause-boundaries.json");
 
     private static Dictionary<string, Entry>? Load(string? path, Config.FileStamp stamp)
     {
@@ -211,6 +218,7 @@ internal sealed class ConversionHistory
     internal void Refresh()
     {
         Contextual.Refresh();
+        Boundaries.Refresh();
         lock (_fileGate)
         {
             if (_stamp.Changed) Reload();
@@ -235,7 +243,14 @@ internal sealed class ConversionHistory
 
     public int Count
     {
-        get { lock (_gate) return _entries.Count + Contextual.Count; }
+        get { lock (_gate) return _entries.Count + Contextual.Count + Boundaries.Count; }
+    }
+
+    public IReadOnlyList<(string Reading, string Text)>? GetBoundary(string reading) => Boundaries.Get(reading);
+
+    public void RememberBoundary(IReadOnlyList<(string Reading, string Text)> clauses)
+    {
+        if (Boundaries.Remember(clauses)) lock (_gate) Version++;
     }
 
     public string? Get(string reading)
@@ -282,6 +297,7 @@ internal sealed class ConversionHistory
     public void Forget(string reading)
     {
         var contextualRemoved = Contextual.Forget(reading);
+        var boundaryRemoved = Boundaries.Forget(reading);
         bool removed;
         lock (_fileGate)
         {
@@ -289,17 +305,17 @@ internal sealed class ConversionHistory
             lock (_gate)
             {
                 removed = _entries.Remove(reading);
-                if (removed || contextualRemoved) Version++;
+                if (removed || contextualRemoved || boundaryRemoved) Version++;
             }
             if (removed) _forceWrite = true;
         }
         if (removed) _saver.WriteNow();
     }
 
-    /// <summary>一覧の 1 行 (文脈学習の "表記 (文脈)"、または通常の変換学習の表記) だけを削除する。</summary>
+    /// <summary>一覧の 1 行 (文脈学習の "表記 (文脈)"、文節区切り学習の "文節1 | 文節2"、または通常の変換学習の表記) だけを削除する。</summary>
     public void Forget(string reading, string text)
     {
-        if (Contextual.ForgetEntry(reading, text))
+        if (Contextual.ForgetEntry(reading, text) || Boundaries.ForgetEntry(reading, text))
         {
             lock (_gate) Version++;
             return;
@@ -364,12 +380,14 @@ internal sealed class ConversionHistory
         List<(string Reading, string Text, DateTime Used)> items;
         lock (_gate) items = _entries.Select(e => (e.Key, e.Value.Text, e.Value.Used)).ToList();
         items.AddRange(Contextual.Entries());
+        items.AddRange(Boundaries.Entries());
         return items.OrderByDescending(e => e.Used).ToList();
     }
 
     public void Clear()
     {
         Contextual.Clear();
+        Boundaries.Clear();
         lock (_fileGate)
         {
             if (_path is not null && _stamp.Changed) Reload();
@@ -390,12 +408,14 @@ internal sealed class ConversionHistory
     }
 
     /// <summary>sinceUtc 以後に覚えた (使った) 変換の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
-    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count + Contextual.CountSince(sinceUtc);
+    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count + Contextual.CountSince(sinceUtc) + Boundaries.CountSince(sinceUtc);
 
     /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
         var contextualRemoved = Contextual.ForgetSince(sinceUtc);
+        var boundaryRemoved = Boundaries.ForgetSince(sinceUtc);
+        var extraRemoved = contextualRemoved + boundaryRemoved;
         int removedCount;
         lock (_fileGate)
         {
@@ -404,8 +424,8 @@ internal sealed class ConversionHistory
             removedCount = recent.Count;
             if (removedCount == 0)
             {
-                if (contextualRemoved > 0) lock (_gate) Version++;
-                return contextualRemoved;
+                if (extraRemoved > 0) lock (_gate) Version++;
+                return extraRemoved;
             }
             lock (_gate)
             {
@@ -415,7 +435,7 @@ internal sealed class ConversionHistory
             _forceWrite = true;
         }
         _saver.WriteNow();
-        return removedCount + contextualRemoved;
+        return removedCount + extraRemoved;
     }
 
     private bool Write()

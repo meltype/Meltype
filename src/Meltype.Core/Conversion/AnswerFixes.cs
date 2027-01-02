@@ -30,6 +30,8 @@ internal static class AnswerFixes
             parts = [new ConversionClause(kana, JoinedTextOf(parts), Zenzai: AllZenzai(parts))];
         }
         parts = FixSmallKana(parts);
+        var (bounded, fromBoundary) = ApplyLearnedBoundaries(parts, context);
+        parts = bounded;
         var clauses = new List<FixedAnswer>(parts.Count);
         for (var i = 0; i < parts.Count; i++)
         {
@@ -75,7 +77,7 @@ internal static class AnswerFixes
                     surrounding ??= context.SurroundingText();
                 }
             }
-            clauses[i] = FixClause(clauses, i, beforeClauses, afterClauses, others, surrounding ?? "", needsRule, needsContextual, context);
+            clauses[i] = FixClause(clauses, i, beforeClauses, afterClauses, others, surrounding ?? "", needsRule, needsContextual, fromBoundary is not null && fromBoundary[i], context);
         }
         return context.TypedLetterOrDigit ? KeepTypedSymbols(clauses, kana) : clauses;
     }
@@ -83,9 +85,10 @@ internal static class AnswerFixes
     /// <summary>
     /// 文節 clauses[i] の最初の候補を決める。beforeClauses・afterClauses はほかの文節とキャレットの後ろの文字、
     /// others は自分以外の文節の文字 (文脈の手がかりに渡す)。
+    /// fromBoundary は学習した区切りで置き換えた文節か (表記も区切りと一緒に覚えているので、読みだけの学習は使わない)。
     /// </summary>
     private static FixedAnswer FixClause<TContext>(List<FixedAnswer> clauses, int i, string beforeClauses, string afterClauses, string others,
-        string surrounding, bool needsRule, bool needsContextual, TContext context)
+        string surrounding, bool needsRule, bool needsContextual, bool fromBoundary, TContext context)
         where TContext : IAnswerContext
     {
         var clause = clauses[i];
@@ -94,7 +97,7 @@ internal static class AnswerFixes
         var preferred = (needsRule ? context.RuleFor(clause.Reading, surrounding + others + context.FollowingText, clause.Text) : null)
             ?? contextualTop
             ?? (needsContextual ? context.ContextualLearnedFor(clause.Reading, beforeClauses, clause.Text) : null)
-            ?? context.LearnedFor(clause.Reading);
+            ?? (fromBoundary ? null : context.LearnedFor(clause.Reading));
         // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
         // 変換エンジンがユーザー辞書の語にした記号 (なかてん → ・) はそのまま
         preferred ??= IsSymbolOnly(clause.Text) && IsHiraganaOnly(clause.Reading) && !clause.UserWord ? clause.Reading : null;
@@ -210,6 +213,57 @@ internal static class AnswerFixes
             kept[i] = new string(chars);
         }
         return kept;
+    }
+
+    /// <summary>
+    /// 学習した文節の区切り (<see cref="Learning.ClauseBoundaryLearning"/>) を当てる。続く文節をつないだ読みが、学習した読みと一致する所だけを置き換える (いちばん長く一致するもの)。
+    /// FromBoundary は、置き換えた文節か (1 つも置き換えなければ null)。
+    /// </summary>
+    private static (IReadOnlyList<ConversionClause> Parts, bool[]? FromBoundary) ApplyLearnedBoundaries<TContext>(
+        IReadOnlyList<ConversionClause> parts, TContext context)
+        where TContext : IAnswerContext
+    {
+        if (!context.HasLearnedBoundaries || parts.Count == 0) return (parts, null);
+        List<ConversionClause>? replaced = null;
+        List<bool>? marks = null;
+        for (var i = 0; i < parts.Count;)
+        {
+            IReadOnlyList<(string Reading, string Text)>? match = null;
+            var matchEnd = i;
+            var sb = new StringBuilder();
+            for (var j = i; j < parts.Count && j - i < Learning.ClauseBoundaryLearning.MaxClausesPerEntry; j++)
+            {
+                if (parts[j].UserWord) break;
+                sb.Append(parts[j].Reading);
+                if (sb.Length > Learning.ClauseBoundaryLearning.MaxReadingLength) break;
+                if (sb.Length >= Learning.ClauseBoundaryLearning.MinReadingLength && context.LearnedBoundariesFor(sb.ToString()) is { } found)
+                {
+                    match = found;
+                    matchEnd = j + 1;
+                }
+            }
+            if (match is not null)
+            {
+                if (replaced is null)
+                {
+                    replaced = [.. parts.Take(i)];
+                    marks = [.. Enumerable.Repeat(false, i)];
+                }
+                foreach (var (reading, text) in match)
+                {
+                    replaced.Add(new ConversionClause(reading, text));
+                    marks!.Add(true);
+                }
+                i = matchEnd;
+            }
+            else
+            {
+                replaced?.Add(parts[i]);
+                marks?.Add(false);
+                i++;
+            }
+        }
+        return replaced is null ? (parts, null) : (replaced, marks!.ToArray());
     }
 
     /// <summary>
@@ -409,4 +463,10 @@ internal interface IAnswerContext
 
     /// <summary>直前と直後の文脈に合う文脈学習の候補とスコア (スコア降順)。</summary>
     IReadOnlyList<(string Text, double Score)>? ContextualRankedFor(string reading, string beforeClauses, string? engineText, string? afterClauses);
+
+    /// <summary>学習した文節の区切りが 1 件以上あるか。</summary>
+    bool HasLearnedBoundaries { get; }
+
+    /// <summary>読み reading に当たる学習した文節の区切り。無ければ null。</summary>
+    IReadOnlyList<(string Reading, string Text)>? LearnedBoundariesFor(string reading);
 }

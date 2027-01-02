@@ -127,8 +127,9 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
 /// <summary>
 /// 変換中のユーザーの操作。Clauses は文節ごとの選んだ候補 (文節は参照で見分ける。区切りを動かして変換し直した文節は新しい文節なので、操作は引き継がない)。
 /// Resized は文節の区切りを動かしたか (届いた答えで作り直すと、ユーザーの操作が消える)。
+/// InitialReadings は初めて区切りを動かす前の各文節の読み (確定時にどの範囲の区切りが変わったかを検出し、文節区切り学習に記録する)。
 /// </summary>
-internal sealed record ConversionEdits(int Selected, bool Resized, ImmutableDictionary<Clause, ClauseEdit> Clauses)
+internal sealed record ConversionEdits(int Selected, bool Resized, ImmutableDictionary<Clause, ClauseEdit> Clauses, ImmutableArray<string>? InitialReadings = null)
 {
     public ClauseEdit Of(Clause clause) => Clauses.TryGetValue(clause, out var edit) ? edit : ClauseEdit.None;
 

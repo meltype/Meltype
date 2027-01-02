@@ -26,7 +26,8 @@ internal static class ClauseResize
         // 1 つのまとまりの文節 (ユーティリティ変換の Replace の空の括弧のペア・書き換えた文節) は、区切りを動かさない。書き換えた文節には、前の文節を伸ばしても食い込まない。
         // 動かさないときは区切りを動かしたことにしない (後から届いた答えを当て続ける)
         if (current.IsUnit || delta > 0 && next is Clause.Rewritten) return conversion;
-        conversion = conversion with { Edits = conversion.Edits with { Resized = true } };
+        var initial = conversion.Edits.InitialReadings ?? [.. conversion.Clauses.SelectMany(InitialClauseReadings)];
+        conversion = conversion with { Edits = conversion.Edits with { Resized = true, InitialReadings = initial } };
         if (Unmovable(current, next, delta)) return conversion;
 
         var currentReading = current.IsEnglish ? current.Kana! : current.Reading;
@@ -99,6 +100,12 @@ internal static class ClauseResize
         return TypedText.Of(input.Text, env).KanaForSegment(
             [new(IsEnglish: false, "", string.Concat(raws.Take(index))), new(IsEnglish: false, "", string.Concat(raws.Skip(index)))], 1);
     }
+
+    private static IEnumerable<string> InitialClauseReadings(Clause clause) => clause switch
+    {
+        Clause.Rewritten rewritten => rewritten.Original.SelectMany(InitialClauseReadings),
+        _ => [clause.IsEnglish ? clause.Kana ?? clause.Reading : clause.Reading],
+    };
 
     private static bool IsMarks(Clause clause) => !clause.IsEnglish && clause.Reading.All(ComposedText.IsMark);
 
