@@ -475,7 +475,7 @@ class MainActivity : Activity() {
                 checked = settings.hapticEnabled,
                 onToggle = { settings.hapticEnabled = it })
             divider()
-            entry("文字の画面に数字と記号を出す", "一番上に数字の段を足し、文字のキーの長押しで右上の記号を入力する",
+            entry("文字の画面に数字と記号を出す", "一番上に数字の段を足し、文字のキーの長押しで右上の記号を選べるようにする",
                 checked = settings.digitsAndSymbolsEnabled,
                 onToggle = { settings.digitsAndSymbolsEnabled = it })
         }

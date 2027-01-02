@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import app.meltype.keyboard.input.Direction
 import app.meltype.keyboard.input.EnterKind
+import app.meltype.keyboard.input.HeldSymbolArea
 import app.meltype.keyboard.input.KeyRepeater
 import app.meltype.keyboard.input.ShiftState
 import app.meltype.keyboard.input.SoftKeyTapAcceptance
@@ -150,6 +151,7 @@ class KeyboardView(context: Context) : View(context) {
             isHapticFeedbackEnabled = value
         }
     private var spaceMenuOpened = false
+    private var symbolPopup: HeldSymbolPopup? = null
     private var pressed: Key? = null
     private var downX = 0f
     private var downY = 0f
@@ -160,8 +162,9 @@ class KeyboardView(context: Context) : View(context) {
         if (k == null || !holds(k)) return@Runnable
         if (k.held != null) {
             KeyFeedback.play(this, hapticEnabled, KeyFeedback.Kind.LONG_PRESS)
-            fire(KeyAction.Text(k.held), Direction.TAP, SystemClock.uptimeMillis())
-            releaseTouch()   // 離したときに、もとの文字を入れない。
+            keyRect(k, rect)
+            val area = HeldSymbolArea(rect.left, rect.top, rect.right, rect.bottom, width.toFloat(), density)
+            symbolPopup = HeldSymbolPopup(k.held, area, palette, this).also { it.show() }
             return@Runnable
         }
         if (k.action != KeyAction.Space) return@Runnable
@@ -403,12 +406,16 @@ class KeyboardView(context: Context) : View(context) {
             listener?.onSpaceLanguageMenuMove(x, y)
             return
         }
+        symbolPopup?.let {
+            it.hover(x, y)
+            return
+        }
         when (k.action) {
             KeyAction.Space -> {
                 val steps = cursorGesture.move(x, y)
                 if (steps != 0) listener?.onCursorMove(steps)
             }
-            // 離しても文字が入らない所まで動いたら、長押しの記号も入れない。
+            // 離しても文字が入らない所まで動いたら、長押しの記号も出さない。
             else -> if (k.held != null && !accepts(k, x, y)) removeCallbacks(longPress)
         }
     }
@@ -430,7 +437,10 @@ class KeyboardView(context: Context) : View(context) {
         val k = pressed
         if (k != null) {
             val action = k.action
+            val popup = symbolPopup
             when {
+                // 記号から指を外したら、もとの文字を入れる。
+                popup != null -> fire(if (popup.isChosen) KeyAction.Text(popup.symbol) else action, Direction.TAP, time)
                 action.repeats -> repeater.stop()
                 // カーソルを動かしたあとは、空白を入れない。
                 action == KeyAction.Space && spaceMenuOpened -> {
@@ -451,6 +461,8 @@ class KeyboardView(context: Context) : View(context) {
     private fun releaseTouch() {
         if (spaceMenuOpened) listener?.onSpaceLanguageMenuCancel()
         spaceMenuOpened = false
+        symbolPopup?.dismiss()
+        symbolPopup = null
         repeater.stop()
         removeCallbacks(longPress)
         cursorGesture.cancel()
