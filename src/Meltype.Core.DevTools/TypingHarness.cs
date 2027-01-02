@@ -111,6 +111,7 @@ internal static class TypingHarness
 
         public string? ClipboardText { get; set; }
         public (string Title, string Artist)? NowPlaying { get; set; }
+        public Conversion.Utility.SystemStatus.SystemUsage? SystemUsage { get; set; }
 
         /// <summary>本体が返した結果を入力欄に当てる。キーをアプリに通したなら、そのキーの文字も入れる。</summary>
         public void Apply(SessionResult result, int vk, bool shift, bool control = false, bool captured = true)
@@ -313,7 +314,7 @@ internal static class TypingHarness
             var engine = new SelectionReadings(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates), () => Host.Selection);
             _ime = new ImeHost(this, new SessionParts(detector, new ConversionService(engine), services)
             {
-                Utility = new() { NowPlaying = () => Host.NowPlaying, GitHubTitles = () => GitHubTitles },
+                Utility = new() { NowPlaying = () => Host.NowPlaying, SystemUsage = () => Host.SystemUsage, GitHubTitles = () => GitHubTitles },
                 Time = _time,
             }, () => Settings);
             if (direct) Direct = true;

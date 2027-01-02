@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using Meltype.Config;
+using Meltype.Conversion.Utility.SystemStatus;
 using Meltype.Dictionary;
 
 namespace Meltype.Conversion.Utility;
@@ -46,6 +47,9 @@ internal sealed record UtilitySources
 
     /// <summary>今再生している曲 (曲名・アーティスト。「なう」の候補に出す)。再生していなければ null。</summary>
     public Func<(string Title, string Artist)?> NowPlaying { get; init; } = () => null;
+
+    /// <summary>今の CPU・メモリの使用率 (「すてーたす」の候補に出す)。測り終わっていなければ null。</summary>
+    public Func<SystemUsage?> SystemUsage { get; init; } = () => null;
 
     /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (Ime の IImeEnvironment.OtherTipVersion。「ばーじょん」の候補に出す)。</summary>
     public Func<string?> OtherTipVersion { get; init; } = () => null;
@@ -153,6 +157,7 @@ internal static class UtilityConversions
         new UuidConversion(),
         new DiceConversion(),
         new VersionConversion(),
+        new StatusConversion(),
         new ChemicalFormulaConversion(),
         new RelatedTermsConversion(),
         new KanjiPartsConversion(),
@@ -185,7 +190,8 @@ internal static class UtilityConversions
     /// <summary>一致したすべての変換の候補。置き方は Replace・Prepend・AfterFirst・Append の順に、一致したものの中で先のものにする。どれも一致しなければ null。</summary>
     internal static UtilityCandidates? Convert(UtilityInput input)
     {
-        var matches = All.Select(c => c.Convert(input)).OfType<UtilityCandidates>().Where(m => m.Candidates.Count > 0).ToList();
+        // 候補がまだ無い Append (測っている途中の使用率) も一致に数える。後から届いた候補を足すときに、文節とほかの候補の並びが変わらないように
+        var matches = All.Select(c => c.Convert(input)).OfType<UtilityCandidates>().Where(m => m.Candidates.Count > 0 || m.Placement == UtilityPlacement.Append).ToList();
         if (matches.Count == 0) return null;
         if (matches is [var only]) return WithoutDuplicates(only);
         var replace = matches.FirstOrDefault(m => m.Placement == UtilityPlacement.Replace);
