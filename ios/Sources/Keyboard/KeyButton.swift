@@ -7,7 +7,8 @@ import UIKit
 final class KeyButton: UIControl {
     /// キーに書くもの。name は読み上げに使う
     enum Face {
-        case text(String)
+        /// held は右上に小さく書く、長押しで入る記号
+        case text(String, held: String?)
         case symbol(String, name: String)
         /// 空白キー。mark は右下に小さく書く文字
         case blank(mark: String, name: String)
@@ -49,7 +50,8 @@ final class KeyButton: UIControl {
     func show(_ content: Face) {
         (label.text, icon.image, mark.text) = (nil, nil, nil)
         switch content {
-        case .text(let text):
+        case .text(let text, let held):
+            mark.text = held
             label.text = text
             label.font = .systemFont(ofSize: text.count > 1 ? 16 : 23)
             accessibilityLabel = text
@@ -67,7 +69,11 @@ final class KeyButton: UIControl {
         face.frame = bounds.insetBy(dx: 3, dy: 5)
         label.frame = face.bounds.insetBy(dx: 2, dy: 0)
         icon.frame = face.bounds
-        mark.frame = CGRect(x: 0, y: face.bounds.height - 20, width: face.bounds.width - 9, height: 16)
+        mark.frame = if key.action == .space {
+            CGRect(x: 0, y: face.bounds.height - 20, width: face.bounds.width - 9, height: 16)
+        } else {
+            CGRect(x: 0, y: 1, width: face.bounds.width - 4, height: 13)
+        }
     }
 
     override var isHighlighted: Bool {

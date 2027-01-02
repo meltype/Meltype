@@ -13,6 +13,16 @@ final class KeyLayoutTests: XCTestCase {
         }
     }
 
+    /// 文字のページでは、数字のほかの文字のキーすべてに、別々の記号を割り当てる。
+    func testLetters_HaveDistinctHeldSymbols() {
+        for japanese in [true, false] {
+            let rows = KeyLayout.rows(page: .letters, japanese: japanese, showsNextKeyboard: false)
+            let keys = rows.dropFirst().joined().filter { if case .text = $0.action { true } else { false } }
+            XCTAssertEqual(keys.count, japanese ? 29 : 28)
+            XCTAssertEqual(Set(keys.compactMap(\.held)).count, keys.count)
+        }
+    }
+
     /// 幅が 10 を超えた行だけキーが細くなり、行ごとに幅がずれる。
     func testRows_FitInTenColumns() {
         for page in [KeyPage.letters, .symbols, .symbols2] {
