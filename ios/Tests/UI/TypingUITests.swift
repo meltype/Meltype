@@ -34,8 +34,9 @@ final class TypingUITests: XCTestCase {
         // 空白キーを長押しし、指を離さずに、すぐ上の「English」まで動かす
         key("space").press(forDuration: 0.8, thenDragTo: key("b"))
         attach("english")
-        for character in "ok" { key(String(character)).tap() }
-        XCTAssertEqual(field.value as? String, "今日はGoogleok")
+        // 数字は、文字の画面のまま打てる
+        for character in "ok3" { key(String(character)).tap() }
+        XCTAssertEqual(field.value as? String, "今日はGoogleok3")
         print("MEMORY 拡張: \(app.staticTexts["bar-message"].firstMatch.label)")
     }
 

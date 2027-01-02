@@ -61,8 +61,8 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardHeight: CGFloat {
         let screen = view.window?.windowScene?.screen.bounds ?? UIScreen.main.bounds
         let isLandscape = screen.width > screen.height
-        let row: CGFloat = if traitCollection.userInterfaceIdiom == .pad { isLandscape ? 74 : 62 } else { isLandscape ? 40 : 54 }
-        return Self.barHeight + row * 4 + 3
+        let row: CGFloat = if traitCollection.userInterfaceIdiom == .pad { isLandscape ? 64 : 56 } else { isLandscape ? 34 : 48 }
+        return Self.barHeight + row * 5 + 3
     }
 
     // ---- 入力欄 ----

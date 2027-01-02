@@ -30,8 +30,10 @@ enum KeyPage: Equatable {
     case letters, symbols, symbols2
 }
 
-/// キーの並び。Android 版 (android/.../layout/Layouts.kt) と同じにする。
-/// 違うのは地球儀のキーだけ。ホームボタンのある iPhone では、キーボードが自分で出す決まりになっている。
+/// キーの並び。Android 版 (android/.../layout/Layouts.kt) と同じにする。違うのは次の 2 つ。
+/// - 数字の段をどのページでも一番上に出し、ページを替えずに数字を打てるようにする。段の数が同じなので、ページを替えても高さが変わらない。
+///   記号の 1 ページ目は、段をそろえるために 2 ページ目の括弧の段も出す
+/// - 地球儀のキー。ホームボタンのある iPhone では、キーボードが自分で出す決まりになっている
 enum KeyLayout {
     static func rows(page: KeyPage, japanese: Bool, showsNextKeyboard: Bool) -> [[Key]] {
         let globe: [Key] = showsNextKeyboard ? [Key(label: "", action: .nextKeyboard, width: globeWidth)] : []
@@ -45,6 +47,7 @@ enum KeyLayout {
             let comma = text(japanese ? "、" : ",")
             let period = text(japanese ? "。" : ".")
             return [
+                digits,
                 texts("qwertyuiop"),
                 texts("asdfghjkl") + long,
                 [shift] + texts("zxcvbnm") + [backspace(1.5)],
@@ -53,15 +56,17 @@ enum KeyLayout {
         case .symbols:
             let more = Key(label: "#+=", action: .page(.symbols2), width: 1.5)
             return [
-                texts("1234567890"),
+                digits,
                 texts("-/:@()「」¥&"),
+                brackets,
                 [more] + texts("。、?!", 1.3) + [text("^^", 1.5), backspace(1.8)],
                 symbolsBottom,
             ]
         case .symbols2:
             let first = Key(label: "123", action: .page(.symbols), width: 1.5)
             return [
-                texts("[]{}#%^*+="),
+                digits,
+                brackets,
                 texts("_\\;|<>\"'$€"),
                 [first] + texts(".,?!", 1.3) + [text("•", 1.5), backspace(1.8)],
                 symbolsBottom,
@@ -69,6 +74,8 @@ enum KeyLayout {
         }
     }
 
+    private static let digits = texts("1234567890")
+    private static let brackets = texts("[]{}#%^*+=")
     private static let globeWidth = 1.2
 
     /// 地球儀のキーの幅は、空白キーから取る
