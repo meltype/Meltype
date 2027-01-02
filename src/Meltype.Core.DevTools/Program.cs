@@ -8,7 +8,7 @@ namespace Meltype.DevTools;
 /// OS に依存しない部分 (Meltype.Core) の調査・計測の CLI。どの OS でも動く。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
-/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく同梱の辞書 (Meltype.Engine) で変換する。
+/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく同梱の辞書 (MeltCore) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
 /// </summary>
 internal static class Program
@@ -95,7 +95,7 @@ internal static class Program
                 return 0;
             case "--build-dictionary":
                 // --build-dictionary Mozc のデータのフォルダー 辞書のフォルダー 出力ファイル [Mozc UT のフォルダー]: 変換と日英の判定に使う meltype.dic を作る
-                Engine.Lexicon.DictionaryBuilder.BuildStandard(args[1], args[2], args[3], Console.Error.WriteLine, args.ElementAtOrDefault(4));
+                MeltCore.Lexicon.DictionaryBuilder.BuildStandard(args[1], args[2], args[3], Console.Error.WriteLine, args.ElementAtOrDefault(4));
                 return 0;
             default:
                 // テストはここに無い (dotnet test src/Meltype.Core.Tests)

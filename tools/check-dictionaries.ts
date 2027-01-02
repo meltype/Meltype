@@ -79,6 +79,19 @@ const dictionaries: Record<string, Config> = {
         .map((w) => `「${w}」がカタカナでない`),
     ]),
   },
+  // カタカナ<Tab>英語<Tab>英語 …。C# の # があるので、コメントは行頭の # だけ
+  "katakana-to-english.txt": {
+    format: tabbed(2, 9, ([katakana, ...words]) => [
+      /^[ァ-ヺー]+$/.test(katakana) ? null : `「${katakana}」がカタカナでない`,
+      ...words.map((w) =>
+        /^[A-Za-z0-9À-ÿ][A-Za-z0-9À-ÿ .'+#&/-]*$/.test(w)
+          ? null
+          : `「${w}」が英語の綴りでない`,
+      ),
+    ]),
+    commentAt: (line) => (line.startsWith("#") ? 0 : -1),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
   // Core は小文字にして読むので、大文字を含んでも同じ語
   "treat-as-english.txt": englishWords,
   "english-before-suru.txt": englishWords,

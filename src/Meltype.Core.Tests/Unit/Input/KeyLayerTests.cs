@@ -192,4 +192,41 @@ public static class KeyLayerTests
         Assert.Equal("お", Run(InputLayout.NakayubiNicola, Down('D', 0), Down('J', 30), Up('J'), Up('D')));
         Assert.Equal("て と", Run(InputLayout.NakayubiNicola, Down('D', 0), Up('D'), Down('J', 300), Up('J')));
     }
+
+    [Fact]
+    public static void FastPath_MatchesFullPathAcrossStatesAndLayouts()
+    {
+        // Qwerty での空状態・保留シフト・前置シフト・同時打鍵のフラッシュ
+        var (emptyNext, emptyStrokes) = KeyLayer.Step(KeyLayout.NoLayout, KeyLayerState.Empty, Down('A'));
+        Assert.Equal(KeyLayerState.Empty, emptyNext);
+        Assert.Equal("↓", Render(emptyStrokes));
+
+        var held = new KeyLayerState(new KeyLayerState.Partial.None(), new KeyLayerState.Shift(L, Used: false));
+        var (heldNext, heldStrokes) = KeyLayer.Step(KeyLayout.NoLayout, held, Up(L));
+        Assert.Equal(KeyLayerState.Empty, heldNext);
+        Assert.Equal("↓", Render(heldStrokes));
+
+        var prefix = new KeyLayerState(new KeyLayerState.Partial.Prefix('D'), null);
+        var (prefixNext, prefixStrokes) = KeyLayer.Step(KeyLayout.NoLayout, prefix, new KeyFact.Flush());
+        Assert.Equal(KeyLayerState.Empty, prefixNext);
+        Assert.Equal("↓", Render(prefixStrokes));
+
+        // Table レイアウトで空状態のパススルーキー (非 Plain・配列外キー・解放・Flush)
+        foreach (var layout in new[] { InputLayout.Sky, InputLayout.Nicola, InputLayout.Jis })
+        {
+            var table = KeyLayout.Of(layout);
+            foreach (var fact in new KeyFact[]
+                     {
+                         Down('A', plain: false),
+                         Down(VirtualKeys.Return),
+                         Up(VirtualKeys.Return),
+                         new KeyFact.Flush(),
+                     })
+            {
+                var (next, strokes) = KeyLayer.Step(table, KeyLayerState.Empty, fact);
+                Assert.Equal(KeyLayerState.Empty, next);
+                Assert.Equal("↓", Render(strokes));
+            }
+        }
+    }
 }

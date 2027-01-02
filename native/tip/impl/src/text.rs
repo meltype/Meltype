@@ -31,8 +31,13 @@ impl Wide {
         self.0.iter().copied().chain(std::iter::once(0)).collect()
     }
 
-    pub fn concat(parts: &[&Wide]) -> Wide {
-        Wide(parts.iter().flat_map(|w| w.0.iter().copied()).collect())
+    /// 部品をこの順につなげる。確保は 1 回だけ (つなぐたびに作り直さない)
+    pub fn concat<'a>(parts: impl IntoIterator<Item = &'a Wide> + Clone) -> Wide {
+        let mut text = Wide(Vec::with_capacity(parts.clone().into_iter().map(|part| part.len()).sum()));
+        for part in parts {
+            text.0.extend_from_slice(part.as_slice());
+        }
+        text
     }
 }
 
@@ -51,5 +56,24 @@ impl From<&[u16]> for Wide {
 impl<'de> Deserialize<'de> for Wide {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         String::deserialize(deserializer).map(|s| Wide::from(s.as_str()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concat_joins_the_parts_in_order() {
+        let (ka, n, ji) = (Wide::from("か"), Wide::from("ん"), Wide::from("じ"));
+        assert_eq!(Wide::concat([&ka, &n, &ji]), Wide::from("かんじ"));
+    }
+
+    #[test]
+    fn concat_accepts_no_part_and_empty_parts() {
+        assert!(Wide::concat(std::iter::empty()).is_empty());
+        let empty = Wide::default();
+        let a = Wide::from("あ");
+        assert_eq!(Wide::concat([&empty, &a, &empty]), a);
     }
 }

@@ -1272,4 +1272,29 @@ public static class NotationTypingTests
         converted.Type("<PP> \n");
         Assert.Equal("＜PP＞", converted.Host.Document.TrimEnd());
     }
+
+    [Fact]
+    public static void AngleBrackets_FollowSymbolSettingAroundEnglishWithSpaces()
+    {
+        // 空白を含む英語は、空白で ＜Google を先に確定するので、> だけ半角になっていた (＜Google Chrome>です)
+        foreach (var (typed, expected) in new[]
+        {
+            ("<Google Chrome>desu", "＜Google Chrome＞です"), ("<Google Chrome>", "＜Google Chrome＞"), ("kore<Google Chrome>desu", "これ＜Google Chrome＞です"),
+            ("<Google Chrome><Mac OS>", "＜Google Chrome＞＜Mac OS＞"),
+            // 閉じた後の >・英語の中で開いた組・英語の中の比較は打ったまま
+            ("<PP> List<int>", "＜PP＞List<int>"), ("if a < b and c > d", "if a < b and c > d"), ("x < y > z", "x < y > z"),
+            // 矢印の > は閉じではない
+            ("<Google -> Chrome", "＜Google -> Chrome"), ("<Google => Chrome", "＜Google => Chrome"), ("<PP->QQ>", "＜PP->QQ＞"),
+        })
+        {
+            var k = new Keyboard { Symbols = { ["<"] = "＜", [">"] = "＞" } };
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+        // 前の行で開いたままの ＜ は閉じない
+        var nextLine = new Keyboard { Symbols = { ["<"] = "＜", [">"] = "＞" } };
+        nextLine.Host.PrecedingText = "＜Google\n";
+        nextLine.Type("Chrome>\n");
+        Assert.Equal("Chrome>", nextLine.Host.Document);
+    }
 }

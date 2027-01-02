@@ -20,3 +20,6 @@
 やべえ	CLASS INTERJECTION	READING やべえ
 # きちぃ (きつい のくだけた言い方) が 基地ぃ になっていた (辞書追加リクエストのメモ)
 きちぃ	CLASS INTERJECTION	READING きちぃ
+# きもちい (気持ちいい のくだけた言い方) が 気持ちい になっていた (#3632)
+きもちい	CLASS INTERJECTION	READING きもちい
+気持ちいい	CLASS INTERJECTION	READING きもちい MISSPELLED
