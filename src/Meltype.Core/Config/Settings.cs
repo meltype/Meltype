@@ -338,6 +338,10 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("変換したあとに続けて打っても確定しない")]
     public bool ContinueAfterConversion { get; set; }
 
+    [Category("キー操作"), DisplayName("日本語入力中の BackSpace でキー 1 つ分の入力を消す"),
+     Description("OFF では、かな 1 音分の入力を消します。")]
+    public bool BackspaceDeletesOneKey { get; set; }
+
     [Category("キー操作"), DisplayName("入力中のキーの役割を分ける"),
      Description("Space: 候補を開く。変換: 日本語にする。無変換: 英字にする。")]
     public bool SeparateKeyRoles { get; set; }

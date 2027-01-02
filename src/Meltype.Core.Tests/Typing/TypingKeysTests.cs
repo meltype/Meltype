@@ -295,6 +295,7 @@ public static class TypingKeysTests
     public static void Backspace_DeletesOneKanaAtATime()
     {
         var k = new Keyboard();
+        k.Settings.BackspaceDeletesOneKey = false;
         k.Type("kyou\b");
         Assert.Equal("きょ", k.Showing, "ローマ字 1 文字ではなく、かな 1 音ずつ消える");
         k.Type("\b");
@@ -310,6 +311,43 @@ public static class TypingKeysTests
         k = new Keyboard();
         k.Type("google\b");
         Assert.Equal("googl", k.Showing, "英字は 1 文字ずつ");
+    }
+    [Fact]
+    public static void Backspace_WithOneKeySetting_RemovesOneTypedCharacterAndRereads()
+    {
+        var appuEnv = CoreEnvs.Env();
+        appuEnv.Settings.BackspaceDeletesOneKey = true;
+        var appu = TextEdits.OfLetters("appu").RemoveLast(appuEnv);
+        Assert.Equal("app", TypedText.Of(appu, appuEnv).Raw, "appu の末尾 1 文字を消すと app が残る");
+
+        foreach (var (before, next, shown) in new[]
+        {
+            ("kya", "u", "きゅ"),
+            ("nn", "a", "な"),
+            ("tta", "e", "って"),
+        })
+        {
+            var k = new Keyboard();
+            k.Settings.BackspaceDeletesOneKey = true;
+            k.Type(before + "\b" + next);
+            Assert.Equal(shown, k.Showing, before + " の後に " + next + " を打って読み直す");
+        }
+    }
+    [Fact]
+    public static void Backspace_WithOneKeySetting_LeavesEnglishTailAndEscRevertedReadingAlone()
+    {
+        var english = new Keyboard();
+        english.Settings.BackspaceDeletesOneKey = true;
+        english.Type("kyouhagoogle\b");
+        Assert.Equal("きょうはgoogl", english.Showing, "混在入力の英字末尾は従来どおり 1 文字消す");
+
+        var reverted = new Keyboard();
+        reverted.Settings.BackspaceDeletesOneKey = true;
+        reverted.Type("kya ");
+        reverted.Press(VirtualKeys.Escape);
+        reverted.Press(VirtualKeys.Back);
+        reverted.Type("u");
+        Assert.Equal("きゅ", reverted.Showing);
     }
     [Fact]
     public static void FinalN_BecomesN_OnCommit()
