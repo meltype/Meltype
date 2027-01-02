@@ -129,6 +129,7 @@ internal sealed record Keymap(
         // 変換中の F6〜F10 (と同じ働きの Ctrl+U/I/O/P など) は、文節の区切りを動かした後は、設定によらず選んだ文節だけに効かせる。
         // 区切りは利用者が手で決めたもので、入力全体の形にすると消える (後から届いた変換エンジンの答えで作り直さないのと同じ: ConversionEdits.Resized)
         foreach (var (vk, mode, _) in functionKeys) AddConverting(vk, new ConvertingAction.ClauseForm(mode, settings.FunctionKeysAffectSelectedClause));
+        if (settings.NonConvertCyclesKana) AddConverting(VirtualKeys.NonConvert, new ConvertingAction.ClauseCycleKana(settings.FunctionKeysAffectSelectedClause));
         converting[new(VirtualKeys.Tab, ShortcutModifiers.None)] = new ConvertingAction.TabInConversion(+1);
         converting[new(VirtualKeys.Tab, ShortcutModifiers.Shift)] = new ConvertingAction.TabInConversion(-1);
         AddConverting(VirtualKeys.Back, new ConvertingAction.BackToTyping());

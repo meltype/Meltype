@@ -32,7 +32,7 @@ kyouhagoogledekensaku  →  今日はGoogleで検索
 
 <kbd>Esc</kbd> でひらがなかローマ字に戻したあと、<kbd>←</kbd> <kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd> でひらがなの読みの中を移動して打ち直せます。<kbd>BackSpace</kbd> はカーソルの前、<kbd>Delete</kbd> は後ろを消します。途中で <kbd>Space</kbd> を押すと、読み全体を変換します。
 
-変換中の <kbd>F6</kbd>〜<kbd>F10</kbd> は入力全体の形を変えます。文節の区切りを変えた後は、選んだ文節だけに効きます。同じ働きの <kbd>Ctrl</kbd> のキー (<kbd>Ctrl</kbd> + <kbd>U</kbd> / <kbd>I</kbd> / <kbd>O</kbd> / <kbd>P</kbd> など) も同じです。区切りを変える前から選んだ文節だけに効かせるには、設定「変換中の F6〜F10 は選んだ文節だけに効かせる」を ON にします。
+変換中の <kbd>F6</kbd>〜<kbd>F10</kbd> は入力全体の形を変えます。文節の区切りを変えた後は、選んだ文節だけに効きます。同じ働きの <kbd>Ctrl</kbd> のキー (<kbd>Ctrl</kbd> + <kbd>U</kbd> / <kbd>I</kbd> / <kbd>O</kbd> / <kbd>P</kbd> など) も同じです。区切りを変える前から選んだ文節だけに効かせるには、設定「変換中の F6〜F10 は選んだ文節だけに効かせる」を ON にします。設定「無変換でカタカナを切り替える」の <kbd>無変換</kbd> も、同じ条件で選んだ文節だけに効きます。
 
 設定「変換中の矢印キーを ATOK と同じにする」を ON にすると、<kbd>←</kbd> <kbd>→</kbd> で区切りを変え、<kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> で文節を選び、<kbd>↓</kbd> で選んだ文節までを確定します。残りの文節は変換中のままなので、<kbd>↓</kbd> を続けて押すと 1 文節ずつ確定できます。
 
