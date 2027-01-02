@@ -12,23 +12,21 @@ namespace Meltype.Libraries.Lexicon;
 internal sealed class PackedLines
 {
     private readonly string _text;
-    // 行の始まり (上位 24 ビット) と見出しの長さ (下位 8 ビット)。見出しの順に並べ、同じ見出しの行は本文の順。
+    // 行の始まり (上位 24 ビット) と見出しの長さ (下位 8 ビット)。同じ見出しの行をまとめ、見出しもその中の行も本文の順。
     // 見出しを切り出すたびにタブを探さずに済む。
     private readonly ImmutableArray<int> _lines;
     private readonly HashIndex<int> _index; // 見出しごとの最初の行の番号 + 1
 
-    private PackedLines(string text, int[] lines)
+    private PackedLines(string text, int[] lines, int count)
     {
-        (_text, _lines) = (text, ImmutableCollectionsMarshal.AsImmutableArray(lines));
-        var firsts = new List<int>(); // 見出しごとの最初の行
+        (_text, _lines, Count) = (text, ImmutableCollectionsMarshal.AsImmutableArray(lines), count);
+        var index = new HashIndex<int>.Builder(count);
         for (var k = 0; k < lines.Length; k += GroupAt(k).Count)
         {
-            firsts.Add(k);
-            MaxKeyLength = Math.Max(MaxKeyLength, Key(k).Length);
+            var key = Key(k);
+            MaxKeyLength = Math.Max(MaxKeyLength, key.Length);
+            index.Add(HashIndex.Of(key), k + 1);
         }
-        Count = firsts.Count;
-        var index = new HashIndex<int>.Builder(Count);
-        foreach (var k in firsts) index.Add(HashIndex.Of(Key(k)), k + 1);
         _index = index.Build();
     }
 
@@ -37,22 +35,47 @@ internal sealed class PackedLines
     /// </summary>
     public static PackedLines FromText(string text)
     {
-        var lines = new List<(int Start, int KeyLength)>();
+        if (text.Length >= 1 << 24) throw new ArgumentException("本文が長すぎます。", nameof(text));
+        var lines = new List<int>();
         foreach (var (at, line) in DictionarySource.ScanDataLines(text))
         {
-            if (line.Count('\t') >= 2) lines.Add((at, line.IndexOf('\t')));
+            var keyLength = line.IndexOf('\t');
+            if (keyLength < 0 || !line[(keyLength + 1)..].Contains('\t')) continue;
+            if (keyLength >= 1 << 8) throw new ArgumentException("見出しが長すぎます。", nameof(text));
+            lines.Add(at << 8 | keyLength);
         }
-        ReadOnlySpan<char> Key((int Start, int KeyLength) line) => text.AsSpan(line.Start, line.KeyLength);
-        int Compare((int Start, int KeyLength) a, (int Start, int KeyLength) b)
+        ReadOnlySpan<char> Key(int line) => text.AsSpan(line >>> 8, line & 0xFF);
+
+        // 見出しごとの最初の行を引きながら、離れた行にも同じ見出しがあるかを見る。
+        // 起動のたびに読むので、並べ替えは離れた行があるときだけにする (組み込みの辞書は、同じ見出しの行を続けて書いてある)。
+        var firsts = new HashIndex<int>.Builder(lines.Count);
+        var order = new long[lines.Count]; // 見出しの最初の行の番号 (上位) と、行の番号 (下位)
+        var (count, scattered) = (0, false);
+        for (var k = 0; k < order.Length; k++)
         {
-            var order = Key(a).SequenceCompareTo(Key(b));
-            if (order != 0) return order;
-            // 辞書に書かれた候補の優先順位を保つ
-            return a.Start.CompareTo(b.Start);
+            var key = Key(lines[k]);
+            var first = k;
+            if (k > 0 && Key(lines[k - 1]).SequenceEqual(key)) first = (int)(order[k - 1] >> 32);
+            else
+            {
+                var hash = HashIndex.Of(key);
+                foreach (var found in firsts.Candidates(hash))
+                {
+                    if (!Key(lines[found - 1]).SequenceEqual(key)) continue;
+                    (first, scattered) = (found - 1, true);
+                    break;
+                }
+                if (first == k)
+                {
+                    firsts.Add(hash, k + 1);
+                    count++;
+                }
+            }
+            order[k] = (long)first << 32 | (uint)k;
         }
-        lines.Sort(Compare);
-        if (text.Length >= 1 << 24 || lines.Exists(line => line.KeyLength >= 1 << 8)) throw new ArgumentException("本文か見出しが長すぎます。", nameof(text));
-        return new PackedLines(text, [.. lines.Select(line => line.Start << 8 | line.KeyLength)]);
+        if (!scattered) return new PackedLines(text, [.. lines], count);
+        Array.Sort(order);
+        return new PackedLines(text, Array.ConvertAll(order, line => lines[(int)line]), count);
     }
 
     /// <summary>見出しの数 (同じ見出しの行はまとめて 1 つ)。</summary>
@@ -62,13 +85,12 @@ internal sealed class PackedLines
 
     public int LineCount => _lines.Length;
 
-    /// <summary>見出しの順で index 番目の行の見出し。</summary>
+    /// <summary>index 番目の行の見出し。</summary>
     public ReadOnlySpan<char> Key(int index) => _text.AsSpan(_lines[index] >>> 8, _lines[index] & 0xFF);
 
-    /// <summary>index 番目の行が本文の何文字目から始まるか (行が本文のどちらに先に書いてあるかを比べる)。</summary>
-    public int Position(int index) => _lines[index] >>> 8;
+    private int Position(int index) => _lines[index] >>> 8;
 
-    /// <summary>見出しが key の行の範囲 (見出しの順での最初の番号と数)。無ければ数が 0。</summary>
+    /// <summary>見出しが key の行の範囲 (最初の番号と数)。無ければ数が 0。</summary>
     public (int First, int Count) Find(ReadOnlySpan<char> key)
     {
         foreach (var k in _index.Candidates(HashIndex.Of(key)))
@@ -88,7 +110,7 @@ internal sealed class PackedLines
     }
 
     /// <summary>
-    /// 見出しの順で index 番目の行の、タブで区切った n 番目 (1 から。見出しの次が 1) の欄 (行末の \r を除く)。無ければ空。
+    /// index 番目の行の、タブで区切った n 番目 (1 から。見出しの次が 1) の欄 (行末の \r を除く)。無ければ空。
     /// 見出しの後から読むので、手前の欄だけを見るなら行の終わりまでは探さない。
     /// </summary>
     public ReadOnlySpan<char> Field(int index, int n)

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Dictionary;
 
 /// <summary>
-/// 候補の日本語の意味 (dictionaries/special/meanings.generated.txt。ウィクショナリー日本語版から作った表、CC BY-SA 4.0)。
+/// 候補の日本語の意味 (手書きの dictionaries/special/meanings.txt と、ウィクショナリー日本語版から作った表 meanings.generated.txt、CC BY-SA 4.0)。
 /// 変換中に選んでいる候補の意味を出す (箸 → 食物を…二本一組で用いられる棒)。
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "日本語入力の辞書を表す既存の公開名。コレクション型を表すものではない。")]
@@ -21,6 +22,15 @@ internal sealed class MeaningDictionary
     /// <summary>一度に出す意味の数。</summary>
     private const int MaxSenses = 2;
 
+    /// <summary>
+    /// 名詞の後ろに続く形。「って」は、活用 (会って) のほうが多いので入れない。ここに無い形でも、同じ書き方の語幹が無ければ名詞を引く。
+    /// </summary>
+    private static readonly FrozenSet<string> AfterNoun =
+    [
+        "", "を", "が", "は", "に", "の", "と", "で", "も", "へ", "や", "な", "だ", "か", "さ", "から", "まで", "より", "です", "だけ", "など", "とか", "でも",
+        "には", "にも", "では", "とは", "とも", "との", "への", "での", "からの", "までの", "だった", "でした", "である", "する", "した", "して", "します",
+    ];
+
     private MeaningDictionary(Libraries.Lexicon.PackedLines lines)
     {
         _lines = lines;
@@ -31,8 +41,7 @@ internal sealed class MeaningDictionary
             var word = lines.Key(k);
             if (word.Length >= 2 && "うくぐすつぬぶむるい".Contains(word[^1]) && HasKanji(word[..^1])) words.Add(k);
         }
-        // 本文で先に書いてある語から入れ、同じ語幹の語は後から入れない
-        words.Sort((a, b) => lines.Position(a).CompareTo(lines.Position(b)));
+        // 本文で先に書いてある語から入れ、同じ語幹の語は後から入れない (PackedLines の見出しは本文の順)
         var stems = new Libraries.Lexicon.HashIndex<int>.Builder(words.Count);
         foreach (var k in words)
         {
@@ -51,7 +60,8 @@ internal sealed class MeaningDictionary
 
     public int Count => _lines.Count;
 
-    public static MeaningDictionary Load() => Parse(Libraries.Lexicon.DictionarySource.ReadEmbedded("meanings.generated.txt"));
+    public static MeaningDictionary Load() => Parse(
+        Libraries.Lexicon.DictionarySource.ReadEmbedded("meanings.txt") + "\n" + Libraries.Lexicon.DictionarySource.ReadEmbedded("meanings.generated.txt"));
 
     public static MeaningDictionary Parse(string text) => new(Libraries.Lexicon.PackedLines.FromText(text));
 
@@ -76,20 +86,25 @@ internal sealed class MeaningDictionary
         var minLength = text.Length;
         while (minLength > 0 && !KanaChars.IsKanjiOrKatakana(text[minLength - 1])) minLength--;
         if (minLength == 0) return null;
+        (int First, int Count) noun = default;
         for (var length = Math.Min(_lines.MaxKeyLength, text.Length); length >= minLength; length--)
         {
             var head = text.AsSpan(0, length);
-            var (first, count) = _lines.Find(head);
-            if (count == 0)
-            {
-                // 辞書の語の形でなければ、活用する語の語幹として引く (持って の 持 → 持つ)
-                (first, count) = FindStem(head);
-            }
-            if (count == 0) continue;
-            Span<int> senses = stackalloc int[MaxSenses];
-            return Format(senses[..Choose(first, count, reading, senses)]);
+            var word = _lines.Find(head);
+            // 活用する語の語幹 (会った の 会 → 会う)。助詞が続く (会を) なら、語幹と同じ書き方の名詞 (会) のほう
+            var stem = FindStem(head);
+            if (word.Count > 0 && AfterNoun.Contains(text[length..])) return Describe(word, reading);
+            if (stem.Count > 0) return Describe(stem, reading);
+            // 続きが助詞でないなら、もっと短い語幹 (強かった の 強 → 強い) を先に探す。無ければこの語 (強か)
+            if (noun.Count == 0) noun = word;
         }
-        return null;
+        return noun.Count == 0 ? null : Describe(noun, reading);
+    }
+
+    private string Describe((int First, int Count) lines, string? reading)
+    {
+        Span<int> senses = stackalloc int[MaxSenses];
+        return Format(senses[..Choose(lines.First, lines.Count, reading, senses)]);
     }
 
     /// <summary>

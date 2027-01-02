@@ -14,8 +14,8 @@ namespace Meltype.Composition;
 /// </summary>
 internal sealed record CompositionServices : ConversionSources
 {
-    /// <summary>候補の日本語の意味 (ウィクショナリー)。null なら英訳だけ。</summary>
-    public MeaningDictionary? Meanings { get; init; }
+    /// <summary>候補の日本語の意味。裏で読むので、読み終えるまでは意味を出さない。null なら出さない。</summary>
+    public Task<MeaningDictionary>? Meanings { get; init; }
 
     /// <summary>よくある書き間違い (ブレスレッド → ブレスレット) の辞書。「もしかして」に使う。null なら出さない。</summary>
     public MisspellingDictionary? Misspellings { get; init; }

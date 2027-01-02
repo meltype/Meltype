@@ -71,7 +71,6 @@ public static class PackedDictionaryTests
         Assert.Equal("bridge", lines.Field(first, 2).ToString());
         Assert.Equal("chopsticks", lines.Field(first + 1, 2).ToString());
         Assert.Equal("はし", lines.Key(first).ToString());
-        Assert.True(lines.Position(first) < lines.Position(first + 1), "本文の順");
         Assert.Equal(0, lines.Find("は").Count);
         Assert.Equal(0, lines.Find("はしご").Count);
         Assert.Equal(1, lines.Find("あ").Count);
@@ -99,8 +98,13 @@ public static class PackedDictionaryTests
         Assert.Equal("A", MeaningDictionary.Parse("持つ\t\tA\n持る\t\tB\n").Lookup("持って", null));
         Assert.Equal("B", MeaningDictionary.Parse("持る\t\tB\n持つ\t\tA\n").Lookup("持って", null));
         Assert.Equal("① A\n② B", MeaningDictionary.Parse("持る\t\tA\n持つ\t\tC\n持る\t\tB\n").Lookup("持って", null));
-        // 語そのものが辞書にあれば、語幹より先に使う
-        Assert.Equal("C", MeaningDictionary.Parse("持つ\t\tA\n持\t\tC\n").Lookup("持って", null));
+        // 語幹と同じ書き方の名詞があれば、続きが活用か助詞かで分ける
+        var noun = MeaningDictionary.Parse("会う\t\tA\n会\t\tC\n");
+        Assert.Equal("A", noun.Lookup("会った", null));
+        Assert.Equal("C", noun.Lookup("会を", null));
+        Assert.Equal("C", noun.Lookup("会", null));
+        Assert.Equal("A", MeaningDictionary.Parse("強い\t\tA\n強か\t\tC\n").Lookup("強かった", null), "語幹の後ろまで入った別の語より、活用");
+        Assert.Equal("C", MeaningDictionary.Parse("会\t\tC\n").Lookup("会った", null), "語幹が無ければ名詞");
     }
 
     [Fact]
@@ -128,7 +132,6 @@ public static class PackedDictionaryTests
     public static void Meanings_DoNotMatchPartOfAKanjiWord()
     {
         Assert.Null(MeaningDictionary.Parse("橋\t\tA\n").Lookup("橋渡し", null));
-        Assert.Null(TranslationDictionary.Parse("橋\tn\tbridge\n").Meaning("橋渡し"));
     }
 
     [Fact]
@@ -141,7 +144,6 @@ public static class PackedDictionaryTests
         Assert.Equal("complexityです|complexです|complicatedです", string.Join("|", translations.Lookup("複雑です", "")));
         // 助詞・だ・です などでないもの (複雑|ます) が続くなら出さない
         Assert.Empty(translations.Lookup("複雑ます", ""));
-        Assert.Equal("complex, complicated, complexity", translations.Meaning("複雑を"));
     }
 
     [Fact]
@@ -149,7 +151,6 @@ public static class PackedDictionaryTests
     {
         var translations = TranslationDictionary.Parse("複雑\tn\tA,B,A,C,D,E,F\n複雑\tna\tG,H,G,I,J,K,L\n");
         Assert.Equal("G|H|I|J|K", string.Join("|", translations.Lookup("複雑な", "")));
-        Assert.Equal("A, B, C, D", translations.Meaning("複雑"));
     }
 
     [Fact]

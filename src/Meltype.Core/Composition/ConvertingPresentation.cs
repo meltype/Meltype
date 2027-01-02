@@ -10,9 +10,11 @@ namespace Meltype.Composition;
 /// <summary>変換中の表示: 文節・候補の一覧・候補の注記と意味。</summary>
 internal static class ConvertingPresentation
 {
-    /// <summary>選んでいる候補の意味: 日本語の意味 (ウィクショナリー)、無ければ英訳 (JMdict)。</summary>
+    /// <summary>選んでいる候補の日本語の意味。無いときと、起動してすぐでまだ辞書を読み終えていないときは出さない (キーの処理を待たせない)。</summary>
     private static string? CandidateMeaning(CompositionEnv env, ChosenClause clause) =>
-        env.Services.Meanings?.Lookup(clause.Text, clause.IsEnglish ? null : clause.Reading) ?? env.Services.Translations?.Meaning(clause.Text);
+        env.Services.Meanings is { IsCompleted: true } meanings
+            ? meanings.GetAwaiter().GetResult().Lookup(clause.Text, clause.IsEnglish ? null : clause.Reading)
+            : null;
 
     /// <summary>
     /// 候補の右に小さく出す注記: Zenzai の答え、英訳 (complex)、半角 / 全角 (同じ記号・英数字の半角と全角が両方候補にあるとき。# と ＃ は見分けにくい)。
