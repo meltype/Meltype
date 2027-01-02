@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
+using MeltCore.Detection;
 using Meltype.Config;
 using Meltype.Detection;
-using Meltype.Engine.Detection;
 
 namespace Meltype.Tests;
 

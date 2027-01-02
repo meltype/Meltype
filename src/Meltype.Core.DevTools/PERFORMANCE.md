@@ -42,10 +42,10 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare "$tm
 |---|---|
 | `latency.keyCold` / `keyWarm` | 1 キーを押してから変換ボックスの表示ができるまで (ライブ変換で変換エンジンに頼む時間を含む) |
 | `latency.conversionCold` / `conversionWarm` | Space を押してから変換の結果と候補が出るまで |
-| `stages.cold` / `warm` | 1 文 (例文を打って Space で変換するまで) あたりの時間の内訳。`ConverterMs` は変換エンジン (`Meltype.Engine`) を呼んだ時間 (候補の一覧のための変換を含む)、`OtherMs` はそれ以外 (判定・ローマ字・文節の組み立て・辞書の候補)、`ConverterCalls` は変換エンジンを呼んだ回数 |
+| `stages.cold` / `warm` | 1 文 (例文を打って Space で変換するまで) あたりの時間の内訳。`ConverterMs` は変換エンジン (`MeltCore`) を呼んだ時間 (候補の一覧のための変換を含む)、`OtherMs` はそれ以外 (判定・ローマ字・文節の組み立て・辞書の候補)、`ConverterCalls` は変換エンジンを呼んだ回数 |
 | `cache` | 変換エンジンとのやり取り。`ConversionRequests` は変換の数、`HelperMsPerCall` は 1 回のやり取りの時間 |
 | `candidates` | Space で変換したときの、選んでいる文節の候補の数 |
-| `memory` | `managedHeapStartBytes` / `EndBytes` は辞書を読んだ後・測り終えた後の .NET のヒープ (常駐のメモリ)、`peakWorkingSetBytes` はプロセスの最大のメモリ、`helperWorkingSetBytes` は別プロセス変換エンジンのメモリ (`Meltype.Engine` では 0)、`allocatedBytesPerKey` は 1 キーあたりに一時的に確保したメモリ |
+| `memory` | `managedHeapStartBytes` / `EndBytes` は辞書を読んだ後・測り終えた後の .NET のヒープ (常駐のメモリ)、`peakWorkingSetBytes` はプロセスの最大のメモリ、`helperWorkingSetBytes` は別プロセス変換エンジンのメモリ (`MeltCore` では 0)、`allocatedBytesPerKey` は 1 キーあたりに一時的に確保したメモリ |
 | `results` | 例文ごとの結果 (結果の文字列・候補の数・1 キーの p95・変換の時間) |
 
 変換の回数と時間は計測側で数えています。ふだんの入力では数えません。
@@ -70,4 +70,4 @@ Zenzai を使える Linux で測ります。
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --zenzai-perf
 ```
 
-毎回 `ZenzaiConverter` の控えを捨てて頼むので、時間には打鍵の区切りを待つ時間・llama-server の推論・`Meltype.Engine` で答えを確かめる時間が入ります。
+毎回 `ZenzaiConverter` の控えを捨てて頼むので、時間には打鍵の区切りを待つ時間・llama-server の推論・`MeltCore` で答えを確かめる時間が入ります。

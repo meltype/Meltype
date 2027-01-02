@@ -42,7 +42,7 @@ def main():
                         "-framework", "InputMethodKit", "-framework", "Carbon", "-o", str(executable)], check=True)
         data = root / "data"
         data.mkdir()
-        (data / "config.json").write_text(json.dumps({"SpaceAroundEnglish": True, "SigilWordsDirect": False}), encoding="utf-8")
+        (data / "config.json").write_text(json.dumps({"SpaceAroundEnglish": True, "SigilWordsDirect": False, "EnglishMentions": True}), encoding="utf-8")
         env = os.environ.copy()
         env["MELTYPE_DATA_DIR"] = str(data)
         subprocess.run([str(executable)], env=env, check=True)

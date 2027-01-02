@@ -24,9 +24,11 @@ runs:
       if: steps.llama-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD/$CHECKOUT:/repo" -w /repo \
+        # Vulkan の部品はコンテナに無いので root で入れ、ビルドはランナーのユーザーで行う
+        docker run --rm -e HOME=/tmp/home -v "$PWD/$CHECKOUT:/repo" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
-          native/zenzai/build-llama-server.sh
+          bash -euc 'dnf -q -y install glslc vulkan-headers vulkan-loader-devel spirv-headers-devel
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups native/zenzai/build-llama-server.sh' _ "$(id -u)" "$(id -g)"
       env:
         CHECKOUT: ${{ inputs.path }}
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

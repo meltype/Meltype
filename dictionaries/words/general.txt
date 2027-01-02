@@ -15,6 +15,8 @@ IgG阻害薬	CLASS NOUN	READING IgGそがいやく
 # 辞書追加リクエストのメモの語
 珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん RARE
 強襲艦	CLASS NOUN	READING きょうしゅうかん
+衒らかす	CLASS VERB_GODAN_S	READING ひけらかす RARE
+法学徒	CLASS NOUN	READING ほうがくと
 # Issue #2606
 落とす	CLASS VERB_GODAN_S	READING おとす
 墜とす	CLASS VERB_GODAN_S	READING おとす
@@ -116,6 +118,8 @@ cf.	CLASS PROPER_NOUN	SPELLING cf.
 # jirasi が Jiraし、jirasu が Jiraす になっていた。JMdict は じらす によく使う語の印を付けていない
 焦らす	CLASS VERB_GODAN_S	READING じらす
 焦らし	CLASS NOUN	READING じらし
+# noutou が のう等 (前の版は 脳投) になっていた (#3725)
+納刀	CLASS SURU_NOUN	READING のうとう
 # sikaiseki が 死解析 (Zenzai は 視界席) になっていた
 司会席	CLASS NOUN	READING しかいせき
 # クリスマスのネットスラング。RARE でないと、先生の六時間 が 線性の6時間 になる

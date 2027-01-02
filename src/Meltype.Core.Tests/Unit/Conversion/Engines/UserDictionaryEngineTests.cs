@@ -71,4 +71,38 @@ public static class UserDictionaryEngineTests
         plain.Type("kara ");
         Assert.Equal("から", string.Concat(plain.Host.View!.Clauses!));
     }
+
+    /// <summary>手で登録した語は、ほかの語をいくつ登録していても (辞書をまとめて取り込んでも) 変換に出る。</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    [InlineData(10000)]
+    public static void RegisteredWord_IsUsedHoweverManyOthersAreRegistered(int others)
+    {
+        var engine = WithWords(others);
+        Assert.Equal("鈴樹さんが来た", engine.ConvertText("すずきさんがきた", null));
+        Assert.Equal("浩嗣さんに連絡する", engine.ConvertText("こうじさんにれんらくする", null));
+    }
+
+    /// <summary>登録した語の読みを含む別の語と、登録した語と関係の無い文は、いくつ登録していても変わらない。</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10000)]
+    public static void RegisteredWord_DoesNotBreakOtherWords(int others)
+    {
+        var engine = WithWords(others);
+        Assert.Equal("工事中の道路", engine.ConvertText("こうじちゅうのどうろ", null));
+        Assert.Equal("工場を見る", engine.ConvertText("こうじょうをみる", null));
+        Assert.Equal("会議の資料を確認する", engine.ConvertText("かいぎのしりょうをかくにんする", null));
+    }
+
+    /// <summary>よくある語と同じ読みの名前と、関係の無い others 語を登録した変換エンジン。</summary>
+    private static EngineConverter WithWords(int others)
+    {
+        var engine = ConverterCalls.Engine();
+        // 読みは ぬ と 0〜9 に当てたかな 5 文字。文の読みに重ならない
+        var unrelated = Enumerable.Range(0, others).Select(i => (Reading: "ぬ" + string.Concat($"{i:D5}".Select(d => "ぬへほむめゆよらりろ"[d - '0'])), Word: $"語{i}", Pos: UserWord.Noun));
+        engine.SetUserDictionary([("すずき", "鈴樹", UserWord.Noun), ("こうじ", "浩嗣", UserWord.Noun), .. unrelated]);
+        return engine;
+    }
 }

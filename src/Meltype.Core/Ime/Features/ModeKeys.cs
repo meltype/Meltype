@@ -31,7 +31,7 @@ internal sealed class ModeKeys : StatelessMiddleware<Turn>
             var japanese = vk == VirtualKeys.ImeOn;
             return key.Repeat || japanese && core.ShowsJapanese() ? core.ConsumeKey() : core.Switch(japanese, toggle: false);
         }
-        var toggle = settings.EffectiveToggleShortcuts.Any(shortcut => shortcut.Matches(vk, modifiers));
+        var toggle = MatchesToggleShortcut(settings.EffectiveToggleShortcuts, vk, modifiers);
         // 押しっぱなしで、入力モードを何度も切り替えない
         if (key.Repeat && (toggle || plain && vk is ToggleShortcut.Hankaku or VirtualKeys.OemAttn or VirtualKeys.Kana)) return core.ConsumeKey();
         // 変換中の切り替えキーは、変換ボックスのキーとして下で処理する
@@ -41,6 +41,13 @@ internal sealed class ModeKeys : StatelessMiddleware<Turn>
         if (vk == ToggleShortcut.Hankaku && !key.Ctrl && !key.Alt && !core.IsComposing) return core.ConsumeKey();
         if (vk == VirtualKeys.OemAttn && plain) return core.Switch(false, toggle: false);
         return vk is VirtualKeys.Kana or VirtualKeys.Convert or VirtualKeys.NonConvert && plain ? RoleKey(core, key, vk, field) : null;
+    }
+
+    private static bool MatchesToggleShortcut(IReadOnlyList<ToggleShortcut> shortcuts, int vk, ShortcutModifiers modifiers)
+    {
+        for (var i = 0; i < shortcuts.Count; i++)
+            if (shortcuts[i].Matches(vk, modifiers)) return true;
+        return false;
     }
 
     /// <summary>設定「入力モード切り替えキー」。入力中は変換ボックスの英字表示の切り替え。変換中は変換ボックスのキーとして使う (Shift+Space は「前の候補へ」)。</summary>

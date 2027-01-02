@@ -16,12 +16,27 @@ namespace Meltype.Learning;
 internal sealed class ContextRules
 {
     private readonly Dictionary<string, List<(string Candidate, string[] Cues)>> _rules = new(StringComparer.Ordinal);
+    private int _maxReadingLength;
 
     // 語の後ろに続く助詞・助動詞・活用語尾の頭の文字 (はし|を、あつい|ので、かく|けど、せんたく|してる)。
     // る・い・き・り などで始まる残りは語の続き (はし|る → 走る、かわ|いい、いし|き) なので補正しない。
     private const string EndingHeads = "をがはにでともへのやかなだけよねさしすせまたてぞぜわっじば";
 
     public int Count => _rules.Sum(r => r.Value.Count);
+
+    /// <summary>読み reading (またはその接頭辞) に対する文脈ルールが存在するか。</summary>
+    public bool HasRulesFor(string reading)
+    {
+        if (_rules.Count == 0 || reading.Length == 0) return false;
+        var lookup = _rules.GetAlternateLookup<ReadOnlySpan<char>>();
+        var max = Math.Min(reading.Length, _maxReadingLength);
+        var span = reading.AsSpan();
+        for (var length = max; length >= 1; length--)
+        {
+            if (lookup.ContainsKey(span[..length])) return true;
+        }
+        return false;
+    }
 
     public static ContextRules Load(string? userDirectory)
     {
@@ -41,6 +56,7 @@ internal sealed class ContextRules
             if (head.Length != 2 || cues.Length == 0) continue;
             if (!_rules.TryGetValue(head[0], out var list)) _rules[head[0]] = list = [];
             list.Add((head[1], cues));
+            _maxReadingLength = Math.Max(_maxReadingLength, head[0].Length);
         }
     }
 
@@ -53,24 +69,44 @@ internal sealed class ContextRules
     /// </summary>
     public string? Choose(string reading, string surrounding, string engineText)
     {
-        if (surrounding.Length == 0) return null;
-        for (var length = reading.Length; length >= 1; length--)
+        if (_rules.Count == 0 || surrounding.Length == 0 || reading.Length == 0) return null;
+        var lookup = _rules.GetAlternateLookup<ReadOnlySpan<char>>();
+        var span = reading.AsSpan();
+        for (var length = Math.Min(reading.Length, _maxReadingLength); length >= 1; length--)
         {
-            var head = reading[..length];
-            if (!_rules.TryGetValue(head, out var list)) continue;
-            var ending = reading[length..];
+            var head = span[..length];
+            if (!lookup.TryGetValue(head, out var list)) continue;
+            var ending = span[length..];
             if (ending.Length > 0)
             {
-                if (!EndingHeads.Contains(ending[0]) || !engineText.EndsWith(ending, StringComparison.Ordinal)) return null;
-                var stem = engineText[..^ending.Length];
-                if (stem != head && !list.Any(rule => rule.Candidate == stem)) return null;
+                if (!EndingHeads.Contains(ending[0]) || !engineText.AsSpan().EndsWith(ending, StringComparison.Ordinal)) return null;
+                var stem = engineText.AsSpan(0, engineText.Length - ending.Length);
+                if (!stem.SequenceEqual(head))
+                {
+                    var matchesCandidate = false;
+                    foreach (var rule in list)
+                    {
+                        if (stem.SequenceEqual(rule.Candidate)) { matchesCandidate = true; break; }
+                    }
+                    if (!matchesCandidate) return null;
+                }
             }
-            var best = list
-                .Select(rule => (rule.Candidate, Hits: rule.Cues.Count(cue => HasCue(surrounding, cue))))
-                .Where(r => r.Hits > 0)
-                .OrderByDescending(r => r.Hits)
-                .FirstOrDefault();
-            return best.Hits > 0 ? best.Candidate + ending : null;
+            var bestCandidate = (string?)null;
+            var bestHits = 0;
+            foreach (var rule in list)
+            {
+                var hits = 0;
+                foreach (var cue in rule.Cues)
+                {
+                    if (HasCue(surrounding, cue)) hits++;
+                }
+                if (hits > bestHits)
+                {
+                    bestHits = hits;
+                    bestCandidate = rule.Candidate;
+                }
+            }
+            return bestCandidate is not null ? string.Concat(bestCandidate, ending) : null;
         }
         return null;
     }
@@ -206,6 +242,8 @@ internal sealed class ConversionHistory
     {
         lock (_gate) return _entries.TryGetValue(reading, out var entry) ? entry.Text : null;
     }
+
+    public bool HasContextualReading(string reading) => Contextual.HasReading(reading);
 
     public string? GetContextual(string reading, string preceding, string? engineText = null, string? following = null, Func<string, int?>? surfaceCost = null) =>
         Contextual.Choose(preceding, reading, engineText, following, surfaceCost);

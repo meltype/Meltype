@@ -6,7 +6,7 @@
 | --- | --- |
 | IME 本体 (`Sources/MeltypeIME`, Swift) | キーを受け取り、変換中の文字と候補を表示し、確定した文字を入力欄に入れる |
 | 判定の本体 (`src/Meltype.Core.CApi` → `libMeltypeNative.dylib`) | Windows 版と共通の C# の部分 (`src/Meltype.Core`: 英語 / 日本語の判定・ローマ字・変換の流れ・学習・辞書) を NativeAOT で Mac 用のライブラリにしたもの |
-| 漢字変換 | 本体が `Resources/meltype.dic` を使って `Meltype.Engine` で変換する (Windows・Linux 版と同じ)。Zenzai は、`build.sh` が取ってきて `Resources/zenzai/` に同梱する llama.cpp の llama-server (MIT) と zenz-v3.2-small (CC BY-SA 4.0) |
+| 漢字変換 | 本体が `Resources/meltype.dic` を使って `MeltCore` で変換する (Windows・Linux 版と同じ)。Zenzai は、`build.sh` が取ってきて `Resources/zenzai/` に同梱する llama.cpp の llama-server (MIT) と zenz-v3.2-small (CC BY-SA 4.0) |
 
 全体の仕組み・テストは [docs/dev/DEVELOPMENT.md](../docs/dev/DEVELOPMENT.md) にあります。コマンドはどれも、リポジトリのフォルダーで実行します。
 
@@ -42,7 +42,7 @@ Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から�
 ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/meltype.dic` を、リポジトリの `native/dictionary/meltype.dic` に置いてください。
 成果物の保存期間は 14 日です。期限切れの場合は、成果物が残っている main の成功した実行を選んでください。
 
-辞書データ (`dictionaries/` や `native/mozc/`) を変えた場合や手元で生成する場合は、[native/mozc/README.md](../native/mozc/README.md) と `.github/actions/build-dictionary/action.yml` に従って `dotnet run -c Release --project src/Meltype.Core.DevTools -- --build-dictionary ...` で `native/dictionary/meltype.dic` を作ります。
+辞書データを変更したら、[手順](../native/mozc/README.md#meltypedic-を手元で作る) で `meltype.dic` を再生成します。
 
 `meltype.dic` を用意した後、本体をビルドします。
 

@@ -15,17 +15,9 @@ internal static class CompositionLifecycle
     /// <summary>入力を覚えないように求める入力欄に入った: 今の入力を、欄を離れて確定しても学習しない入力にする。</summary>
     internal static void MarkPrivate(CompositionState state)
     {
-        CompositionScene WithPrivateInput(CompositionScene.WithInput scene) => scene.With(scene.Input with { Learning = scene.Input.Learning with { Private = true } });
-        state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
-        {
-            Idle = Keep,
-            Typing = WithPrivateInput,
-            Converting = WithPrivateInput,
-        });
+        if (state.Scene is CompositionScene.WithInput scene && !scene.Input.Learning.Private)
+            state.Scene = scene.With(scene.Input with { Learning = scene.Input.Learning with { Private = true } });
     }
-
-    /// <summary>場面を移さない。</summary>
-    private static CompositionScene Keep(CompositionScene scene) => scene;
 
     // #2737: 欄の属性が確定前に変わっても、学習しない欄で打った入力を学習や誤判定の報告に残さない。
     internal static bool IsPrivate(CompositionInput input, CompositionEnv env) => input.Learning.Private || env.PrivateField;
@@ -33,12 +25,7 @@ internal static class CompositionLifecycle
     internal static bool Learning(CompositionInput input, CompositionEnv env) => env.Settings.LearningEnabled && !IsPrivate(input, env);
 
     /// <summary>変換ボックスに入力中か。</summary>
-    internal static bool IsComposing(CompositionState state) => state.Scene.Match(new CompositionScene.Cases<bool>
-    {
-        Idle = _ => false,
-        Typing = _ => true,
-        Converting = _ => true,
-    });
+    internal static bool IsComposing(CompositionState state) => state.Scene is not CompositionScene.Idle;
 
     /// <summary>変換して候補を選んでいるか。</summary>
     internal static bool IsConverting(CompositionState state) => state.Scene is CompositionScene.Converting;
