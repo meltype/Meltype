@@ -36,7 +36,8 @@ internal static class TypingPresentation
         var tabConverts = env.Settings.TabConversion && misspelling is null && suggestion is null && predictionCount == 0;
         var spaceHint = !TypingKeys.SpaceStartsConversion(input.Text, env) ? "Space 確定+空白" : tabConverts && TypingKeys.TabStartsConversion(input.Text, env) ? "Space/Tab 変換" : "Space 変換";
         var baseHint = typed.IsAlphanumeric() ? $"Enter 確定　{spaceHint}　Shift+Space 日本語で変換　半角/全角 日本語に" : spaceHint + "　←→ 文節　Enter 確定　F7 カタカナ　F10 英字";
-        var actionHint = predictionCount > 0 ? "Tab 予測の候補を選ぶ" : suggestion is null ? null : $"Tab → {suggestion} (英字に)";
+        var predictionKeys = env.Settings.ArrowKeysSelectPredictions ? "Tab/↓" : "Tab";
+        var actionHint = predictionCount > 0 ? $"{predictionKeys} 予測の候補を選ぶ" : suggestion is null ? null : $"Tab → {suggestion} (英字に)";
         var contextHint = ViewParts.JoinHints(env.Settings.KeigoMode ? "リアルタイム敬語変換 ON" : null, actionHint);
         var hint = ViewParts.PrependContextHint(contextHint, baseHint, actionHint is not null ? "　" : " · ");
         var selected = predictions is not null && predictionIndex >= 0 ? CompositionPredictions.PredictionText(predictions[predictionIndex]) : null;

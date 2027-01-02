@@ -41,12 +41,12 @@ internal sealed record Keymap(
 
     /// <summary>キーの働きを決める設定の値。表はこの値だけから作る。</summary>
     private sealed record KeySettings(
-        bool SeparateKeyRoles, bool NonConvertCyclesKana, bool AlphanumericKeyStartsAsTyped, bool TabConversion, bool EscStepsBack,
+        bool SeparateKeyRoles, bool NonConvertCyclesKana, bool AlphanumericKeyStartsAsTyped, bool TabConversion, bool ArrowKeysSelectPredictions, bool EscStepsBack,
         bool AtokConversionKeys, bool PartialCommit, bool FunctionKeysAffectSelectedClause, bool EscRevertsSelectedClause,
         bool ContinueAfterConversion, bool NumberKeysSelectCandidates, ControlKeyLayout ControlKeys, string ControlKeyBindings)
     {
         public static KeySettings Of(Settings settings) => new(
-            settings.SeparateKeyRoles, settings.NonConvertCyclesKana, settings.AlphanumericKeyStartsAsTyped, settings.TabConversion, settings.EscStepsBack,
+            settings.SeparateKeyRoles, settings.NonConvertCyclesKana, settings.AlphanumericKeyStartsAsTyped, settings.TabConversion, settings.ArrowKeysSelectPredictions, settings.EscStepsBack,
             settings.AtokConversionKeys, settings.PartialCommit, settings.FunctionKeysAffectSelectedClause, settings.EscRevertsSelectedClause,
             settings.ContinueAfterConversion, settings.NumberKeysSelectCandidates, settings.ControlKeys, settings.ControlKeyBindings);
     }
@@ -105,8 +105,9 @@ internal sealed record Keymap(
         AddTyping(VirtualKeys.Convert, new TypingAction.ConvertAsRomaji());
         foreach (var cursor in Enum.GetValues<CursorKey>())
         {
-            typing[new((int)cursor, ShortcutModifiers.None)] = new TypingAction.Cursor(cursor, false);
-            typing[new((int)cursor, ShortcutModifiers.Shift)] = new TypingAction.Cursor(cursor, true);
+            var predictionStep = !settings.ArrowKeysSelectPredictions ? 0 : cursor switch { CursorKey.Down => +1, CursorKey.Up => -1, _ => 0 };
+            typing[new((int)cursor, ShortcutModifiers.None)] = new TypingAction.Cursor(cursor, false, predictionStep);
+            typing[new((int)cursor, ShortcutModifiers.Shift)] = new TypingAction.Cursor(cursor, true, predictionStep);
         }
 
         // Shift+Space: 前の候補へ (Microsoft IME と同じ。Mac でも Shift を押したまま Space で戻れるように: issue #140)

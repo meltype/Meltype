@@ -93,7 +93,7 @@ internal static class CompositionPredictions
     /// <summary>今の打ちかけの予測の候補を持つ入力 (キーをまとめて処理しているときにも、打った内容に合わせて作り直す)。</summary>
     internal static CompositionInput WithCurrentPredictions(CompositionInput input, CompositionEnv env, bool direct) => WithPredictions(input, env, direct, blocked: false);
 
-    /// <summary>Tab で選んでいる予測の候補 (打った内容が選んだときのままのときだけ)。</summary>
+    /// <summary>Tab などで選んでいる予測の候補 (打った内容が選んだときのままのときだけ)。</summary>
     internal static Prediction? SelectedPrediction(CompositionInput input) =>
         input.Predictions is { Index: >= 0 } p && p.Index < p.Items.Count && p.Key == PredictionKey(input) ? p.Items[p.Index] : null;
 

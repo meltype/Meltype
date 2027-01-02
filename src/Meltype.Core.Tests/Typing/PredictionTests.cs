@@ -35,6 +35,61 @@ public static class PredictionTests
         Assert.Equal("会議室", k.Host.Document);
     }
 
+    private static Keyboard MeetingKeyboard(bool arrowKeys) =>
+        new(predictor: new Predictor(new PhraseHistory(null), () => [("かいぎしつ", "会議室"), ("かいぎちゅう", "会議中")], null))
+        {
+            Settings = { ArrowKeysSelectPredictions = arrowKeys },
+        };
+
+    [Fact]
+    public static void Prediction_ArrowKeysSelectLikeTab()
+    {
+        // #993: 設定「↓ ↑ で予測変換の候補を選ぶ」: ↓ は Tab、↑ は Shift+Tab と同じ
+        var k = MeetingKeyboard(arrowKeys: true);
+        k.Type("kaigi");
+        k.Press(VirtualKeys.Down);
+        Assert.Equal(0, k.Host.View!.SelectedPrediction);
+        k.Press(VirtualKeys.Down);
+        Assert.Equal(1, k.Host.View!.SelectedPrediction);
+        k.Press(VirtualKeys.Down);
+        Assert.Equal(-1, k.Host.View!.SelectedPrediction);
+        k.Press(VirtualKeys.Up);
+        Assert.Equal(1, k.Host.View!.SelectedPrediction);
+        k.Press(VirtualKeys.Up);
+        Assert.True(!k.Host.View!.Converting, "変換にはならない");
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("会議室", k.Host.Document);
+    }
+
+    [Theory]
+    [InlineData(VirtualKeys.Down)]
+    [InlineData(VirtualKeys.Up)]
+    public static void Prediction_ArrowKeysStartConversionByDefault(int arrow)
+    {
+        // #993: 既定では、予測の候補が出ていても ↓ ↑ は変換を始める
+        var k = MeetingKeyboard(arrowKeys: false);
+        k.Type("kaigi");
+        Assert.Equal(2, k.Host.View!.Predictions?.Count);
+        k.Press(arrow);
+        Assert.True(k.Host.View!.Converting, "変換を始める");
+    }
+
+    [Theory]
+    [InlineData("ka")] // 予測の候補が無い
+    [InlineData("buresureddo")] // もしかしてが出ていて、予測の候補を出さない
+    public static void Prediction_ArrowKeysStartConversionWithoutShownPredictions(string typed)
+    {
+        // #993: 選べる候補が見えていなければ、設定が ON でも ↓ は変換を始める
+        var k = new Keyboard(predictor: new Predictor(new PhraseHistory(null), () => [("ぶれすれっどのみせ", "ブレスレットの店")], null))
+        {
+            Settings = { ArrowKeysSelectPredictions = true },
+        };
+        k.Type(typed);
+        Assert.True(k.Host.View!.Predictions is null, "予測の候補は見えていない");
+        k.Press(VirtualKeys.Down);
+        Assert.True(k.Host.View!.Converting, "変換を始める");
+    }
+
     [Fact]
     public static void Prediction_RelearnsTheReadingThatRankedFirst()
     {

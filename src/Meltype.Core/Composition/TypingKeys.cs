@@ -147,16 +147,18 @@ internal static class TypingKeys
             Set(state, scene, input with { Text = input.Text with { SuggestionAccepted = true } });
             return true;
         }
-        if (CompositionPredictions.WithCurrentPredictions(input, env, state.Direct) is { Predictions: { Items.Count: > 0 } list } predicted)
-        {
-            // 予測変換の候補を選ぶ (Tab で次、Shift+Tab で前。最後の次は選ばない状態に戻る)。
-            var step = assist.Step;
-            Set(state, scene, predicted with { Predictions = list with { Index = (list.Index + 1 + step + list.Items.Count + 1) % (list.Items.Count + 1) - 1 } });
-            return true;
-        }
+        if (SelectPrediction(state, scene, env, assist.Step)) return true;
         if (scene is not CompositionScene.Typing || !assist.Converts || !TabStartsConversion(input.Text, env)) return false;
         // Space なら変換を始める場面の Tab は、Space と同じく変換を始める (Microsoft IME と同じ。空白を打とうとした意味ではない: issue #219)。
         Convert(state, scene, env, input.Text, ConversionTrigger.Tab);
+        return true;
+    }
+
+    /// <summary>step だけ先の予測変換の候補を選ぶ (最後の次と最初の前は、選ばない状態に戻る)。候補が無ければ false。</summary>
+    private static bool SelectPrediction(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, int step)
+    {
+        if (CompositionPredictions.WithCurrentPredictions(scene.Input, env, state.Direct) is not { Predictions: { Items.Count: > 0 } list } predicted) return false;
+        Set(state, scene, predicted with { Predictions = list with { Index = (list.Index + 1 + step + list.Items.Count + 1) % (list.Items.Count + 1) - 1 } });
         return true;
     }
 
@@ -206,6 +208,8 @@ internal static class TypingKeys
     {
         var (vk, input) = ((int)cursor.Key, scene.Input);
         if (vk == VirtualKeys.Down && EnglishFirst(scene, env)) return ConvertKey(state, scene, env);
+        // もしかして・英字の提案を出している間は、予測の候補を見せていないので選ばない
+        if (cursor.PredictionStep != 0 && !TypingPresentation.Hints(input, env).BlocksPredictions && SelectPrediction(state, scene, env, cursor.PredictionStep)) return true;
         if (vk is VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Home or VirtualKeys.End && EditableReading(scene) is { } reading)
         {
             // カーソルを動かしたら、末尾に戻しても読みを直している途中 (打っても確定して新しく始めない)
@@ -275,7 +279,7 @@ internal static class TypingKeys
         }
         if (CompositionPredictions.SelectedPrediction(input) is { } prediction)
         {
-            // Tab で予測の候補を選んだあとに続けて打ったら、その候補で確定して新しい入力を始める (選ぶ前の打ちかけに戻さない)
+            // 予測の候補を選んだあとに続けて打ったら、その候補で確定して新しい入力を始める (選ぶ前の打ちかけに戻さない)
             CompositionCommit.CommitPrediction(state, input, env, prediction);
             return CompositionLifecycle.Begin(state, env);
         }

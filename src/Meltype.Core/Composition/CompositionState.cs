@@ -212,7 +212,7 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
     public ImmutableList<(string Text, IReadOnlyList<UtilityFormat> Formats)> UtilityRankingKeys => Clause.UtilityRankingKeys;
 }
 
-/// <summary>打ちかけの読み・英字の続きの予測の候補。Key は作ったときの打ちかけ。Index は Tab で選んでいるもの (-1 なら選んでいない)。</summary>
+/// <summary>打ちかけの読み・英字の続きの予測の候補。Key は作ったときの打ちかけ。Index は Tab などで選んでいるもの (-1 なら選んでいない)。</summary>
 internal sealed record PredictionList(string Key, List<Prediction> Items)
 {
     public int Index { get; init; } = -1;

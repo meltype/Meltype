@@ -164,8 +164,11 @@ internal abstract record TypingAction
         internal override T Match<T>(Cases<T> cases) => cases.DeleteForward(this);
     }
 
-    /// <summary>読みの中のカーソルを動かす。直せる読みでなければ、← → ↑ ↓ で文節の選択に入る (Shift+← → は区切りも動かす)。</summary>
-    internal sealed record Cursor(CursorKey Key, bool Shift) : TypingAction
+    /// <summary>
+    /// 読みの中のカーソルを動かす。直せる読みでなければ、← → ↑ ↓ で文節の選択に入る (Shift+← → は区切りも動かす)。
+    /// PredictionStep が 0 でなければ、予測の候補が出ている間は、その数だけ先の候補を選ぶ。
+    /// </summary>
+    internal sealed record Cursor(CursorKey Key, bool Shift, int PredictionStep) : TypingAction
     {
         internal override T Match<T>(Cases<T> cases) => cases.Cursor(this);
     }
