@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Text;
+
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>
@@ -35,8 +37,11 @@ internal static class DictionarySource
         var assembly = typeof(DictionarySource).Assembly;
         using var stream = assembly.GetManifestResourceStream(folder + name)
             ?? throw new InvalidOperationException($"組み込み辞書 {folder}{name} が見つかりません。");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        // StreamReader は少しずつ読んでつなぐので、大きい辞書では遅い
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        ReadOnlySpan<byte> text = bytes;
+        return Encoding.UTF8.GetString(text.StartsWith(Encoding.UTF8.Preamble) ? text[Encoding.UTF8.Preamble.Length..] : text);
     }
 
     /// <summary>folder (<see cref="Special"/> か <see cref="Words"/>) の組み込み辞書の名前。名前の順。</summary>

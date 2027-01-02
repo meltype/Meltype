@@ -63,16 +63,6 @@ public static class PresentationTests
         }
     }
     [Fact]
-    public static void CandidateMeaning_FromTranslations()
-    {
-        // 選んでいる候補の意味を出す (同音異義語の手がかり)
-        var translations = TranslationDictionary.Load();
-        Assert.Equal("bridge", translations.Meaning("橋"));
-        Assert.Equal("chopsticks", translations.Meaning("箸を"), "助詞が付いても");
-        Assert.Equal(null, translations.Meaning("はし"), "かなだけの候補には出さない");
-        Assert.Null(translations.Meaning("bridge"));
-    }
-    [Fact]
     public static void CandidateMeaning_Japanese()
     {
         // 日本語の意味 (ウィクショナリー)。読みで意味を選ぶ、活用した形・助詞付きでも引ける
@@ -82,6 +72,8 @@ public static class PresentationTests
         Assert.True(meanings.Lookup("橋", "きょう")?.StartsWith("中脳", StringComparison.Ordinal) == true, "きょう と読んだ 橋 は脳橋の意味");
         Assert.True(meanings.Lookup("持って", "もって") is not null, "活用した形 (持って → 持つ)");
         Assert.True(meanings.Lookup("美しかった", "うつくしかった") is not null, "い形容詞の活用");
+        Assert.True(meanings.Lookup("齟齬", "そご") is not null, "よく使う語でなくても出す");
+        Assert.True(meanings.Lookup("会った", "あった")?.Contains('顔') == true, "手書きの意味");
         Assert.Equal(null, meanings.Lookup("はし", "はし"), "かなだけの候補には出さない");
     }
     [Fact]

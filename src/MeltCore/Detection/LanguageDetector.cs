@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 using MeltCore.Conversion;
+using MeltCore.Lexicon;
 using MeltCore.Romaji;
 
 namespace MeltCore.Detection;
@@ -96,7 +97,7 @@ public sealed class LanguageDetector
 
     private readonly record struct OptionsKey(DetectionMode Mode, bool AtSignVerbatim, bool CommandPrefixVerbatim, string TextBefore, bool BeforeEnglish, int EnglishBias, int LoneNBias);
 
-    private readonly record struct CachedWord(KeyWord Word, int CumulativeCost, int Rid, uint Last, uint Content, bool IsEnglish);
+    private readonly record struct CachedWord(KeyWord Word, int CumulativeCost, int Lid, int Rid, uint Last, uint Content, bool IsEnglish, WordFlags Flags);
 
     private sealed record CachedReading(string Raw, OptionsKey Options, IDetectionMemory? Memory, int MemoryVersion, int UserWordsVersion, int CForK, CachedWord[] Words, IReadOnlyList<uint> BeforeContent);
 
@@ -123,7 +124,11 @@ public sealed class LanguageDetector
         {
             var connections = _words.Connections;
             int hyphenId = connections.IdOf(KeyPos.EnglishHyphen);
-            int cForK = KeyLattice.ComputeCForK(raw);
+            string text = options.TextBefore;
+            int at = options.Mode == DetectionMode.Auto ? LastTyped(text) : text.Length;
+            int before = text.Length - at;
+            string fullRaw = before == 0 ? raw : text[at..] + raw;
+            int cForK = KeyLattice.ComputeCForK(fullRaw);
             int memoryVer = memory?.Version ?? 0;
             int userVer = _words.Extra?.Version ?? 0;
             int tailWindow = Math.Max(TailWindow, (_words.Extra?.MaxExtraReadingLength ?? 0) * 2 + 16);
@@ -133,13 +138,13 @@ public sealed class LanguageDetector
             if (options.Mode == DetectionMode.Auto && _last is { } prev
                 && prev.Options == optKey && ReferenceEquals(prev.Memory, memory) && prev.MemoryVersion == memoryVer
                 && prev.UserWordsVersion == userVer && prev.CForK == cForK
-                && FindSplit(prev, raw, tailWindow) is var (splitIdx, splitPos) && splitIdx >= 0)
+                && FindSplit(prev, raw, fullRaw, before, tailWindow, options) is var (splitIdx, splitPos) && splitIdx >= 0)
             {
                 var splitWord = prev.Words[splitIdx];
                 var content = CollectContent(prev, splitIdx);
-                var prevNode = new KanaKanjiConverter.Node { Rid = splitWord.Rid, Word = splitWord.Last, IsEnglish = splitWord.IsEnglish };
+                var prevNode = new KanaKanjiConverter.Node { Lid = splitWord.Lid, Rid = splitWord.Rid, Word = splitWord.Last, IsEnglish = splitWord.IsEnglish, Flags = splitWord.Flags };
                 var follows = new TextBefore(prevNode, content);
-                var keys = KeyLattice.Build(_words, raw[splitPos..], 0, false, options, memory, borrowed ? scratch : null, prevChar: raw[splitPos - 1], cForKOverride: cForK);
+                var keys = KeyLattice.Build(_words, fullRaw, before, false, options, memory, borrowed ? scratch : null, start: before + splitPos, cForKOverride: cForK);
                 var ways = _converter.Search(keys, follows, 1);
                 var suffixPath = ways[0].Words;
                 int prefixCount = splitIdx + 1;
@@ -153,13 +158,13 @@ public sealed class LanguageDetector
                     var w = (KeyNode)suffixPath[k];
                     var kw = ToKeyWord(w, -splitPos, hyphenId);
                     words[prefixCount + k] = kw;
-                    cached[prefixCount + k] = new CachedWord(kw, baseCost + w.Total, w.Rid, w.Last, w.Content, w.IsEnglish);
+                    cached[prefixCount + k] = new CachedWord(kw, baseCost + w.Total, w.Lid, w.Rid, w.Last, w.Content, w.IsEnglish, w.Flags);
                 }
                 _last = new CachedReading(raw, optKey, memory, memoryVer, userVer, cForK, cached, prev.BeforeContent);
                 return new KeyReading(words, baseCost + ways[0].Cost);
             }
 
-            var (fullWays, before, followsBefore) = WaysWithBefore(raw, options, memory, 1, borrowed ? scratch : null);
+            var (fullWays, _, followsBefore) = WaysWithBefore(raw, options, memory, 1, borrowed ? scratch : null);
             var path = fullWays[0].Words;
             int first = FirstTypedWord(path, before);
             var resultWords = new KeyWord[path.Count - first];
@@ -170,7 +175,7 @@ public sealed class LanguageDetector
                 var w = (KeyNode)path[first + k];
                 var kw = ToKeyWord(w, before, hyphenId);
                 resultWords[k] = kw;
-                if (cachedFull is not null) cachedFull[k] = new CachedWord(kw, w.Total, w.Rid, w.Last, w.Content, w.IsEnglish);
+                if (cachedFull is not null) cachedFull[k] = new CachedWord(kw, w.Total, w.Lid, w.Rid, w.Last, w.Content, w.IsEnglish, w.Flags);
             }
             if (cachedFull is not null)
                 _last = new CachedReading(raw, optKey, memory, memoryVer, userVer, cForK, cachedFull, followsBefore.Content);
@@ -321,7 +326,7 @@ public sealed class LanguageDetector
         };
     }
 
-    private static (int Index, int Pos) FindSplit(CachedReading prev, string raw, int tailWindow)
+    private static (int Index, int Pos) FindSplit(CachedReading prev, string raw, string fullRaw, int before, int tailWindow, DetectionOptions options)
     {
         int common = raw.AsSpan().CommonPrefixLength(prev.Raw);
         int maxPos = common - tailWindow;
@@ -331,10 +336,30 @@ public sealed class LanguageDetector
             var w = prev.Words[i].Word;
             if (w.End > maxPos || w.End <= 0) continue;
             var next = prev.Words[i + 1].Word;
-            if ((w.Kind == SpanKind.Japanese && next.Kind == SpanKind.Japanese) || w.Kind == SpanKind.Space)
-                return (i, w.End);
+            if (!((w.Kind == SpanKind.Japanese && next.Kind == SpanKind.Japanese) || w.Kind == SpanKind.Space)) continue;
+            int fullPos = before + w.End;
+            if (CrossesLongToken(fullRaw, before, fullPos, options)) continue;
+            return (i, w.End);
         }
         return (-1, 0);
+    }
+
+    /// <summary>True when a space-delimited verbatim/domain/filename token starting before <paramref name="fullPos"/> extends past it.</summary>
+    private static bool CrossesLongToken(string fullRaw, int before, int fullPos, DetectionOptions options)
+    {
+        if (fullPos <= before || fullRaw[fullPos - 1] == ' ') return false;
+        int wordStart = fullRaw.LastIndexOf(' ', fullPos - 1) + 1;
+        if (wordStart >= before)
+        {
+            if (VerbatimWords.EndOf(fullRaw, wordStart, fullRaw.Length, options) > fullPos) return true;
+            if (VerbatimWords.RomajiDomain(fullRaw, wordStart, fullRaw.Length) is { End: var domainEnd } && domainEnd > fullPos) return true;
+        }
+        // An all-ASCII-letter filename (verylongfilename.txt) starting at wordStart (or at `before`) can also span across fullPos.
+        int nameStart = Math.Max(wordStart, before);
+        int dot = nameStart;
+        while (dot < fullRaw.Length && char.IsAsciiLetter(fullRaw[dot])) dot++;
+        if (dot >= fullPos && dot + 1 < fullRaw.Length && fullRaw[dot] == '.') return true;
+        return false;
     }
 
     private static List<uint> CollectContent(CachedReading prev, int splitIdx)

@@ -225,16 +225,17 @@ internal ref struct KeyLattice
     private readonly (bool Known, RomajiUnit? Unit)[] _units;
     private char[] _kanaBuf;
     private int _romajiStart, _romajiEnd;
-    /// <summary>The character right before index 0 when building an incremental suffix slice, or '\0' at the start of input.</summary>
-    private readonly char _prevChar;
+    /// <summary>Start index in <see cref="_raw"/> when building an incremental suffix slice, or 0 for the full input.</summary>
+    private readonly int _offset;
     /// <summary>What each c for か し く せ こ costs in this text.</summary>
     private readonly int _cForK;
     // Pre-scanned character presence flags mirroring VerbatimWords.IsVerbatim, Alphanumerics, Domain/FileName, and RomajiSymbols triggers.
     private readonly bool _hasDot, _hasDigit, _hasVerbatimSpecial, _hasRomajiSymbolChar;
 
-    private KeyLattice(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch, char prevChar, int? cForKOverride)
+    private KeyLattice(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch, int start, int? cForKOverride)
     {
-        (_words, _raw, _lower, _typed, _isStart, _options, _memory, _scratch, _prevChar) = (words, raw, LowerAsciiOrInvariant(raw), typed, isStart, options, memory, scratch, prevChar);
+        (_words, _raw, _lower, _typed, _isStart, _options, _memory, _scratch, _offset) = (words, raw, LowerAsciiOrInvariant(raw), typed, isStart, options, memory, scratch, start);
+        int length = raw.Length - start;
         bool hasDot = false, hasDigit = false, hasVerbatimSpecial = false, hasRomajiSymbolChar = false;
         for (int i = 0; i < raw.Length; i++)
         {
@@ -263,20 +264,20 @@ internal ref struct KeyLattice
         (_hasDot, _hasDigit, _hasVerbatimSpecial, _hasRomajiSymbolChar) = (hasDot, hasDigit, hasVerbatimSpecial, hasRomajiSymbolChar);
         if (scratch is not null)
         {
-            scratch.Prepare(raw.Length);
+            scratch.Prepare(length);
             (_begin, _end, _units, _kanaBuf) = (scratch.Begin, scratch.End, scratch.Units, scratch.KanaBuf);
         }
         else
         {
-            (_begin, _end) = (new List<Node>[raw.Length + 1], new List<Node>[raw.Length + 1]);
-            _units = new (bool, RomajiUnit?)[raw.Length];
+            (_begin, _end) = (new List<Node>[length + 1], new List<Node>[length + 1]);
+            _units = new (bool, RomajiUnit?)[length];
             _kanaBuf = new char[LongestReading + 32];
-            for (int i = 0; i <= raw.Length; i++) (_begin[i], _end[i]) = ([], []);
+            for (int i = 0; i <= length; i++) (_begin[i], _end[i]) = ([], []);
         }
         // who types ka, ku or ko does not have the habit
         _cForK = cForKOverride ?? ComputeCForK(_lower);
-        for (int i = 0; i < raw.Length; i++)
-            if (i == 0 || _end[i].Count > 0) WordsAt(i);
+        for (int i = start; i < raw.Length; i++)
+            if (i == start || _end[i - start].Count > 0) WordsAt(i);
     }
 
     private static string LowerAsciiOrInvariant(string raw)
@@ -307,13 +308,13 @@ internal ref struct KeyLattice
     /// <param name="typed">Where the keys of the composition begin in <paramref name="raw"/>: what is before them is typed already,
     /// and is only there to tell what goes on.</param>
     /// <param name="isStart">All of it begins a sentence.</param>
-    public static Lattice Build(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch = null, char prevChar = '\0', int? cForKOverride = null)
+    public static Lattice Build(KeyVocabulary words, string raw, int typed, bool isStart, DetectionOptions options, IDetectionMemory? memory, KeyLatticeScratch? scratch = null, int start = 0, int? cForKOverride = null)
     {
-        var keys = new KeyLattice(words, raw, typed, isStart, options, memory, scratch, prevChar, cForKOverride);
-        return new Lattice { Reading = raw, BeginAt = keys._begin, EndAt = keys._end, Connect = words.Connections.CostFunc, Follows = options.BeforeEnglish ? words.Connections.IdOf(KeyPos.EnglishAfter) : 0 };
+        var keys = new KeyLattice(words, raw, typed, isStart, options, memory, scratch, start, cForKOverride);
+        return new Lattice { Reading = start == 0 ? raw : raw[start..], BeginAt = keys._begin, EndAt = keys._end, Connect = words.Connections.CostFunc, Follows = options.BeforeEnglish ? words.Connections.IdOf(KeyPos.EnglishAfter) : 0 };
     }
 
-    private char PrevChar(int i) => i > 0 ? _raw[i - 1] : _prevChar;
+    private char PrevChar(int i) => i > 0 ? _raw[i - 1] : '\0';
 
     private void Add(int start, int end, SpanKind kind, int pos, int cost, string surface = "", uint word = NoWord, uint content = 0)
     {
@@ -329,6 +330,8 @@ internal ref struct KeyLattice
     private void Add(KeyNode node)
     {
         if (node.Kind == SpanKind.English && node.Begin >= _typed) node.Cost += _options.EnglishBias;
+        node.Begin -= _offset;
+        node.End -= _offset;
         _begin[node.Begin].Add(node);
         _end[node.End].Add(node);
     }
@@ -396,13 +399,13 @@ internal ref struct KeyLattice
         // .NET in kore.NETde is a name by itself
         if (dot == i || dot + 1 >= limit || _raw[dot] != '.' || char.IsAsciiLetterLower(_raw[dot - 1]) && char.IsAsciiLetterUpper(_raw[dot + 1])) return;
         bool begins = i == _typed || VerbatimWords.IsWordStart(_raw, i);
-        var nodes = _begin[i];
+        var nodes = _begin[i - _offset];
         int englishCost = int.MaxValue;
         bool hasParticleOrAux = false;
         for (int k = 0; k < nodes.Count; k++)
         {
             var n = (KeyNode)nodes[k];
-            if (n.End != dot) continue;
+            if (n.End != dot - _offset) continue;
             if (n.Kind == SpanKind.English && n.Cost < englishCost) englishCost = n.Cost;
             if (!begins && n.Dictionary is not null && _words.Dictionary.Pos.Kind(n.Lid) is PosKind.Particle or PosKind.AuxVerb) hasParticleOrAux = true;
         }
@@ -517,7 +520,7 @@ internal ref struct KeyLattice
     private void AllJapanese(int i, int limit)
     {
         JapaneseWords(i, limit);
-        if (_begin[i].Count == 0) Add(i, i + 1, SpanKind.Japanese, _words.Noun, UnknownJapanese + UnknownKana);
+        if (_begin[i - _offset].Count == 0) Add(i, i + 1, SpanKind.Japanese, _words.Noun, UnknownJapanese + UnknownKana);
     }
 
     // ---------------------------------------------------------------- digits and symbols
@@ -901,11 +904,11 @@ internal ref struct KeyLattice
         var pos = dict.Pos;
         KeyNode? best = null;
         int bestCost = int.MaxValue;
-        var nodes = _begin[start];
+        var nodes = _begin[start - _offset];
         for (int k = 0; k < nodes.Count; k++)
         {
             var n = (KeyNode)nodes[k];
-            if (n.End != end || n.Dictionary is null || !of(pos.Kind(n.Lid))) continue;
+            if (n.End != end - _offset || n.Dictionary is null || !of(pos.Kind(n.Lid))) continue;
             int cost = n.DictionaryCost;
             if (cost < bestCost) (best, bestCost) = (n, cost);
         }
@@ -917,7 +920,7 @@ internal ref struct KeyLattice
     private RomajiUnit? UnitAt(int at, int limit)
     {
         if (at >= limit) return null;
-        ref var unit = ref _units[at];
+        ref var unit = ref _units[at - _offset];
         if (!unit.Known) unit = (true, _words.Romaji.UnitAt(_lower.AsSpan(0, EndOfRomajiKeys(at, limit)), at));
         return unit.Unit;
     }
@@ -975,7 +978,7 @@ internal ref struct KeyLattice
                 if (CanBeLoneN(at, end, unit, _kanaBuf.AsSpan(0, kanaLen)))
                 {
                     var n = FollowedBy(readings, kanaLen, "ん", out int nLength);
-                    IReadOnlyList<int> with = [.. loneNs, at];
+                    IReadOnlyList<int> with = [.. loneNs, at - _offset];
                     int alone = cost + LoneN + _options.LoneNBias;
                     int loneLen = kanaLen + 1;
                     EnsureKanaCapacity(loneLen);
@@ -1120,7 +1123,7 @@ internal ref struct KeyLattice
 
     private bool Words(int start, int stop, ReadOnlySpan<char> kana, (int First, int End) readings, int firstLength, int cost, IReadOnlyList<int> loneNs, bool hasAsciiLetter)
     {
-        int count = _begin[start].Count;
+        int count = _begin[start - _offset].Count;
         var dict = _words.Dictionary;
         var connections = _words.Connections;
         bool atEnd = stop == _raw.Length;
@@ -1207,7 +1210,7 @@ internal ref struct KeyLattice
             node.Surface = kanaStr; node.LoneNs = loneNs; node.LoneNCount = loneNs.Count;
             Add(node);
         }
-        return _begin[start].Count > count;
+        return _begin[start - _offset].Count > count;
     }
 
     /// <summary>What it costs that these keys are Japanese though few type it so.</summary>

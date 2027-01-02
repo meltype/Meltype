@@ -5,7 +5,6 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Text.Json;
 using Meltype.Config;
-using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Dictionary;
@@ -83,37 +82,6 @@ internal sealed class TranslationDictionary
                 }
             }
             return words;
-        }
-        return null;
-    }
-
-    /// <summary>
-    /// 変換の候補の意味 (橋 → bridge、箸 → chopsticks)。候補の先頭から一番長く辞書に一致する語を引く (橋を → 橋、持って → 持つ は引けない)。
-    /// 残りに漢字・カタカナが入る (語の一部しか一致しない: 今日は → 今) なら null。かなだけの候補・英字の候補も null。
-    /// </summary>
-    public string? Meaning(string text)
-    {
-        var minLength = text.Length;
-        while (minLength > 0 && !KanaChars.IsKanjiOrKatakana(text[minLength - 1])) minLength--;
-        if (minLength == 0) return null;
-        for (var length = Math.Min(_lines.MaxKeyLength, text.Length); length >= minLength; length--)
-        {
-            var (first, count) = _lines.Find(text.AsSpan(0, length));
-            if (count == 0) continue;
-            var words = new List<string>();
-            for (var k = first; k < first + count && words.Count < 4; k++)
-            {
-                var translations = _lines.Field(k, 2);
-                foreach (var range in translations.Split(','))
-                {
-                    var translation = translations[range];
-                    if (translation.IsEmpty) continue;
-                    var word = translation.ToString();
-                    if (!words.Contains(word)) words.Add(word);
-                    if (words.Count == 4) break;
-                }
-            }
-            return words.Count == 0 ? null : string.Join(", ", words);
         }
         return null;
     }
