@@ -12,10 +12,10 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::{VARIANT, VT_EMPTY, VT_I4, VT_NULL, VT_UNKNOWN};
 use windows::Win32::UI::TextServices::{
     GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED, GUID_PROP_ATTRIBUTE, IS_ALPHANUMERIC_PIN, IS_ALPHANUMERIC_PIN_SET, IS_DIGITS,
-    IS_EMAIL_SMTPEMAILADDRESS, IS_EMAIL_USERNAME, IS_NUMBER, IS_NUMBER_FULLWIDTH, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_PASSWORD, IS_PRIVATE,
-    IS_TELEPHONE_AREACODE, IS_TELEPHONE_COUNTRYCODE, IS_TELEPHONE_FULLTELEPHONENUMBER, IS_TELEPHONE_LOCALNUMBER, ITfCompartmentMgr, ITfContext,
-    ITfInputScope, ITfRange, ITfReadOnlyProperty, ITfThreadMgr, InputScope, TF_AE_NONE, TF_AE_START, TF_ANCHOR_END, TF_ANCHOR_START,
-    TF_DEFAULT_SELECTION, TF_SELECTION, TF_SELECTIONSTYLE, TfActiveSelEnd,
+    IS_EMAIL_SMTPEMAILADDRESS, IS_EMAIL_USERNAME, IS_FORMULA, IS_FORMULA_NUMBER, IS_NUMBER, IS_NUMBER_FULLWIDTH, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN,
+    IS_PASSWORD, IS_PRIVATE, IS_TELEPHONE_AREACODE, IS_TELEPHONE_COUNTRYCODE, IS_TELEPHONE_FULLTELEPHONENUMBER, IS_TELEPHONE_LOCALNUMBER,
+    ITfCompartmentMgr, ITfContext, ITfInputScope, ITfRange, ITfReadOnlyProperty, ITfThreadMgr, InputScope, TF_AE_NONE, TF_AE_START, TF_ANCHOR_END,
+    TF_ANCHOR_START, TF_DEFAULT_SELECTION, TF_SELECTION, TF_SELECTIONSTYLE, TfActiveSelEnd,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo};
 use windows::core::{GUID, IUnknown, Interface};
@@ -283,6 +283,23 @@ fn traits(list: &[InputScope]) -> Traits {
         }),
         email: list.iter().any(|&s| matches!(s, IS_EMAIL_SMTPEMAILADDRESS | IS_EMAIL_USERNAME)),
         ime_context: false,
+        // 数字の欄と違い、受け持ったまま英数で始める (数式の中にも日本語を入れられるように。判断は Core)
+        formula: list.iter().any(|&s| matches!(s, IS_FORMULA | IS_FORMULA_NUMBER)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::traits;
+    use windows::Win32::UI::TextServices::{IS_DEFAULT, IS_FORMULA, IS_FORMULA_NUMBER};
+
+    #[test]
+    fn formula_fields_are_told_apart_from_numeric_fields() {
+        assert!(traits(&[IS_FORMULA]).formula);
+        assert!(traits(&[IS_DEFAULT, IS_FORMULA_NUMBER]).formula);
+        assert!(!traits(&[IS_FORMULA]).numeric);
+        assert!(!traits(&[IS_DEFAULT]).formula);
+        assert!(!traits(&[]).formula);
     }
 }
 

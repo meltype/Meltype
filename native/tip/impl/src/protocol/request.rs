@@ -155,6 +155,8 @@ pub struct Traits {
     pub email: bool,
     /// アプリが入力コンテキストを外したのを見たウィンドウで、今は結び付いている (ゲームのチャット欄が開いている)
     pub ime_context: bool,
+    /// 数式の欄 (IS_FORMULA・IS_FORMULA_NUMBER)
+    pub formula: bool,
 }
 
 /// ImeTrait のうち、DLL が送るもの
@@ -165,6 +167,7 @@ enum ImeTrait {
     Numeric,
     Email,
     ImeContext,
+    Formula,
 }
 
 impl Traits {
@@ -178,6 +181,7 @@ impl Traits {
             (self.numeric, ImeTrait::Numeric),
             (self.email, ImeTrait::Email),
             (self.ime_context, ImeTrait::ImeContext),
+            (self.formula, ImeTrait::Formula),
         ]
         .into_iter()
         .filter_map(|(has, ime_trait)| has.then_some(ime_trait))
@@ -193,6 +197,7 @@ impl BitOr for Traits {
             numeric: self.numeric || other.numeric,
             email: self.email || other.email,
             ime_context: self.ime_context || other.ime_context,
+            formula: self.formula || other.formula,
         }
     }
 }

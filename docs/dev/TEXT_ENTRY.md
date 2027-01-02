@@ -18,6 +18,7 @@
 | ゲーム | macOS・InputMethodKit | `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
 | ターミナルの vim | すべて | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が日本語に切り替える。アプリに通した Esc で英数に戻す |
 | ターミナルの vim (T1 に対応した端末と、T1 を出す設定) | Linux | T1 (下の「端末」)。挿入モードに入ったことは、入力欄に入ったこととして届き、端末のウィンドウにフォーカスが入ったことと区別できない | ノーマルモードのキーは IME に届かない。挿入モードは上の行と同じ (入ったときに日本語にすると、シェルに戻ったときもコマンドの行で日本語になる) |
+| 数式 | Windows・Meltype IME | 入力欄の種類 (W4) の `IS_FORMULA`・`IS_FORMULA_NUMBER` (`ImeTrait.Formula`)。TIP は出来事ごと (キャレットの移動の通知も) に、キャレットの位置の種類を読み直して送る。Word・PowerPoint の数式エディタが知らせるか (数式の範囲だけに付けるか) は未確認 (#3245) | 受け持ったまま英数で始め、`sin`・`a` などをそのまま入れる。数式の中でも <kbd>半角/全角</kbd> で日本語にできる。数式の外に出たら、入る前に日本語だったときだけ日本語に戻す (`Features/FormulaFields.cs`)。数字・メールの欄のように受け持たないと、日本語に切り替えられなくなる |
 | 入力欄にフォーカスが入った | すべて | 入力欄に入ったこと | 前のモードのまま。入力欄ごとのモードは覚えない (覚えたモードが、コードの行の判定 ([CODE_INPUT.md](CODE_INPUT.md)) で表示したモードと食い違うため) |
 
 ## 入力欄の開閉が Meltype に届く経路
@@ -32,7 +33,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 | W1 入力コンテキストを外す | `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_CHILDREN)` | IMM32 (TIP には TSF の IMM32 互換層) | キーボード: 既定の IME ウィンドウへの `WM_IME_CONTROL` の `IMC_GETCONVERSIONMODE` が 0。TIP: `OnSetFocus` の `pdimFocus` が NULL。Gecko で外れている間は、キーが TIP に来ない (`tip.log` に何も出ない) | キーボード: 100 ms ごとに読む (下の「ゲームのチャット欄の判定」)。TIP: `OnSetFocus` の NULL のときに、フォーカスのあるウィンドウの `ImmGetContext` が NULL なら、そのウィンドウを覚える |
 | W2 空の document にフォーカスを移す | `ITfThreadMgr::AssociateFocus(hwnd, 空の document manager)` | TSF | TIP: `OnSetFocus` の context の `GUID_COMPARTMENT_EMPTYCONTEXT` が 1。アプリが `GUID_COMPARTMENT_KEYBOARD_DISABLED` も 1 にすることがある (Chromium)。キーボード: 変換モードは変わらない | TIP: 2 つの compartment を読み、キーを通す (`tip.log` に「キーを通します: この入力欄では使わない」)。Meltype.exe には知らせない |
 | W3 開閉を変える | `ImmSetOpenStatus` | IMM32 | キーボード: `IMC_GETOPENSTATUS`。TIP: スレッドの `GUID_COMPARTMENT_KEYBOARD_OPENCLOSE` (実測: WinForms の `TextBox` に `ImmSetOpenStatus` を 3 秒ごとに呼ぶと、同じミリ秒に TIP の `OnChange` が来て `tip.log` に「入力モード: 日本語/英数」が出る) | TIP: 開閉として Core に送る |
-| W4 入力欄の種類 | `SetInputScope`・`ITfInputScope` | TSF | TIP: InputScope のプロパティ | TIP: パスワードの判定だけ |
+| W4 入力欄の種類 | `SetInputScope`・`ITfInputScope` | TSF | TIP: InputScope のプロパティ | TIP: パスワードの判定と、数式欄 (`IS_FORMULA`・`IS_FORMULA_NUMBER`) を Core に知らせる (上の「数式」) |
 | W5 外のプロセスが開閉を変える | 外のプロセスが `WM_IME_CONTROL` の `IMC_SETOPENSTATUS` を送る | IMM32 | W3 と同じ | W3 と同じ |
 | W6 外のプロセスがレイアウトを変える | 外のプロセスが `WM_INPUTLANGCHANGEREQUEST` を送る | Windows | キーボードレイアウト (HKL) の切り替え。IME の開閉は変わらない | |
 | W7 UI Automation のフォーカス | フレームワークの UIA プロバイダーが、フォーカスのある要素の ControlType・`IsPassword`・TextPattern・ValuePattern を出す | UI Automation。フォーカスの移動は WinEvent の `EVENT_OBJECT_FOCUS` | キーボード: フォーカスのある要素 | キーボード: Meltype.exe が `EVENT_OBJECT_FOCUS` のたびに UIA で調べ、入力欄・パスワード欄を判定する。TIP: 使わない |
