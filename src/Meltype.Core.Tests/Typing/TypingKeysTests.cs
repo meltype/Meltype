@@ -529,6 +529,7 @@ public static class TypingKeysTests
         {
             // 先頭の / をそのまま渡すのはコードエディターのコードの中だけ (文章の入力欄では ・ にする)。
             var k = new Keyboard { Code = word[0] == '/' };
+            k.Settings.EnglishMentions = true;
             k.Type(word);
             Assert.True(!k.Captured && k.Showing is null, $"{word}: 変換ボックスを開かない");
             Assert.Equal(0, k.Host.Output.Count, word);

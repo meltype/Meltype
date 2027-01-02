@@ -105,6 +105,10 @@ internal readonly unsafe struct EnglishWords
     public (uint Word, uint Content) Ids(int index, ReadOnlySpan<char> word) =>
         (index >= 0 && this[index].Word is not 0 and var katakana ? katakana : WordWeights.Id(word, 'n'), index < 0 ? WordWeights.Id(word) : IsEnglish | (uint)index);
 
+    internal (uint Word, uint Content) IdsFast(int index, uint hWord, uint hContent) =>
+        (index >= 0 && this[index].Word is not 0 and var katakana ? katakana : Math.Max(1u, hWord & int.MaxValue),
+         index < 0 ? Math.Max(1u, hContent & int.MaxValue) : IsEnglish | (uint)index);
+
     /// <summary>Set in the number of a content word that is English.</summary>
     public const uint IsEnglish = 1u << 31;
 
@@ -113,6 +117,11 @@ internal readonly unsafe struct EnglishWords
     public ReadOnlySpan<uint> Meanings(in uint content)
     {
         if ((content & IsEnglish) == 0) return new ReadOnlySpan<uint>(in content);
+        return EnglishMeanings(content);
+    }
+
+    internal ReadOnlySpan<uint> EnglishMeanings(uint content)
+    {
         ref readonly var row = ref this[(int)(content & ~IsEnglish)];
         if (row.FirstMeaning < 0 || row.FirstMeaning > _meaningCount - row.MeaningCount)
             throw new InvalidDataException("corrupt English meanings");

@@ -65,11 +65,45 @@ public sealed class LanguageLexicon
 
     internal EnglishWord Word(string lower) => Word(lower, Listed.Find(lower));
 
+    private const int CheapestCacheSize = 512;
+
+    private struct CheapestCacheEntry
+    {
+        public long DictId;
+        public int First;
+        public int End;
+        public int Cost;
+        public int InText;
+    }
+
+    [ThreadStatic]
+    private static CheapestCacheEntry[]? t_cheapestCache;
+
     /// <summary>The cheapest of the words of <paramref name="range"/> in <see cref="Listed"/>.</summary>
     internal EnglishWord Cheapest((int First, int End) range)
     {
+        if (range.End - range.First < 32)
+        {
+            var small = new EnglishWord();
+            for (int i = range.First; i < range.End; i++) small = small.OrCheaper(Word(i, false));
+            return small;
+        }
+        var cache = t_cheapestCache ??= new CheapestCacheEntry[CheapestCacheSize];
+        int hash = (range.First * 397 ^ range.End) * 397 ^ (int)_dictionary.Id;
+        ref var hit = ref cache[hash & (CheapestCacheSize - 1)];
+        if (hit.DictId == _dictionary.Id && hit.First == range.First && hit.End == range.End)
+            return new EnglishWord(hit.Cost == int.MaxValue ? null : hit.Cost, hit.InText == int.MaxValue ? null : hit.InText);
         var cheapest = new EnglishWord();
         for (int i = range.First; i < range.End; i++) cheapest = cheapest.OrCheaper(Word(i, false));
+        hit = new CheapestCacheEntry
+        {
+            DictId = _dictionary.Id,
+            First = range.First,
+            End = range.End,
+            // Dictionary costs are shorts plus bounded penalties.
+            Cost = cheapest.Cost ?? int.MaxValue,
+            InText = cheapest.InText ?? int.MaxValue,
+        };
         return cheapest;
     }
 

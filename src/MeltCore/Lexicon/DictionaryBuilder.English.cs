@@ -245,7 +245,8 @@ public sealed partial class DictionaryBuilder
         {
             int first = meanings.Count;
             // only those that the weights know
-            meanings.AddRange(row.Meanings.Append(word).Select(w => WordWeights.Id(w)).Distinct().Where(_near.Contains).Take(byte.MaxValue));
+            var names = row.Written is not null ? row.Meanings.Append(row.Written).Append(word) : row.Meanings.Append(word);
+            meanings.AddRange(names.Select(w => WordWeights.Id(w)).Distinct().Where(_near.Contains).Take(byte.MaxValue));
             var raw = new RawEnglish
             {
                 Word = row.Katakana is null ? 0 : WordWeights.Id(row.Katakana, 'n'),

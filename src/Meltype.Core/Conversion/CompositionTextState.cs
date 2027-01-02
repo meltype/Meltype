@@ -88,7 +88,18 @@ internal sealed record CompositionTextState
     public bool IsEmpty => Keys.IsEmpty;
 
     /// <summary>打った文字そのもの。</summary>
-    public string TypedRaw => string.Concat(Keys.Take(Caret ?? Keys.Count).Select(k => k.Raw));
+    public string TypedRaw
+    {
+        get
+        {
+            var limit = Caret ?? Keys.Count;
+            if (limit == 0) return "";
+            return string.Create(limit, Keys, static (dst, keys) =>
+            {
+                for (var i = 0; i < dst.Length; i++) dst[i] = keys[i].Raw;
+            });
+        }
+    }
 
     /// <summary>カーソルより後ろに読みがある (読みの途中を直している)。</summary>
     public bool HasTail => Caret is { } caret && caret < Keys.Count;

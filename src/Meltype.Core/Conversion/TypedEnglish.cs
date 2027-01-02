@@ -17,12 +17,24 @@ internal sealed record TypedEnglishContext(Func<string, string?> Canonical, Func
 
 /// <summary>
 /// 打った英語の区間を、短縮語をひらいた形 (<see cref="EnglishAbbreviations"/>)・固有名詞の表記 (<see cref="ProperNounCase"/>) にする。
-/// 変換しない入力 (打っている間・Enter) にも当てるので、変換する前の区間の打った文字を受け取る。変換エンジンには打った文字を渡す (<c>TextComposer.SegmentClauses</c>・<c>EngineClauses.BuildClauses</c>)。
+/// 変換しない入力 (打っている間・Enter) にも当てるので、変換する前の区間の打った文字を受け取る。変換エンジンには打った文字を渡す (<c>TextComposer.Clauses</c>・<c>EngineClauses.BuildClauses</c>)。
 /// </summary>
 internal static class TypedEnglish
 {
     public static IReadOnlyList<TextSpan> Apply(IReadOnlyList<TextSpan> spans, TypedEnglishContext context) =>
         [.. spans.Select((span, i) => Shown(spans, i, context) is { } shown ? span with { Text = shown } : span)];
+
+    /// <summary>
+    /// 作ったばかりのスパンの配列を、そのまま英語の区間の表記を直して返す。見せる表記は隣の区間の打った文字で決まる
+    /// (ASCII が続くか・引用符やコードの中か) ので、直す前の文字を全部読んでから書き換える。
+    /// </summary>
+    internal static TextSpan[] ApplyInPlace(TextSpan[] spans, TypedEnglishContext context)
+    {
+        var shown = new string?[spans.Length];
+        for (var i = 0; i < spans.Length; i++) shown[i] = Shown(spans, i, context);
+        for (var i = 0; i < spans.Length; i++) if (shown[i] is { } text) spans[i] = spans[i] with { Text = text };
+        return spans;
+    }
 
     /// <summary>ほかの区間とつながらない英語の 1 語 (予測の語・英語の文節の候補)。</summary>
     public static string Word(string word, TypedEnglishContext context) => Shown([new TextSpan(SpanKind.English, word)], 0, context) ?? word;
@@ -40,30 +52,62 @@ internal static class TypedEnglish
     /// 引用符・コードの中 (require('jquery')・image = "mysql"・`jquery`) は、パッケージ・イメージなどの名前を小文字で書く所で、表記を変えると動かなくなる。
     /// </summary>
     private static bool StandsAlone(IReadOnlyList<TextSpan> spans, int i, TypedEnglishContext context) =>
-        Separated(Outward(spans, i, -1, context)) && Separated(Outward(spans, i, 1, context)) &&
+        Separated(spans, i, -1, context) && Separated(spans, i, 1, context) &&
         context.Quoted?.Invoke(string.Concat(spans.Take(i).Select(s => s.Text))) != true;
 
-    /// <summary>語に近い順。Kana は日本語の区間の文字か (英字をかなで見せる)。</summary>
-    internal static IEnumerable<(char Char, bool Kana)> Outward(IReadOnlyList<TextSpan> spans, int i, int step, TypedEnglishContext context)
+    /// <summary>語から step の向きに index 番目の文字。無ければ false。</summary>
+    internal static bool Outward(IReadOnlyList<TextSpan> spans, int i, int step, TypedEnglishContext context, int index, out (char Char, bool Kana) found)
     {
         for (var j = i + step; j >= 0 && j < spans.Count; j += step)
         {
-            foreach (var c in step < 0 ? spans[j].Text.Reverse() : spans[j].Text) yield return (c, spans[j].Kind == SpanKind.Japanese);
+            var text = spans[j].Text;
+            if (index < text.Length)
+            {
+                found = (step < 0 ? text[^(index + 1)] : text[index], spans[j].Kind == SpanKind.Japanese);
+                return true;
+            }
+            index -= text.Length;
         }
-        var edge = (step < 0 ? context.Preceding : context.Following)?.Invoke() ?? "";
-        foreach (var c in step < 0 ? edge.Reverse() : edge) yield return (c, false);
+        // 区間の先は、キャレットの前後の確定済みの文字 (前は近い順に末尾から)
+        if ((step < 0 ? context.Preceding : context.Following)?.Invoke() is { } edge && index < edge.Length)
+        {
+            found = (step < 0 ? edge[^(index + 1)] : edge[index], false);
+            return true;
+        }
+        found = default;
+        return false;
     }
 
     /// <summary>
     /// 隣の記号の先の文字まで見るのは、文末の github.・(github)・#github と、github.com・src/github を分けるため。
     /// 日本語の区間の英字は、かなで見せるので ASCII 以外として扱う (githubno → GitHubの)。日本語の区間の数字は数字のまま見せるので ASCII (1stkara の 1)。
     /// </summary>
-    private static bool Separated(IEnumerable<(char Char, bool Kana)> outward)
+    private static bool Separated(IReadOnlyList<TextSpan> spans, int i, int step, TypedEnglishContext context)
     {
-        using var chars = outward.GetEnumerator();
-        if (!chars.MoveNext() || !IsAscii(chars.Current)) return true;
-        if (char.IsAsciiLetterOrDigit(chars.Current.Char)) return false;
-        return !chars.MoveNext() || !IsAscii(chars.Current) || !char.IsAsciiLetterOrDigit(chars.Current.Char);
+        var seen = 0;
+        for (var j = i + step; j >= 0 && j < spans.Count; j += step)
+        {
+            var text = spans[j].Text;
+            var kana = spans[j].Kind == SpanKind.Japanese;
+            for (var k = 0; k < text.Length; k++)
+            {
+                var c = (step < 0 ? text[^(k + 1)] : text[k], kana);
+                if (!IsAscii(c)) return true;
+                if (char.IsAsciiLetterOrDigit(c.Item1)) return false;
+                if (++seen == 2) return true;
+            }
+        }
+        if ((step < 0 ? context.Preceding : context.Following)?.Invoke() is { } edge)
+        {
+            for (var k = 0; k < edge.Length; k++)
+            {
+                var c = (step < 0 ? edge[^(k + 1)] : edge[k], false);
+                if (!IsAscii(c)) return true;
+                if (char.IsAsciiLetterOrDigit(c.Item1)) return false;
+                if (++seen == 2) return true;
+            }
+        }
+        return true;
     }
 
     internal static bool IsAscii((char Char, bool Kana) c) => !(c.Kana && char.IsAsciiLetter(c.Char)) && char.IsAscii(c.Char) && !char.IsWhiteSpace(c.Char);

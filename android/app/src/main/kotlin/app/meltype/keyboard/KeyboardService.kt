@@ -19,6 +19,7 @@ import android.graphics.Color
 import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
+import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
 import kotlin.math.abs
@@ -63,6 +64,7 @@ import app.meltype.keyboard.clipboard.decodeClipboardThumbnail
 import app.meltype.keyboard.core.CaretWatch
 import app.meltype.keyboard.core.CoreInputAdapter
 import app.meltype.keyboard.core.CoreConversionCallback
+import app.meltype.keyboard.core.DictionaryAssets
 import app.meltype.keyboard.core.ImeFieldFacts
 import app.meltype.keyboard.core.ImeJson
 import app.meltype.keyboard.core.ImeView
@@ -117,7 +119,7 @@ import java.util.UUID
  * 変換以外はすべて画面のスレッドで動く。
  */
 class KeyboardService : InputMethodService(), KeyListener {
-    /** Mozc を開く1本のスレッド。止めたあとに来た依頼は黙って捨てる。 */
+    /** meltype.dic を背景で展開する1本のスレッド。止めたあとに来た依頼は黙って捨てる。 */
     private val worker = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue(), ThreadPoolExecutor.DiscardPolicy(),
     )
@@ -131,22 +133,50 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
     private var core: MeltypeCoreHost? = null
     private var nativeCoreUnavailable = false
+    private var serviceDestroyed = false
+    private var dictionaryFile: File? = null
+    private var dictionaryError: Throwable? = null
+    /** 辞書の展開完了を待っている入力欄の種別。展開が終わったら focusEntered を送って引き継ぐ。 */
+    private var pendingFieldBinding = FieldBinding.NONE
 
-    /** The shared Core (ImeHost) takes every key, as on Windows/Mac/Linux. Null once it has failed. */
+    /** The shared Core (ImeHost) takes every key, as on Windows/Mac/Linux. Null while extracting or once failed. */
     private fun coreHost(): MeltypeCoreHost? {
         if (nativeCoreUnavailable) return null
         core?.let { return it }
+        dictionaryError?.let { error ->
+            enterEmergencyMode(error)
+            return null
+        }
+        val file = dictionaryFile ?: readyDictionaryFile(this)?.also { dictionaryFile = it } ?: return null
         return try {
-            MeltypeCoreHost.open(coreDataDirectory(this), ensureDictionaryFile(this), coreCallbacks()).also { core = it }
+            MeltypeCoreHost.open(coreDataDirectory(this), file, coreCallbacks()).also { core = it }
         } catch (error: RuntimeException) {
             enterEmergencyMode(error)
             null
         } catch (error: LinkageError) {
             enterEmergencyMode(error)
             null
-        } catch (error: IOException) {
+        }
+    }
+
+    private fun onDictionaryReady(file: File) {
+        if (serviceDestroyed || nativeCoreUnavailable) return
+        dictionaryFile = file
+        val pending = pendingFieldBinding
+        if (pending != FieldBinding.NONE && fieldBinding == FieldBinding.NONE && currentInputConnection != null) {
+            pendingFieldBinding = FieldBinding.NONE
+            val instance = coreHost() ?: return
+            coreSend(instance, ImeJson.focusEntered(fieldFacts()), moved = true)
+            if (!nativeCoreUnavailable) fieldBinding = pending
+        }
+    }
+
+    private fun onDictionaryFailed(error: Throwable) {
+        if (serviceDestroyed || nativeCoreUnavailable) return
+        dictionaryError = error
+        if (pendingFieldBinding != FieldBinding.NONE || isInputViewShown) {
+            pendingFieldBinding = FieldBinding.NONE
             enterEmergencyMode(error)
-            null
         }
     }
 
@@ -491,11 +521,20 @@ class KeyboardService : InputMethodService(), KeyListener {
         ClipboardCleanupJob.ensureScheduled(this)
         updateLatestClipboard()
         Settings(this).registerChangeListener(settingsListener)
-        worker.execute {
-            try {
-                ensureDictionaryFile(this)
-            } catch (error: IOException) {
-                Log.w(TAG, "meltype.dic の展開に失敗しました", error)
+        dictionaryFile = readyDictionaryFile(this)
+        if (dictionaryFile == null) {
+            val appContext = applicationContext ?: this
+            worker.execute {
+                try {
+                    val extracted = extractDictionaryFile(appContext)
+                    mainHandler.post { onDictionaryReady(extracted) }
+                } catch (error: IOException) {
+                    Log.e(TAG, "meltype.dic の展開に失敗しました", error)
+                    mainHandler.post { onDictionaryFailed(error) }
+                } catch (error: RuntimeException) {
+                    Log.e(TAG, "meltype.dic の展開に失敗しました", error)
+                    mainHandler.post { onDictionaryFailed(error) }
+                }
             }
         }
     }
@@ -507,6 +546,8 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     override fun onDestroy() {
+        serviceDestroyed = true
+        pendingFieldBinding = FieldBinding.NONE
         if (activeForSmokeTest?.get() === this) activeForSmokeTest = null
         if (active?.get() === this) active = null
         clipboardDestroyed = true
@@ -1177,7 +1218,12 @@ class KeyboardService : InputMethodService(), KeyListener {
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
         caretWatch.reset(selStart, selEnd)
-        val instance = coreHost() ?: return
+        val instance = coreHost()
+        if (instance == null) {
+            if (!nativeCoreUnavailable) pendingFieldBinding = binding
+            return
+        }
+        pendingFieldBinding = FieldBinding.NONE
         coreSend(instance, ImeJson.focusEntered(fieldFacts()), moved = true)
         if (!nativeCoreUnavailable) fieldBinding = binding
     }
@@ -1237,6 +1283,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun leaveField() {
         altPress = null
         coreKeyPresses.clear()
+        pendingFieldBinding = FieldBinding.NONE
         if (fieldBinding == FieldBinding.NONE) return
         fieldBinding = FieldBinding.NONE
         if (coreInput.composing) currentInputConnection?.finishComposingText()
@@ -2049,38 +2096,18 @@ class KeyboardService : InputMethodService(), KeyListener {
                 active?.get()?.let { service -> service.mainHandler.post(service::coreConversionFinished) }
             }.also { callbacks = it }
 
-        /** APK アセットの meltype.dic をアプリ専用領域に展開してパスを返す。アプリ更新時は再展開する。 */
-        @Synchronized
-        private fun ensureDictionaryFile(context: Context): File {
+        /** 展開済みで最新の meltype.dic があれば即座に返す (UI スレッドから呼ぶ)。 */
+        private fun readyDictionaryFile(context: Context): File? {
             val appContext = context.applicationContext ?: context
-            val dir = coreDataDirectory(context)
-            dir.mkdirs()
-            val target = File(dir, "meltype.dic")
-            val stampFile = File(dir, "meltype.dic.stamp")
-            val currentStamp = dictionaryStamp(appContext)
-            if (currentStamp != null && target.isFile && target.length() > 0L &&
-                stampFile.isFile && runCatching { stampFile.readText() }.getOrNull() == currentStamp
-            ) {
-                return target
+            return DictionaryAssets.readyFile(coreDataDirectory(appContext), dictionaryStamp(appContext))
+        }
+
+        /** APK アセットの meltype.dic をアプリ専用領域に展開してパスを返す (背景スレッド専用)。 */
+        private fun extractDictionaryFile(context: Context): File {
+            val appContext = context.applicationContext ?: context
+            return DictionaryAssets.extract(coreDataDirectory(appContext), dictionaryStamp(appContext)) {
+                appContext.assets.open(DictionaryAssets.FILE_NAME)
             }
-            val temp = File(dir, "meltype.dic.tmp")
-            try {
-                appContext.assets.open("meltype.dic").use { input ->
-                    temp.outputStream().use { output -> input.copyTo(output) }
-                }
-                if (!temp.renameTo(target)) {
-                    temp.copyTo(target, overwrite = true)
-                    temp.delete()
-                }
-            } finally {
-                if (temp.exists()) temp.delete()
-            }
-            if (currentStamp != null) {
-                runCatching { stampFile.writeText(currentStamp) }
-            } else {
-                stampFile.delete()
-            }
-            return target
         }
 
         private fun dictionaryStamp(context: Context): String? = try {

@@ -15,9 +15,6 @@ namespace Meltype.Conversion.Engines;
 /// </summary>
 internal sealed class UserWordForms(PosTable pos)
 {
-    /// <summary>コストの単位: 起こりやすさが 1/e になるごとに 500 (変換の辞書と同じ)。</summary>
-    private const int CostOfE = 500;
-
     /// <summary>ほかの語とつなげず、読み全体がその語のときだけ使う品詞 (よろ → よろしくお願いします。よろこぶ には当てはめない)。</summary>
     private const string WholeOnly = "短縮よみ";
 
@@ -33,14 +30,13 @@ internal sealed class UserWordForms(PosTable pos)
     public static IEnumerable<(string Reading, string Surface)> UnwantedOf(IEnumerable<UserWord> words) =>
         words.Where(w => w.IsUnwanted).Select(w => (w.Reading, w.Word));
 
-    /// <summary>登録した語の全部を、変換エンジンの語にする。語が多いほど、そのうちの 1 語が使われる見込みは小さい (コストは語の数の対数だけ上がる)。</summary>
-    public IEnumerable<EngineUserWord> Of(IReadOnlyCollection<UserWord> words)
-    {
-        var share = (int)(CostOfE * Math.Log(Math.Max(1, words.Count)));
-        return words.SelectMany(w => Of(w, share));
-    }
+    /// <summary>
+    /// 登録した語の全部を、変換エンジンの語にする。コストは品詞だけで決め、登録した語の数では変えない
+    /// (数で上げると、辞書をまとめて取り込んだときに、手で登録した語まで変換に出なくなる)。
+    /// </summary>
+    public IEnumerable<EngineUserWord> Of(IEnumerable<UserWord> words) => words.SelectMany(Of);
 
-    private IEnumerable<EngineUserWord> Of(UserWord word, int share)
+    private IEnumerable<EngineUserWord> Of(UserWord word)
     {
         // 予測にだけ出す語 (サジェストのみ) は、変換に使わない
         if (word.IsUnwanted || MozcPos.NameOf(word.Pos) is not { } name || name == "サジェストのみ") return [];
@@ -49,7 +45,7 @@ internal sealed class UserWordForms(PosTable pos)
             : _conjugation.Inflect(word.Word, word.Reading, kind.Type, kind.Feature, pos).Select(f => Form(f.Reading, f.Surface, f.PosId, kind.Cost)));
 
         EngineUserWord Form(string reading, string surface, int id, int cost) =>
-            new(reading, new ExtraWord(surface, id, id, cost + share), name == WholeOnly);
+            new(reading, new ExtraWord(surface, id, id, cost), name == WholeOnly);
     }
 
     /// <summary>変換の辞書の文法は、いつも 7 つの項目で書いてある。</summary>

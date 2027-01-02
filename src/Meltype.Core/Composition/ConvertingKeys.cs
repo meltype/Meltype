@@ -32,37 +32,44 @@ internal static class ConvertingKeys
             CompositionLifecycle.Update(state, scene, moved);
             return true;
         }
-        return action.Match(new ConvertingAction.Cases<bool>
+        return action switch
         {
-            NextCandidate = _ => Move(CandidateChoice.NextCandidate(input, conversion, env, +1)),
-            PreviousCandidate = _ => Move(CandidateChoice.NextCandidate(input, conversion, env, -1)),
-            NextPage = _ => Move(CandidateChoice.NextCandidatePage(input, conversion, env, +1)),
-            PreviousPage = _ => Move(CandidateChoice.NextCandidatePage(input, conversion, env, -1)),
-            NextClause = _ => Move(SelectClause(conversion, +1)),
-            PreviousClause = _ => Move(SelectClause(conversion, -1)),
-            ExtendClause = _ => Move(ClauseResize.Resize(input, conversion, env, +1)),
-            ShrinkClause = _ => Move(ClauseResize.Resize(input, conversion, env, -1)),
-            Commit = _ =>
-            {
-                CompositionCommit.Commit(state, scene, env);
-                return true;
-            },
-            CommitThroughClause = _ =>
-            {
-                CompositionCommit.ThroughSelectedClause(state, scene, env);
-                return true;
-            },
-            ClauseForm = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, form.Mode),
-            ClauseHalfWidth = form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) &&
+            ConvertingAction.NextCandidate => Move(CandidateChoice.NextCandidate(input, conversion, env, +1)),
+            ConvertingAction.PreviousCandidate => Move(CandidateChoice.NextCandidate(input, conversion, env, -1)),
+            ConvertingAction.NextPage => Move(CandidateChoice.NextCandidatePage(input, conversion, env, +1)),
+            ConvertingAction.PreviousPage => Move(CandidateChoice.NextCandidatePage(input, conversion, env, -1)),
+            ConvertingAction.NextClause => Move(SelectClause(conversion, +1)),
+            ConvertingAction.PreviousClause => Move(SelectClause(conversion, -1)),
+            ConvertingAction.ExtendClause => Move(ClauseResize.Resize(input, conversion, env, +1)),
+            ConvertingAction.ShrinkClause => Move(ClauseResize.Resize(input, conversion, env, -1)),
+            ConvertingAction.Commit => CommitAndKeep(state, scene, env),
+            ConvertingAction.CommitThroughClause commit => CommitThroughAndKeep(state, scene, env, commit.KeepConverting),
+            ConvertingAction.ClauseForm form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) && FunctionKey(state, scene, form.Mode),
+            ConvertingAction.ClauseHalfWidth form => conversion.Clauses.Count > 1 && (form.Always || conversion.Edits.Resized) &&
                 FunctionKey(state, scene, FormKeys.HalfWidthMode(conversion.SelectedClause.Text)),
-            BackToTyping = _ =>
-            {
-                CompositionLifecycle.StopConverting(state, input);
-                return true;
-            },
-            RevertClauseToKana = _ => RevertClauseToKana(state, scene),
-            TabInConversion = tab => TabKey(state, scene, env, tab.Step),
-        });
+            ConvertingAction.BackToTyping => StopAndKeep(state, input),
+            ConvertingAction.RevertClauseToKana => RevertClauseToKana(state, scene),
+            ConvertingAction.TabInConversion tab => TabKey(state, scene, env, tab.Step),
+            _ => throw new InvalidOperationException(),
+        };
+    }
+
+    private static bool CommitAndKeep(CompositionState state, CompositionScene.Converting scene, CompositionEnv env)
+    {
+        CompositionCommit.Commit(state, scene, env);
+        return true;
+    }
+
+    private static bool CommitThroughAndKeep(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, bool keepConverting)
+    {
+        CompositionCommit.ThroughSelectedClause(state, scene, env, keepConverting);
+        return true;
+    }
+
+    private static bool StopAndKeep(CompositionState state, CompositionInput input)
+    {
+        CompositionLifecycle.StopConverting(state, input);
+        return true;
     }
 
     /// <summary>文全体の文節は文節に分けてから、step だけ隣の文節を選ぶ (端では止まる)。</summary>

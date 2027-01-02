@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Text.Json;
 using Meltype.Config;
 using Meltype.Libraries.Chars;
@@ -30,54 +31,60 @@ internal sealed class TranslationDictionary
     // 語の後ろに付いていてよい、助詞・「だ」など (複雑|な、会議|に、食べる|の)。これ以外が続くなら (食べ|ます) 英訳は出さない。
     private static readonly FrozenSet<string> Endings =
         ["", "な", "に", "だ", "です", "の", "を", "が", "は", "も", "と", "で", "へ", "や", "から", "まで", "より", "って", "とか", "さ"];
+    private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> EndingLookup =
+        Endings.GetAlternateLookup<ReadOnlySpan<char>>();
     private static readonly int MaxEndingLength = Endings.Max(ending => ending.Length);
+    private static readonly ImmutableArray<string> OrderNa = ["na", "i", "n", "adv", "v"];
+    private static readonly ImmutableArray<string> OrderNi = ["adv", "na", "n", "i", "v"];
+    private static readonly ImmutableArray<string> OrderDefault = ["n", "na", "i", "v", "adv"];
 
     /// <summary>
     /// 文節の英訳。text は変換した文字列 (複雑な)、reading はその読み (かなだけの語 ゆっくり を引くのに使う)。
     /// 後ろに「な」が付くなら な形容詞 の訳を先に、「に」なら副詞・な形容詞の訳を先にする。
     /// </summary>
-    public IReadOnlyList<string> Lookup(string text, string reading)
+    public IReadOnlyList<string> Lookup(string text, string reading) =>
+        LookupKey(text) ?? (!string.Equals(text, reading, StringComparison.Ordinal) ? LookupKey(reading) : null) ?? [];
+
+    private List<string>? LookupKey(string key)
     {
-        foreach (var key in new[] { text, reading })
+        var minLength = Math.Max(1, key.Length - MaxEndingLength);
+        for (var length = Math.Min(_lines.MaxKeyLength, key.Length); length >= minLength; length--)
         {
-            var minLength = Math.Max(1, key.Length - MaxEndingLength);
-            for (var length = Math.Min(_lines.MaxKeyLength, key.Length); length >= minLength; length--)
+            var (first, count) = _lines.Find(key.AsSpan(0, length));
+            if (count == 0) continue;
+            var endingSpan = key.AsSpan(length);
+            if (!EndingLookup.Contains(endingSpan)) break;
+            var order = endingSpan switch
             {
-                var (first, count) = _lines.Find(key.AsSpan(0, length));
-                if (count == 0) continue;
-                var ending = key[length..];
-                if (!Endings.Contains(ending)) break;
-                string[] order = ending switch
+                "な" => OrderNa,
+                "に" => OrderNi,
+                _ => OrderDefault,
+            };
+            var ending = endingSpan.IsEmpty ? "" : endingSpan.ToString();
+            var words = new List<string>();
+            var left = count; // まだ英訳を取り出していない行の数。全部取り出したら、残りの品詞は見なくてよい
+            foreach (var kind in order)
+            {
+                // 助詞は付けたまま (カメラを → cameraを、川に → riverに)。な形容詞の な・副詞の に は語の一部なので外す (複雑な → complex)。
+                var suffix = ending == "な" || (ending == "に" && kind is "adv" or "na") ? "" : ending;
+                for (var k = first; k < first + count; k++)
                 {
-                    "な" => ["na", "i", "n", "adv", "v"],
-                    "に" => ["adv", "na", "n", "i", "v"],
-                    _ => ["n", "na", "i", "v", "adv"],
-                };
-                var words = new List<string>();
-                var left = count; // まだ英訳を取り出していない行の数。全部取り出したら、残りの品詞は見なくてよい
-                foreach (var kind in order)
-                {
-                    // 助詞は付けたまま (カメラを → cameraを、川に → riverに)。な形容詞の な・副詞の に は語の一部なので外す (複雑な → complex)。
-                    var suffix = ending == "な" || (ending == "に" && kind is "adv" or "na") ? "" : ending;
-                    for (var k = first; k < first + count; k++)
+                    if (!_lines.Field(k, 1).SequenceEqual(kind)) continue;
+                    var translations = _lines.Field(k, 2);
+                    foreach (var range in translations.Split(','))
                     {
-                        if (!_lines.Field(k, 1).SequenceEqual(kind)) continue;
-                        var translations = _lines.Field(k, 2);
-                        foreach (var range in translations.Split(','))
-                        {
-                            var translation = translations[range];
-                            if (translation.IsEmpty) continue;
-                            var word = string.Concat(translation, suffix.AsSpan());
-                            if (!words.Contains(word)) words.Add(word);
-                            if (words.Count == 5) return words;
-                        }
-                        if (--left == 0) return words;
+                        var translation = translations[range];
+                        if (translation.IsEmpty) continue;
+                        var word = string.Concat(translation, suffix.AsSpan());
+                        if (!words.Contains(word)) words.Add(word);
+                        if (words.Count == 5) return words;
                     }
+                    if (--left == 0) return words;
                 }
-                return words;
             }
+            return words;
         }
-        return [];
+        return null;
     }
 
     /// <summary>

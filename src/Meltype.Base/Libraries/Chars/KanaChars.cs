@@ -41,12 +41,116 @@ public static class KanaChars
         return combining is { } c && $"{previous}{c}".Normalize(NormalizationForm.FormC) is [var combined] ? combined : null;
     }
 
-    public static string ToHiragana(string text) => new(text.Select(c => IsKatakana(c) ? (char)(c - KatakanaOffset) : c).ToArray());
+    // どちらの表も 'ァ' を基準に 'ー' までの 92 要素を同じ位置で引く。2 文字目の '\0' は濁点・半濁点なし。
+    private const string HalfKatakanaFirst = "ｧｱｨｲｩｳｪｴｫｵｶｶｷｷｸｸｹｹｺｺｻｻｼｼｽｽｾｾｿｿﾀﾀﾁﾁｯﾂﾂﾃﾃﾄﾄﾅﾆﾇﾈﾉﾊﾊﾊﾋﾋﾋﾌﾌﾌﾍﾍﾍﾎﾎﾎﾏﾐﾑﾒﾓｬﾔｭﾕｮﾖﾗﾘﾙﾚﾛヮﾜヰヱｦﾝｳｶｹﾜヰヱｦ･ｰ";
+    private const string HalfKatakanaSecond = "\0\0\0\0\0\0\0\0\0\0\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0ﾞ\0\0ﾞ\0ﾞ\0ﾞ\0\0\0\0\0\0ﾞﾟ\0ﾞﾟ\0ﾞﾟ\0ﾞﾟ\0ﾞﾟ\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0ﾞ\0\0ﾞﾞﾞﾞ\0\0";
 
-    public static string ToKatakana(string text) => new(text.Select(c => IsHiragana(c) ? (char)(c + KatakanaOffset) : c).ToArray());
+    public static string ToHiragana(string text)
+    {
+        var first = -1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (IsKatakana(text[i]))
+            {
+                first = i;
+                break;
+            }
+        }
+        if (first < 0) return text;
+        return string.Create(text.Length, (text, first), static (dst, state) =>
+        {
+            var (src, from) = state;
+            src.AsSpan(0, from).CopyTo(dst);
+            for (var i = from; i < src.Length; i++)
+            {
+                var c = src[i];
+                dst[i] = IsKatakana(c) ? (char)(c - KatakanaOffset) : c;
+            }
+        });
+    }
+
+    public static string ToKatakana(string text)
+    {
+        var first = -1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (IsHiragana(text[i]))
+            {
+                first = i;
+                break;
+            }
+        }
+        if (first < 0) return text;
+        return string.Create(text.Length, (text, first), static (dst, state) =>
+        {
+            var (src, from) = state;
+            src.AsSpan(0, from).CopyTo(dst);
+            for (var i = from; i < src.Length; i++)
+            {
+                var c = src[i];
+                dst[i] = IsHiragana(c) ? (char)(c + KatakanaOffset) : c;
+            }
+        });
+    }
 
     /// <summary>全角カタカナを半角カタカナにする。濁点・半濁点は半角の ﾞ / ﾟ に分ける。</summary>
     public static string ToHalfWidthKatakana(string katakana)
+    {
+        if (katakana.Length == 0) return katakana;
+        if (katakana.Length > 256) return ToHalfWidthKatakanaSlow(katakana);
+        Span<char> buffer = stackalloc char[katakana.Length * 2];
+        var len = 0;
+        var changed = false;
+        for (var i = 0; i < katakana.Length; i++)
+        {
+            var c = katakana[i];
+            if (c is >= 'ァ' and <= 'ー')
+            {
+                var idx = c - 'ァ';
+                var f = HalfKatakanaFirst[idx];
+                var s = HalfKatakanaSecond[idx];
+                buffer[len++] = f;
+                if (s != '\0')
+                {
+                    buffer[len++] = s;
+                    changed = true;
+                }
+                else if (f != c)
+                {
+                    changed = true;
+                }
+            }
+            else if (c < 0x80 || c is >= '一' and <= '鿿')
+            {
+                buffer[len++] = c;
+            }
+            else
+            {
+                var mapped = c switch
+                {
+                    '。' => '｡',
+                    '「' => '｢',
+                    '」' => '｣',
+                    '、' => '､',
+                    '゛' => 'ﾞ',
+                    '゜' => 'ﾟ',
+                    _ => '\0',
+                };
+                if (mapped != '\0')
+                {
+                    buffer[len++] = mapped;
+                    changed = true;
+                }
+                else
+                {
+                    return ToHalfWidthKatakanaSlow(katakana);
+                }
+            }
+        }
+        return changed ? new string(buffer[..len]) : katakana;
+    }
+
+    private static string ToHalfWidthKatakanaSlow(string katakana)
     {
         const string full = "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワンヵヶ";
         const string half = "｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝｶｹ";

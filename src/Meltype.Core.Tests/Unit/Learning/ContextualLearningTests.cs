@@ -330,4 +330,59 @@ public static class ContextualLearningTests
         Assert.Equal(history.Entries().Count, history.Count);
         Assert.Equal(history.Entries().Count, history.CountSince(DateTime.UtcNow.AddHours(-1)));
     }
+
+    [Fact]
+    public static void HasReading_TracksEntriesAcrossMutationsAndSkipsSurfaceCostWhenAbsent()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.File("conversions.json");
+        var saves = new LearningSaves(TimeSpan.FromSeconds(2), new FakeTimeProvider());
+        var history = new ConversionHistory(path, saves);
+        var surfaceCalls = 0;
+        int? CountingSurfaceCost(string word)
+        {
+            surfaceCalls++;
+            return 8000;
+        }
+
+        Assert.False(history.HasContextualReading("おとす"));
+        Assert.Empty(history.RankContextual("おとす", "VRCに", surfaceCost: CountingSurfaceCost));
+        Assert.Equal(0, surfaceCalls);
+
+        history.Remember("おとす", "墜とす", preceding: "東京に", changed: true);
+        history.Remember("おとす", "落とす", preceding: "東京を", changed: true);
+        Assert.True(history.HasContextualReading("おとす"));
+        Assert.False(history.HasContextualReading("あつい"));
+
+        Assert.Empty(history.RankContextual("あつい", "東京に", surfaceCost: CountingSurfaceCost));
+        Assert.Equal(0, surfaceCalls);
+
+        var ranked = history.RankContextual("おとす", "東京に", surfaceCost: CountingSurfaceCost);
+        Assert.Single(ranked);
+        Assert.True(surfaceCalls > 0);
+
+        // 1 件だけ消しても別文脈のエントリが残れば HasContextualReading は true のまま
+        history.Forget("おとす", "墜とす (東京に)");
+        Assert.True(history.HasContextualReading("おとす"));
+        history.Forget("おとす", "落とす (東京を)");
+        Assert.False(history.HasContextualReading("おとす"));
+
+        // Forget / ForgetSince / Clear / Reload でも整合性を保つ
+        history.Remember("おとす", "墜とす", preceding: "VRCに", changed: true);
+        Assert.True(history.HasContextualReading("おとす"));
+        history.Forget("おとす");
+        Assert.False(history.HasContextualReading("おとす"));
+
+        history.Remember("おとす", "墜とす", preceding: "VRCに", changed: true);
+        saves.FlushAll();
+        var reloaded = new ConversionHistory(path);
+        Assert.True(reloaded.HasContextualReading("おとす"));
+        Assert.Equal(1, reloaded.Contextual.ForgetSince(DateTime.MinValue));
+        Assert.False(reloaded.HasContextualReading("おとす"));
+
+        reloaded.Remember("はし", "箸", preceding: "昼食に", changed: true);
+        Assert.True(reloaded.HasContextualReading("はし"));
+        reloaded.Clear();
+        Assert.False(reloaded.HasContextualReading("はし"));
+    }
 }

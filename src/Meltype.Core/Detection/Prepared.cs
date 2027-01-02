@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Text;
-
 namespace Meltype.Detection;
 
 /// <summary>
@@ -18,31 +16,58 @@ internal sealed record Prepared(int[] Unreadable, string Raw, int[] RawOffsets, 
     {
         var i = k;
         while (i >= 0 && units[i].Raw is "w" or "W" && units[i].Kana == units[i].Raw) i--;
-        return i < k && i >= 0 && units[i].Kana is [var kana, ..] && kana is >= 'ぁ' and <= 'ヺ' &&
-               Enumerable.Range(k + 1, units.Count - k - 1).TakeWhile(j => units[j].Raw.Length > 0 && char.IsAsciiLetter(units[j].Raw[0])).All(j => units[j].Raw is "w" or "W");
+        if (i == k || i < 0 || units[i].Kana is not [var kana, ..] || kana is < 'ぁ' or > 'ヺ') return false;
+        for (var j = k + 1; j < units.Count; j++)
+        {
+            var r = units[j].Raw;
+            if (r.Length == 0 || !char.IsAsciiLetter(r[0])) break;
+            if (r is not ("w" or "W")) return false;
+        }
+        return true;
     }
 
     /// <summary>この Segment 呼び出しの units で、原文の連結と位置を用意する (Segment の先頭で必ず呼ぶ)。</summary>
     public static Prepared Of(IReadOnlyList<CompositionUnit> units)
     {
-        var unreadable = new int[units.Count + 1];
-        for (var i = 0; i < units.Count; i++)
-            unreadable[i + 1] = unreadable[i] + (units[i] is { Raw.Length: 1 } unit && unit.Kana == unit.Raw &&
-                char.IsAsciiLetter(unit.Raw[0]) && !IsLaughter(units, i) ? 1 : 0);
-        var raw = new StringBuilder();
-        var rawOffsets = new int[units.Count + 1];
-        var kana = new StringBuilder();
-        var kanaOffsets = new int[units.Count + 1];
-        for (var i = 0; i < units.Count; i++)
+        var count = units.Count;
+        var unreadable = new int[count + 1];
+        var rawOffsets = new int[count + 1];
+        var kanaOffsets = new int[count + 1];
+        var rawLen = 0;
+        var kanaLen = 0;
+        for (var i = 0; i < count; i++)
         {
-            rawOffsets[i] = raw.Length;
-            raw.Append(units[i].Raw);
-            kanaOffsets[i] = kana.Length;
-            kana.Append(units[i].Kana);
+            var unit = units[i];
+            unreadable[i + 1] = unreadable[i] + (unit is { Raw.Length: 1 } && unit.Kana == unit.Raw &&
+                char.IsAsciiLetter(unit.Raw[0]) && !IsLaughter(units, i) ? 1 : 0);
+            rawOffsets[i] = rawLen;
+            rawLen += unit.Raw.Length;
+            kanaOffsets[i] = kanaLen;
+            kanaLen += unit.Kana.Length;
         }
-        rawOffsets[units.Count] = raw.Length;
-        kanaOffsets[units.Count] = kana.Length;
-        return new Prepared(unreadable, raw.ToString(), rawOffsets, kana.ToString(), kanaOffsets);
+        rawOffsets[count] = rawLen;
+        kanaOffsets[count] = kanaLen;
+        var raw = string.Create(rawLen, units, static (dst, src) =>
+        {
+            var pos = 0;
+            for (var i = 0; i < src.Count; i++)
+            {
+                var s = src[i].Raw;
+                s.CopyTo(dst[pos..]);
+                pos += s.Length;
+            }
+        });
+        var kana = string.Create(kanaLen, units, static (dst, src) =>
+        {
+            var pos = 0;
+            for (var i = 0; i < src.Count; i++)
+            {
+                var s = src[i].Kana;
+                s.CopyTo(dst[pos..]);
+                pos += s.Length;
+            }
+        });
+        return new Prepared(unreadable, raw, rawOffsets, kana, kanaOffsets);
     }
 
     /// <summary>start 番目から end 番目の手前までの単位のかな。</summary>

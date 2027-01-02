@@ -495,7 +495,7 @@ public static class ImeContractTests
         Assert.True(Consumed(front.Key(VirtualKeys.OemAttn)) && !front.Open, "英数のままでも英数\n" + front.Trace);
         var kana = front.Key(VirtualKeys.Kana);
         Assert.True(front.Open && Japanese(kana), "かなで日本語\n" + front.Trace);
-        Assert.True(!Indicator(front.Key(VirtualKeys.Kana)), "変わらなければ表示しない\n" + front.Trace);
+        Assert.True(Indicator(front.Key(VirtualKeys.Kana)), "変わらなくても、押せたことが分かるように表示する (#1943)\n" + front.Trace);
     }
 
     [Fact]
@@ -1712,7 +1712,8 @@ public static class ImeContractTests
         front.Settings.ModeIndicator = ModeIndicatorTiming.OnSwitch;
         var direct = front.Event("AlphanumericModeSelected");
         Assert.True(!Japanese(direct) && Indicator(direct), "英数にして表示する\n" + front.Trace);
-        Assert.True(!Japanese(front.Event("AlphanumericModeSelected")), "もう一度選んでも英数\n" + front.Trace);
+        var again = front.Event("AlphanumericModeSelected");
+        Assert.True(!Japanese(again) && Indicator(again), "もう一度選んでも英数で、押せたことが分かるように表示する (#1943)\n" + front.Trace);
         Assert.True(Japanese(front.Event("JapaneseModeSelected")), "日本語にする\n" + front.Trace);
     }
 

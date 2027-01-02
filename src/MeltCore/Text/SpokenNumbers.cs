@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace MeltCore.Text;
@@ -20,25 +21,76 @@ internal static class SpokenNumbers
         ("なな", 7), ("しち", 7), ("はち", 8), ("きゅう", 9), ("く", 9),
     ];
 
+    private static readonly (string Kana, int Value)[][] s_byFirstTable = BuildByFirstTable();
+
+    private static (string Kana, int Value)[][] BuildByFirstTable()
+    {
+        var table = new (string Kana, int Value)['ん' - 'ぁ' + 1][];
+        foreach (var g in s_words.GroupBy(w => w.Kana[0]))
+            table[g.Key - 'ぁ'] = g.ToArray();
+        return table;
+    }
+
     /// <summary>The numbers of more than one word in kana (にじゅうご) that begin at <paramref name="start"/>, and how many digits each
     /// has from its first to the last that is not 0. The dictionary has the words they are made of, but each is as rare there as it is
     /// by itself, so that a long number loses to anything (に十五日 for 二十五日). From 万 on the words are cheap.</summary>
-    public static IEnumerable<(int End, string Kanji, string Digits, int Length)> At(string reading, int start) =>
-        from number in Below(int.MaxValue, reading, start)
-            // the dictionary does not have にじゅっ either
-        where number.Words > 1 || number.Value >= 10 && reading[number.End - 1] == 'っ'
-        let digits = number.Value.ToString(CultureInfo.InvariantCulture)
-        select (number.End, NumberNotation.ToKanji(number.Value), digits, digits.TrimEnd('0').Length);
+    public static Matches At(string reading, int start) => new(reading, start);
 
-    private static IEnumerable<(int End, int Value, int Words)> Below(int limit, string reading, int start)
+    internal struct Matches
     {
-        foreach (var (kana, value) in s_words)
+        // Each descent consumes a strictly smaller place, from thousands to units.
+        [InlineArray(4)]
+        private struct Stack
         {
-            int end = start + kana.Length;
-            if (value >= limit || end > reading.Length || !IsSaid(kana, reading.AsSpan(start, kana.Length), reading.AsSpan(end))) continue;
-            yield return (end, value, 1);
-            int place = value >= 1000 ? 1000 : value >= 100 ? 100 : value >= 10 ? 10 : 1;
-            foreach (var rest in place > 1 ? Below(place, reading, end) : []) yield return (rest.End, value + rest.Value, rest.Words + 1);
+            private (int Start, int Limit, int Value, int Next) _first;
+        }
+
+        private readonly string _reading;
+        private Stack _stack;
+        private int _depth;
+        public (int End, string Kanji, string Digits, int Length) Current { get; private set; }
+
+        public Matches(string reading, int start)
+        {
+            _reading = reading;
+            _stack[0] = (start, int.MaxValue, 0, 0);
+        }
+
+        public readonly Matches GetEnumerator() => this;
+
+        public bool MoveNext()
+        {
+            while (_depth >= 0)
+            {
+                ref var frame = ref _stack[_depth];
+                int start = frame.Start;
+                if (start >= _reading.Length)
+                {
+                    _depth--;
+                    continue;
+                }
+                int idx = _reading[start] - 'ぁ';
+                if ((uint)idx >= (uint)s_byFirstTable.Length || s_byFirstTable[idx] is not { } words || frame.Next == words.Length)
+                {
+                    _depth--;
+                    continue;
+                }
+                var (kana, value) = words[frame.Next++];
+                int end = start + kana.Length;
+                if (value >= frame.Limit || end > _reading.Length || !IsSaid(kana, _reading.AsSpan(start, kana.Length), _reading.AsSpan(end))) continue;
+                int total = frame.Value + value;
+                if (value >= 10)
+                {
+                    int place = value >= 1000 ? 1000 : value >= 100 ? 100 : 10;
+                    _stack[++_depth] = (end, place, total, 0);
+                }
+                // A single word is already in the dictionary, except for forms like にじゅっ.
+                if (frame.Value == 0 && (value < 10 || _reading[end - 1] != 'っ')) continue;
+                var digits = total.ToString(CultureInfo.InvariantCulture);
+                Current = (end, NumberNotation.ToKanji(total), digits, digits.AsSpan().TrimEnd('0').Length);
+                return true;
+            }
+            return false;
         }
     }
 

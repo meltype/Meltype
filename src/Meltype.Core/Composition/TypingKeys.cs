@@ -34,31 +34,36 @@ internal static class TypingKeys
     }
 
     /// <summary>入力中の行の動作をする。キーを使わなかったら false。</summary>
-    private static bool Run(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction action) => action.Match(new TypingAction.Cases<bool>
+    private static bool Run(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction action) => action switch
     {
-        Form = form => FormKeys.Handle(state, scene, env, form.Action),
-        ConvertOrCommitEnglish = _ => SpaceKey(state, scene, env, separateRoles: false),
-        Convert = _ => SpaceKey(state, scene, env, separateRoles: true),
-        ConvertAsJapanese = _ =>
-        {
-            Convert(state, scene, env, scene.Input.Text, ConversionTrigger.Space, preferJapanese: true);
-            return true;
-        },
-        ConvertAsRomaji = _ => ConvertKey(state, scene, env),
-        Commit = _ => ReturnKey(state, scene, env),
-        CommitTyped = _ =>
-        {
-            CompositionCommit.Commit(state, scene, env);
-            return true;
-        },
-        Assist = assist => TabKey(state, scene, env, assist),
-        Cancel = _ => EscapeKey(state, scene, env, stepBack: false),
-        StepBack = _ => EscapeKey(state, scene, env, stepBack: true),
-        DeleteBackward = _ => DeleteBackward(state, scene, env),
-        DeleteForward = _ => DeleteForward(state, scene, env),
-        Cursor = cursor => ArrowKey(state, scene, env, cursor),
-        Nothing = _ => true,
-    });
+        TypingAction.Form form => FormKeys.Handle(state, scene, env, form.Action),
+        TypingAction.ConvertOrCommitEnglish => SpaceKey(state, scene, env, separateRoles: false),
+        TypingAction.Convert => SpaceKey(state, scene, env, separateRoles: true),
+        TypingAction.ConvertAsJapanese => ConvertAndKeep(state, scene, env, scene.Input.Text, ConversionTrigger.Space, preferJapanese: true),
+        TypingAction.ConvertAsRomaji => ConvertKey(state, scene, env),
+        TypingAction.Commit => ReturnKey(state, scene, env),
+        TypingAction.CommitTyped => CommitAndKeep(state, scene, env),
+        TypingAction.Assist assist => TabKey(state, scene, env, assist),
+        TypingAction.Cancel => EscapeKey(state, scene, env, stepBack: false),
+        TypingAction.StepBack => EscapeKey(state, scene, env, stepBack: true),
+        TypingAction.DeleteBackward => DeleteBackward(state, scene, env),
+        TypingAction.DeleteForward => DeleteForward(state, scene, env),
+        TypingAction.Cursor cursor => ArrowKey(state, scene, env, cursor),
+        TypingAction.Nothing => true,
+        _ => throw new InvalidOperationException(),
+    };
+
+    private static bool ConvertAndKeep(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, CompositionTextState text, ConversionTrigger trigger, bool preferJapanese)
+    {
+        Convert(state, scene, env, text, trigger, preferJapanese);
+        return true;
+    }
+
+    private static bool CommitAndKeep(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
+    {
+        CompositionCommit.Commit(state, scene, env);
+        return true;
+    }
 
     /// <summary>場面の入力を next にした場面。</summary>
     private static CompositionScene.WithInput Set(CompositionState state, CompositionScene.WithInput scene, CompositionInput next) =>
