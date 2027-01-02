@@ -8,7 +8,7 @@ namespace Meltype.DevTools;
 /// OS に依存しない部分 (Meltype.Core) の調査・計測の CLI。どの OS でも動く。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
-/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく同梱の辞書 (Meltype.Engine) で変換する。
+/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく同梱の辞書 (MeltCore) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
 /// </summary>
 internal static class Program
@@ -105,7 +105,7 @@ internal static class Program
                         else
                             positional.Add(args[i]);
                     }
-                    Engine.Lexicon.DictionaryBuilder.BuildStandard(
+                    MeltCore.Lexicon.DictionaryBuilder.BuildStandard(
                         positional[0],
                         positional[1],
                         positional[2],

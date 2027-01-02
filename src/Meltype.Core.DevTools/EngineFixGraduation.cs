@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using Meltype.Engine.Lexicon;
+using MeltCore.Lexicon;
 
 namespace Meltype.DevTools;
 

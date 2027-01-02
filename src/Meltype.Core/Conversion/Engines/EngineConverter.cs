@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Text;
 using Meltype.Detection;
-using Meltype.Engine.Conversion;
+using MeltCore.Conversion;
 using Meltype.Engines;
 using Meltype.Libraries.Chars;
 
@@ -57,16 +58,30 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         }
     }
 
-    public async Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
+    public Task<IReadOnlyList<ConversionClause>?> ConvertAsync(string hiragana, string? before, CancellationToken cancel)
     {
         var prev = before ?? "";
         var z = Usable();
-        if (z is null || !hiragana.Any(KanaChars.IsKana))
-            return Convert(hiragana, prev, null);
+        // Zenzai を使わない既定の経路は、その場で変換して完了した Task を返す (1 打鍵ごとに状態機械を作らない)
+        if (z is null || !HasKana(hiragana))
+            return Task.FromResult<IReadOnlyList<ConversionClause>?>(Convert(hiragana, prev, null));
+        return ConvertAsyncWithZenzai(z, hiragana, prev, cancel);
+    }
+
+    private async Task<IReadOnlyList<ConversionClause>?> ConvertAsyncWithZenzai(ZenzaiConverter z, string hiragana, string prev, CancellationToken cancel)
+    {
         Subscribe(z);
         // 1 回の変換全体の予算を共有する (複数チャンクに分割しても 400ms を超えて待たせない)
         using var late = new CancellationTokenSource(_budget, _time);
         return await ConvertWithZenzaiAsync(z, hiragana, prev, late.Token, cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>読みにかながあるか。Zenzai に頼むかはこれで決める。</summary>
+    private static bool HasKana(ReadOnlySpan<char> text)
+    {
+        for (var i = 0; i < text.Length; i++)
+            if (KanaChars.IsKana(text[i])) return true;
+        return false;
     }
 
     private async Task<ConversionClause[]> ConvertWithZenzaiAsync(ZenzaiConverter z, string hiragana, string prev, CancellationToken late, CancellationToken cancel)
@@ -79,8 +94,8 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
             var tail = hiragana[split..];
             var prefixClauses = await CachedPrefixAsync(z, prefix, prev, late, cancel).ConfigureAwait(false);
             if (cancel.IsCancellationRequested) return Convert(hiragana, prev, null);
-            var prefixText = string.Concat(prefixClauses.Select(c => c.Text));
-            var tailClauses = tail.Any(KanaChars.IsKana)
+            var prefixText = TextsOf(prefixClauses);
+            var tailClauses = HasKana(tail)
                 ? await ConvertWithZenzaiAsync(z, tail, prev + prefixText, late, cancel).ConfigureAwait(false)
                 : Convert(tail, prev + prefixText, null);
             return [.. prefixClauses, .. tailClauses];
@@ -91,7 +106,7 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
             : await z.AnswerAsync(reading, engine.Converter.InJapanese(context), late, cancel).ConfigureAwait(false);
         if (answer is not null && head.Length > 0) answer = StripHead(answer, head, hiragana);
         var built = Convert(hiragana, prev, answer is null ? null : InWidthsOf(hiragana, answer));
-        if (answer is not null && !cancel.IsCancellationRequested && built.Any(c => c.Zenzai))
+        if (answer is not null && !cancel.IsCancellationRequested && HasZenzai(built))
             StorePrefix(z, hiragana, prev, built);
         return built;
     }
@@ -100,9 +115,25 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     {
         if (TryGetPrefix(z, prefix, prev) is { } cached) return cached;
         var built = await ConvertWithZenzaiAsync(z, prefix, prev, late, cancel).ConfigureAwait(false);
-        if (!cancel.IsCancellationRequested && built.Any(c => c.Zenzai))
+        if (!cancel.IsCancellationRequested && HasZenzai(built))
             StorePrefix(z, prefix, prev, built);
         return built;
+    }
+
+    private static string TextsOf(ConversionClause[] clauses)
+    {
+        if (clauses.Length == 1) return clauses[0].Text;
+        var text = new StringBuilder();
+        for (var i = 0; i < clauses.Length; i++) text.Append(clauses[i].Text);
+        return text.ToString();
+    }
+
+    /// <summary>文節のどれかが Zenzai の答えか。</summary>
+    private static bool HasZenzai(ConversionClause[] clauses)
+    {
+        for (var i = 0; i < clauses.Length; i++)
+            if (clauses[i].Zenzai) return true;
+        return false;
     }
 
     private ConversionClause[]? TryGetPrefix(ZenzaiConverter z, string prefix, string prev)
@@ -133,14 +164,14 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         if (hiragana.Length > 2)
         {
             var mark = hiragana.AsSpan(0, hiragana.Length - 1).LastIndexOfAny('、', '。');
-            if (mark >= 0 && hiragana[(mark + 1)..].Any(KanaChars.IsKana) && TryGetPrefix(z, hiragana[..(mark + 1)], prev) is not null)
+            if (mark >= 0 && HasKana(hiragana.AsSpan(mark + 1)) && TryGetPrefix(z, hiragana[..(mark + 1)], prev) is not null)
                 return mark + 1;
         }
         if (hiragana.Length <= ZenzaiChunkLimit) return 0;
         // 長文は、前半が ZenzaiChunkLimit 以内に収まる最後の読点・句点で区切る (1 回の HTTP で収まる範囲で最小分割にする)
         var searchLimit = Math.Min(hiragana.Length - 1, ZenzaiChunkLimit);
         var punct = hiragana.AsSpan(0, searchLimit).LastIndexOfAny('、', '。');
-        if (punct >= 12 && hiragana[(punct + 1)..].Any(KanaChars.IsKana)) return punct + 1;
+        if (punct >= 12 && HasKana(hiragana.AsSpan(punct + 1))) return punct + 1;
         // 句読点がなければ、辞書の文節境界で ZenzaiPrefixTarget 付近の安定した位置に区切る
         var clauses = Convert(hiragana, prev, null);
         var pos = 0;
@@ -197,8 +228,22 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
     public string? Reading(string text) => string.IsNullOrWhiteSpace(text) ? null : engine.Converter.ReadingOf(text);
 
     /// <summary>答えの記号のうち、読みに全角だけであるもの (？ はあり ? は無い) を全角にする。Zenzai には半角で頼み、答えも半角で返る。</summary>
-    internal static string InWidthsOf(string reading, string answer) =>
-        string.Concat(answer.Select(c => c is >= '!' and <= '~' && !reading.Contains(c) && (char)(c + 0xFEE0) is var wide && reading.Contains(wide) ? wide : c));
+    internal static string InWidthsOf(string reading, string answer)
+    {
+        // 全角にする文字が無ければ、文字列を作らない
+        var first = -1;
+        for (var i = 0; i < answer.Length; i++)
+        {
+            if (answer[i] is >= '!' and <= '~' && !reading.Contains(answer[i]) && reading.Contains((char)(answer[i] + 0xFEE0))) { first = i; break; }
+        }
+        if (first < 0) return answer;
+        var chars = answer.ToCharArray();
+        for (var i = first; i < chars.Length; i++)
+        {
+            if (chars[i] is >= '!' and <= '~' && !reading.Contains(chars[i]) && (char)(chars[i] + 0xFEE0) is var wide && reading.Contains(wide)) chars[i] = wide;
+        }
+        return new string(chars);
+    }
 
     private ConversionClause[] Convert(string reading, string before, string? answer)
     {
@@ -209,7 +254,7 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
         var (converter, words) = (engine.Converter, engine.UserWords.For(reading));
         var written = answer is null ? null : converter.Read(answer, reading, before, words);
         var segments = converter.Convert(reading, words, Candidates, converter.After(before), written: written);
-        var agrees = answer is not null && string.Concat(segments.Select(s => s.Current.Surface)) == answer;
+        var agrees = answer is not null && AgreesWith(segments, answer);
         var built = new ConversionClause[segments.Count];
         for (int i = 0; i < segments.Count; i++)
         {
@@ -218,7 +263,7 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
             {
                 UserWord = s.Current.Source == WordSource.UserDictionary,
                 // 入力中は 1 キーごとに変換し直すが、候補を見るのは変換したときだけ。作るのは変換より何倍も時間がかかる
-                Candidates = new ListOnDemand<string>(() => [.. s.Candidates.Select(c => c.Surface)]),
+                Candidates = new ListOnDemand<string>(() => SurfacesOf(s)),
             };
         }
         lock (_cacheGate)
@@ -227,6 +272,27 @@ internal sealed class EngineConverter(LanguageEngine engine, Func<ZenzaiConverte
             _cache[key] = built;
         }
         return built;
+    }
+
+    /// <summary>文節の表記をつないだものが、Zenzai の答え answer と一致するか。</summary>
+    private static bool AgreesWith(List<Segment> segments, string answer)
+    {
+        var at = 0;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var surface = segments[i].Current.Surface;
+            if (surface.Length > answer.Length - at || !answer.AsSpan(at).StartsWith(surface, StringComparison.Ordinal)) return false;
+            at += surface.Length;
+        }
+        return at == answer.Length;
+    }
+
+    private static string[] SurfacesOf(Segment segment)
+    {
+        var candidates = segment.Candidates;
+        var surfaces = new string[candidates.Count];
+        for (var i = 0; i < surfaces.Length; i++) surfaces[i] = candidates[i].Surface;
+        return surfaces;
     }
 
     private ZenzaiConverter? Usable() => zenzai?.Invoke() is { IsAvailable: true } z ? z : null;

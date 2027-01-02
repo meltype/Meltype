@@ -4,22 +4,24 @@
 namespace Meltype.Conversion.Engines;
 
 /// <summary>
-/// Zenzai (llama-server + zenz の GGUF) の持ち主。設定で ON のときだけ作り、指定の場所が変わるたびに作り直す。
+/// Zenzai (llama-server + zenz の GGUF) の持ち主。設定で ON のときだけ作り、指定の場所・デバイスが変わるたびに作り直す。
+/// デバイスの指定が無ければ、遅い・GPU を使えないときに別のデバイスで作り直す (<see cref="ZenzaiPlacement"/>)。
 /// 使えなくなった (作れない・何度も失敗して ZenzaiConverter が諦めた) ときは止めて、
 /// しばらくたってから作り直す (打つたびに例外にしない。一時的な失敗で、ずっと止めたままにもしない。#973)。
 /// 続けて使えないときは、待つ時間を <see cref="RetryAfter"/> から倍にしていく (<see cref="MaxRetryAfter"/> まで)。
 /// 止める (Dispose) のはここだけで、使う側 (HybridConverter) は止めない。
 /// </summary>
-/// <param name="create">llama-server と GGUF の場所から作る (Meltype では <see cref="CreateAndWarmUp"/>)。</param>
-public sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, TimeProvider? time = null)
+/// <param name="create">llama-server と GGUF の場所と、デバイスから作る (Meltype では <see cref="CreateAndWarmUp"/>)。</param>
+public sealed class ZenzaiHolder(Func<string, string, ZenzaiDevice, ZenzaiConverter> create, TimeProvider? time = null)
     : IDisposable
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly Func<string, string, ZenzaiConverter> _create = create;
+    private readonly Func<string, string, ZenzaiDevice, ZenzaiConverter> _create = create;
     // 入力スレッド (答えの控えの世代) と thread pool (変換) の両方から呼ぶ
     private readonly object _gate = new();
     private ZenzaiConverter? _zenzai;
     private string _key = "";
+    private ZenzaiPlacement _placement = ZenzaiPlacement.Parse(null);
     // 止めた時刻 (_time.GetTimestamp) と、作り直すまで待つ時間 (待たないなら 0)
     private long _stoppedAt;
     private TimeSpan _wait;
@@ -37,12 +39,12 @@ public sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, T
     private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromHours(1);
 
     /// <summary>今の Zenzai。場所が空 (OFF) なら止めて null。作れない・止めて待っている間・止めた後も null (変換は Mozc で続ける)。</summary>
-    public ZenzaiConverter? Get(string serverPath, string modelPath)
+    public ZenzaiConverter? Get(string serverPath, string modelPath, string? device = null)
     {
-        lock (_gate) return GetLocked(serverPath, modelPath);
+        lock (_gate) return GetLocked(serverPath, modelPath, device);
     }
 
-    private ZenzaiConverter? GetLocked(string serverPath, string modelPath)
+    private ZenzaiConverter? GetLocked(string serverPath, string modelPath, string? device)
     {
         if (_disposed) return null;
         var server = serverPath.Trim();
@@ -54,15 +56,17 @@ public sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, T
             _key = "";
             return null;
         }
-        var key = server + "|" + model;
+        var key = server + "|" + model + "|" + device;
         if (key != _key)
         {
             Stop();
             _key = key;
+            _placement = ZenzaiPlacement.Parse(device);
             _wait = TimeSpan.Zero;
             _failures = 0;
             _loggedCreateError = false;
         }
+        if (_zenzai is { } current) Place(current);
         // 何度も失敗して諦めた (llama-server が起動しない・答えない・空の答えが続く。例外にはならない) ときも、止めて待ってから作り直す。
         // 場所にファイルが無いときは諦めない (ZenzaiConverter が使えないと答えるだけ) ので、場所を直すまでそのまま
         if (_zenzai is { GaveUp: true }) StopAndWait("Zenzai が何度も変換できなかったので止めました");
@@ -70,7 +74,7 @@ public sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, T
         {
             try
             {
-                _zenzai = _create(server, model);
+                _zenzai = _create(server, model, _placement.Device);
             }
             catch (Exception ex)
             {
@@ -111,6 +115,24 @@ public sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, T
         _ => "使えます",
     };
 
+    /// <summary>current の様子から、次に置くデバイスを決める。変わるなら止める (Get が新しいデバイスで作り直す)。</summary>
+    private void Place(ZenzaiConverter current)
+    {
+        if (current.FoundNoGpu)
+        {
+            // もう CPU で動いているので、止めない
+            _placement = _placement.AfterGpuFailure();
+            return;
+        }
+        var next = current.GaveUp ? _placement.AfterGpuFailure()
+            : current.SlowPace is { } pace ? _placement.AfterSlow(pace)
+            : _placement;
+        if (next == _placement) return;
+        Diagnostics.Log.Info($"Zenzai を動かすデバイスを変えます: {_placement} → {next}");
+        _placement = next;
+        Stop();
+    }
+
     private void StopAndWait(string reason)
     {
         // 一度でも答えたものの失敗は、一時的なものとして最初の待ち時間から
@@ -136,9 +158,9 @@ public sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create, T
 
     /// <summary>llama-server を起動して、最初の変換を待たずにモデルを読ませておく。</summary>
     /// <param name="serverRecords">起動した llama-server を記録するフォルダー (<see cref="ZenzaiConverter.ServerRecords"/>)。</param>
-    public static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, TimeProvider? time)
+    public static ZenzaiConverter CreateAndWarmUp(string server, string model, ZenzaiDevice device, string serverRecords, TimeProvider? time)
     {
-        var zenzai = new ZenzaiConverter(server, model, serverRecords, time: time);
+        var zenzai = new ZenzaiConverter(server, model, device, serverRecords, time: time);
         try
         {
             if (zenzai.IsInstalled) zenzai.WarmUp();

@@ -314,7 +314,7 @@ internal sealed class Henkan
         _zenzai = new(() => !judgeOnly &&
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model
-                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory))
+                ? new Conversion.Engines.ZenzaiConverter(server, model, new Conversion.Engines.ZenzaiDevice.Cpu(), Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory))
                 : null);
     }
 

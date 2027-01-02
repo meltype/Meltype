@@ -6,7 +6,7 @@
 | --- | --- |
 | 端末のフロントエンド (`meltype-tty`, Python) | コマンドを pty の中で起動し、そのコマンドへの入力を判定の本体に渡して、変換中の文字と候補をカーソルの位置に重ねて描く |
 | 判定の本体 (`libMeltypeNative.so`) | Windows 版と共通の C# の部分 (`src/Meltype.Core`) を NativeAOT で Linux 用のライブラリにしたもの。IBus・fcitx5 の版 (`linux/`) とは別に同梱する |
-| 漢字変換 | `Meltype.Engine` と同梱の辞書 `meltype.dic` ([native/mozc/README.md](../native/mozc/README.md)) |
+| 漢字変換 | `MeltCore` と同梱の辞書 `meltype.dic` ([native/mozc/README.md](../native/mozc/README.md)) |
 | 文脈を見た変換 (Zenzai) | llama.cpp の llama-server と zenz のモデル (`native/zenzai`) |
 
 全体の仕組み・テストは [docs/dev/DEVELOPMENT.md](../docs/dev/DEVELOPMENT.md) にあります。

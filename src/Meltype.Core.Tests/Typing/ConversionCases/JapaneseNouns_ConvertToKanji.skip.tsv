@@ -3,5 +3,5 @@ maenogo	前の語
 getsu	月
 atu	圧
 atsu	圧
-# V2: 同音異義語 (検波 / ケンパ) の 1 位差として受け入れ
+# MeltCore: 同音異義語 (検波 / ケンパ) の 1 位差として受け入れ
 kennpa	検波

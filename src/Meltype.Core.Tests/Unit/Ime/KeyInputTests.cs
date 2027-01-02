@@ -73,4 +73,51 @@ public static class KeyInputTests
         Assert.True(output.Result.Consumed);
         Assert.Empty(output.Result.Commits);
     }
+
+    [Fact]
+    public static void Run_MultipleCommitsAndMixedStrokesPreserveOrderAndConsumed()
+    {
+        var sent = new List<Stroke>();
+        var output = Run(
+            fromPress: true,
+            [Kana("あ"), Kana("い"), new Stroke.Through()],
+            [Result(true, "あ"), Result(true), Result(false, "い")],
+            sent);
+        Assert.False(output.Result.Consumed);
+        Assert.Equal("あ い", Commits(output));
+    }
+
+    [Fact]
+    public static void Session_FastPathAndFullPathParityAcrossLayouts()
+    {
+        var settings = new Config.Settings { InputLayout = InputLayout.Qwerty };
+        var session = new TestSession(() => settings);
+
+        // Standard (Qwerty) の押下・解放・Ctrl ショートカット・Flush
+        Assert.True(session.HandleKey('K', 'k', false, false, false, false).Consumed);
+        Assert.False(session.Send(new ImeEvent.KeyReleased(new ImeKeyRelease('K'))).Consumed);
+        Assert.True(session.HandleKey('A', 'a', false, false, false, false).Consumed);
+        var flushed = session.CommitPending();
+        Assert.Equal("か", string.Concat(flushed.Commits.Select(c => c.Text)));
+
+        // 非 Standard 配列 (Nicola): 同時打鍵保留中に Qwerty へ切り替えると、保留した文字を出してから次のキーを通す
+        settings.InputLayout = InputLayout.Nicola;
+        Assert.True(session.HandleKey('F', 'f', false, false, false, false).Consumed);
+        settings.InputLayout = InputLayout.Qwerty;
+        var afterSwitch = session.HandleKey('A', 'a', false, false, false, false);
+        Assert.True(afterSwitch.Consumed);
+        Assert.Equal("けあ", afterSwitch.View?.Text);
+
+        // Sky 配列で非配列キー・Shift・Release が正しく通ること
+        settings.InputLayout = InputLayout.Sky;
+        session.CommitPending();
+        Assert.False(session.HandleKey(VirtualKeys.Return, null, false, false, false, false).Consumed);
+        Assert.False(session.Send(new ImeEvent.KeyReleased(new ImeKeyRelease(VirtualKeys.Return))).Consumed);
+
+        // Jis 配列でかなが入力できること
+        settings.InputLayout = InputLayout.Jis;
+        var jis = session.HandleKey('T', 't', false, false, false, false);
+        Assert.True(jis.Consumed);
+        Assert.Equal("か", jis.View?.Text);
+    }
 }

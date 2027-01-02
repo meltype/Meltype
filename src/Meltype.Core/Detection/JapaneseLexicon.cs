@@ -260,8 +260,7 @@ internal sealed class JapaneseLexicon
     /// </summary>
     public bool IsCommonJapanese(string letters)
     {
-        var lower = letters.ToLowerInvariant();
-        if (_romaji.AnalyzeFragment(lower, final: true) is not { IsValid: true, Partial: "", Kana: { Length: >= 2 } kana }) return false;
+        if (!_romaji.TryConvertFragment(letters, final: true, out var kana) || kana.Length < 2) return false;
         return Segment(kana) <= kana.Length / 2.0;
     }
 

@@ -5,3 +5,6 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
+# wrangler の miniflare が、脆弱性のある ws (8.23.4 より前) を版を固定して使っている。miniflare が 8.23.4 以上にしたら消す
+overrides:
+  ws@<8.23.4: ^8.23.4

@@ -34,31 +34,36 @@ internal static class TypingKeys
     }
 
     /// <summary>入力中の行の動作をする。キーを使わなかったら false。</summary>
-    private static bool Run(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction action) => action.Match(new TypingAction.Cases<bool>
+    private static bool Run(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, TypingAction action) => action switch
     {
-        Form = form => FormKeys.Handle(state, scene, env, form.Action),
-        ConvertOrCommitEnglish = _ => SpaceKey(state, scene, env, separateRoles: false),
-        Convert = _ => SpaceKey(state, scene, env, separateRoles: true),
-        ConvertAsJapanese = _ =>
-        {
-            Convert(state, scene, env, scene.Input.Text, ConversionTrigger.Space, preferJapanese: true);
-            return true;
-        },
-        ConvertAsRomaji = _ => ConvertKey(state, scene, env),
-        Commit = _ => ReturnKey(state, scene, env),
-        CommitTyped = _ =>
-        {
-            CompositionCommit.Commit(state, scene, env);
-            return true;
-        },
-        Assist = assist => TabKey(state, scene, env, assist),
-        Cancel = _ => EscapeKey(state, scene, env, stepBack: false),
-        StepBack = _ => EscapeKey(state, scene, env, stepBack: true),
-        DeleteBackward = _ => DeleteBackward(state, scene, env),
-        DeleteForward = _ => DeleteForward(state, scene, env),
-        Cursor = cursor => ArrowKey(state, scene, env, cursor),
-        Nothing = _ => true,
-    });
+        TypingAction.Form form => FormKeys.Handle(state, scene, env, form.Action),
+        TypingAction.ConvertOrCommitEnglish => SpaceKey(state, scene, env, separateRoles: false),
+        TypingAction.Convert => SpaceKey(state, scene, env, separateRoles: true),
+        TypingAction.ConvertAsJapanese => ConvertAndKeep(state, scene, env, scene.Input.Text, ConversionTrigger.Space, preferJapanese: true),
+        TypingAction.ConvertAsRomaji => ConvertKey(state, scene, env),
+        TypingAction.Commit => ReturnKey(state, scene, env),
+        TypingAction.CommitTyped => CommitAndKeep(state, scene, env),
+        TypingAction.Assist assist => TabKey(state, scene, env, assist),
+        TypingAction.Cancel => EscapeKey(state, scene, env, stepBack: false),
+        TypingAction.StepBack => EscapeKey(state, scene, env, stepBack: true),
+        TypingAction.DeleteBackward => DeleteBackward(state, scene, env),
+        TypingAction.DeleteForward => DeleteForward(state, scene, env),
+        TypingAction.Cursor cursor => ArrowKey(state, scene, env, cursor),
+        TypingAction.Nothing => true,
+        _ => throw new InvalidOperationException(),
+    };
+
+    private static bool ConvertAndKeep(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, CompositionTextState text, ConversionTrigger trigger, bool preferJapanese)
+    {
+        Convert(state, scene, env, text, trigger, preferJapanese);
+        return true;
+    }
+
+    private static bool CommitAndKeep(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
+    {
+        CompositionCommit.Commit(state, scene, env);
+        return true;
+    }
 
     /// <summary>場面の入力を next にした場面。</summary>
     private static CompositionScene.WithInput Set(CompositionState state, CompositionScene.WithInput scene, CompositionInput next) =>
@@ -102,22 +107,18 @@ internal static class TypingKeys
     private static void SpaceCommitsOrConverts(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
     {
         var input = scene.Input;
-        if (StartsConversionDespiteEnglish(input.Text, env))
+        if (!SpaceCommits(input.Text, env))
         {
             ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
         }
-        else if (SpaceCommitsMarkdownMarker(input))
+        else if (SpaceCommitsMarkdownMarker(input.Text))
         {
             // Markdown の記号だけは、変換せず打った半角 + 空白で確定する
             CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(input.Text, env).Raw + " "), preserveText: true, rule: "Space: Markdown の記号なので打ったまま");
         }
-        else if (SpaceCommitsAlphanumeric(input.Text, env) || SpaceCommitsEnglishOrDigits(input.Text, env))
-        {
-            CompositionCommit.Commit(state, scene, env, suffix: " ");
-        }
         else
         {
-            ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
+            CompositionCommit.Commit(state, scene, env, suffix: " ");
         }
     }
 
@@ -287,7 +288,19 @@ internal static class TypingKeys
     /// </summary>
     private static bool SpaceCommitsAsEnglish(CompositionTextState text, CompositionEnv env) => SpaceCommitsAlphanumeric(text, env) || SpaceCommitsEnglishOrDigits(text, env);
 
-    private static bool SpaceCommitsMarkdownMarker(CompositionInput input) => input.Text.Mode == DisplayMode.Auto && input.Text.IsMarkdownMarker;
+    private static bool SpaceCommitsMarkdownMarker(CompositionTextState text) => text.Mode == DisplayMode.Auto && text.IsMarkdownMarker;
+
+    /// <summary>Space の役割を分けない設定で、Space が変換ではなく確定して空白を入れるか。</summary>
+    private static bool SpaceCommits(CompositionTextState text, CompositionEnv env) =>
+        !StartsConversionDespiteEnglish(text, env) && (SpaceCommitsMarkdownMarker(text) || SpaceCommitsAsEnglish(text, env));
+
+    /// <summary>打っている間の Space が変換を始めるか (<see cref="SpaceKey"/> と同じ判定)。操作の案内に使う。</summary>
+    internal static bool SpaceStartsConversion(CompositionTextState text, CompositionEnv env)
+    {
+        // Space は、カーソルを末尾に戻してから処理する (Handle)
+        if (text.HasTail) text = text.MergeTail();
+        return !(text.Mode == DisplayMode.Auto && text.HasProtectedTail()) && (env.Settings.SeparateKeyRoles || !SpaceCommits(text.Settle(), env));
+    }
 
     private static bool SpaceCommitsAlphanumeric(CompositionTextState text, CompositionEnv env) =>
         TypedText.Of(text, env) is var typed && typed.IsAlphanumericAt(final: true) && !(text.Mode == DisplayMode.Auto && typed.IsNumeric && typed.Raw.All(char.IsAsciiDigit) && env.Context().PrecedingEnglish != true);

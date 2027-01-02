@@ -62,8 +62,8 @@ InstallModes:
   - silent
   - silentWithProgress
 InstallerSwitches:
-  Silent: /VERYSILENT
-  SilentWithProgress: /SILENT
+  Silent: /VERYSILENT /MERGETASKS="!meltypeime"
+  SilentWithProgress: /SILENT /MERGETASKS="!meltypeime"
   Log: /LOG="<LOGPATH>"
 UpgradeBehavior: install
 ProductCode: Meltype
@@ -83,6 +83,7 @@ PackageVersion: ${version}
 PackageLocale: ja-JP
 Publisher: Yukishiro
 PublisherUrl: https://github.com/yksr-melt
+PrivacyUrl: ${repo}#プライバシー
 PackageName: Meltype
 PackageUrl: ${repo}
 License: GPL-3.0-or-later
