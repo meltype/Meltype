@@ -15,6 +15,9 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // アプリの中の入力欄に出すときは、どちらも無いと高さが 0 になる (拡張では iOS が高さを決めてから、下の制約で広げる)
+        inputView?.allowsSelfSizing = true
+        view.frame.size.height = keyboardHeight
         view.addSubview(bar)
         view.addSubview(keys)
         bar.chosen = { [weak self] in self?.session.chooseCandidate($0) }

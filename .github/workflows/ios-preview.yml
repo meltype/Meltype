@@ -47,13 +47,10 @@ jobs:
           # Mac のキーボードをつないだ扱いだと、シミュレーターは画面のキーボードを出さない
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           xcodebuild build-for-testing -quiet -project ios/Meltype.xcodeproj -scheme Meltype -destination "id=$device" -derivedDataPath ios/build/derived-simulator
-          # 拡張を「設定」で追加したのと同じ状態にする
+          # ほかのアプリ (テスト用の入力欄) は xcodebuild が入れないので、先に入れる
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device"
-          products=ios/build/derived-simulator/Build/Products/Debug-iphonesimulator
-          xcrun simctl install "$device" "$products/Meltype.app"
-          xcrun simctl install "$device" "$products/KeyboardHost.app"
-          xcrun simctl spawn "$device" defaults write -g AppleKeyboards -array app.meltype.ios.keyboard en_US@sw=QWERTY
+          xcrun simctl install "$device" ios/build/derived-simulator/Build/Products/Debug-iphonesimulator/KeyboardHost.app
           xcodebuild test-without-building -project ios/Meltype.xcodeproj -scheme Meltype -destination "id=$device" \
             -derivedDataPath ios/build/derived-simulator -resultBundlePath ios/build/tests.xcresult | tee ios/build/test.log | grep -E 'Test Case|error:|MEMORY|\*\*'
       - name: Screenshots

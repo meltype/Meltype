@@ -92,6 +92,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.meltype.ios.testhost
         GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
         SWIFT_OBJC_BRIDGING_HEADER: ''
   MeltypeUITests:
     type: bundle.ui-testing
