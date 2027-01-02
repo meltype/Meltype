@@ -28,6 +28,8 @@ import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.layout.FoldSplitLayout
 import app.meltype.keyboard.layout.nearestKeyAt
+import app.meltype.keyboard.layout.withDigitsAndSymbols
+import java.util.IdentityHashMap
 import kotlin.math.roundToInt
 
 interface KeyListener {
@@ -53,7 +55,8 @@ interface KeyListener {
  */
 class KeyboardView(context: Context) : View(context) {
     /** The mode selected by the IME is not overwritten by fold/unfold reflow. */
-    private var sourceLayout: KeyboardLayout = Layouts.romaji
+    internal var sourceLayout: KeyboardLayout = Layouts.romaji
+        private set
     private var displayedLayout: KeyboardLayout = Layouts.romaji
     var layout: KeyboardLayout
         get() = displayedLayout
@@ -64,6 +67,14 @@ class KeyboardView(context: Context) : View(context) {
             requestLayout()
             invalidate()
         }
+    /** 数字の段と、長押しの記号を出すか（設定「文字の画面に数字と記号を出す」）。 */
+    var digitsAndSymbols: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            layout = sourceLayout
+        }
+    private val layoutsWithDigits = IdentityHashMap<KeyboardLayout, KeyboardLayout>()
     var shift: ShiftState = ShiftState.Off
         set(value) { field = value; rebuildFaces(); invalidate() }
 
@@ -97,10 +108,12 @@ class KeyboardView(context: Context) : View(context) {
                       else resources.configuration.screenWidthDp.toFloat()
         val heightDp = KeyboardHeights.viewportHeightDp(resources)
         val nextMetrics = KeyboardHeights.forViewport(widthDp, heightDp)
-        val nextLayout = FoldSplitLayout.forWindow(
+        val windowLayout = FoldSplitLayout.forWindow(
             sourceLayout, widthDp, heightDp,
             resources.configuration.smallestScreenWidthDp,
         )
+        val nextLayout = if (digitsAndSymbols) layoutsWithDigits.getOrPut(windowLayout) { windowLayout.withDigitsAndSymbols() }
+                         else windowLayout
         if (nextMetrics != metrics || nextLayout !== displayedLayout) {
             metrics = nextMetrics
             displayedLayout = nextLayout
@@ -144,7 +157,14 @@ class KeyboardView(context: Context) : View(context) {
     private val cursorGesture = SpaceCursorGesture(SpaceCursorGesture.STEP_DP * density)
     private val longPress = Runnable {
         val k = pressed
-        if (k == null || k.action != KeyAction.Space || !holds(k)) return@Runnable
+        if (k == null || !holds(k)) return@Runnable
+        if (k.held != null) {
+            KeyFeedback.play(this, hapticEnabled, KeyFeedback.Kind.LONG_PRESS)
+            fire(KeyAction.Text(k.held), Direction.TAP, SystemClock.uptimeMillis())
+            releaseTouch()   // 離したときに、もとの文字を入れない。
+            return@Runnable
+        }
+        if (k.action != KeyAction.Space) return@Runnable
         if (!cursorGesture.longPress(SystemClock.uptimeMillis())) return@Runnable
         // 文字の配列では言語のメニュー。メニューを出さないとき (変換中) は、ほかの配列と同じくカーソルを動かす。
         if ((layout.id == LayoutId.ROMAJI || layout.id == LayoutId.QWERTY) && listener?.onSpaceLanguageMenu(downX, downY) == true) {
@@ -194,7 +214,8 @@ class KeyboardView(context: Context) : View(context) {
         reflow(availableWidth)
         setMeasuredDimension(
             availableWidth,
-            (rowHeightPx * layout.rows + 2f * outerEdgePx).toInt(),
+            // 数字の段を足しても 4 段分の高さのまま、5 段に割る。入力欄を隠さず、絵文字の画面とも高さがそろう。
+            (rowHeightPx * minOf(layout.rows, 4) + 2f * outerEdgePx).toInt(),
         )
     }
 
@@ -273,6 +294,13 @@ class KeyboardView(context: Context) : View(context) {
                 }
                 textPaint.getFontMetrics(fm)
                 canvas.drawText(label, rect.centerX(), rect.centerY() - (fm.ascent + fm.descent) / 2, textPaint)
+                if (k.held != null) {
+                    textPaint.color = palette.subText
+                    textPaint.textAlign = Paint.Align.RIGHT
+                    textPaint.textSize = 10f * density
+                    canvas.drawText(k.held, rect.right - 4f * density, rect.top + 11f * density, textPaint)
+                    textPaint.textAlign = Paint.Align.CENTER
+                }
             }
         }
     }
@@ -362,6 +390,7 @@ class KeyboardView(context: Context) : View(context) {
                 cursorGesture.down(x, y, slopPx = cellW * k.width / 4, timeMs = time)
                 postDelayed(longPress, SpaceCursorGesture.LONG_PRESS_MS)
             }
+            k.held != null -> postDelayed(longPress, SpaceCursorGesture.LONG_PRESS_MS)
         }
         invalidate()
         return true
@@ -379,9 +408,22 @@ class KeyboardView(context: Context) : View(context) {
                 val steps = cursorGesture.move(x, y)
                 if (steps != 0) listener?.onCursorMove(steps)
             }
-            else -> Unit
+            // 離しても文字が入らない所まで動いたら、長押しの記号も入れない。
+            else -> if (k.held != null && !accepts(k, x, y)) removeCallbacks(longPress)
         }
     }
+
+    /** [k] を押した指を (x, y) で離したら、そのキーを入力するか。 */
+    private fun accepts(k: Key, x: Float, y: Float): Boolean = SoftKeyTapAcceptance.shouldCommit(
+        sameKey = keyAtPoint(x, y) === k,
+        textKey = k.action is KeyAction.Romaji || k.action is KeyAction.Text || k.action == KeyAction.Space,
+        downX = downX,
+        downY = downY,
+        upX = x,
+        upY = y,
+        keyWidthPx = cellW * k.width,
+        rowHeightPx = cellH * k.rowSpan,
+    )
 
     /** 押しているキーを (x, y) で指を離したものとして完了させる。 */
     private fun finishPress(x: Float, y: Float, time: Long) {
@@ -397,16 +439,7 @@ class KeyboardView(context: Context) : View(context) {
                     listener?.onSpaceLanguageMenuRelease(x, y)
                 }
                 action == KeyAction.Space && cursorGesture.end() -> Unit
-                SoftKeyTapAcceptance.shouldCommit(
-                    sameKey = keyAtPoint(x, y) === k,
-                    textKey = action is KeyAction.Romaji || action is KeyAction.Text || action == KeyAction.Space,
-                    downX = downX,
-                    downY = downY,
-                    upX = x,
-                    upY = y,
-                    keyWidthPx = cellW * k.width,
-                    rowHeightPx = cellH * k.rowSpan,
-                ) -> fire(action, Direction.TAP, time)
+                accepts(k, x, y) -> fire(action, Direction.TAP, time)
             }
         }
         releaseTouch()
