@@ -1,0 +1,52 @@
+name: 分野の辞書の提案・調査
+description: 鉄道・医療・ゲームの作品など、ある分野の単語をまとめて変換できるようにしたい
+title: "[辞書] "
+labels: ["辞書"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        分野の名前だけでも送れます。調べたことがあれば、分かる欄だけ書いてください。ほかの人が立てた Issue に、調べたことをコメントしてもらうこともできます。
+        数語だけの追加は、「変換・判定の間違い」から送ってください。
+
+  - type: input
+    id: field
+    attributes:
+      label: 分野
+      placeholder: 鉄道
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: 分野に含める範囲
+      description: 含めるものと、含めないもの
+      placeholder: |
+        含める: 路線・駅・列車の名前、設備と運行の用語
+        含めない: 鉄道模型の商品名
+
+  - type: textarea
+    id: sources
+    attributes:
+      label: 単語を集める元の資料
+      description: 1 行に 1 つ。URL とライセンス (分かれば) を書いてください
+
+  - type: textarea
+    id: words
+    attributes:
+      label: 分野で使う単語
+      description: |
+        1 行に 1 つ。「読み → 単語」の形で、できるだけ網羅してください。次のものも含めてください。
+        固有名詞 (関連する企業・サービスの名前を含む)、その分野でだけ一般と違う字で書く単語 (建築の「納まり」、麻雀の「和了 (あがり)」など)
+      placeholder: |
+        かんかいおん → 緩解音
+        こくてつひろしま → 國鐵廣島
+
+  - type: checkboxes
+    id: ai
+    attributes:
+      label: AI の利用
+      description: 報告の文章・調査に AI を使ったときはチェックしてください。使ったこと自体は問題ありません ([AI の利用について](https://github.com/meltype/Meltype/blob/main/CONTRIBUTING.md#ai-の利用について))
+      options:
+        - label: AI を使った (内容を理解し、自分で確かめた)

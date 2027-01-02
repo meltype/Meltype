@@ -42,12 +42,11 @@ internal class CoreConfig(private val directory: File) {
      * Sets the top-level [key] to [value] (a Boolean, number or String the Core expects there) and
      * keeps everything else. False if it was not written: config.json cannot be read, or writing failed.
      */
-    @Synchronized
-    fun set(key: String, value: Any): Boolean {
+    fun set(key: String, value: Any): Boolean = synchronized(writeLock) {
         val values = if (file.exists()) read() ?: return false else newConfig()
         if (values.opt(key) == value) return true
         values.put(key, value)
-        return write(values.toString(2) + "\n")
+        write(values.toString(2) + "\n")
     }
 
     private fun read(): JSONObject? = try {
@@ -102,6 +101,9 @@ internal class CoreConfig(private val directory: File) {
     }
 
     companion object {
+        // 履歴の許可も同じ config.json を読み直して書く。設定画面同士の変更を互いに上書きさせない。
+        val writeLock = Any()
+
         /** The JSON Schema the Core writes next to config.json (SettingsSchema.FileName). */
         private const val SCHEMA = "config.schema.json"
 
@@ -114,8 +116,6 @@ internal class CoreConfig(private val directory: File) {
         const val SPACE_WIDTH_FULL = "FullWidth"
 
         const val AUTO_DETECTION = "AutoDetection"
-        const val DIRECT_MODE_AUTO_DETECT = "DirectModeAutoDetect"
-        const val AUTO_CORRECT_AFTER_COMMIT = "AutoCorrectAfterCommit"
         const val SIGIL_WORDS_DIRECT = "SigilWordsDirect"
         const val LAUGHTER_AFTER_KANA = "LaughterAfterKana"
         const val ENGLISH_FIRST_INPUT = "EnglishFirstInput"
@@ -126,7 +126,6 @@ internal class CoreConfig(private val directory: File) {
         const val CONTINUE_AFTER_CONVERSION = "ContinueAfterConversion"
         const val CORRECT_TYPOS = "CorrectTypos"
         const val TRANSLATION_CANDIDATES = "TranslationCandidates"
-        const val CONSONANT_ABBREVIATIONS = "ConsonantAbbreviations"
         const val SHOW_CANDIDATE_MEANINGS = "ShowCandidateMeanings"
         const val PUNCTUATION = "Punctuation"
         const val PUNCTUATION_JAPANESE = "Japanese"
@@ -150,7 +149,6 @@ internal class CoreConfig(private val directory: File) {
         const val PARTIAL_COMMIT = "PartialCommit"
         const val SEPARATE_KEY_ROLES = "SeparateKeyRoles"
         const val LEARNING_ENABLED = "LearningEnabled"
-        const val CONTEXTUAL_LEARNING = "ContextualLearning"
         const val CLOCK_TIME_ZONE = "ClockTimeZone"
     }
 }

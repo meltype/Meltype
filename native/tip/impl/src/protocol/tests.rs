@@ -5,17 +5,18 @@ use super::*;
 use crate::text::Wide;
 
 const OUTPUT: &str = r#"{"version":1,"state":{"handlesInput":true,"imeOpen":true,"languageMode":"Japanese","modeIndicatorMs":0,
-    "capture":{"printableAscii":true,"printableAsciiExcept":"l","kanaKeys":[],"shortcuts":[{"vk":25,"modifiers":0},{"vk":32,"modifiers":1}],
-    "ctrlKeysWhileComposing":[{"vk":72,"modifiers":2}],"keyReleases":false,"altKeys":false},"revision":3},
-    "result":{"consumed":true,"commits":[{"text":"今日","removeBefore":null,"currentWord":null,"moveCaretBack":0,"insertByPaste":false}],
+    "capture":{"printableAscii":true,"layoutKeys":[2,11],"shortcuts":[{"vk":25,"modifiers":0},{"vk":32,"modifiers":1}],
+    "ctrlKeysWhileComposing":[{"vk":72,"modifiers":2}],"altKeys":false},"revision":3},
+    "result":{"consumed":true,"commits":[{"text":"今日","moveCaretBack":0,"insertByPaste":false}],
     "view":{"text":"は","converting":true,"clauses":["は"],"selectedClause":0,"caretBack":0,"hint":"","spellingSuggestion":null,"typedKeys":null,
-    "candidates":{"items":["は","葉"],"notes":[null,"英訳"],"colors":[null,null],"numbered":true,"selected":-1,"selectedMeaning":null,"meaningDelayMs":1500}}}}"#;
+    "candidates":{"items":["は","葉"],"notes":[null,"英訳"],"colors":[null,null],"numbered":true,"selected":-1,"selectedMeaning":null}}}}"#;
 
 #[test]
 fn reads_output() {
     let Some(Response::Output(output)) = Response::parse(OUTPUT.as_bytes()) else { panic!("読めない") };
     assert!(output.state.handles_input);
     assert_eq!(output.state.language_mode, LanguageMode::Japanese);
+    assert_eq!(output.state.capture.layout_keys, vec![2, 11]);
     assert_eq!(output.state.capture.shortcuts[1], Shortcut { vk: 32, modifiers: crate::keys::Modifiers::SHIFT });
     assert_eq!(output.result.commits[0].text, Wide::from("今日"));
     let view = output.result.view.unwrap();
@@ -65,10 +66,22 @@ fn writes_key_event_with_anchor() {
 }
 
 #[test]
-fn writes_numeric_and_email_traits() {
-    let field = Field::Read(FieldText { traits: Traits { numeric: true, email: true, ..Traits::default() }, ..FieldText::default() });
+fn writes_key_release_with_physical_key() {
+    let key = KeyRelease { vk: 0x20, interrupted: true, physical: Physical::windows(crate::keys::ScanCode { code: 0x39, extended: false }) };
+    let event = Event::new("i", true, None, EventKind::KeyReleased { key });
+    let json = Request::Event { thread: 1, anchor: None, event }.to_json("A");
+    assert!(
+        json.ends_with(r#""type":"KeyReleased","key":{"vk":32,"interrupted":true,"physical":{"type":"Windows","scan":57,"extended":false}}}}"#),
+        "{json}"
+    );
+}
+
+#[test]
+fn writes_traits() {
+    let field =
+        Field::Read(FieldText { traits: Traits { numeric: true, email: true, ime_context: true, ..Traits::default() }, ..FieldText::default() });
     let json = serde_json::to_string(&field).unwrap();
-    assert_eq!(json, r#"{"composing":false,"traits":["Numeric","Email"]}"#);
+    assert_eq!(json, r#"{"composing":false,"traits":["Numeric","Email","ImeContext"]}"#);
 }
 
 #[test]

@@ -18,7 +18,7 @@ mod key;
 mod messages;
 mod server;
 
-pub use key::Phase;
+pub use crate::keys::Phase;
 
 use commit::Trigger;
 use focus::Selection;
@@ -40,7 +40,7 @@ use windows::Win32::UI::TextServices::{
     CLSID_TF_CategoryMgr, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, ITfCategoryMgr, ITfCompartment, ITfCompartmentEventSink, ITfCompartmentMgr,
     ITfComposition, ITfCompositionSink, ITfContext, ITfContextComposition, ITfDocumentMgr, ITfEditRecord, ITfKeyEventSink, ITfKeystrokeMgr,
     ITfLangBarItemMgr, ITfRange, ITfSource, ITfTextEditSink, ITfThreadFocusSink, ITfThreadMgr, ITfThreadMgrEventSink, TF_AE_END, TF_ANCHOR_END,
-    TF_GRAVITY_BACKWARD, TF_GTP_INCL_TEXT, TF_PRESERVEDKEY, TF_TMAE_SECUREMODE,
+    TF_GRAVITY_BACKWARD, TF_PRESERVEDKEY, TF_TMAE_SECUREMODE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, GUITHREADINFO, GWLP_USERDATA, GetCursorPos, GetGUIThreadInfo, GetWindowLongPtrW,
@@ -57,7 +57,7 @@ use crate::protocol::{
 use crate::text::Wide;
 
 use super::attributes::Attribute;
-use super::candidates::{CandidateView, CandidateWindow, parse_color};
+use super::candidates::{CandidateView, CandidateWindow, Place, parse_color};
 use super::guids::STUB_IMPL_STALE;
 use super::keyboard::{self, KeyParam, Reinjector};
 use super::lang_bar::{Button, Owner};
@@ -83,7 +83,8 @@ struct Known {
     handling: Handling,
     /// 打ったら効く言語モード (タスクバーの「あ / A」)。コードの行では、IME は開いたまま英数になる
     mode: LanguageMode,
-    capture: Capture,
+    /// 応答ごとに置き換わるので、キーの判定には写しを Rc で渡す (3 つの Vec を写さない)
+    capture: Rc<Capture>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -107,11 +108,12 @@ impl Server {
         self.handling() == Some(Handling::Active)
     }
 
-    /// 写しを返す (キーの判定の途中で TSF を呼び、応答で状態が置き換わるので、借りたままにしない)
-    fn capture(&self) -> Capture {
+    /// 写しを返す (キーの判定の途中で TSF を呼び、応答で状態が置き換わるので、借りたままにしない)。
+    /// 応答済みなら参照カウントを増やすだけで、Vec は写さない
+    fn capture(&self) -> Rc<Capture> {
         match self {
-            Server::Unknown => keys::fallback_capture(),
-            Server::Known(known) => known.capture.clone(),
+            Server::Unknown => Rc::new(keys::fallback_capture()),
+            Server::Known(known) => Rc::clone(&known.capture),
         }
     }
 }
@@ -168,8 +170,6 @@ enum Read {
 #[derive(Clone, Copy)]
 struct Passed {
     vk: u8,
-    /// そのキーで入力する印字文字。キャレットの前の文字が変わった最初の通知にだけ添える
-    ch: Option<char>,
     ctrl: bool,
     at: Instant,
 }
@@ -231,16 +231,20 @@ pub struct Ime {
     setting_open: Cell<bool>,
     /// 応答の開閉を、編集セッションを終えてからコンパートメントに入れる
     pending_open: Cell<Option<bool>>,
-    /// 受け取って、まだ離していないキー (離したことも受け取る。押したままなら自動の繰り返し)
-    eaten: RefCell<[bool; 256]>,
+    /// 押下の通知を受け、解放の通知をまだ受けていないキー (受け取った押下・本体に送った押下)
+    down: RefCell<keys::DownKeys>,
     passed: Cell<Option<Passed>>,
     /// OnTestKeyDown で素通しにしたキー (アプリによっては、このあと OnKeyDown も呼ぶ)
     pass_through: Cell<Option<(u8, Instant)>>,
+    /// OnTestKeyUp で素通しにした、送り直したキーの解放 (アプリによっては、このあと OnKeyUp も呼ぶ)
+    pass_through_up: Cell<Option<(u8, Instant)>>,
     probe: RefCell<Option<Probe>>,
     /// フォーカスが入った入力欄の状態を、まだ Meltype.exe から受け取っていない (最初の打鍵の前に受け取る)
     stale_state: Cell<bool>,
     reinjector: RefCell<Reinjector>,
     preserved: RefCell<Vec<(keys::PreservedKey, GUID)>>,
+    /// アプリが入力コンテキストを外した (ImmAssociateContext(hwnd, NULL)) のを見た、トップレベルのウィンドウ
+    detached_window: Cell<Option<HWND>>,
 }
 
 /// 下線の種類の GUID の番号 (TfGuidAtom)。登録できなかった種類は None (下線を付けない)
@@ -275,12 +279,21 @@ struct Cookies {
 
 impl Owner for Ime {
     fn mode(&self) -> LanguageMode {
-        let told = match &*self.server.borrow() {
-            Server::Known(known) if known.handling == Handling::Active => Some(known.mode),
-            _ => None,
-        };
-        // 受け持たない間は、IME の開閉 (コンパートメント) のまま
-        told.unwrap_or(if self.open() { LanguageMode::Japanese } else { LanguageMode::Alphanumeric })
+        let open = self.open();
+        match &*self.server.borrow() {
+            Server::Known(known) => match known.handling {
+                Handling::Active => known.mode,
+                // キーをアプリに通すので、IME が開いていても英数
+                Handling::Inactive | Handling::Password => LanguageMode::Alphanumeric,
+            },
+            Server::Unknown => {
+                if open {
+                    LanguageMode::Japanese
+                } else {
+                    LanguageMode::Alphanumeric
+                }
+            }
+        }
     }
 
     fn toggle(&self) {
@@ -332,13 +345,15 @@ impl Ime {
                 own_edit: Cell::new(false),
                 setting_open: Cell::new(false),
                 pending_open: Cell::new(None),
-                eaten: RefCell::new([false; 256]),
+                down: RefCell::new(keys::DownKeys::default()),
                 passed: Cell::new(None),
                 pass_through: Cell::new(None),
+                pass_through_up: Cell::new(None),
                 probe: RefCell::new(None),
                 stale_state: Cell::new(false),
                 reinjector: RefCell::new(Reinjector::default()),
                 preserved: RefCell::new(Vec::new()),
+                detached_window: Cell::new(None),
             }
         })
     }
@@ -470,13 +485,6 @@ impl Ime {
         // 終わりの通知 (OnEndEdit) が来るのは、今見ている入力欄だけ (前の入力欄では印を付けない。残ると次のクリックを見逃す)
         if self.is_edit_sink(context) {
             self.own_edit.set(true);
-        }
-    }
-
-    fn forget_passed_char(&self) {
-        if let Some(mut passed) = self.passed.get() {
-            passed.ch = None;
-            self.passed.set(Some(passed));
         }
     }
 }

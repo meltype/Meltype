@@ -9,7 +9,7 @@
 #   meltype-tty -- vim a.txt
 #   meltype-tty --version   版だけを出して終わる
 #
-# 端末からは入力欄の文字を読めないので、field の before・after は送らない (読めない) で、canRemove は false にする。
+# 端末からは入力欄の文字を読めないので、field の before・after は送らない (読めない)。
 import codecs
 import ctypes
 import fcntl
@@ -237,7 +237,7 @@ def main(argv):
     def send(event_type, **fields):
         # 子がエコーを切り替える通知は受け取らないので、送るたびに読む。
         event = {"version": IME_VERSION, "type": event_type, "instance": "tty",
-                 "field": {"composing": composing, "traits": field_traits(master), "canRemove": False}, **fields}
+                 "field": {"composing": composing, "traits": field_traits(master)}, **fields}
         reply = take(_lib.meltype_ime_handle(host, json.dumps(event).encode()))
         if reply is None:
             return False

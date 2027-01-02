@@ -32,7 +32,7 @@ public static class PackedDictionaryTests
     [Fact]
     public static void PackedWordSet_FirstFieldTakesTheTextBeforeTheTab()
     {
-        // readings.txt の形 (読み [TAB] 活用の種類、行末の \r)
+        // readings.generated.txt の形 (読み [TAB] 活用の種類、行末の \r)
         var set = PackedWordSet.FromLines("# 読み\r\nかく\tv5k\r\nたべる\tv1\r\nきょう\r\n", firstField: true);
         Assert.Equal(3, set.Count);
         foreach (var word in (string[])["かく", "たべる", "きょう"]) Assert.True(set.Contains(word), word);
@@ -161,7 +161,7 @@ public static class PackedDictionaryTests
         dictionary.AddTabText("はし\t🌉\t🥢\n");
         Assert.Equal("橋|箸|端|嘴", string.Join("|", dictionary.LookupWords("はし")));
         Assert.Equal("🌉|🥢", string.Join("|", dictionary.LookupEmoji("はし")));
-        Assert.Equal("橋を|箸を|端を|嘴を|🌉を|🥢を", string.Join("|", dictionary.Lookup("はしを")));
+        Assert.Equal("橋|箸|端|嘴|🌉|🥢", string.Join("|", dictionary.Lookup("はし")));
     }
 
     [Fact]
@@ -173,6 +173,27 @@ public static class PackedDictionaryTests
         foreach (var word in (string[])["たべる", "たべ", "たべろ", "かく", "かき", "かか", "かい", "かいて", "かいた", "はやい", "はやく", "はやかっ", "きょう", "ます", "は"]) Assert.True(lexicon.IsWord(word), word);
         foreach (var word in (string[])["たべり", "かくる", "きょ", "v1", "# 読み"]) Assert.True(!lexicon.IsWord(word), word);
     }
+
+    [Theory]
+    [InlineData("デプロイ", "deploy")] // 手で書いた語
+    [InlineData("エクスポート", "export")] // katakana-spellings.generated.txt を逆に引く語
+    [InlineData("サーバー", "server")]
+    [InlineData("サーバ", "server")]
+    [InlineData("ライト", "light", "right", "write")]
+    [InlineData("プルリクエスト", "pull request")]
+    [InlineData("バグ", "bug")]
+    [InlineData("シーシャープ", "C#")]
+    public static void EnglishSpellings_StartWithTheCommonWords(string katakana, params string[] expected) =>
+        Assert.Equal(expected, CandidateDictionary.Load(null).EnglishSpellings(katakana).Take(expected.Length));
+
+    [Theory]
+    [InlineData("アイ")] // 短い読みは手で書いた語だけ
+    [InlineData("デス")] // です
+    [InlineData("カレ")] // カレー (curry) の ー を省いた形とは見ない
+    [InlineData("ー")]
+    [InlineData("")]
+    public static void EnglishSpellings_AreNotOfferedForShortJapaneseReadings(string katakana) =>
+        Assert.Empty(CandidateDictionary.Load(null).EnglishSpellings(katakana));
 
     [Fact]
     public static void CandidateDictionary_BuiltInPackedTablesAndIsolation()
@@ -202,5 +223,71 @@ public static class PackedDictionaryTests
         // PackedWordSet.MaxLength は空・非空ともに最大長を返す
         Assert.Equal(0, PackedWordSet.FromLines("").MaxLength);
         Assert.Equal(4, PackedWordSet.FromLines("a\nabcd\nab\n").MaxLength);
+    }
+
+    [Fact]
+    public static void CandidateDictionary_ContainsMatchesWholeReadingsEmojiAndUserEntries()
+    {
+        var empty = new CandidateDictionary();
+        Assert.False(empty.Contains("おしのこ"));
+        empty.Add("どくじ", ["独自"]);
+        Assert.True(empty.Contains("どくじ"));
+
+        var builtIn = CandidateDictionary.Load(null);
+        // 組み込みの RARE でない読み・絵文字の読みは含まれ、ユーザー追加分とも両立する
+        Assert.True(builtIn.Contains("おしのこ"));
+        Assert.True(builtIn.Contains("めるたいぷ"));
+        Assert.True(builtIn.Contains("えがお"));
+
+        // RARE のみの読み (どの非 RARE 読み・絵文字にも含まれない) は Contains に含めない
+        var nonRare = new HashSet<string>(StringComparer.Ordinal);
+        var rareOnly = new List<string>();
+        foreach (var name in WordDictionary.EmbeddedNames)
+        {
+            foreach (var word in WordDictionary.ReadEmbedded(name, DictionarySource.Words))
+            {
+                foreach (var r in word.Readings)
+                {
+                    if (!r.Rare) nonRare.Add(r.Text);
+                    else rareOnly.Add(r.Text);
+                }
+            }
+        }
+        foreach (var name in WordDictionary.EmojiNames)
+        {
+            foreach (var word in WordDictionary.ReadEmbedded(name, DictionarySource.Special))
+                foreach (var r in word.Readings) nonRare.Add(r.Text);
+        }
+        var excludedRare = rareOnly.First(r => !nonRare.Contains(r));
+        Assert.False(builtIn.Contains(excludedRare), excludedRare);
+
+        builtIn.AddText("ゆーざーついか ユーザー追加\n");
+        builtIn.AddTabText("ゆーざーえもじ\t😀\n");
+        Assert.True(builtIn.Contains("ゆーざーついか"));
+        Assert.True(builtIn.Contains("ゆーざーえもじ"));
+        Assert.False(CandidateDictionary.Load(null).Contains("ゆーざーついか"));
+
+        var proper = ProperNouns.Load(null);
+        Assert.True(proper.Contains("github"));
+        Assert.Equal("GitHub", proper.Canonical("github"));
+        Assert.Contains("github", proper.LowercaseWords);
+    }
+
+    [Fact]
+    public static void Translations_LookupParityAcrossEndingsAndFallback()
+    {
+        var translations = TranslationDictionary.Parse(
+            "静か\tna\tquiet\n静か\tadv\tquietly\n静か\tn\tquietness\n" +
+            "ゆっくり\tadv\tslowly\n川\tn\triver\n");
+        Assert.Equal(["quietness", "quiet", "quietly"], translations.Lookup("静か", "しずか"));
+        Assert.Equal(["quiet", "quietness", "quietly"], translations.Lookup("静かな", "しずかな"));
+        // に: adv, na が先で に を外し、n は に を残す
+        Assert.Equal(["quietly", "quiet", "quietnessに"], translations.Lookup("静かに", "しずかに"));
+        Assert.Equal(["riverから"], translations.Lookup("川から", "かわから"));
+        Assert.Empty(translations.Lookup("川ます", "かわます"));
+        // text で見つからなければ reading にフォールバックする
+        Assert.Equal(["slowly"], translations.Lookup("ユックリ", "ゆっくり"));
+        Assert.Empty(translations.Lookup("未知", "みち"));
+        Assert.Empty(translations.Lookup("みち", "みち"));
     }
 }

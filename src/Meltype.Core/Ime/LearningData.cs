@@ -46,11 +46,11 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         return LanguageMemory.Entries();
     }
 
-    /// <summary>学習した語を忘れる。keys は <see cref="LearnedLanguage.EntryKey"/>。</summary>
-    public void ForgetLanguages(IEnumerable<string> keys)
+    /// <summary>学習した語を忘れる。</summary>
+    public void ForgetLanguages(IEnumerable<string> words)
     {
         Refresh();
-        LanguageMemory.Remove(keys);
+        LanguageMemory.Remove(words);
     }
 
     /// <summary>読みに対して選び直した変換 (はし → 箸) の学習 (新しく使ったものから)。</summary>
@@ -60,11 +60,12 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         return History.Entries();
     }
 
-    /// <summary>読みに対して選び直した変換の学習を忘れる。</summary>
-    public void ForgetConversion(string reading)
+    /// <summary>読みに対して選び直した変換の学習を忘れる。text を指定すると一覧のその 1 行だけを消す。</summary>
+    public void ForgetConversion(string reading, string? text = null)
     {
         Refresh();
-        History.Forget(reading);
+        if (text is null) History.Forget(reading);
+        else History.Forget(reading, text);
     }
 
     /// <summary>学習データの記録の総数 (<see cref="Reset"/> で消える件数。英訳・ユーティリティ変換の書式は読み×選んだ語の組で数える)。</summary>

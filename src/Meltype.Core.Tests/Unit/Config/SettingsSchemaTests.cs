@@ -27,7 +27,6 @@ public static class SettingsSchemaTests
         Assert.True(properties["AutoDetection"]!["x-platforms"] is null, "どの OS でも使う項目には出さない");
         // 独自の JsonConverter を付けた列挙型も、選択肢が出る
         Assert.Equal("Keyboard,Tsf", string.Join(",", properties["Mode"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>())));
-        Assert.Equal("Romaji,Kana", string.Join(",", properties["InputStyle"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>())));
         Assert.Equal("、。", properties["Punctuation"]!["enumDescriptions"]![0]?.GetValue<string>(), "選択肢の説明を出す");
         Assert.True(properties["CompositionFont"]!["description"]!.GetValue<string>().StartsWith("Windows のみ。", StringComparison.Ordinal), "一部の OS でしか使わない項目は、使う OS を説明の先頭に書く");
         Assert.True(!properties["CalculatorCandidates"]!["description"]!.GetValue<string>().Contains("のみ。"), "どの OS でも使う項目には書かない");
@@ -74,14 +73,13 @@ public static class SettingsSchemaTests
     }
 
     [Fact]
-    public static void SettingsJson_KeepsSchemaReferenceAcrossSaveAndOutOfProfiles()
+    public static void SettingsJson_KeepsSchemaReferenceAcrossSave()
     {
         using var directory = new TempDirectory();
         var path = directory.Write("config.json", "{ \"$schema\": \"../my.schema.json\", \"SettingsVersion\": 5 }");
         var loaded = Settings.Load(path);
         loaded.Save(path);
         Assert.True(File.ReadAllText(path).Contains("\"$schema\": \"../my.schema.json\""), "ユーザーが書いた $schema を保存で消さない");
-        Assert.True(!loaded.ProfileValues().ContainsKey("$schema"), "$schema はプロファイルの値に入れない");
         Assert.True(new Settings().ToJson().Contains($"\"$schema\": \"./{SettingsSchema.FileName}\""), "新しく作る config.json は同じフォルダーの schema を指す");
     }
 

@@ -90,7 +90,6 @@ public static class BackupTests
         var target = directory.Path;
         var config = directory.File("config.json");
         new Settings { ZenzaiServerPath = "B:\\server.exe", Mode = InputMode.Tsf }.Save(config);
-        // ZenzaiDevice は前の版が書いた、今は無い設定
         const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\"," +
             "\"FileLog\":true,\"LogTypedText\":true,\"AllowInjectedInput\":true}";
         Assert.Equal(1, Contents(Restored).Restore(target));
@@ -98,6 +97,7 @@ public static class BackupTests
         Assert.Equal(InputMode.Keyboard, settings.Mode, "ほかの設定は戻す");
         Assert.Equal("B:\\server.exe", settings.ZenzaiServerPath, "llama-server の場所は今のまま");
         Assert.Equal("", settings.ZenzaiModelPath, "モデルは今のまま");
+        Assert.Equal("", settings.ZenzaiDevice, "デバイスは今のまま");
         Assert.True(!settings.FileLog && !settings.LogTypedText && !settings.AllowInjectedInput, "ログ・記録・ほかのアプリが送ったキーの扱いは今のまま");
 
         // v8 の移行 (MigrateToV9) は、この PC の場所でなくバックアップの場所で決める: 場所を書いて Zenzai を OFF にしていたなら、場所が空の PC に戻しても OFF のまま

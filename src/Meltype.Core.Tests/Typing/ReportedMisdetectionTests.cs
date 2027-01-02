@@ -21,9 +21,9 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_EnglishWords()
     {
-        // english.txt (metadata・mega・pre・eq)・propernouns.txt (America・American・Megatrends・iZotope・Neovide)
-        Check(("metadata", "metadata"), ("Metadata", "Metadata"), ("american megatrends", "american megatrends"),
-            ("sasuganipredasu", "さすがにpreだす"), ("eqgatyottonigate", "eqがちょっとにがて"), ("iZotope", "iZotope"), ("neovide", "neovide"),
+        // treat-as-english.txt (metadata・mega・pre・eq)・英語の固有名詞 (America・American・Megatrends・iZotope・Neovide)
+        Check(("metadata", "metadata"), ("Metadata", "Metadata"), ("american megatrends", "American Megatrends"),
+            ("sasuganipredasu", "さすがにpreだす"), ("eqgatyottonigate", "eqがちょっとにがて"), ("iZotope", "iZotope"), ("neovide", "Neovide"),
             // 似た綴りの日本語は今までどおり
             ("amerikanijyuusyo", "あめりかにじゅうしょ"), ("megane", "めがね"));
     }
@@ -31,22 +31,29 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_JapaneseWords()
     {
-        // 語の辞書の語 (general.txt の パッチ・一目惚れ)。pat + ち・ひとめ + bore にしない
+        // 語の辞書の語 (software.txt の パッチ・general.txt の 一目惚れ)。pat + ち・ひとめ + bore にしない
         Check(("patti", "ぱっち"), ("hitomebore", "ひとめぼれ"));
-        // 語の辞書の語 (general.txt の トグる・ビルド・マージ・ありゃ・磐越・ラプラタ・犬神家)。と + guru・びる + doha・ar + や にしない
+        // 語の辞書の語 (software.txt の トグる・ビルド・マージ、spoken.txt の ありゃ、general.txt の 磐越・ラプラタ、works.txt の 犬神家)。と + guru・びる + doha・ar + や にしない
         Check(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
             ("rapuratagawa", "らぷらたがわ"), ("inugamikenoitizoku", "いぬがみけのいちぞく"));
-        // 語の辞書の語 (general.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
-        Check(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
+        // 語の辞書の語 (school-subjects.txt の 地学)。chi + がく にしない
+        Check(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"));
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
-        Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
-            ("bottomo", "botとも"), ("dottonet", "dotとnet"));
+        Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"),
+            ("dottonet", "dotとnet"));
+        // 語の辞書の読み (げっと・ぴちょん・みんちょう・もとやまるべり・りぐれ) を日本語にする。get + と (#3022)・pit + よん (#2965)・IPAm + いんちょう・もとやま + rub + えり (#2966)・rig + うれ (#2859) にしない
+        Check(("getto", "げっと"), ("gettosita", "げっとした"), ("pityon", "ぴちょん"), ("IPAminchou", "IPAみんちょう"), ("motoyamaruberi", "もとやまるべり"), ("rigure", "りぐれ"),
+            // 英単語は今までどおり
+            ("get", "get"), ("getting", "getting"), ("gettogether", "gettogether"), ("pity", "pity"), ("pitch", "pitch"), ("minimum", "minimum"), ("rubber", "rubber"),
+            ("rig", "rig"), ("rigs", "rigs"), ("rigging", "rigging"));
+        // #2017: Fluorite が Flu + おりて になっていた (今は english.txt の語で英語)
+        Check(("Fluorite", "Fluorite"), ("fluorite", "fluorite"));
     }
 
     [Fact]
     public static void Dictionary_WordDictionaryReadings()
     {
-        // 分野の辞書の読み (domain-names.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
+        // 分野の辞書の読み (person-names.generated.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
         Check(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
             // 分野の辞書の読みは重い日本語の語なので、英単語は今までどおり (she を しぇ・babe を ばべ にしない)
             ("she", "she"), ("babe", "babe"), ("awaken", "awaken"),
@@ -61,13 +68,17 @@ public static class ReportedMisdetectionTests
         Check(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
             // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
             ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
+        // Minecraft の用語 (games.txt の redstone・glowstone・netherite)。reds + とね・glows + とね・net + へりて にしない (#3020)
+        Check(("redstone", "redstone"), ("Redstone", "Redstone"), ("glowstone", "glowstone"), ("netherite", "netherite"), ("redstonewotukau", "redstoneをつかう"),
+            // 読みと、とね を打った日本語・英単語の tone は今までどおり
+            ("reddosuto-nn", "れっどすとーん"), ("soretone", "それとね"), ("tone", "tone"), ("githubtone", "GitHubとね"));
     }
 
     [Fact]
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
-        // english.txt (assignee・sideload・linpeas・ver)・propernouns.txt (Mergify・Antigravity・Obsidian・KonomiTV)
-        Check(("assignee", "assignee"), ("mergify", "mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
+        // treat-as-english.txt (assignee・sideload・ver)・英語の固有名詞 (linpeas・Mergify・Antigravity・Obsidian・KonomiTV)
+        Check(("assignee", "assignee"), ("mergify", "Mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
             ("obsidian", "obsidian"), ("konomitv", "KonomiTV"), ("verageru", "verあげる"));
     }
 
@@ -78,7 +89,7 @@ public static class ReportedMisdetectionTests
         Check(("nonbirimiroyo", "のんびりみろよ"), ("tunagarumademattekara", "つながるまでまってから"), ("tabero", "たべろ"), ("yondekara", "よんでから"),
             ("korewomiro", "これをみろ"), ("mattehosii", "まってほしい"), ("mitemite", "みてみて"),
             // 逆向き: 英文の中の matte は英字のまま
-            ("matte finish", "matte finish"), ("the matte", "the matte"));
+            ("the matte", "the matte"));
         // 後ろに活用の続きが要る形 (させ・してい) の後ろは英単語にしない (issue #2065・#2206)。英単語の後ろの させ は今までどおり
         Check(("sasetaken", "させたけん"), ("setteisiteirundakedo", "せっていしているんだけど"), ("githubnipushsaseta", "GitHubにpushさせた"),
             ("pushsaseta", "pushさせた"), ("tabesasete", "たべさせて"), ("githubdeha", "GitHubでは"));

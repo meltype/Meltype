@@ -12,6 +12,8 @@ namespace Meltype.Libraries.Lexicon;
 /// </summary>
 internal sealed class PackedWordSet
 {
+    public static PackedWordSet Empty { get; } = new("", [0]);
+
     private readonly string _chars;
     private readonly ImmutableArray<int> _starts; // 語 k は _chars[_starts[k].._starts[k + 1]]
     private readonly HashIndex<int> _index; // 語の番号 + 1
@@ -35,7 +37,7 @@ internal sealed class PackedWordSet
 
     /// <summary>
     /// 1 行に 1 語の辞書の本文から作る。空行と # で始まる行は飛ばす。語ごとの文字列は作らない。
-    /// firstField なら、行のタブより前 (readings.txt の「読み [TAB] 活用の種類」の読み) を語にする。
+    /// firstField なら、行のタブより前 (readings.generated.txt の「読み [TAB] 活用の種類」の読み) を語にする。
     /// </summary>
     public static PackedWordSet FromLines(string text, bool firstField = false)
     {
@@ -63,6 +65,7 @@ internal sealed class PackedWordSet
     {
         // 作った語は並んでいないので、文字列のまま並べてから詰める (Pack で位置を並べ替えるより速い。順序はどちらも UTF-16 の符号単位の順)
         var sorted = new List<string>(words);
+        if (sorted.Count == 0) return Empty;
         sorted.Sort(StringComparer.Ordinal);
         var text = new System.Text.StringBuilder();
         var positions = new List<(int Start, int Length)>();
@@ -126,6 +129,14 @@ internal sealed class PackedWordSet
     {
         var first = LowerBound(prefix);
         return first < Count && Word(first).StartsWith(prefix);
+    }
+
+    /// <summary>prefix で始まる、prefix より長い語があるか。</summary>
+    public bool HasLonger(ReadOnlySpan<char> prefix)
+    {
+        var next = LowerBound(prefix);
+        if (next < Count && Word(next).SequenceEqual(prefix)) next++;
+        return next < Count && Word(next).StartsWith(prefix);
     }
 
     /// <summary>語が prefix 以上になる最初の位置。予測はここから一致する語を順に読む。</summary>

@@ -34,6 +34,8 @@ public sealed class ImeHost
     private readonly SessionParts _parts;
     private readonly Func<Settings> _settings;
     private readonly Action<ImeKey>? _keyPressed;
+    // 最後に作ったキーの働き。キーを処理するたびに作ると 1 キーあたりの一時メモリが 3 割ほど増える (--perf) ので、キーの働きを決める設定が変わったときだけ作り直す
+    private Keymap? _keymap;
 
     /// <param name="parts">入力欄の本体を作る部品 (<see cref="MeltypeRuntime.SessionParts"/>)。辞書・学習データ・変換エンジンは入力欄で共有する。</param>
     /// <param name="settings">設定 (config.json)。アプリ別設定は ImeSession が ImeField.App で反映する。フロントは読まない。</param>
@@ -41,7 +43,7 @@ public sealed class ImeHost
     internal ImeHost(IImeEnvironment environment, SessionParts parts, Func<Settings> settings, Action<ImeKey>? keyPressed = null)
     {
         _environment = environment;
-        _parts = parts;
+        _parts = parts with { Utility = parts.Utility with { Clipboard = () => environment.ClipboardText, OtherTipVersion = () => environment.OtherTipVersion } };
         _settings = settings;
         _keyPressed = keyPressed;
     }
@@ -58,8 +60,9 @@ public sealed class ImeHost
 
     public int SessionCount => _sessions.Count;
 
-    /// <summary>JSON の出来事を処理する。読めない・版が違う出来事には、何も受け持たない応答を返す。</summary>
-    public string Handle(string json) => (Parse(json) is { } e ? Handle(e) : Inactive()).ToJson();
+    /// <summary>JSON の出来事を処理する。読めない・版が違う出来事には、何も受け持たない応答を返す。withFacts は、フロントが送れない事実を入力欄に足す。</summary>
+    public string Handle(string json, Func<ImeField, ImeField>? withFacts = null) =>
+        (Parse(json) is { } e ? Handle(withFacts is not null && e.Field is { } field ? e with { Field = withFacts(field) } : e) : Inactive()).ToJson();
 
     /// <summary>JSON の出来事を読む。読めない・要る値が無い・知らない項目や値 (出来事・入力欄の性質の名前) がある出来事なら、警告をログに出して null。</summary>
     public static ImeEvent? Parse(string json)
@@ -87,7 +90,7 @@ public sealed class ImeHost
     /// <summary>フロントがいなくなった (TSF のパイプが切れた): 入力欄をすべて閉じる。</summary>
     public void CloseAll()
     {
-        var env = new ImeEnv(_environment, _parts, _settings());
+        var env = EnvFor(_settings());
         foreach (var session in _sessions.Values)
         {
             ImeSession.Close(session, env);
@@ -112,7 +115,7 @@ public sealed class ImeHost
         var id = e.Instance;
         // 1 つの出来事の中の判断は、ここで 1 回読んだ設定でそろえる
         var current = _settings();
-        var env = new ImeEnv(_environment, _parts, current);
+        var env = EnvFor(current);
         if (e is ImeEvent.InstanceDestroyed)
         {
             if (_sessions.Remove(id, out var closing)) ImeSession.Close(closing, env, e.Field);
@@ -125,11 +128,17 @@ public sealed class ImeHost
             // (フロントは変換中の文字をそのまま確定し、キーをアプリに通す)
             if (!active || e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
                 e.Field?.Composing == true || _sessions.Count >= MaxSessions)
-                return new(ImeStates.InitialState(active, e.ImeOpen ?? true, current.ForApp(e.Field?.App), e.Field, ImeFields.AnnouncesFocus(e), NextRev()), Pass);
+                return new(ImeStates.InitialState(active, e.ImeOpen ?? true, current, e.Field, ImeFields.AnnouncesFocus(e), NextRev()), Pass);
             session = ImeSession.Create(env);
             _sessions[id] = session;
         }
         return ImeSession.Handle(session, env, e, NextRev());
+    }
+
+    private ImeEnv EnvFor(Settings settings)
+    {
+        if (_keymap is null || !_keymap.IsFor(settings)) _keymap = Keymap.FromSettings(settings);
+        return new(_environment, _parts, settings, _keymap);
     }
 
     private long NextRev() => ++_revision;

@@ -146,7 +146,7 @@ IBus と fcitx5 は依存に入れていないので、使う方 (`ibus` か `fc
 
 このリポジトリの flake の overlay を当てて、NixOS の `i18n.inputMethod` に足します。overlay は利用者の nixpkgs でビルドするので、nixpkgs は nixos-unstable を使います (安定版の channel では、.NET の式が古くてビルドできないことがあります)。
 
-Mozc と llama.cpp はビルドに 30 分ほどかかるので、ビルド済みのものを Cachix の `meltype` から取れるようにしておきます。
+llama.cpp などのビルドには時間がかかるので、ビルド済みのものを Cachix の `meltype` から取れるようにしておきます。
 
 ```nix
 # flake.nix の inputs (リリースの版に固定するときは github:meltype/Meltype/v<version>)
@@ -249,6 +249,63 @@ sudo dnf upgrade --refresh
 2. fcitx5 の設定 (`fcitx5-configtool`) →「入力メソッド」で Meltype を追加する
 3. <kbd>Ctrl</kbd> + <kbd>Space</kbd> などで Meltype に切り替える
 
+<a name="更新"></a>
+
+## 更新
+
+「Meltype」の設定の「更新」→「今すぐ更新を確認」で、新しい版が出ているか確かめられます。新しい版は、入れたときのパッケージマネージャーで入れます (「今すぐ更新を確認」も、入れ方に合ったコマンドを出します)。
+
+| 入れ方 | 更新のコマンド |
+| --- | --- |
+| apt | `sudo apt update && sudo apt upgrade` |
+| dnf | `sudo dnf upgrade` |
+| pacman | `sudo pacman -Syu` |
+| Flatpak | `flatpak update` |
+| NixOS / home-manager | flake.nix のあるフォルダーで `nix flake update meltype` を実行し、NixOS (home-manager) の設定を作り直す |
+
+リポジトリを登録せずにファイルから入れたときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から新しいファイルをダウンロードして、入れたときと同じコマンドで入れます。
+
+<a name="プレリリース版"></a>
+
+### プレリリース版
+
+プレリリース版は、正式版の前に試してもらうための版で、不具合や動作の不安定さが含まれることがあります。プレリリース版のリポジトリ (`https://pkg.meltype.moe/pre/`) に切り替えると、上の更新のコマンドで、プレリリース版と正式版のうち新しいほうに更新されます。公開鍵は正式版のリポジトリと同じです。
+
+```bash
+# Ubuntu / Debian
+sudo sed -i 's#pkg.meltype.moe/apt#pkg.meltype.moe/pre/apt#' /etc/apt/sources.list.d/meltype.sources
+sudo apt update && sudo apt upgrade
+
+# Fedora (RHEL 9 系は sudo dnf config-manager --add-repo https://pkg.meltype.moe/pre/rpm/meltype-pre.repo)
+sudo dnf config-manager addrepo --from-repofile=https://pkg.meltype.moe/pre/rpm/meltype-pre.repo
+sudo dnf upgrade
+
+# Arch Linux
+sudo sed -i 's#^\[meltype\]$#[meltype-pre]#; s#pkg.meltype.moe/arch/#pkg.meltype.moe/pre/arch/#' /etc/pacman.conf
+sudo pacman -Syu
+
+# fcitx5 の Flatpak
+flatpak remote-add --if-not-exists meltype-pre https://pkg.meltype.moe/pre/flatpak/meltype.flatpakrepo
+flatpak install --reinstall meltype-pre org.fcitx.Fcitx5.Addon.Meltype
+```
+
+正式版のリポジトリに戻すときは、次のコマンドを実行します。apt・dnf・pacman は、今のプレリリース版より新しい正式版が出たときに、正式版に更新されます。
+
+```bash
+# Ubuntu / Debian
+sudo sed -i 's#pkg.meltype.moe/pre/apt#pkg.meltype.moe/apt#' /etc/apt/sources.list.d/meltype.sources
+
+# Fedora・RHEL 9 系
+sudo rm /etc/yum.repos.d/meltype-pre.repo
+
+# Arch Linux
+sudo sed -i 's#^\[meltype-pre\]$#[meltype]#; s#pkg.meltype.moe/pre/arch/#pkg.meltype.moe/arch/#' /etc/pacman.conf
+
+# fcitx5 の Flatpak (すぐに正式版に入れ直す)
+flatpak install --reinstall meltype org.fcitx.Fcitx5.Addon.Meltype
+flatpak remote-delete meltype-pre
+```
+
 <a name="使い方"></a>
 
 ## 使い方
@@ -257,11 +314,11 @@ sudo dnf upgrade --refresh
 
 設定は、アプリの一覧の「Meltype」か、IBus のパネル・fcitx5 のトレイのメニューの「Meltype の設定…」で変えられます。
 
-かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。CPU の負荷が気になるときは、設定の「Zenzai を使う」を OFF にしてください。自分の llama-server・モデルを使うときは、`config.json` の `"ZenzaiServerPath"`・`"ZenzaiModelPath"` に場所を書きます。
+かな漢字変換は、同梱の変換エンジン MeltCore で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON)。GPU があれば Vulkan で計算し、遅いときは GPU と CPU の速い方に切り替えます。設定の「Zenzai: 計算に使うデバイス」に `CPU` と書くといつも CPU で、`Vulkan0` のように書くとその GPU だけで計算します。GPU で計算するには、Vulkan のドライバーと `libvulkan.so.1` (Debian・Ubuntu の `libvulkan1`、Fedora の `vulkan-loader`、Arch の `vulkan-icd-loader`) が必要です。負荷が気になるときは、設定の「Zenzai を使う」を OFF にしてください。自分の llama-server・モデルを使うときは、`config.json` の `"ZenzaiServerPath"`・`"ZenzaiModelPath"` に場所を書きます。
 
 設定「カッコを打ったら中にカーソルを移動」が ON のとき、`「」`・`（）`・`()`・`“”`・`''` などの空の括弧・引用符を <kbd>Enter</kbd> で確定すると、改行せず括弧の中へ移ります。
 
-ユーザー辞書・定型文・学習データも「Meltype」で扱います。Meltype を初めて起動したときは、使い方を出します (「Meltype」の最初のページの「使い方…」でまた開けます)。更新したあとに Meltype が最初に起動したときは、その版のリリースノートを一度だけ出します。あとから見るときは、「Meltype」の最初のページの「リリースノート…」から開けます。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます。設定と学習データは `~/.local/share/Meltype` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype`) にあります。
+ユーザー辞書・学習データも「Meltype」で扱います。Meltype を初めて起動したときは、使い方を出します (「Meltype」の最初のページの「使い方…」でまた開けます)。更新したあとに Meltype が最初に起動したときは、その版のリリースノートを一度だけ出します。あとから見るときは、「Meltype」の最初のページの「リリースノート…」から開けます。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます。設定と学習データは `~/.local/share/Meltype` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype`) にあります。
 
 <a name="困ったとき"></a>
 

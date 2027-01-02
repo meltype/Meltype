@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
@@ -91,7 +90,7 @@ internal static class ClauseResize
         return conversion;
     }
 
-    /// <summary>index から count 個の文節の打った英字を、まとめてローマ字として読んだかな。打った英字の分からない文節 (1 音の途中で区切った文節・かな入力) があれば null。</summary>
+    /// <summary>index から count 個の文節の打った英字を、まとめてローマ字として読んだかな。打った英字の分からない文節 (1 音の途中で区切った文節) があれば null。</summary>
     private static string? ReadTogether(CompositionInput input, List<Clause> clauses, CompositionEnv env, int index, int count)
     {
         // 英語の文節の読みは、打った英字
@@ -119,7 +118,7 @@ internal static class ClauseResize
             EngineAnswer = converted,
             Zenzai = zenzai,
         };
-        if (env.LearnedConversion(clause.Reading) is { } learned) clause = ClauseCandidates.Prefer(clause, learned);
+        if (env.LearnedConversion(clause.Reading, input.Text) is { } learned) clause = ClauseCandidates.Prefer(clause, learned);
         return EngineClauses.KeepTypedSymbols(input.Text, clause, clause.Reading);
     }
 }

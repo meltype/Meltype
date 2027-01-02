@@ -82,9 +82,11 @@ const FRONTENDS = [
   "macOS",
   "Linux (fcitx5)",
   "Linux (IBus)",
+  "端末版 (meltype-tty)",
+  "Android",
   "分からない・まだ入れていない",
 ];
-const OS_SIMPLE = ["Windows", "Mac", "Linux"];
+const OS_SIMPLE = ["Windows", "Mac", "Linux", "Android"];
 
 /** @type {Field} */
 const CONTACT = {
@@ -135,7 +137,7 @@ export const FORMS = [
         id: "version",
         label: "Meltype の版",
         type: "text",
-        placeholder: "1.4.0",
+        placeholder: "1.9.0",
         hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください",
       },
     ],
@@ -172,7 +174,7 @@ export const FORMS = [
     required: [
       {
         id: "typed",
-        label: "打ったもの (キーをそのまま)",
+        label: "打ったもの (押したキーをそのまま半角で)",
         type: "text",
         placeholder: "nihongowohanasu",
         hint: "辞書に足してほしい語は、その読み (しゃおみ)",
@@ -194,7 +196,7 @@ export const FORMS = [
         id: "version",
         label: "Meltype の版",
         type: "text",
-        placeholder: "1.4.0",
+        placeholder: "1.9.0",
         hint: "「ばーじょん」と打って変換すると、候補に出ます",
       },
     ],
@@ -272,7 +274,7 @@ export const FORMS = [
         id: "version",
         label: "Meltype の版",
         type: "text",
-        placeholder: "1.4.0",
+        placeholder: "1.9.0",
         hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください",
       },
     ],

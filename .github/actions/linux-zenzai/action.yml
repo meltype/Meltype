@@ -1,0 +1,49 @@
+# Zenzai の llama-server をランナーの CPU 向けにビルドして native/zenzai/bin/linux-<版>/ に、zenz のモデルを native/zenzai/cache/ に置く。
+# 配布物 (native/build-core-linux.sh) と native/engines.py が使う。
+# linux-native・core.yml (テストと精度の比較のベース) が使う。
+name: linux-zenzai
+description: Build llama-server for Linux and fetch the zenz model
+
+inputs:
+  # ビルドするチェックアウト (リポジトリ相対パス。精度の比較のベースの worktree (.base) など)
+  path:
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # NATIVE_ASSET・NATIVE_MANYLINUX_IMAGE
+    - uses: ./.github/actions/linux-container
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: llama-cache
+      with:
+        path: ${{ inputs.path }}/native/zenzai/bin
+        key: llama-server-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles(format('{0}/native/zenzai/zenzai.env', inputs.path), format('{0}/native/zenzai/build-llama-server.sh', inputs.path)) }}
+    # Zenzai の llama-server も、Mozc (mozc_server) と同じ manylinux のコンテナでビルドする (llama.cpp の Ubuntu 向けのビルドは RHEL 9 系・Debian 12 で動かない)
+    - name: Build llama-server
+      if: steps.llama-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        # Vulkan の部品はコンテナに無いので root で入れ、ビルドはランナーのユーザーで行う
+        docker run --rm -e HOME=/tmp/home -v "$PWD/$CHECKOUT:/repo" -w /repo \
+          "$NATIVE_MANYLINUX_IMAGE" \
+          bash -euc 'dnf -q -y install glslc vulkan-headers vulkan-loader-devel spirv-headers-devel
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups native/zenzai/build-llama-server.sh' _ "$(id -u)" "$(id -g)"
+      env:
+        CHECKOUT: ${{ inputs.path }}
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}/native/zenzai/cache/*.gguf
+        key: zenz-${{ hashFiles(format('{0}/native/zenzai/zenzai.env', inputs.path)) }}
+    # native/build-core-linux.sh・native/engines.py も、ハッシュが合えばこのモデルを取り直さずに使う
+    - name: zenz model
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: |
+        source native/zenzai/zenzai.env
+        model="native/zenzai/cache/$ZENZ_NAME"
+        if [[ ! -f "$model" ]]; then
+          mkdir -p native/zenzai/cache
+          curl -fsSL --retry 3 -o "$model" "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf/resolve/$ZENZ_COMMIT/ggml-model-Q5_K_M.gguf"
+        fi
+        echo "$ZENZ_SHA256  $model" | sha256sum -c -

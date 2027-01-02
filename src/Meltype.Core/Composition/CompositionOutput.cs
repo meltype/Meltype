@@ -20,24 +20,17 @@ internal static class CompositionOutput
     /// <summary><see cref="Before"/> の、設定の句読点を戻す前の文字 (入力欄の文字のまま)。</summary>
     public static string? RawBefore(CompositionEnv env)
     {
-        var before = env.Before;
-        if (before is null) return null;
-        foreach (var edit in env.Output.Commits) before = before[..^Math.Min(edit.DeleteBefore, before.Length)] + edit.Text;
-        return before;
+        return env.Before is { } before ? before + string.Concat(env.Output.Commits.Select(edit => edit.Text)) : null;
     }
 
     /// <summary>キャレットの後ろの文字 (設定の句読点を変換ボックスの句読点に読み替えたもの)。</summary>
     public static string? After(CompositionEnv env) => env.After is null ? null : NotationRules.Read(env.After, env.Settings.Punctuation);
 
     /// <summary>出来事の応答。キーをアプリに通したら (<see cref="PassCurrent"/>) 受け取らなかったことにする。</summary>
-    /// <param name="typed">アプリに渡したら文字が入るかもしれないキーか (修飾キーは文字を入れない)。</param>
-    public static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed, bool typed = true)
+    public static SessionResult Result(CompositionEnv env, bool consumed)
     {
         var output = env.Output;
         consumed &= !output.PassedCurrent;
-        if (output.PendingDelete > 0) Add(output, "");
-        // アプリに渡したキーの文字がキャレットの前に入るので、前に確定した語は確定し直さない
-        if (!consumed && typed) CompositionLifecycle.ForgetCorrectable(state);
         // 操作ガイドを出さない設定では、入力に応じた案内 (手動判定の提案・予測など) だけ。どのフロントもこの表示を受け取る
         var view = (output.View is { } changed ? changed.View : env.Shown) is { } shown ? SessionResult.ForFront(shown, env.Settings.ShowsGuide, env.Settings.NumberKeysSelectCandidates) : null;
         var result = new SessionResult(consumed, output.Commits.ToList(), view);
@@ -52,39 +45,13 @@ internal static class CompositionOutput
 
     public static void PassCurrent(CompositionEnv env) => env.Output.PassedCurrent = true;
 
-    public static void Commit(CompositionEnv env, ComposedText text) => Add(env.Output, NotationRules.Write(text, env.Settings.Punctuation));
+    public static void Commit(CompositionEnv env, ComposedText text) => env.Output.Commits.Add(new TextEdit(NotationRules.Write(text, env.Settings.Punctuation)));
 
     /// <summary>直前に確定した文字の末尾から、キャレットを count 文字だけ左へ戻す。</summary>
     public static void MoveCaretBackward(CompositionEnv env, int count)
     {
         var commits = env.Output.Commits;
         commits[^1] = commits[^1] with { CaretBack = commits[^1].CaretBack + count };
-    }
-
-    /// <summary>
-    /// 確定し直し: キャレットの前の removed を replacement に置き換えて、続けて今確定した語 (current) を入れる。
-    /// 前の文字を消せなかったときに current だけを入れられるように、分けて渡す (Meltype IME など。<see cref="TextEdit"/>)。
-    /// </summary>
-    public static void ReplaceBackward(CompositionEnv env, ComposedText removed, ComposedText replacement, ComposedText current)
-    {
-        var expect = NotationRules.Write(removed, env.Settings.Punctuation);
-        // 消す文字は removed の後ろに、先に消すことにした文字 (DeleteHeld) が続く
-        env.Output.PendingExpect = expect + env.Output.PendingExpect;
-        env.Output.PendingDelete += expect.Length;
-        Add(env.Output, NotationRules.Write(replacement + current, env.Settings.Punctuation), NotationRules.Write(current, env.Settings.Punctuation));
-    }
-
-    /// <summary>
-    /// 英数状態で判定中の語 (アプリに通した文字 sent) を消す (日本語と分かったとき)。今のキーも通すところだったなら、通さずに消す数から引く。
-    /// 消す文字は、アプリに通した文字で確かめる。
-    /// </summary>
-    public static void DeleteHeld(CompositionEnv env, string sent)
-    {
-        var output = env.Output;
-        if (output.PassedCurrent && sent.Length > 0) sent = sent[..^1];
-        output.PassedCurrent = false;
-        output.PendingExpect = sent.Length > 0 ? sent : null;
-        output.PendingDelete += sent.Length;
     }
 
     public static void Show(CompositionEnv env, ComposedView view)
@@ -97,14 +64,6 @@ internal static class CompositionOutput
     }
 
     public static void Hide(CompositionEnv env) => env.Output.View = new ShownView(null);
-
-    private static void Add(EventOutput output, string text, string? current = null)
-    {
-        var deleting = output.PendingDelete > 0;
-        output.Commits.Add(new TextEdit(output.PendingDelete, text, deleting ? output.PendingExpect : null, deleting ? current : null));
-        output.PendingDelete = 0;
-        output.PendingExpect = null;
-    }
 }
 
 /// <summary>変換ボックスの表示 (<see cref="CompositionView"/>) の、文字を区間の並びで持つ形。<see cref="CompositionOutput.Show"/> が文字列にする。</summary>

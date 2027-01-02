@@ -8,12 +8,12 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
 using Meltype.Config;
-using Meltype.Dictionary;
 
 namespace Meltype.SettingsApp;
 
@@ -37,13 +37,10 @@ internal sealed class MainWindow : Window
         ("表示", FASymbol.View),
         ("動作する場面", FASymbol.ViewAll),
         (UserDictionaryPage.Title, FASymbol.Library),
-        (SnippetsPage.Title, FASymbol.Comment),
         (LearningPage.Title, FASymbol.Bookmark),
         (KeyCountPage.Title, FASymbol.Clock),
         ("更新", FASymbol.Sync),
         ("バックアップ", FASymbol.Save),
-        // プロファイルは使う人が少ないので、一覧の下に置く
-        ("プロファイル", FASymbol.Contact),
     ];
 
     /// <summary>ページのアイコンを台に載せる (左の一覧と、large ならページの見出し)。左の一覧では、選んでいるページの台だけに色が付く。一覧に無いページなら null。</summary>
@@ -68,30 +65,41 @@ internal sealed class MainWindow : Window
     private readonly ListBox _navigation = new();
     private readonly ScrollViewer _content = new();
 
-    public MainWindow(string[] args)
+    public MainWindow(StartScreen start)
     {
         Title = "Meltype";
         // 大きさは指定せず Avalonia の既定に任せる。固定すると、拡大率が高い画面で作業領域に入らない (#3105)
         MinWidth = 640;
         MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
-        Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup)),
-            new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];
+        // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけのユーザー辞書の語などが消える
+        Page[] others = [.. Pages.All(this, _store, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup))];
         _pages = [.. _catalog.Where(g => others.All(p => p.Title != g.Category))
             .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, OpenGroup), ShowsSettings: true))
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
-        // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
-        _view = args is ["--add-word", .. var word]
-            ? new View.Browsing(_pages.Single(p => p.Title == UserDictionaryPage.Title), new UserWord(word.ElementAtOrDefault(1) ?? "", word.ElementAtOrDefault(0) ?? ""))
-            : new View.Browsing(_pages[0]);
+        var userDictionary = _pages.Single(p => p.Title == UserDictionaryPage.Title);
+        _view = new View.Browsing(start == StartScreen.UserDictionary ? userDictionary : _pages[0]);
         Show(keepOffset: false);
-        // --release-notes: 更新したあとの初めての起動で、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) がリリースノートを出させる
-        if (args is ["--release-notes"]) Opened += async (_, _) => await ReleaseNotesWindow.Show(this, _store, updated: true);
-        // --welcome: 初めて起動したときに、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が使い方を出させる
-        if (args is ["--welcome"]) Opened += async (_, _) => await WelcomeWindow.Show(this);
+        if (OperatingSystem.IsWindows())
+        {
+            RunningWindow.Listen(this, () =>
+            {
+                // もう出しているページは作り直さない (打ちかけの語が消える)
+                if (_view is not View.Browsing { Page: var current } || current != userDictionary) Go(new View.Browsing(userDictionary));
+            });
+        }
+        Opened += async (_, _) =>
+        {
+            switch (start)
+            {
+                case StartScreen.ReleaseNotes: await ReleaseNotesWindow.Show(this, _store, updated: true); break;
+                case StartScreen.Welcome: await WelcomeWindow.Show(this); break;
+                case StartScreen.Home or StartScreen.UserDictionary: break;
+                default: throw new System.Diagnostics.UnreachableException();
+            }
+        };
         _navigation.SelectionChanged += (_, _) =>
         {
             // 検索を始めて一覧の選択を外したときは -1
@@ -113,12 +121,18 @@ internal sealed class MainWindow : Window
             }
         };
         // ほかのプロセスが config.json を書いたら、出している値を読み直す
-        // 設定を出していないページ (ユーザー辞書・定型文など) は、打ちかけの入力を消さないように作り直さない
+        // 設定を出していないページ (ユーザー辞書など) は、打ちかけの入力を消さないように作り直さない
         _store.Changed += () =>
         {
             if (_view is View.Searching or View.Group or View.Browsing { Page.ShowsSettings: true }) Show(keepOffset: true);
         };
         _store.Failed += message => _ = Dialogs.Inform(this, "設定を保存できませんでした", $"{AppPaths.ConfigFile}\n\n{message}");
+        // マウスの戻るボタンで、まとまりのページから分類のページに戻る (ブラウザー・エクスプローラーと同じ操作)
+        // Tunnel・handledEventsToo: ページの部品 (ボタン・入力欄など) の上で押しても戻るように、部品より先に受け取る
+        AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(this).Properties.PointerUpdateKind == PointerUpdateKind.XButton1Pressed) Back();
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
 
         // 一覧の幅は、いちばん長い「英語 / 日本語の判定」が 1 行に入る幅。広げると、最小の窓 (640) でページの幅が足りなくなる
         var sidebar = new DockPanel { Width = 204, Margin = new Thickness(10, 12, 10, 8) };
@@ -148,8 +162,8 @@ internal sealed class MainWindow : Window
     {
         private View() { }
 
-        /// <summary>一覧で選んだページ。AddWord は起動の引数でユーザー辞書の登録欄に入れる語 (ほかのページに移ったら捨てる)。</summary>
-        public sealed record Browsing(Page Page, UserWord? AddWord = null) : View;
+        /// <summary>一覧で選んだページ。</summary>
+        public sealed record Browsing(Page Page) : View;
 
         /// <summary>すべての分類から Words に一致する設定。検索欄を空にしたら Back のページに戻る。</summary>
         public sealed record Searching(string[] Words, Page Back) : View;
@@ -162,6 +176,12 @@ internal sealed class MainWindow : Window
     private void OpenGroup(string title)
     {
         if (_view is View.Browsing browsing) Go(new View.Group(title, browsing.Page));
+    }
+
+    /// <summary>まとまりのページから分類のページに戻る (「← 分類」とマウスの戻るボタン)。ほかのページでは何もしない。</summary>
+    private void Back()
+    {
+        if (_view is View.Group group) Go(new View.Browsing(group.Back));
     }
 
     private void Go(View next)
@@ -272,7 +292,7 @@ internal sealed class MainWindow : Window
             case View.Group group:
                 _search.Text = "";
                 _navigation.SelectedIndex = Array.IndexOf(_pages, group.Back);
-                _content.Content = SettingsPage.GroupPage(group.Title, group.Back.Title, _catalog.SelectMany(g => g.Items), _store, this, () => Go(new View.Browsing(group.Back)));
+                _content.Content = SettingsPage.GroupPage(group.Title, group.Back.Title, _catalog.SelectMany(g => g.Items), _store, this, Back);
                 break;
             case View.Searching searching:
                 // 選択を外す: 外さないと、検索の前に開いていたページを選び直せない (選択が変わらない)

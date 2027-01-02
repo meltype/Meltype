@@ -9,7 +9,7 @@ namespace Meltype.Tests;
 public static class SettingsJsonTests
 {
     [Fact]
-    public static void SettingsJson_CommentChoicesDefaultOnAndRoundTripProfiles()
+    public static void SettingsJson_CommentChoicesDefaultOnAndRoundTrip()
     {
         string[] keys = [nameof(Settings.CodeCommentSlash), nameof(Settings.CodeCommentHash), nameof(Settings.CodeCommentDash),
             nameof(Settings.CodeCommentBlock), nameof(Settings.CodeCommentHtml), nameof(Settings.CodeCommentRem)];
@@ -31,21 +31,6 @@ public static class SettingsJsonTests
             settings.Clone().Save(path);
             Check(Settings.Load(path), keys, expected);
         }
-        var standard = new Settings().Normalize();
-        var comments = standard.AddProfile("英語コメント")!;
-        comments.CodeCommentSlash = false;
-        comments.CodeCommentHash = false;
-        comments.CodeCommentDash = false;
-        comments.CodeCommentBlock = false;
-        comments.CodeCommentHtml = false;
-        comments.CodeCommentRem = false;
-        var switched = comments.SwitchProfile(Settings.DefaultProfileName);
-        Check(switched, keys, [true, true, true, true, true, true]);
-        switched.Clone().Save(path);
-        var restored = Settings.Load(path).SwitchProfile("英語コメント");
-        Check(restored, keys, [false, false, false, false, false, false]);
-        restored.Save(path);
-        Check(Settings.Load(path), keys, [false, false, false, false, false, false]);
     }
 
     [Fact]
@@ -104,14 +89,9 @@ public static class SettingsJsonTests
     {
         // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) の行にした。既定の値は行にしない
         using var directory = new TempDirectory();
-        var path = directory.Write("config.json", """
-            { "SettingsVersion": 14, "FullWidthParentheses": true, "SquareBrackets": true, "Slash": "MiddleDot",
-              "Profiles": [ { "Name": "別", "Values": { "FullWidthParentheses": false, "Slash": "FullWidth" } } ] }
-            """);
+        var path = directory.Write("config.json", """{ "SettingsVersion": 14, "FullWidthParentheses": true, "SquareBrackets": true, "Slash": "MiddleDot" }""");
         var loaded = Settings.Load(path);
         Assert.Equal("()=（）,/=・,[]=［］", string.Join(",", loaded.Symbols.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}")));
-        Assert.Equal("/=／,[]=［］", string.Join(",", loaded.SwitchProfile("別").Symbols.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}")),
-            "プロファイルの中も移す。プロファイルに無い項目は一番上の値");
 
         File.WriteAllText(path, "{ \"SettingsVersion\": 14, \"FullWidthParentheses\": false, \"Slash\": \"Slash\" }");
         Assert.Empty(Settings.Load(path).Symbols);
@@ -122,9 +102,42 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_LayoutSettingsMoveToTheLayout()
+    {
+        // v20: ローマ字の配列 (RomajiLayout)・入力方式 (InputStyle)・かな配列 (KanaLayout) を「配列」(InputLayout) にまとめた。
+        // かな入力を消していた版 (v19) は InputStyle・KanaLayout を無視していたが、前のかな入力の利用者のために読み直す。数値で書いた値も読む
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        foreach (var (json, expected) in new[]
+        {
+            ("{\"SettingsVersion\":19,\"RomajiLayout\":\"Sky\"}", Meltype.Input.InputLayout.Sky),
+            ("{\"SettingsVersion\":19,\"RomajiLayout\":1}", Meltype.Input.InputLayout.Sky),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Kana\"}", Meltype.Input.InputLayout.Jis),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Kana\",\"KanaLayout\":\"Nicola\",\"RomajiLayout\":\"Sky\"}", Meltype.Input.InputLayout.Nicola),
+            ("{\"SettingsVersion\":18,\"InputStyle\":1,\"KanaLayout\":6}", Meltype.Input.InputLayout.Tsuki2263),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Romaji\",\"KanaLayout\":\"Tron\"}", Meltype.Input.InputLayout.Qwerty),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Both\",\"KanaLayout\":\"Tron\"}", Meltype.Input.InputLayout.Qwerty),
+            // 入力方式とかな配列は、名前と番号のどちらで書いてあっても読む (InputStyle: Romaji 0・Kana 1・Both 2。KanaLayout: Jis 0〜Tron 5・Tsuki2263 6)
+            ("{\"SettingsVersion\":19,\"InputStyle\":1,\"KanaLayout\":\"Hana\"}", Meltype.Input.InputLayout.Hana),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Kana\",\"KanaLayout\":4}", Meltype.Input.InputLayout.NakayubiNicola),
+            // 「両方を判定」(Both) はローマ字入力にする (ローマ字の配列は残す)
+            ("{\"SettingsVersion\":19,\"InputStyle\":2,\"KanaLayout\":3}", Meltype.Input.InputLayout.Qwerty),
+            ("{\"SettingsVersion\":19,\"InputStyle\":\"Both\",\"RomajiLayout\":\"Sky\"}", Meltype.Input.InputLayout.Sky),
+            ("{\"SettingsVersion\":19}", Meltype.Input.InputLayout.Qwerty),
+        })
+        {
+            File.WriteAllText(path, json);
+            Assert.Equal(expected, Settings.Load(path).InputLayout, json);
+            var saved = File.ReadAllText(path);
+            Assert.False(saved.Contains("\"InputStyle\"", StringComparison.Ordinal) || saved.Contains("\"KanaLayout\"", StringComparison.Ordinal) ||
+                saved.Contains("\"RomajiLayout\"", StringComparison.Ordinal), saved);
+        }
+    }
+
+    [Fact]
     public static void SettingsJson_ShowTypedKeysMovesToTheChoice()
     {
-        // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした。プロファイルごとの ON・OFF も残る
+        // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした
         using var directory = new TempDirectory();
         var path = directory.File("config.json");
         foreach (var (json, expected) in new[]
@@ -137,8 +150,6 @@ public static class SettingsJsonTests
             File.WriteAllText(path, json);
             Assert.Equal(expected, Settings.Load(path).TypedKeys, json);
         }
-        File.WriteAllText(path, "{\"SettingsVersion\":12,\"ShowTypedKeys\":false,\"Profiles\":[{\"Name\":\"別\",\"Values\":{\"ShowTypedKeys\":true}}]}");
-        Assert.Equal(TypedKeysStyle.Keys, Settings.Load(path).SwitchProfile("別").TypedKeys, "OFF のプロファイルから ON のプロファイルに切り替える");
     }
 
     [Fact]
@@ -175,10 +186,6 @@ public static class SettingsJsonTests
             Assert.Equal(expected, Settings.Load(path).ModeIndicator, json);
             Assert.True(!File.ReadAllText(path).Contains("ShowTsfModeIndicator"), "移した項目を保存し直して消す: " + json);
         }
-        // プロファイルの値には動作モードが無いので、一番上の動作モードで移す
-        File.WriteAllText(path, "{\"SettingsVersion\":9,\"Mode\":\"Keyboard\",\"Profiles\":[{\"Name\":\"別\",\"Values\":{\"ModeIndicator\":\"OnSwitch\"}}]}");
-        Assert.Equal(OperatingSystem.IsWindows() ? "OnSwitch" : null,
-            Settings.Load(path).Profiles.Single(profile => profile.Name == "別").Values?["ModeIndicator"]?.GetValue<string>(), "Meltype キーボードの人の別のプロファイル");
     }
 
     [Fact]
@@ -189,15 +196,13 @@ public static class SettingsJsonTests
         var original = new Settings
         {
             SpaceAroundEnglish = true,
-            InputStyle = InputStyle.Kana,
             AutoDetection = false,
             Mode = InputMode.Keyboard,
         }.Normalize();
         original.Save(path);
-        Assert.True(original.ToJson().Contains("\"Keyboard\"") && original.ToJson().Contains("\"Kana\""), "enum の文字列表現を維持する");
+        Assert.True(original.ToJson().Contains("\"Keyboard\""), "enum の文字列表現を維持する");
         var loaded = Settings.Load(path);
         Assert.True(loaded.SpaceAroundEnglish, "空白設定を読み込む");
-        Assert.Equal(InputStyle.Kana, loaded.InputStyle);
         Assert.True(!loaded.AutoDetection, "自動判定 OFF を読み込む");
         Assert.Equal(InputMode.Keyboard, loaded.Mode);
         Assert.True(!File.Exists(path + ".broken"), "有効な設定を壊れたファイルとして扱わない");
@@ -207,10 +212,10 @@ public static class SettingsJsonTests
     public static void SettingsJson_StillAcceptsCommentsTrailingCommasAndNumericEnums()
     {
         using var directory = new TempDirectory();
-        var path = directory.Write("config.json", "{ /* synthetic */ \"SettingsVersion\": 5, \"SpaceAroundEnglish\": true, \"InputStyle\": 1, }");
+        var path = directory.Write("config.json", "{ /* synthetic */ \"SettingsVersion\": 5, \"SpaceAroundEnglish\": true, \"Mode\": 0, }");
         var loaded = Settings.Load(path);
         Assert.True(loaded.SpaceAroundEnglish, "コメント・末尾カンマを受け入れる");
-        Assert.Equal(InputStyle.Kana, loaded.InputStyle, "旧形式の数値 enum を受け入れる");
+        Assert.Equal(InputMode.Keyboard, loaded.Mode, "旧形式の数値 enum を受け入れる");
         Assert.True(!File.Exists(path + ".broken"), "有効な旧形式を壊れたファイルとして扱わない");
     }
 
@@ -240,28 +245,20 @@ public static class SettingsJsonTests
     [Fact]
     public static void SettingsJson_ReadsRemovedChoicesAsCurrentOnes()
     {
-        // 消した動作モード「IME 自動切替」は Meltype IME、消した入力方式「両方を判定」はローマ字入力として読む。
+        // 消した動作モード「IME 自動切替」は Meltype IME として読む。
         // ほかの設定は既定値に戻さない (知らない名前で読めないと、設定がすべて既定値に戻る)
         using var directory = new TempDirectory();
-        var path = directory.Write("config.json", "{ \"SettingsVersion\": 5, \"Mode\": \"AutoSwitch\", \"TsfIntroduced\": true, \"InputStyle\": \"Both\", \"SpaceAroundEnglish\": true, \"IdleFlushMs\": 900, " +
-                                                  "\"ActiveProfile\": \"仕事\", \"Profiles\": [ { \"Name\": \"仕事\" }, { \"Name\": \"趣味\", \"Values\": { \"InputStyle\": \"Both\", \"LiveConversion\": false } } ] }");
+        var path = directory.Write("config.json", "{ \"SettingsVersion\": 5, \"Mode\": \"AutoSwitch\", \"TsfIntroduced\": true, \"SpaceAroundEnglish\": true, \"IdleFlushMs\": 900 }");
         var statePath = directory.File("state.json");
         var state = AppState.Load(statePath, path);
         Assert.True(!state.TsfIntroduced, "初めて起動したときと同じく、Meltype IME を使えれば入力方式も Meltype IME にする (TrayApplicationContext.IntroduceTsf)");
         var loaded = Settings.Load(path);
         Assert.Equal(InputMode.Tsf, loaded.Mode);
-        Assert.Equal(InputStyle.Romaji, loaded.InputStyle);
         Assert.True(loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
         Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
         Assert.True(File.ReadAllText(path).Contains("\"Mode\": \"Tsf\""), "読んだときに移した内容を保存する");
         Assert.True(Settings.Load(path).Mode == InputMode.Tsf && !AppState.Load(statePath, path).TsfIntroduced, "次に読んだときも同じ");
-        var hobby = loaded.SwitchProfile("趣味");
-        Assert.Equal(InputStyle.Romaji, hobby.InputStyle, "プロファイルに残っている「両方を判定」も読める");
-        Assert.True(!hobby.LiveConversion, "プロファイルのほかの値はそのまま");
-        Assert.True(loaded.ToJson().Contains("\"Mode\": \"Tsf\"") && loaded.ToJson().Contains("\"InputStyle\": \"Romaji\""), "保存するときは今の名前で書く");
-
-        var imported = new Settings().ImportProfile("{\"format\":\"meltype-profile\",\"name\":\"前の版\",\"values\":{\"InputStyle\":\"Both\",\"SpaceAroundEnglish\":true}}");
-        Assert.True(imported is { InputStyle: InputStyle.Romaji, SpaceAroundEnglish: true }, "前の版で書き出したプロファイルも読み込める");
+        Assert.True(loaded.ToJson().Contains("\"Mode\": \"Tsf\""), "保存するときは今の名前で書く");
 
         // ほかのモードの人と、プロファイルの中に前の版の "Mode" が残っているだけの人は、TsfIntroduced を変えない
         File.WriteAllText(path, "{ \"Mode\": \"Keyboard\", \"TsfIntroduced\": true, \"Profiles\": [ { \"Name\": \"標準\", \"Values\": { \"Mode\": \"AutoSwitch\" } } ] }");
@@ -269,11 +266,26 @@ public static class SettingsJsonTests
         Assert.True(AppState.Load(statePath, path).TsfIntroduced, "TsfIntroduced はそのまま");
         Assert.Equal(InputMode.Keyboard, Settings.Load(path).Mode, "動作モードは Meltype キーボードのまま");
 
-        // 数値で書いたもの: 1 は消した IME 自動切替、入力方式の 2 は消した「両方を判定」
-        File.WriteAllText(path, "{ \"SettingsVersion\": 5, \"Mode\": 1, \"InputStyle\": 2 }");
-        Assert.True(Settings.Load(path) is { Mode: InputMode.Tsf, InputStyle: InputStyle.Romaji }, "初期値にする");
+        // 数値で書いたもの: 1 は消した IME 自動切替
+        File.WriteAllText(path, "{ \"SettingsVersion\": 5, \"Mode\": 1 }");
+        Assert.Equal(InputMode.Tsf, Settings.Load(path).Mode, "初期値にする");
         File.WriteAllText(path, "{ \"SettingsVersion\": 5, \"Mode\": 2 }");
         Assert.Equal(InputMode.Tsf, Settings.Load(path).Mode, "Meltype IME の番号は前の版のまま");
+    }
+
+    [Fact]
+    public static void SettingsJson_IgnoresRemovedKanaInput()
+    {
+        // 消した入力方式 (InputStyle の かな入力・両方を判定) とかな配列 (KanaLayout) は、名前でも数値でも読み飛ばし、ローマ字入力で打つ。
+        // 知らない値で読めないと、設定がすべて既定値に戻る
+        foreach (var (style, layout) in new[] { ("\"Kana\"", "\"Nicola\""), ("\"Both\"", "\"Tsuki2263\""), ("1", "3"), ("2", "6") })
+        {
+            using var directory = new TempDirectory();
+            var path = directory.Write("config.json", $"{{ \"InputStyle\": {style}, \"KanaLayout\": {layout}, \"SpaceAroundEnglish\": true, \"LiveConversion\": false }}");
+            var loaded = Settings.Load(path);
+            Assert.True(loaded is { SpaceAroundEnglish: true, LiveConversion: false } && !File.Exists(path + ".broken"), $"ほかの設定を読む: {style}");
+            Assert.True(!loaded.ToJson().Contains("InputStyle") && !loaded.ToJson().Contains("KanaLayout"), $"消した項目は保存しない: {style}");
+        }
     }
 
     [Fact]
@@ -286,9 +298,51 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_ReadsRemovedAutoCorrectAfterCommit()
+    {
+        // 消した「確定後も直す」(AutoCorrectAfterCommit) が書いてあっても、ほかの設定を既定値に戻さずに読む
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"AutoCorrectAfterCommit\": true, \"SpaceAroundEnglish\": false }");
+        var loaded = Settings.Load(path);
+        Assert.True(!loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_ReadsRemovedDirectModeAutoDetect()
+    {
+        // 消した「英数状態でもローマ字を検知」(DirectModeAutoDetect) が書いてあっても、ほかの設定を既定値に戻さずに読む
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"DirectModeAutoDetect\": true, \"SpaceAroundEnglish\": false }");
+        var loaded = Settings.Load(path);
+        Assert.True(!loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_RemovedSnippetMarkIsIgnored()
+    {
+        // 前の版の定型文の記号。定型文はユーザー辞書に移したので読まない (ほかの設定は読む)
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"SnippetMark\": \";\", \"ZSymbols\": false }");
+        Assert.True(Settings.Load(path) is { ZSymbols: false }, "ほかの設定も読む");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
+    public static void SettingsJson_RemovedHotkeysAreIgnored()
+    {
+        // 前の版の一時停止 / 再開と単語の登録のホットキー (Windows)
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"PauseHotkey\": \"Ctrl+Alt+Shift+A\", \"RegisterWordHotkey\": \"\", \"ZSymbols\": false }");
+        Assert.True(Settings.Load(path) is { ZSymbols: false }, "ほかの設定も読む");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+    }
+
+    [Fact]
     public static void SettingsJson_V7ValuesMoveToV8Choices()
     {
-        // v8 で 1 つの選択肢にまとめた項目・アプリ別設定に移したアプリの一覧は、一番上とプロファイルの両方で移す。消した項目は保存で消える
+        // v8 で 1 つの選択肢にまとめた項目・アプリ別設定に移したアプリの一覧を移す。消した項目は保存で消える
         using var directory = new TempDirectory();
         var path = directory.Write("config.json", """
             {
@@ -300,10 +354,7 @@ public static class SettingsJsonTests
               "PasteApps": "Resolve.exe, foo.exe", "NoPasteApps": "LINE.exe", "TextInputApps": "Adobe Premiere Pro.exe;a.exe b.exe",
               "AppRules": [ { "Process": "line.exe", "Enabled": false, "Profile": "General" } ],
               "JapaneseThreshold": 12, "TypoEnabled": false, "CorrectTypos": false, "ExcludeFullscreen": true, "MaxPendingKeys": 3, "ImeTimeoutMs": 500, "LogKeyIntervals": true,
-              "DetectionLevel": "Conservative",
-              "AppKinds": [ { "Name": "チャット", "DetectionLevel": "Manual" }, { "Name": "仕事", "DetectionLevel": "Aggressive" }, { "Name": "ゲーム" } ],
-              "ActiveProfile": "標準",
-              "Profiles": [ { "Name": "標準" }, { "Name": "趣味", "Values": { "FullWidthSlash": true, "MacControlKeys": true, "CompatibleShortcuts": true, "ShowModeIndicator": false, "FullWidthSpaceByDefault": true, "ShiftSpaceHalfWidth": true, "DetectionLevel": 3 } } ]
+              "DetectionLevel": "Conservative"
             }
             """);
         var loaded = Settings.Load(path);
@@ -319,14 +370,6 @@ public static class SettingsJsonTests
         Assert.True(loaded.TreatsAsTextInput("Adobe Premiere Pro.exe") && loaded.TreatsAsTextInput("a.exe") && loaded.TreatsAsTextInput("b.exe"), "入力欄とみなすアプリ (空白区切りの .exe の並びも分ける)");
         Assert.True(!loaded.TreatsAsTextInput("foo.exe"), "書いていないアプリは入力欄とみなさない");
         Assert.True(loaded.AutoDetection, "慎重 → 自動判定 ON (#1232)");
-        Assert.Equal("False,True,", string.Join(",", loaded.AppKinds.Select(k => k.AutoDetection)), "独自の種類の 手動 → OFF・積極的 → ON・指定なし → 全体と同じ");
-
-        var hobby = loaded.SwitchProfile("趣味");
-        Assert.Equal("／", hobby.Symbols["/"], "プロファイルの中も移す");
-        Assert.Equal(ControlKeyLayout.Mac, hobby.ControlKeys, "macOS 風と ATOK 風の両方なら macOS 風");
-        Assert.Equal(OperatingSystem.IsWindows() ? ModeIndicatorTiming.Never : ModeIndicatorTiming.Default, hobby.ModeIndicator);
-        Assert.Equal(SpaceWidth.FullWidth, hobby.SpaceWidth, "スペースを全角で入力が優先 (前も Shift + Space で半角だった)");
-        Assert.True(!hobby.AutoDetection, "数値で書いた 手動 (3) → 自動判定 OFF");
 
         var saved = File.ReadAllText(path);
         foreach (var key in new[] { "SlashAsMiddleDot", "FullWidthSlash", "ShiftSpaceHalfWidth", "FullWidthSpaceByDefault", "CompatibleShortcuts", "MacControlKeys",
@@ -348,21 +391,14 @@ public static class SettingsJsonTests
     [Fact]
     public static void SettingsJson_V16MovesQuoteFormsToPairs()
     {
-        // v16 で「記号の形」の引用符の行を 1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした。一番上とプロファイルの両方で移す
+        // v16 で「記号の形」の引用符の行を 1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした
         using var directory = new TempDirectory();
-        var path = directory.Write("config.json", """
-            {
-              "SettingsVersion": 15, "Symbols": { "\"": "”", "'": "'", "!": "！" },
-              "ActiveProfile": "標準",
-              "Profiles": [ { "Name": "標準" }, { "Name": "趣味", "Values": { "Symbols": { "\"": "\"" } } } ]
-            }
-            """);
+        var path = directory.Write("config.json", """{ "SettingsVersion": 15, "Symbols": { "\"": "”", "'": "'", "!": "！" } }""");
         var loaded = Settings.Load(path);
         Assert.Equal("””", loaded.Symbols["\"\""]);
         Assert.Equal("''", loaded.Symbols["''"]);
         Assert.Equal("！", loaded.Symbols["!"]);
         Assert.Equal(3, loaded.Symbols.Count);
-        Assert.Equal("\"\"", loaded.SwitchProfile("趣味").Symbols["\"\""], "プロファイルの中も移す");
     }
 
     [Fact]

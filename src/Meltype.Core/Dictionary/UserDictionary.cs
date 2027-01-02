@@ -16,12 +16,15 @@ public sealed record UserWord(string Reading, string Word, string Pos = UserWord
 {
     /// <summary>品詞を書いていない語の品詞。</summary>
     public const string Noun = "名詞";
+
+    /// <summary>変換・候補・予測に出さないために登録した語 (品詞「抑制単語」。ほかの日本語入力の辞書では、後ろに印やロケールが付く)。</summary>
+    public bool IsUnwanted => Pos.StartsWith("抑制単語", StringComparison.Ordinal);
 }
 
 /// <summary>
 /// ユーザー辞書 (%LOCALAPPDATA%\Meltype\userdict.txt、1 行に「読み[Tab]単語」か「読み[Tab]単語[Tab]品詞」か「読み[Tab]単語[Tab]品詞[Tab]分類」。品詞が無ければ名詞)。
 /// 登録した語は変換エンジン (Mozc) のユーザー辞書に渡し (<see cref="EngineWords"/>)、ほかの語との取り合いと文節の区切りを Mozc のコストで決める。
-/// 同梱の語の辞書の活用する語と、Mozc・Zenzai の誤変換を直す語句 (dictionaries/special/ の <see cref="WordDictionary.EngineFixNames"/>) も一緒に Mozc に渡す。この語句は Mozc にだけ渡し、<see cref="Lookup"/> には出さない。
+/// 同梱の語の辞書の活用する語も一緒に Mozc に渡す。この語は Mozc にだけ渡し、<see cref="Lookup"/> には出さない。
 /// 設定アプリの「ユーザー辞書」から登録・削除する。
 /// importDirectory (Mac / Linux は データフォルダ/dictionaries) に置いた .plist (macOS の「ユーザ辞書」を書き出したもの) の語も使う (#40)。
 /// .plist の語は userdict.txt には書かず、置いたファイルをそのまま読む。
@@ -32,12 +35,15 @@ public sealed class UserDictionary
     /// <summary>登録・取り込みできる読みの最小の長さ。</summary>
     public const int MinRegisteredReadingLength = 1;
 
+    /// <summary>userdict.txt の先頭の行の始まり。取り込み (UserDictionaryFile) は、これで始まるファイルの 4 列目だけを分類として読む。</summary>
+    internal const string FileHeader = "# Meltype ユーザー辞書";
+
     private readonly string? _path;
     private readonly List<UserWord> _words = [];
     // dictionaries/*.plist から読んだ語。userdict.txt の登録の後。保存も表示もしない。
     private readonly List<UserWord> _imported = [];
-    // 同梱の Mozc・Zenzai の誤変換を直す語句。Mozc にだけ渡す。保存も表示もしない。
-    private readonly List<UserWord> _engineFixes = [];
+    // 同梱の語の辞書の活用する語。Mozc にだけ渡す。保存も表示もしない。
+    private readonly List<UserWord> _conjugating = [];
     // すべての語 (Lookup)
     private Dictionary<string, List<string>> _byReading = new(StringComparer.Ordinal);
     private readonly string? _importDirectory;
@@ -53,12 +59,12 @@ public sealed class UserDictionary
         _importDirectory = importDirectory;
         if (builtIn)
         {
-            // 語の辞書の活用しない語は、Mozc のデータ (mozc.data。native/mozc/make-meltype-dictionary.py) に入っている。
+            // 語の辞書と変換エンジンの補正の語句の活用しない語は、Mozc のデータ (mozc.data。native/mozc/make-meltype-dictionary.py) に入っている。
             // Mozc の辞書の形では活用した形を 1 つずつ書く必要があるので、活用する語だけをユーザー辞書に渡し、Mozc に活用させる
-            var words = WordDictionary.EmbeddedWordsOf(Conjugates)
-                .Concat(WordDictionary.EngineFixNames.SelectMany(name => WordDictionary.ReadEmbedded(name, DictionarySource.Special)));
             // RARE・SHORTENED・MISSPELLED の読みは、最初の候補にしないので渡さない (候補辞書が候補の後ろに足す)
-            _engineFixes.AddRange(words.SelectMany(w => w.Readings.Where(r => !r.Rare && !r.Shortened && !r.Misspelled).Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
+            var words = WordDictionary.EmbeddedWordsOf(Conjugates)
+                .Concat(WordDictionary.EngineFixNames.SelectMany(name => WordDictionary.ReadEmbedded(name, DictionarySource.Special)).Where(w => Conjugates(w.Class)));
+            _conjugating.AddRange(words.SelectMany(w => w.Readings.Where(r => !r.Rare && !r.Shortened && !r.Misspelled).Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
         }
         Load(FileTime(), ReadWords(warn: true));
     }
@@ -85,6 +91,20 @@ public sealed class UserDictionary
         Diagnostics.Log.Info("ユーザー辞書が変わったので読み直しました。");
         return true;
     }
+
+    /// <summary>
+    /// 前に確かめてから 1 秒以上たっていれば <see cref="Refresh"/> する。打つたびに呼ぶ側のためのもの
+    /// (読み直さなくても、確かめるたびに userdict.txt の更新時刻と .plist の一覧を読む)。nowMs はキーを処理した時刻。
+    /// </summary>
+    public void RefreshThrottled(long nowMs)
+    {
+        if (_refreshedMs is { } last && nowMs - last < RefreshIntervalMs) return;
+        _refreshedMs = nowMs;
+        Refresh();
+    }
+
+    private const long RefreshIntervalMs = 1000;
+    private long? _refreshedMs;
 
     // 登録・削除の前に Refresh が false なら: 保存すると読めなかった語が消えるので変えない
     private const string Unreadable = "ユーザー辞書 (userdict.txt) を読めないので、変えられません。ファイルを開いているほかのソフトを閉じてから、やり直してください。";
@@ -245,19 +265,22 @@ public sealed class UserDictionary
     public event Action? WordsChanged;
 
     /// <summary>
-    /// 変換エンジンに渡す語 (userdict.txt・.plist の語と同梱の誤変換を直す語句。読みと語が同じなら先のもの) と、その <see cref="Version"/>。
-    /// ユーザーが同じ読みを登録した同梱の語句は渡さない (いちがっき → 壱学期 を登録したら 一学期 と取り合わせない)。
+    /// 変換エンジンに渡す語 (userdict.txt・.plist の語と同梱の活用する語。読みと語が同じなら先のもの) と、その <see cref="Version"/>。
+    /// ユーザーが同じ読みを登録した同梱の語は渡さない (ユーザーの登録した語と取り合わせない)。
     /// </summary>
     public (int Version, IReadOnlyList<UserWord> Words) EngineWords()
     {
         var user = _words.Concat(_imported).ToList();
         var readings = user.Select(w => w.Reading).ToHashSet(StringComparer.Ordinal);
-        return (Version, [.. user.Concat(_engineFixes.Where(w => !readings.Contains(w.Reading))).DistinctBy(w => (w.Reading, w.Word))]);
+        return (Version, [.. user.Concat(_conjugating.Where(w => !readings.Contains(w.Reading))).DistinctBy(w => (w.Reading, w.Word))]);
     }
 
     public int Count => _words.Count;
 
     public IReadOnlyList<UserWord> Words => _words;
+
+    /// <summary>変換エンジンに渡す語 (userdict.txt・.plist の語。読みと語が同じなら先のもの)。</summary>
+    internal IReadOnlyList<UserWord> Registered => [.. _words.Concat(_imported).DistinctBy(w => (w.Reading, w.Word))];
 
     /// <summary>登録する。同じ読み・同じ単語が既にあれば何もしない。登録できなければ理由を返す。</summary>
     public string? Add(string reading, string word, string category = "")
@@ -291,10 +314,19 @@ public sealed class UserDictionary
         return null;
     }
 
+    /// <summary>
+    /// 読みに使える文字。打ったときの読みに入る文字 (ひらがな・ー・、。・ と、;ty の半角の英数字・記号) だけ。
+    /// 全角の記号・英数字 (（・Ａ) と「」は、打つと半角 (( A [) の読みになるので、読みにしても変換で当たらない (#3221)。
+    /// </summary>
+    internal static bool IsReadingChar(char c) => c is >= 'ぁ' and <= 'ゖ' or 'ー' or '、' or '。' or '・' or > ' ' and <= '~';
+
     /// <summary>登録・直すときに、読み・単語を使えない理由。使えれば null。</summary>
     private static string? Invalid(string reading, string word)
     {
         if (reading.Length < MinRegisteredReadingLength) return "読みを入力してください。";
+        // 取り込み (UserDictionaryFile) と同じく、カタカナはひらがなにしてから見る
+        if (KanaChars.ToHiragana(reading).FirstOrDefault(c => !IsReadingChar(c)) is not '\0' and var unusable)
+            return $"読みに「{unusable}」は使えません。読みは打つときの文字 (ひらがな・半角の英数字と記号) で書いてください (（ は (、「 は [)。";
         if (string.IsNullOrWhiteSpace(word)) return "単語を入力してください。";
         // CR・ESC などは確定するとアプリにキー操作として届く
         if (!TextChars.IsOneLine(reading) || !TextChars.IsOneLine(word)) return "タブ・改行などの制御文字は使えません。";
@@ -303,7 +335,7 @@ public sealed class UserDictionary
         return null;
     }
 
-    /// <summary>まとめて登録する (取り込み)。読みと単語が同じものが既にあれば飛ばす。登録した数を返す。userdict.txt を読めなければ IOException。</summary>
+    /// <summary>まとめて登録する (取り込み)。読みと単語が同じものが既にあれば飛ばす。登録した数を返す。userdict.txt を読めない・保存できなければ IOException。</summary>
     public int AddRange(IEnumerable<UserWord> words)
     {
         if (!Refresh()) throw new IOException(Unreadable);
@@ -315,7 +347,7 @@ public sealed class UserDictionary
             _words.Add(word);
             added++;
         }
-        if (added > 0) Changed();
+        if (added > 0 && !Changed()) throw new IOException("ユーザー辞書 (userdict.txt) を保存できませんでした。");
         return added;
     }
 
@@ -350,18 +382,20 @@ public sealed class UserDictionary
     public IReadOnlyList<string> Lookup(string reading) =>
         _byReading.TryGetValue(reading, out var words) ? words : [];
 
-    private void Changed()
+    /// <summary>保存できなければ false (変えた語は、このオブジェクトの中にだけある)。</summary>
+    private bool Changed()
     {
         Rebuild();
         Version++;
-        Save();
+        var saved = Save();
         WordsChanged?.Invoke();
+        return saved;
     }
 
     private void Rebuild()
     {
         // 後から登録したものを先にする。.plist の語はユーザーの登録の後。
-        _byReading = ByReading(Enumerable.Reverse(_words).Concat(_imported));
+        _byReading = ByReading(Enumerable.Reverse(_words).Concat(_imported).Where(w => !w.IsUnwanted));
     }
 
     private static Dictionary<string, List<string>> ByReading(IEnumerable<UserWord> words)
@@ -375,22 +409,24 @@ public sealed class UserDictionary
         return byReading;
     }
 
-    private void Save()
+    private bool Save()
     {
-        if (_path is null) return;
+        if (_path is null) return true;
         try
         {
-            var lines = new List<string> { "# Meltype ユーザー辞書: 1 行に「読み<Tab>単語」か「読み<Tab>単語<Tab>品詞」か「読み<Tab>単語<Tab>品詞<Tab>分類」(品詞が無ければ名詞)" };
+            var lines = new List<string> { $"{FileHeader}: 1 行に「読み<Tab>単語」か「読み<Tab>単語<Tab>品詞」か「読み<Tab>単語<Tab>品詞<Tab>分類」(品詞が無ければ名詞)" };
             // 分類の無い名詞は品詞を書かない (前の版と、macOS の取り込み (MacUserDictionary.swift) が書く 2 列の行と同じ形にする)
             lines.AddRange(_words.Select(w => w.Category.Length > 0 ? $"{w.Reading}\t{w.Word}\t{w.Pos}\t{w.Category}"
                 : w.Pos == UserWord.Noun ? $"{w.Reading}\t{w.Word}" : $"{w.Reading}\t{w.Word}\t{w.Pos}"));
             Config.DataFile.Write(_path, temp => File.WriteAllLines(temp, lines, new UTF8Encoding(true)));
             _fileTime = FileTime();
             _read = _fileTime is not null;
+            return true;
         }
         catch (Exception ex) when (Config.DataFile.IsFileError(ex))
         {
             Diagnostics.Log.Warn($"ユーザー辞書を保存できませんでした: {ex.Message}");
+            return false;
         }
     }
 }

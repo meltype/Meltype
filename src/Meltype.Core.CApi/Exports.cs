@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Meltype.ClipboardHistory;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Ime;
 
 namespace Meltype.CApi;
@@ -23,8 +24,7 @@ namespace Meltype.CApi;
 public static unsafe class Exports
 {
     /// <summary>
-    /// 最初に 1 回呼ぶ。appDirectory は同梱の Mozc (mozc/mozc_server) と Zenzai (zenzai/) を置いたフォルダー。
-    /// Mozc があれば 1、無ければ 0 (変換はかなのまま)。
+    /// 最初に 1 回呼ぶ。appDirectory は同梱の meltype.dic・Zenzai (zenzai/) を置いたフォルダー。変換エンジンを用意できれば 1。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_init")]
     public static int Init(byte* appDirectory)
@@ -33,11 +33,14 @@ public static unsafe class Exports
         {
             var directory = FromUtf8(appDirectory);
             if (string.IsNullOrEmpty(directory)) throw new ArgumentException("appDirectory が空です");
-            return Runtime.StartConverter(directory) ? 1 : 0;
+            MeltypeRuntime.SetDictionaryDirectory(directory);
+            Runtime.StartConverter(directory);
+            return 1;
         }
         catch (Exception ex)
         {
             Diagnostics.Log.Error($"変換エンジンを用意できませんでした: {ex}");
+            Console.Error.WriteLine($"Meltype: 変換エンジンを用意できませんでした: {ex}");
             return 0;
         }
     }
@@ -51,22 +54,20 @@ public static unsafe class Exports
     private static bool s_lateResults;
 
     /// <summary>
-    /// Android 版の meltype_init。Mozc はアプリのプロセスで動くので、要求 1 行 (<see cref="LineMozcEngine"/>) を
-    /// mozcRequest に渡し、答えの 1 行を受け取る。mozcRequest は変換のスレッドから呼ばれ、malloc した UTF-8 (失敗なら NULL) を返す。
+    /// Android 版の meltype_init。変換辞書 (meltype.dic) は環境変数 MELTYPE_DIC で渡す。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_android_init")]
-    public static int AndroidInit(delegate* unmanaged<byte*, byte*> mozcRequest)
+    public static int AndroidInit()
     {
         try
         {
-            if (mozcRequest == null) return 0;
-            // llama-server は同梱していないので、Zenzai は使えない (変換は Mozc だけ)
-            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozc(mozcRequest));
+            // llama-server は同梱していないので、Zenzai は使えない (変換は辞書だけ)
+            Runtime.StartConverter(AppContext.BaseDirectory);
             return 1;
         }
         catch (Exception ex)
         {
-            Diagnostics.Log.Error($"Android の Mozc 変換を登録できませんでした: {ex}");
+            Diagnostics.Log.Error($"変換エンジンを用意できませんでした: {ex}");
             return 0;
         }
     }
@@ -82,7 +83,14 @@ public static unsafe class Exports
         try
         {
             s_lateResults = true;
-            Runtime.ConversionReady += () => notify();
+            // meltype_shutdown の後は notify を呼ばない。フロントは meltype_shutdown の後に notify の先を解放する (Python のフロントは終了処理に入り、ctypes のコールバックを呼ぶと落ちる)
+            Runtime.ConversionReady += () =>
+            {
+                lock (s_notifyGate)
+                {
+                    if (s_shutDown == 0) notify();
+                }
+            };
         }
         catch (Exception ex)
         {
@@ -134,6 +142,8 @@ public static unsafe class Exports
     {
         // ログアウトでは、終了の通知と SIGTERM の両方から呼ばれることがある
         if (Interlocked.Exchange(ref s_shutDown, 1) == 1) return;
+        // 呼んでいる途中の notify が終わるのを待つ
+        lock (s_notifyGate) { }
         try
         {
             s_runtime?.Dispose();
@@ -146,13 +156,30 @@ public static unsafe class Exports
 
     private static int s_shutDown;
 
+    private static readonly Lock s_notifyGate = new();
+
+    // GCHandle の再利用 (ABA) と古いハンドルでのアクセス違反を避けるため、ハンドルは単調に増える ID にする。
+    private static readonly ConcurrentDictionary<IntPtr, ImeHost> s_hosts = new();
+    private static long s_nextHostId;
+
+    internal static IntPtr RegisterHost(ImeHost host)
+    {
+        IntPtr ptr;
+        do
+        {
+            ptr = checked((IntPtr)Interlocked.Increment(ref s_nextHostId));
+        } while (ptr == IntPtr.Zero || !s_hosts.TryAdd(ptr, host));
+        return ptr;
+    }
+
     /// <summary>フロント 1 つ (IBus・fcitx5 のエンジン、Input Method Kit のコントローラー) の <see cref="ImeHost"/> を作る。meltype_ime_destroy で解放する。作れなければ NULL (meltype_ime_handle は NULL に何も返さない)。</summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_ime_create")]
     public static IntPtr ImeCreate()
     {
         try
         {
-            return GCHandle.ToIntPtr(GCHandle.Alloc(Runtime.CreateHost(new NativeEnvironment(), () => Runtime.Settings.Current, () => s_lateResults, countKeys: true)));
+            var host = Runtime.CreateHost(new NativeEnvironment(), () => Runtime.Settings.Current, () => s_lateResults, countKeys: true);
+            return RegisterHost(host);
         }
         catch (Exception ex)
         {
@@ -167,8 +194,8 @@ public static unsafe class Exports
     {
         try
         {
-            if (handle == IntPtr.Zero || GCHandle.FromIntPtr(handle).Target is not ImeHost host) return null;
-            return ToUtf8(host.Handle(FromUtf8(json) ?? ""));
+            if (handle == IntPtr.Zero || !s_hosts.TryGetValue(handle, out var host)) return null;
+            return ToUtf8(host.Handle(FromUtf8(json) ?? "", OperatingSystem.IsLinux() ? LinuxGameWindow.WithFacts : null));
         }
         catch (Exception ex)
         {
@@ -182,7 +209,7 @@ public static unsafe class Exports
     {
         try
         {
-            if (handle != IntPtr.Zero) GCHandle.FromIntPtr(handle).Free();
+            if (handle != IntPtr.Zero) s_hosts.TryRemove(handle, out _);
         }
         catch (Exception ex)
         {
@@ -276,35 +303,31 @@ public static unsafe class Exports
         }
     }
 
-    [UnmanagedCallersOnly(EntryPoint = "meltype_free")]
-    public static void Free(byte* text) => NativeMemory.Free(text);
+    // 設定画面・IME・定期ジョブから同じ保存先に来る要求は、一つのストアで同期する。
+    private static readonly ClipboardRequests s_clipboard = new();
 
     /// <summary>
-    /// Android: アプリのプロセスの Mozc (android/app/src/main/kotlin/app/meltype/keyboard/core/CoreMozcCallbacks.kt)。
-    /// 動かすのも止めるのもアプリなので、Start・Reset・Dispose では何もしない。
+    /// IME の初期化前から使えるクリップボード履歴の JSON 入口。答えは meltype_free で解放する。失敗なら NULL。
     /// </summary>
-    private sealed class CallbackMozc(delegate* unmanaged<byte*, byte*> request) : LineMozcEngine
+    [UnmanagedCallersOnly(EntryPoint = "meltype_clipboard")]
+    public static byte* HandleClipboard(byte* dataDirectory, byte* request)
     {
-        protected override string? Send(string line)
+        try
         {
-            var input = ToUtf8(line);
-            try
-            {
-                return TakeUtf8(request(input));
-            }
-            finally
-            {
-                NativeMemory.Free(input);
-            }
+            var directory = FromUtf8(dataDirectory);
+            if (string.IsNullOrEmpty(directory)) return null;
+            return ToUtf8(s_clipboard.Handle(directory, FromUtf8(request) ?? ""));
+        }
+        catch (Exception ex)
+        {
+            // 履歴や HTML が例外メッセージに含まれる場合があるので、診断ログにも本文を書かない。
+            Diagnostics.Log.Error($"クリップボード履歴の要求を処理できませんでした: {ex.GetType().Name}");
+            return null;
         }
     }
 
-    private static string? TakeUtf8(byte* text)
-    {
-        if (text == null) return null;
-        try { return Marshal.PtrToStringUTF8((IntPtr)text); }
-        finally { NativeMemory.Free(text); }
-    }
+    [UnmanagedCallersOnly(EntryPoint = "meltype_free")]
+    public static void Free(byte* text) => NativeMemory.Free(text);
 
     // ---- UTF-8 の文字列 ----
 

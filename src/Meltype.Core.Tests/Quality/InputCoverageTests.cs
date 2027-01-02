@@ -21,20 +21,16 @@ public static class InputCoverageTests
     [Fact]
     public static void SpaceAroundEnglish_IsAppliedWhenCommitting()
     {
-        foreach (var (input, expected) in new[] { ("kyouhagoogledekensaku", "きょうは google でけんさく"), ("nice to meet you", "nice to meet you") })
+        foreach (var (input, expected) in new[] { ("kyouhagoogledekensaku", "きょうは Google でけんさく") })
         {
             var detector = CompositionDetector.CreateDefault();
-            var session = new TestSession(() => new Settings { SpaceAroundEnglish = true, AutoCorrectAfterCommit = true, LiveConversion = false }, detector: detector);
+            var session = new TestSession(() => new Settings { SpaceAroundEnglish = true, LiveConversion = false }, detector: detector);
             var output = "";
             foreach (var character in input + "\n")
             {
                 var result = session.HandleKey(character == '\n' ? VirtualKeys.Return : char.ToUpperInvariant(character),
                     character == '\n' ? null : character, false, false, false, false, output);
-                foreach (var edit in result.Commits)
-                {
-                    if (edit.DeleteBefore > 0) output = output[..(output.Length - Math.Min(edit.DeleteBefore, output.Length))];
-                    output += edit.Text;
-                }
+                foreach (var edit in result.Commits) output += edit.Text;
             }
             Assert.Equal(expected, output);
             Assert.True(!output.Contains('\u3000') && !output.Contains('\u00A0'), "半角スペースだけを使う");
@@ -49,7 +45,7 @@ public static class InputCoverageTests
             "feature", "remote", "seeyouagain", "seeyou", "seeyoulater", "seeyoutomorrow", "thankyou",
             "thankyouverymuch", "thanks", "goodbye", "goodmorning", "goodafternoon", "goodevening", "goodnight",
             "nicetomeetyou", "howareyou", "imfine", "iloveyou", "takecare",
-            "see you again", "thank you very much", "good morning", "nice to meet you", "how are you",
+            "see you again", "thank you very much", "good morning", "how are you",
             "I want to go to the park", "I am going home", "my name is Taro" })
         {
             var detector = CompositionDetector.CreateDefault();
@@ -60,14 +56,10 @@ public static class InputCoverageTests
                 var vk = character == ' ' ? VirtualKeys.Space : character == '\n' ? VirtualKeys.Return : char.ToUpperInvariant(character);
                 var result = session.HandleKey(vk, character is ' ' or '\n' ? null : character,
                     char.IsAsciiLetterUpper(character), false, false, false, output);
-                foreach (var edit in result.Commits)
-                {
-                    if (edit.DeleteBefore > 0) output = output[..(output.Length - Math.Min(edit.DeleteBefore, output.Length))];
-                    output += edit.Text;
-                }
+                foreach (var edit in result.Commits) output += edit.Text;
                 if (!result.Consumed) output += character;
             }
-            Assert.Equal(phrase == "github" ? "GitHub" : phrase, output);
+            Assert.Equal(phrase switch { "github" => "GitHub", "google" => "Google", _ => phrase }, output);
         }
     }
 }

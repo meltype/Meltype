@@ -1,0 +1,32 @@
+# 英単語で終わる名前の後ろの日本語が、名前の続きの英字になっていた。大文字か小文字かでは変わらない
+Meltype.Windowsppoi	Meltype.Windowsっぽい
+Meltype.Windowsdesu	Meltype.Windowsです
+Meltype.Windowsnohou	Meltype.Windowsのほう
+Meltype.Coreppoi	Meltype.Coreっぽい
+Windows.Forms.Formdesu	Windows.Forms.Formです
+meltype.windowsppoi	meltype.windowsっぽい
+Foo.Settingsga	Foo.Settingsが
+foo.settingsga	foo.settingsが
+Foo.GitHubno	Foo.GitHubの
+foo.githubno	foo.githubの
+Meltype.WINDOWSppoi	Meltype.WINDOWSっぽい
+# 一番長い英単語の後ろで分ける (App|leno にしない)
+Foo.Appleno	Foo.Appleの
+# 境界: 英単語だけの名前・全体が 1 つの英単語・後ろが読めない語
+System.Windows.Forms	System.Windows.Forms
+System.Collections.Generic	System.Collections.Generic
+Foo.Stringify	Foo.Stringify
+Foo.Testable	Foo.Testable
+# 英単語をつないだ語 (Window|State・File|name)・短い英単語で始まる英単語 (Mac|ro)
+App.WindowState	App.WindowState
+Foo.CurrentState	Foo.CurrentState
+Foo.Filename	Foo.Filename
+Foo.Macro	Foo.Macro
+Foo.sendTo	Foo.sendTo
+Foo.isValid	Foo.isValid
+# 英単語をつないだ語は、一番長い英単語 (windows・currents) の後ろが英単語でなくても 1 つの名前 (window|state・get|module|name)
+app.windowstate	app.windowstate
+foo.currentstate	foo.currentstate
+foo.filename	foo.filename
+codecs.getstate	codecs.getstate
+inspect.getmodulename	inspect.getmodulename

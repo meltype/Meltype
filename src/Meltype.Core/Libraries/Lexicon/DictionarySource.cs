@@ -4,30 +4,33 @@
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>
-/// 組み込み辞書とユーザー辞書を読む。組み込み辞書は、語の辞書 (dictionaries/words/*.txt。<see cref="WordDictionary"/> の形式。どのファイルも同じに扱う)、
-/// ファイルごとに形式の違う表 (dictionaries/tables/*.txt)、ファイルごとに使い道の違う辞書 (dictionaries/special/*.txt。使う側がファイルの名前で読む) を、フォルダーごとに埋め込んである。
+/// 組み込み辞書とユーザー辞書を読む。組み込み辞書は、語の辞書 (dictionaries/words/*.txt。<see cref="WordDictionary"/> の形式。どのファイルも同じに扱う) と、
+/// ファイルごとに使い道と形式の違う辞書 (dictionaries/special/*.txt。使う側がファイルの名前で読む) を、フォルダーごとに埋め込んである。
 /// </summary>
 internal static class DictionarySource
 {
     /// <summary>語の辞書 (dictionaries/words/) の埋め込みリソースの名前の頭。</summary>
     public const string Words = "Meltype.dictionaries.words.";
 
-    /// <summary>表 (dictionaries/tables/) の埋め込みリソースの名前の頭。</summary>
-    public const string Tables = "Meltype.dictionaries.tables.";
-
-    /// <summary>ファイルごとに使い道の違う辞書 (dictionaries/special/) の埋め込みリソースの名前の頭。</summary>
+    /// <summary>ファイルごとに使い道と形式の違う辞書 (dictionaries/special/) の埋め込みリソースの名前の頭。</summary>
     public const string Special = "Meltype.dictionaries.special.";
 
-    // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。english-words.txt に、語の辞書の英字の綴り (kubernetes) を足す
-    private static readonly Lazy<PackedWordSet> EnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.txt") + WordDictionary.JudgingTexts.Spellings));
+    // 判定と予測で共用する。普通の英単語の一覧を二重に持たないよう、追加の綴りだけを別に引く。
+    private static readonly Lazy<PackedWordSet> ExtraEnglishWordList = new(() => PackedWordSet.FromLines(WordDictionary.JudgingTexts.Spellings));
 
-    internal static PackedWordSet EnglishWords => EnglishWordList.Value;
+    internal static PackedWordSet ExtraEnglishWords => ExtraEnglishWordList.Value;
+
+    // 語の辞書の綴りを足す前の english-words.generated.txt だけ。綴りには固有名詞 (github) が入っている
+    private static readonly Lazy<PackedWordSet> CommonEnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.generated.txt")));
+
+    /// <summary>普通の英単語の一覧 (固有名詞の綴りを足す前)。固有名詞の表記を自動で直さない語 (apple・zoom) に使う。</summary>
+    internal static PackedWordSet CommonEnglishWords => CommonEnglishWordList.Value;
 
     /// <summary>空白区切りの辞書で欄を分ける空白文字 (半角空白・タブ・\r・全角空白)。</summary>
     public static bool IsSpaceSeparator(char c) => c is ' ' or '\t' or '\r' or '　';
 
-    /// <summary>組み込み辞書 name の本文。folder は <see cref="Tables"/> か <see cref="Words"/>。</summary>
-    public static string ReadEmbedded(string name, string folder = Tables)
+    /// <summary>組み込み辞書 name の本文。folder は <see cref="Special"/> か <see cref="Words"/>。</summary>
+    public static string ReadEmbedded(string name, string folder = Special)
     {
         var assembly = typeof(DictionarySource).Assembly;
         using var stream = assembly.GetManifestResourceStream(folder + name)
@@ -36,7 +39,7 @@ internal static class DictionarySource
         return reader.ReadToEnd();
     }
 
-    /// <summary>folder (<see cref="Tables"/> か <see cref="Words"/>) の組み込み辞書の名前。名前の順。</summary>
+    /// <summary>folder (<see cref="Special"/> か <see cref="Words"/>) の組み込み辞書の名前。名前の順。</summary>
     public static IEnumerable<string> EmbeddedNames(string folder) =>
         typeof(DictionarySource).Assembly.GetManifestResourceNames()
             .Where(n => n.StartsWith(folder, StringComparison.Ordinal))
@@ -139,8 +142,16 @@ internal static class DictionarySource
         }
     }
 
-    public static IEnumerable<string> Load(string name, string? userDirectory) =>
-        ParseWords(ReadEmbedded(name)).Concat(LoadUser(name, userDirectory));
+    /// <summary>
+    /// 知っている英単語 (英小文字)。treat-as-english.txt・english-before-suru.txt・math-functions.txt・romanized-japanese.txt の語。
+    /// userDirectory のユーザーの english.txt の語も足す。
+    /// </summary>
+    public static IEnumerable<string> LoadEnglish(string? userDirectory) =>
+        ParseWords(ReadEmbedded("english-before-suru.txt"))
+            .Concat(ParseWords(ReadEmbedded("math-functions.txt")))
+            .Concat(ParseWords(ReadEmbedded("romanized-japanese.txt")))
+            .Concat(ParseWords(ReadEmbedded("treat-as-english.txt")))
+            .Concat(LoadUser("english.txt", userDirectory));
 
     /// <summary>ユーザーの辞書フォルダーに置いた name の語だけ。</summary>
     public static IEnumerable<string> LoadUser(string name, string? userDirectory)

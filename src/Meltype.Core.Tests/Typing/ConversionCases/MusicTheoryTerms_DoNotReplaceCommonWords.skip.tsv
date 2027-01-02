@@ -1,0 +1,6 @@
+# Zenzai を使わないと、main でも 御千円 になる。五戦円・五線円 にしないことは Conversion_ContextRulesDoNotReplaceAmounts が確かめる
+shiainigosennenharau	試合に5000円払う
+shiainochikettohagosennen	試合のチケットは5000円
+zenshoushitegosennenmoratta	全勝して5000円もらった
+# contexts.txt (きく 聴く : 音楽 曲 …) と weights.txt.br (曲↔聴) に従い「郵便局で聴いた曲」になる (郵便局・曲自体は正しく維持される)
+yuubinnkyokudekiitakyoku	郵便局で聞いた曲

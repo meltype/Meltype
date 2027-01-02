@@ -3,6 +3,9 @@
 
 //! 入力欄のフォーカスとキャレットの移動。
 
+use windows::Win32::UI::Input::Ime::{ImmGetContext, ImmReleaseContext};
+use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
+
 use super::commit::commit_text;
 use super::*;
 
@@ -17,7 +20,9 @@ pub(super) enum Selection {
 
 impl Ime {
     pub fn on_set_focus(&self, focus: Option<&ITfDocumentMgr>) {
-        self.forget_passed_char();
+        if focus.is_none() {
+            self.note_detached();
+        }
         self.probe.replace(None);
         self.candidates.hide();
         self.advise_text_edit_sink(focus);
@@ -50,6 +55,30 @@ impl Ime {
         if focus.is_some() && !self.secure {
             self.sync(Sync::FocusEntered);
         }
+    }
+
+    /// 文書フォーカスが null になった。アプリが入力コンテキストを外した (Unity・Godot などのゲームがチャット欄を閉じた) なら、そのウィンドウを覚える。
+    /// null は、最小化・別のアプリへの切り替え・同じスレッドの別のウィンドウへの移動でも来る。そのときはフォーカスのあるウィンドウに入力コンテキストが残っているか、
+    /// フォーカスのあるウィンドウが無い (docs/dev/TEXT_ENTRY.md の「TSF の通知」)
+    fn note_detached(&self) {
+        let window = unsafe { GetFocus() };
+        if window.is_invalid() {
+            return;
+        }
+        let context = unsafe { ImmGetContext(window) };
+        if context.is_invalid() {
+            self.detached_window.set(Some(unsafe { GetAncestor(window, GA_ROOT) }));
+        } else {
+            let _ = unsafe { ImmReleaseContext(window, context) };
+        }
+    }
+
+    /// 入力コンテキストを外したのを見たウィンドウにフォーカスがあるか。ゲームは、チャット欄にフォーカスがあるときだけ入力コンテキストを結び付けるので、
+    /// ここで文書フォーカスがあればチャット欄が開いている。外さないアプリ (GLFW のゲームなど) は、入力欄でなくても結び付いているので含めない
+    pub(super) fn window_traits(&self) -> Traits {
+        let window = unsafe { GetFocus() };
+        let ime_context = !window.is_invalid() && self.detached_window.get() == Some(unsafe { GetAncestor(window, GA_ROOT) });
+        Traits { ime_context, ..Traits::default() }
     }
 
     /// 本当に別の欄へ移ったときだけ、元の欄のキャレットを動かさずに確定する
@@ -97,8 +126,8 @@ impl Ime {
             self.commit_on_focus_loss();
         }
         // キーを受け取らなくなった: 受け取ったキーを離したことは届かないかもしれないので忘れる
-        // (このスレッドで次に押したキーの、離したことまで受け取らないように)
-        *self.eaten.borrow_mut() = [false; 256];
+        // (このスレッドで次に押したキーの、離したことまで受け取らないように)。本体には、押下を送ったキーの解放が届かないままになる
+        self.down.borrow_mut().clear();
     }
 
     pub fn on_pop_context(&self, context: &ITfContext) {
@@ -172,8 +201,8 @@ impl Ime {
         let Ok(changed) = (unsafe { record.GetSelectionStatus() }) else { return };
         let Some(c) = self.composing_in(context) else {
             // 変換していないとき (変換中の文字が別の入力欄に残っているときも) に、キャレットが動いた・文字が変わった。
-            // コードの行の判定・前の語の確定し直しは、Meltype.exe が今のキャレットの前の文字で決める
-            self.send_caret(cookie, context, record, changed.as_bool());
+            // コードの行の判定は、Meltype.exe が今のキャレットの前の文字で決める
+            self.send_caret(cookie, context, changed.as_bool());
             return;
         };
         let scope_changed = unsafe { record.GetTextAndPropertyUpdates(Default::default(), &[tsf::input_scope_property() as *const GUID]) }
@@ -208,7 +237,7 @@ impl Ime {
     }
 
     /// 変換していないときにキャレットが動いた・文字が変わったことを、すぐ伝える
-    fn send_caret(&self, cookie: u32, context: &ITfContext, record: &ITfEditRecord, selection_changed: bool) {
+    fn send_caret(&self, cookie: u32, context: &ITfContext, selection_changed: bool) {
         if self.secure || !self.active() {
             return;
         }
@@ -228,49 +257,16 @@ impl Ime {
         let mouse = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON.0)) | GetAsyncKeyState(i32::from(VK_RBUTTON.0)) } as u16 & 0x8000 != 0;
         let clicked = selection_changed && mouse;
         let passed = self.passed.get();
-        let mut recent = !clicked && passed.is_some_and(|p| p.at.elapsed() < Duration::from_millis(500));
-        let passed_char = passed.and_then(|p| p.ch);
-        if passed_char.is_some() {
-            // キャレットの直前の更新を確かめ、打鍵は最初の通知だけに結び付ける
-            recent = recent && selection_changed && text_changed_before_caret(cookie, context, record);
-            self.passed.set(None);
-        } else {
-            self.forget_passed_char();
-        }
+        let recent = !clicked && passed.is_some_and(|p| p.at.elapsed() < Duration::from_millis(500));
         let caret = Caret {
             moved: selection_changed || recent,
             passed_key: if recent { passed.map(|p| u32::from(p.vk)) } else { selection_changed.then_some(0) },
-            passed_char: if recent { passed_char.map_or(0, u32::from) } else { 0 },
             ctrl: recent && passed.is_some_and(|p| p.ctrl),
             ..Caret::default()
         };
         if let Some(output) = self.send(EventKind::CaretMoved { caret }, Some(&field), QUERY, None) {
             self.apply_state(&output.state, Some(&field));
             self.update_lang_bar();
-        }
-    }
-}
-
-/// キャレットが空で、その直前の文字が変わった (打鍵がキャレットの前に文字を入れた)
-fn text_changed_before_caret(cookie: u32, context: &ITfContext, record: &ITfEditRecord) -> bool {
-    let Some(selection) = tsf::selection(cookie, context) else { return false };
-    if !unsafe { selection.range.IsEmpty(cookie) }.is_ok_and(|e| e.as_bool()) {
-        return false;
-    }
-    let Ok(updates) = (unsafe { record.GetTextAndPropertyUpdates(TF_GTP_INCL_TEXT, &[]) }) else { return false };
-    loop {
-        let mut ranges = [None];
-        let mut fetched = 0u32;
-        if unsafe { updates.Next(&mut ranges, &mut fetched) }.is_err() || fetched != 1 {
-            return false;
-        }
-        let [Some(changed)] = ranges else { return false };
-        let before =
-            unsafe { changed.CompareStart(cookie, &selection.range, windows::Win32::UI::TextServices::TF_ANCHOR_START) }.is_ok_and(|c| c < 0);
-        let reaches =
-            unsafe { changed.CompareEnd(cookie, &selection.range, windows::Win32::UI::TextServices::TF_ANCHOR_START) }.is_ok_and(|c| c >= 0);
-        if before && reaches {
-            return true;
         }
     }
 }

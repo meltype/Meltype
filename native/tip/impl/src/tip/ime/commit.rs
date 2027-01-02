@@ -8,10 +8,10 @@ use super::*;
 /// 変換中の文字を確定するきっかけ
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Trigger {
-    /// キー・英数への切り替えなど。キャレットを確定した文字の後ろに置き、前の語を確定し直してよい
+    /// キー・英数への切り替えなど。キャレットを確定した文字の後ろに置く
     Key,
     /// クリック・矢印・ほかのソフトが送り込んだ文字など、キャレットがアプリの側で動いた。
-    /// キャレットはアプリが動かした所のままにし (クリックした所に打てるように)、前の語を確定し直さない
+    /// キャレットはアプリが動かした所のままにし (クリックした所に打てるように)
     CaretMoved,
     /// 別の入力欄・アプリに移った。CaretMoved と同じく、キャレットを動かさない
     FocusLeft,
@@ -66,7 +66,7 @@ impl Ime {
             }
             None => {
                 self.input.replace(Input::Idle);
-                // 入力欄の文字は、アプリが書き換えたかもしれない: 前に確定した語を、次のキーで確定し直さない (関係ない文字を消さないように)
+                // 入力欄の文字は、アプリが書き換えたかもしれない: 直前の確定を次の語の文脈に使わない
                 self.committed_outside(field.as_ref());
             }
         }
@@ -307,26 +307,15 @@ impl Ime {
         };
         let caret_window = caret.as_ref().map(|result| result.as_ref().map(|c| (c.window, c.client_rect)).map_err(|e| e.code()));
         log!("候補の位置: {source} {anchor:?}。GetTextExt: {extent:?}。キャレットの窓と矩形: {caret_window:?}");
-        self.candidates.show(data, anchor);
+        let window = tsf::window_of(context).or_else(|| Some(unsafe { GetFocus() }).filter(|w| !w.is_invalid()));
+        self.candidates.show(data, Place { anchor, window });
     }
 }
 
-/// 確定の応答から、旧欄に入れる文字を取り出す。入れるものが無い・決められなければ None。
-/// 旧欄への反映では確定し直し (removeBefore) をせず、今の語だけを入れる。キャレットも動かさない
+/// 確定の応答から、旧欄に入れる文字を取り出す。入れるものが無ければ None。旧欄への反映ではキャレットを動かさない
 pub(super) fn commit_text(result: &Outcome) -> Option<Wide> {
-    if result.commits.is_empty() {
-        return None;
-    }
-    let mut text = Wide::default();
-    for commit in &result.commits {
-        let part = match (&commit.remove_before, &commit.current_word) {
-            (None, _) => &commit.text,
-            (Some(_), Some(current)) => current,
-            (Some(_), None) => return None,
-        };
-        text = Wide::concat(&[&text, part]);
-    }
-    Some(text)
+    let commits = &result.commits;
+    (!commits.is_empty()).then(|| Wide::concat(commits.iter().map(|commit| &commit.text)))
 }
 
 /// 変換中の文字の下線を消す (その変換中の文字がある入力欄で)
@@ -369,7 +358,6 @@ fn candidate_view(view: &View) -> CandidateView {
         selected: list.and_then(|l| l.selected),
         suggestion: view.spelling_suggestion.clone().unwrap_or_default(),
         meaning: list.and_then(|l| l.selected_meaning.clone()).unwrap_or_default(),
-        meaning_delay_ms: list.map_or(0, |l| l.meaning_delay_ms),
         font_scale: view.candidate_scale_percent.map_or(1.0, |p| p as f32 / 100.0),
         font_family: view.candidate_font.clone().filter(|f| !f.is_empty()),
         numbered: list.is_some_and(|l| l.numbered),

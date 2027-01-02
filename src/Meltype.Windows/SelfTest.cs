@@ -44,7 +44,7 @@ internal static class SelfTest
         Check("UI Automation", () => { var result = ""; var thread = new Thread(() => result = FocusInspector.Probe()); thread.SetApartmentState(ApartmentState.MTA); thread.Start(); thread.Join(); return result; });
         Check("タスクトレイ", () =>
         {
-            // トレイのアイコン・メニュー・ホットキーを作ってすぐ閉じる (キーボードフックは掛けない)。
+            // トレイのアイコン・メニューを作ってすぐ閉じる (キーボードフックは掛けない)。
             // TsfIntroduced にしておく (作る人の PC に Meltype IME があると、入力方式が Meltype IME に切り替わってしまう)。
             using var data = new TemporaryData();
             using var engine = new MeltypeEngine(new MeltypeRuntime(data.Directory));

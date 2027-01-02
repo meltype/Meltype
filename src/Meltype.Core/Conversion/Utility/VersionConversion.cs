@@ -14,8 +14,8 @@ namespace Meltype.Conversion.Utility;
 internal sealed class VersionConversion : IUtilityConversion
 {
     public UtilityCandidates? Convert(UtilityInput input) =>
-        IsVersionInput(input.Reading) || (!input.Text.KanaInput && IsVersionInput(input.Text.Raw))
-            ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.OtherTipVersion()))]) : null;
+        IsVersionInput(input.Reading) || IsVersionInput(input.Text.Raw)
+            ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.Sources.OtherTipVersion()))]) : null;
 
     public bool Predictable => true;
 

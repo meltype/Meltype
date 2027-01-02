@@ -26,35 +26,52 @@ internal static class TypedSymbols
     private static readonly FrozenDictionary<char, char> AllOpeners = new Dictionary<char, char>(Openers) { ['['] = ']' }.ToFrozenDictionary();
 
     /// <summary>
-    /// typed は打った文字 (かな入力では空。打った記号の幅は日本語の中のまま)。openQuotes は入力の前で開いたままの引用符。
+    /// typed は打った文字。openQuotes は入力の前で開いたままの引用符。
     /// 組の片方が決まった形 (英語の区間の半角・変換で選び直した ＂ “ など) なら、もう片方の打った記号も同じ形にする。
     /// </summary>
     public static ComposedText Apply(ComposedText text, string typed, SymbolStyle style, OpenQuotes openQuotes)
     {
-        if (!text.Spans.Any(s => s.Kind == SpanKind.Symbol)) return text;
+        var typedSpans = text.Spans;
+        var hasSymbol = false;
+        for (var i = 0; i < typedSpans.Count; i++)
+        {
+            if (typedSpans[i].Kind != SpanKind.Symbol) continue;
+            hasSymbol = true;
+            break;
+        }
+        if (!hasSymbol) return text;
         var chars = new List<(char C, SpanKind Kind)>();
-        foreach (var span in text.Spans) foreach (var c in span.Text) chars.Add((c, span.Kind));
+        for (var i = 0; i < typedSpans.Count; i++)
+        {
+            var span = typedSpans[i];
+            var body = span.Text;
+            for (var k = 0; k < body.Length; k++) chars.Add((body[k], span.Kind));
+        }
         var forms = new char?[chars.Count];
         var half = new bool[chars.Count];
         var marks = Marks(chars);
         var closing = Closing(marks, openQuotes);
         if (typed.Length > 0) Decide(chars, marks, forms, half, style);
-        var result = new List<ComposedText>();
+        // 1 文字ずつ区間にするので、隣り合う同じ種類の区間はその場でつなぐ (作ってからまとめ直さない)
+        var spans = new List<TextSpan>(chars.Count);
         for (var i = 0; i < chars.Count; i++)
         {
             var (c, kind) = chars[i];
-            result.Add(kind switch
+            var (spanKind, shown) = kind switch
             {
-                SpanKind.Symbol when forms[i] is { } form => ComposedText.Of(form < 0x80 ? SpanKind.English : SpanKind.Japanese, form.ToString()),
-                SpanKind.Symbol when half[i] || c == '/' && !(i > 0 && chars[i - 1] is { Kind: SpanKind.Japanese, C: >= '\u3000' }) => ComposedText.English(c.ToString()),
-                SpanKind.Symbol => ComposedText.Of(SpanKind.Japanese, SymbolForms.Japanese(c, style, closing[i]).ToString()),
+                SpanKind.Symbol when forms[i] is { } form => (form < 0x80 ? SpanKind.English : SpanKind.Japanese, form.ToString()),
+                SpanKind.Symbol when half[i] || c == '/' && !(i > 0 && chars[i - 1] is { Kind: SpanKind.Japanese, C: >= '\u3000' }) => (SpanKind.English, c.ToString()),
+                SpanKind.Symbol => (SpanKind.Japanese, SymbolForms.Japanese(c, style, closing[i]).ToString()),
                 // 半角にした記号の間の句読点 ("Go Through, ok") は、打った , . のまま。ほかの記号 (Go！) も打った半角にする
-                SpanKind.Punctuation when half[i] => ComposedText.English(c == '、' ? "," : "."),
-                SpanKind.Japanese when half[i] => ComposedText.English(((char)(c - 0xFEE0)).ToString()),
-                _ => ComposedText.Of(kind, c.ToString()),
-            });
+                SpanKind.Punctuation when half[i] => (SpanKind.English, c == '、' ? "," : "."),
+                SpanKind.Japanese when half[i] => (SpanKind.English, ((char)(c - 0xFEE0)).ToString()),
+                _ => (kind, c.ToString()),
+            };
+            if (spans.Count > 0 && spans[^1].Kind == spanKind && spanKind is SpanKind.Japanese or SpanKind.English)
+                spans[^1] = spans[^1] with { Text = spans[^1].Text + shown };
+            else spans.Add(new(spanKind, shown));
         }
-        return Merge(ComposedText.Concat(result));
+        return ComposedText.OfSpans(spans);
     }
 
     /// <summary>
@@ -89,6 +106,23 @@ internal static class TypedSymbols
         {
             if (MatchPartner(chars, forms, open, close)) continue;
             if (chars[open].Kind != SpanKind.Symbol && (close < 0 || chars[close].Kind != SpanKind.Symbol)) continue;
+            // Wiki リンク (Obsidian の補完は [[ で始まる) は二重の開きだけでも、Markdown の画像は ![ 〜 ]( で半角にする。
+            // ! の無い [本文]( は半角にしない: 作品名の後ろに括弧で補足を書く日本語の文 (「タイトル」(2024)) と同じ打ち方になる。
+            var wiki = open > 0 && typed[open - 1] == '[' || open + 1 < typed.Count && typed[open + 1] == '[';
+            var image = open > 0 && chars[open - 1] is ('!', SpanKind.Symbol) && close >= 0 && close + 1 < typed.Count && typed[close + 1] == '(';
+            if (typed[open] == '[' && (wiki || image))
+            {
+                half[open] = true;
+                if (close >= 0) half[close] = true;
+                if (image) half[open - 1] = true;
+                continue;
+            }
+            if (typed[open] == '(' && open > 0 && typed[open - 1] == ']' && half[open - 1])
+            {
+                half[open] = true;
+                if (close >= 0) half[close] = true;
+                continue;
+            }
             // [ ] は日本語の入力では「」なので、英語の前後でも半角にしない
             if (!Openers.ContainsKey(typed[open])) continue;
             // 設定「記号の形」で形を決めた記号は、英語のそばでもその形のまま
@@ -217,16 +251,4 @@ internal static class TypedSymbols
     private static char Closer(char c) => AllOpeners.TryGetValue(c, out var closer) ? closer : c;
 
     private static char Opener(char c) => AllOpeners.FirstOrDefault(p => p.Value == c, new(c, c)).Key;
-
-    /// <summary>隣り合う同じ種類の区間をつなぐ。</summary>
-    private static ComposedText Merge(ComposedText text)
-    {
-        var spans = new List<TextSpan>();
-        foreach (var span in text.Spans)
-        {
-            if (spans.Count > 0 && spans[^1].Kind == span.Kind && span.Kind is SpanKind.Japanese or SpanKind.English) spans[^1] = spans[^1] with { Text = spans[^1].Text + span.Text };
-            else spans.Add(span);
-        }
-        return ComposedText.Concat(spans.Select(s => ComposedText.Of(s.Kind, s.Text)));
-    }
 }

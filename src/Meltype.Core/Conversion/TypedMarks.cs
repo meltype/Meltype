@@ -23,17 +23,60 @@ internal enum MarkRole
 
 /// <summary>
 /// 打った , . の役割を、打ったもの全体から決める。単位 (<see cref="TypedText.Units"/>) は , . を打った文字のまま持ち、
-/// 読みにするときに、ここで役割から文字を決める。かな入力の 、 。 のキーは、単位が読みの 、 。 を持つので役割を持たない。
+/// 読みにするときに、ここで役割から文字を決める。
 /// </summary>
 internal static class TypedMarks
 {
     /// <summary>読みを決めた単位の並び。halfWidth の単位 (語の頭の - /) は、打った半角のままにする。</summary>
     public static IReadOnlyList<CompositionUnit> Read(TypedText state, IReadOnlySet<int>? halfWidth = null)
     {
+        if (halfWidth is null && state.CachedMarkedUnits is { } cached) return cached;
         var units = state.Units;
-        if (halfWidth is null && !units.Any(IsMark)) return units;
-        return [.. units.Select((unit, i) => IsMark(unit) ? unit with { Kana = Text(RoleOf(state, state.Env, i), unit.Raw) }
-            : halfWidth?.Contains(i) == true ? unit with { Kana = unit.Raw } : unit)];
+        var hasMark = false;
+        for (var i = 0; i < units.Count; i++)
+        {
+            if (IsMark(units[i]))
+            {
+                hasMark = true;
+                break;
+            }
+        }
+        if (!hasMark && halfWidth is null)
+        {
+            state.CacheMarkedUnits(units);
+            return units;
+        }
+        CompositionUnit[]? result = null;
+        for (var i = 0; i < units.Count; i++)
+        {
+            var unit = units[i];
+            CompositionUnit updated;
+            if (IsMark(unit))
+            {
+                var kana = Text(RoleOf(state, state.Env, i), unit.Raw);
+                if (kana == unit.Kana) continue;
+                updated = unit with { Kana = kana };
+            }
+            else if (halfWidth is not null && halfWidth.Contains(i))
+            {
+                if (unit.Kana == unit.Raw) continue;
+                updated = unit with { Kana = unit.Raw };
+            }
+            else
+            {
+                continue;
+            }
+            if (result is null)
+            {
+                result = new CompositionUnit[units.Count];
+                for (var j = 0; j < i; j++) result[j] = units[j];
+                for (var j = i + 1; j < units.Count; j++) result[j] = units[j];
+            }
+            result[i] = updated;
+        }
+        var resolved = result ?? units;
+        if (halfWidth is null) state.CacheMarkedUnits(resolved);
+        return resolved;
     }
 
     private static bool IsMark(CompositionUnit unit) => unit.Raw is "," or "." && unit.Kana == unit.Raw;
@@ -64,26 +107,63 @@ internal static class TypedMarks
         return units[i].Raw == "." && next is { } c && char.IsAsciiLetterOrDigit(c) && JoinsName(units, i, env) ? MarkRole.Name : MarkRole.Punctuation;
     }
 
-    /// <summary>i 番目の単位のすぐ後ろに打った文字。かな入力のかなのキーは、打った文字 (Raw) が入力した文字でないので除く。</summary>
+    /// <summary>i 番目の単位のすぐ後ろに打った文字。</summary>
     private static char? NextChar(TypedText state, int i)
     {
         if (i + 1 == state.Units.Count) return state.Pending.Length > 0 ? state.Pending[0] : null;
         var unit = state.Units[i + 1];
-        return unit.Raw.Length > 0 && (!state.KanaInput || unit.Kana == unit.Raw) ? unit.Raw[0] : null;
+        return unit.Raw.Length > 0 ? unit.Raw[0] : null;
     }
 
     /// <summary>i 番目の記号 (. -) のすぐ前が、ドメイン名・略語の区切りとして記号を半角のまま続ける語か (tetr.io、J-core)。</summary>
     public static bool JoinsName(IReadOnlyList<CompositionUnit> units, int i, TextEnv env)
     {
         var start = i;
-        while (start > 0 && units[start - 1].Raw is { Length: > 0 } raw && raw.All(char.IsAsciiLetterOrDigit)) start--;
+        while (start > 0 && IsAsciiAlphanumeric(units[start - 1].Raw)) start--;
         if (start == i) return false;
-        var word = string.Concat(units.Skip(start).Take(i - start).Select(u => u.Raw));
-        var lower = word.ToLowerInvariant();
-        var acronym = word.Any(char.IsAsciiLetterUpper) && word.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c));
-        var readable = env.Detector.Romaji.AnalyzeFragment(lower).IsValid;
-        var knownUnambiguous = word.Length >= 3 && env.Detector.Words.IsKnownEnglishWord(env.LearnedLanguages, word) && !readable;
-        var properNoun = env.Detector.ProperNouns.Contains(lower) && (units[i].Raw != "-" || word.Any(char.IsAsciiLetterUpper) || !readable);
-        return acronym || knownUnambiguous || properNoun;
+        var length = 0;
+        for (var k = start; k < i; k++) length += units[k].Raw.Length;
+        Span<char> wordBuf = length <= 128 ? stackalloc char[length] : new char[length];
+        Span<char> lowerBuf = length <= 128 ? stackalloc char[length] : new char[length];
+        var pos = 0;
+        var hasUpper = false;
+        var acronym = true;
+        for (var k = start; k < i; k++)
+        {
+            var raw = units[k].Raw;
+            for (var m = 0; m < raw.Length; m++)
+            {
+                var c = raw[m];
+                wordBuf[pos] = c;
+                if (char.IsAsciiLetterUpper(c))
+                {
+                    hasUpper = true;
+                    lowerBuf[pos] = (char)(c + 32);
+                }
+                else
+                {
+                    lowerBuf[pos] = c;
+                    if (!char.IsAsciiDigit(c)) acronym = false;
+                }
+                pos++;
+            }
+        }
+        if (hasUpper && acronym) return true;
+        var readable = env.Detector.Romaji.IsValidFragment(lowerBuf);
+        if (length >= 3 && !readable && env.Detector.Words.IsKnownEnglishWord(env.LearnedLanguages, new string(wordBuf))) return true;
+        if (units[i].Raw == "-" && !hasUpper && readable) return false;
+        return wordBuf.ContainsAnyExceptInRange('\0', '\x7f')
+            ? env.Detector.ProperNouns.Contains(new string(wordBuf).ToLowerInvariant())
+            : env.Detector.ProperNouns.Contains(lowerBuf);
+    }
+
+    private static bool IsAsciiAlphanumeric(string text)
+    {
+        if (text.Length == 0) return false;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (!char.IsAsciiLetterOrDigit(text[i])) return false;
+        }
+        return true;
     }
 }

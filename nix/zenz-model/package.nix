@@ -18,6 +18,6 @@ fetchurl {
   meta = {
     description = "Zenzai が使う zenz のモデル";
     homepage = "https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf";
-    license = lib.licenses.asl20;
+    license = lib.licenses.cc-by-sa-40;
   };
 }

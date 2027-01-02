@@ -8,8 +8,7 @@ namespace Meltype.DevTools;
 /// OS に依存しない部分 (Meltype.Core) の調査・計測の CLI。どの OS でも動く。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
-///   dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello … 1 文字ずつの判定理由
-/// 打って変換するもの (--repro・--henkan・--jht・--perf・--accuracy・--expect) は、アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する。
+/// 打って変換するもの (--repro・--henkan・--jht・--perf) は、アプリと同じく同梱の辞書 (MeltCore) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
 /// </summary>
 internal static class Program
@@ -35,10 +34,11 @@ internal static class Program
             case "--repro":
                 // 打ったキーをそのまま打ってみて、結果を JSON で返す (GitHub の bot が報告を再現するのに使う)。
                 //   --repro nihongowohanasu [enter|space|none] [--learn "打ったキー → 確定した語"]… [--context "前の文"]
+                //   --repro だけなら、打ったキーを 1 行ずつ読んで続けて試す
                 Repro.Type(henkan, args[1..]);
                 return 0;
             case "--segments":
-                // 調べる用: 打った文字の単位と、英語 / 日本語の区間分け (Enter の前) と、区間分けのラティスの道と重み
+                // 調べる用: 打った文字の単位と、英語 / 日本語の区間分けと、選んだ理由
                 {
                     var text = new Conversion.CompositionTextState();
                     var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
@@ -46,16 +46,14 @@ internal static class Program
                     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                     var typed = Conversion.TypedText.Of(text, env);
                     Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(typed).Select(u => $"{u.Raw}={u.Kana}")) + (typed.Pending.Length > 0 ? $" +{typed.Pending}" : ""));
-                    // 区間分けだけを、ラティスの道を書き出す判定器でやり直す
-                    var traced = TestSupport.Env(Detection.CompositionDetector.CreateDefault(null, Detection.LinkWeights.Default, latticeTrace: Console.WriteLine));
-                    var segments = Conversion.TextSegments.Segments(Conversion.TypedText.Of(text, traced));
-                    Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
+                    env.Settings.LogTypedText = true;
+                    Console.WriteLine("segments: " + string.Join(" | ", Conversion.TextSegments.Segments(typed).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
+                    Console.WriteLine(Conversion.TextSegments.ExplainSegments(typed));
                 }
                 return 0;
             case "--accuracy":
                 // --accuracy 出力ファイル [相手の版の結果 …]: 精度の例ごとの結果 (Pull Request のチェック「精度の比較」で main と比べる。Checks.Accuracy)
-                Checks.Accuracy(henkan, args[1], args.Skip(2));
-                henkan.Shutdown();
+                Checks.Accuracy(args[1], args.Skip(2));
                 return 0;
             case "--perf":
                 // --perf 出力ファイル [例文のファイル] [回数]: 遅延・段階ごとの時間・候補の数・控えの使い回し・メモリ (src/Meltype.Core.DevTools/PERFORMANCE.md)
@@ -70,11 +68,6 @@ internal static class Program
             case "--perf-compare":
                 // --perf-compare 前.json 後.json: --perf の結果を 2 つ比べる
                 Performance.Compare(args[1], args[2]);
-                return 0;
-            case "--expect":
-                // --expect 入力ファイル 出力ファイル: 「入力<Tab>期待」の一覧を確かめる (Pull Request のチェック「報告の再現」用)
-                Checks.Expect(henkan, args[1], args[2]);
-                henkan.Shutdown();
                 return 0;
             case "--henkan":
                 henkan.Run(string.Join(" ", args.Skip(1)));
@@ -100,13 +93,9 @@ internal static class Program
                 MixedContext.Measure(henkan, args.ElementAtOrDefault(1));
                 henkan.Shutdown();
                 return 0;
-            case "--mozc-convert":
-                // 標準入力の読みを Mozc だけで変換する (tools/make-domain-dictionaries.py が使う)
-                MozcConvert.Run();
-                return 0;
-            case "--explain":
-                if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-                Explain.Run(args.Skip(1));
+            case "--build-dictionary":
+                // --build-dictionary Mozc のデータのフォルダー 辞書のフォルダー 出力ファイル [Mozc UT のフォルダー]: 変換と日英の判定に使う meltype.dic を作る
+                MeltCore.Lexicon.DictionaryBuilder.BuildStandard(args[1], args[2], args[3], Console.Error.WriteLine, args.ElementAtOrDefault(4));
                 return 0;
             default:
                 // テストはここに無い (dotnet test src/Meltype.Core.Tests)

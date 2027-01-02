@@ -153,6 +153,8 @@ pub struct Traits {
     pub numeric: bool,
     /// メールアドレスの欄 (ブラウザーの type=email)
     pub email: bool,
+    /// アプリが入力コンテキストを外したのを見たウィンドウで、今は結び付いている (ゲームのチャット欄が開いている)
+    pub ime_context: bool,
 }
 
 /// ImeTrait のうち、DLL が送るもの
@@ -162,6 +164,7 @@ enum ImeTrait {
     Private,
     Numeric,
     Email,
+    ImeContext,
 }
 
 impl Traits {
@@ -170,9 +173,14 @@ impl Traits {
     }
 
     fn iter(self) -> impl Iterator<Item = ImeTrait> {
-        [(self.private, ImeTrait::Private), (self.numeric, ImeTrait::Numeric), (self.email, ImeTrait::Email)]
-            .into_iter()
-            .filter_map(|(has, ime_trait)| has.then_some(ime_trait))
+        [
+            (self.private, ImeTrait::Private),
+            (self.numeric, ImeTrait::Numeric),
+            (self.email, ImeTrait::Email),
+            (self.ime_context, ImeTrait::ImeContext),
+        ]
+        .into_iter()
+        .filter_map(|(has, ime_trait)| has.then_some(ime_trait))
     }
 }
 
@@ -180,7 +188,12 @@ impl BitOr for Traits {
     type Output = Traits;
 
     fn bitor(self, other: Traits) -> Traits {
-        Traits { private: self.private || other.private, numeric: self.numeric || other.numeric, email: self.email || other.email }
+        Traits {
+            private: self.private || other.private,
+            numeric: self.numeric || other.numeric,
+            email: self.email || other.email,
+            ime_context: self.ime_context || other.ime_context,
+        }
     }
 }
 
@@ -260,6 +273,8 @@ impl Physical {
 pub struct KeyRelease {
     pub vk: u32,
     pub interrupted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physical: Option<Physical>,
 }
 
 /// ImeCaret。
@@ -269,8 +284,6 @@ pub struct Caret {
     pub moved: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub passed_key: Option<u32>,
-    #[serde(skip_serializing_if = "is_zero")]
-    pub passed_char: u32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub ctrl: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -294,8 +307,4 @@ impl Caret {
     pub fn entered_field() -> Self {
         Caret { focus_entered: true, ..Caret::moved() }
     }
-}
-
-fn is_zero(value: &u32) -> bool {
-    *value == 0
 }

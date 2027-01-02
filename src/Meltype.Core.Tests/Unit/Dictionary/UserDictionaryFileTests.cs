@@ -70,6 +70,39 @@ public static class UserDictionaryFileTests
     }
 
     [Fact]
+    public static void Import_Userdict_KeepsCategory()
+    {
+        // 別の PC の userdict.txt を取り込んでも、語ごとの分類が残る
+        using var directory = new TempDirectory();
+        var source = new UserDictionary(directory.File("source.txt"), builtIn: false);
+        source.Add("ほしの", "星野", "配信者");
+        source.Add("きごうとう", "記号等", "記号");
+        source.Add("ゆきしろ", "雪代");
+        var result = UserDictionaryFile.Parse(File.ReadAllBytes(directory.File("source.txt")));
+        Assert.Equal(new UserWord("ほしの", "星野", UserWord.Noun, "配信者"), result.Words[0], "userdict.txt の 4 列目は分類");
+        Assert.Equal("記号", result.Words[1].Category);
+        Assert.Equal("", result.Words[2].Category, "分類の無い語は分類なし");
+
+        // Google 日本語入力のエクスポートの 4 列目はコメントなので、分類にしない
+        var google = UserDictionaryFile.Parse(Encoding.UTF8.GetBytes("# Google 日本語入力\nかおもじ\t(^^)\t顔文字\tコメント\n"));
+        Assert.Equal("", google.Words.Single().Category, "Meltype の userdict.txt でないファイルの 4 列目は分類にしない");
+    }
+
+    [Fact]
+    public static void Export_KeepsCategory()
+    {
+        // #3107: 書き出して取り込み直しても、語ごとの分類が残る
+        List<UserWord> words = [new("ほしの", "星野", UserWord.Noun, "配信者"), new("ゆきしろ", "雪代"), new("ぐぐる", "ググる", "動詞ラ行五段", "個人")];
+        var bytes = UserDictionaryFile.Export(words);
+        Assert.Equal(string.Join("|", words), string.Join("|", UserDictionaryFile.Parse(bytes).Words));
+        Assert.True(Encoding.Unicode.GetString(bytes).Split("\r\n").Contains("ゆきしろ\t雪代\t名詞"), "分類の無い語は今までと同じ 3 列");
+
+        // ほかの日本語入力の一覧の 4 列目は分類にしない
+        var other = "!Microsoft IME Dictionary Tool\r\n!User Dictionary Name: other.dic\r\n\r\nほしの\t星野\t人名\tコメント\r\n";
+        Assert.Equal("", UserDictionaryFile.Parse(Encoding.Unicode.GetBytes(other)).Words.Single().Category);
+    }
+
+    [Fact]
     public static void PartOfSpeech_IsKeptInUserdictAndExport()
     {
         using var directory = new TempDirectory();
@@ -94,13 +127,15 @@ public static class UserDictionaryFileTests
         var dictionary = new UserDictionary(null, builtIn: false);
         Assert.Equal(2, dictionary.AddRange([new UserWord("ゆきしろ", "雪代"), new UserWord("めるたいぷ", "Meltype"), new UserWord("ゆきしろ", "雪代")]), "同じ語は 1 回だけ");
         Assert.True(dictionary.Add("き", "木") is null, "画面からの登録と同じ方法で 1 文字の読みを登録する");
+        Assert.True(dictionary.Add(";ty", "ありがとうございます。") is null, "記号の入った半角の読み");
         var bytes = UserDictionaryFile.Export(dictionary.Words);
         Assert.True(bytes is [0xFF, 0xFE, ..], "Microsoft IME と同じ UTF-16 LE (BOM 付き)");
         var back = UserDictionaryFile.Parse(bytes);
         Assert.Equal(0, back.Skipped, "書き出した語はすべて取り込める");
         var imported = new UserDictionary(null, builtIn: false);
-        Assert.Equal(3, imported.AddRange(back.Words), "空の辞書に取り込める");
+        Assert.Equal(4, imported.AddRange(back.Words), "空の辞書に取り込める");
         Assert.Equal("木", imported.Lookup("き").Single(), "書き出した 1 文字の読みも登録される");
+        Assert.Equal("ありがとうございます。", imported.Lookup(";ty").Single(), "記号の入った読みも登録される");
         Assert.Equal(0, imported.AddRange(back.Words), "登録済みの語は増やさない");
     }
 

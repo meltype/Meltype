@@ -16,5 +16,5 @@ internal static class MarkdownSymbols
 
     /// <summary>typed が c だけか (paired なら c が 2 個以上でも) なら、text の full を c にする。</summary>
     private static ComposedText Half(ComposedText text, string typed, char c, char full, bool paired) =>
-        typed == c.ToString() || paired && typed.Count(t => t == c) >= 2 ? text.MapChars(chars => chars.Replace(full, c)) : text;
+        typed.Length == 1 && typed[0] == c || paired && typed.AsSpan().Count(c) >= 2 ? text.MapChars(chars => chars.Replace(full, c)) : text;
 }

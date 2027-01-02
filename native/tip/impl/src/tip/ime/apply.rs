@@ -36,14 +36,12 @@ impl Ime {
         let mut next: Option<ITfRange> = None;
         let continues_after = result.view.as_ref().is_some_and(|v| !v.text.is_empty());
         for (i, commit) in result.commits.iter().enumerate() {
-            // 確定し直すときの、キャレットの前の消す文字 (本体が照合済み)
-            let rewrites = commit.remove_before.as_ref().is_some_and(|r| !r.is_empty());
             // (同じ編集セッションでキャレットを戻す数, 確定の後でアプリに送る左キーの数)
             let (caret_back, left_keys) = if commit.move_caret_back > 0 && tsf::transitory(context) {
                 // Chromium は次の変換の開始位置を確定範囲の境界に使う。続きがあるときは閉じ括弧の後ろから入力する。
                 // 一時的なコンテキストでは選択位置を移せないので、入力を消費して括弧だけを確定したときは、確定の後でアプリに左キーを送る
                 let continues = i + 1 != result.commits.len() || continues_after;
-                let last_bracket = !continues && !rewrites && !trigger.keeps_caret() && result.consumed;
+                let last_bracket = !continues && !trigger.keeps_caret() && result.consumed;
                 (0, last_bracket.then_some(commit.move_caret_back))
             } else {
                 (commit.move_caret_back, None)
@@ -54,37 +52,11 @@ impl Ime {
                 (None, None) => tsf::selection(cookie, context).map(|s| s.range),
             };
             let Some(range) = range else { continue };
-            let moved_caret = match (&commit.remove_before, &commit.current_word) {
-                (Some(remove), Some(current)) => {
-                    // 確定し直し (今確定した語つき): 今の語をふつうに確定してから、次の編集セッションで、前に確定した文字ごと書き換える。
-                    // 同じ編集セッションで変換中の文字の外も書き換えると、Chrome はページに変換の終わり (compositionend) を伝えない。
-                    // 変換中の範囲を前に広げて書き換えると、Chrome では TF_E_RANGE_NOT_COVERED で失敗する (#262)
-                    let Some(written) = self.write_commit(cookie, context, &range, current.as_slice(), caret_back, trigger) else { continue };
-                    // 今の語の後ろの位置を覚えておき、書き換えるときにキャレットがそこにあるかを確かめる
-                    // (後ろに文字が入っても動かないように、両端とも前に寄せる)
-                    if let Some(end) = tsf::collapsed(cookie, &range, true)
-                        && unsafe { end.SetGravity(cookie, TF_GRAVITY_BACKWARD, TF_GRAVITY_BACKWARD) }.is_ok()
-                    {
-                        self.rewrite_before_caret(context, end, Wide::concat(&[remove, current]), commit.text.clone());
-                    }
-                    written.caret
-                }
-                _ => {
-                    // 確定し直し: 前に確定した文字を消して入れ直す。前の文字が確定したときのままでなければ (アプリが書き換えた・前の文字を読めない)、
-                    // 関係ない文字を消したり、古い文字に重ねて入れたりしないように、確定し直さない (変換中の文字は、次の確定でそのまま確定する)
-                    if let Some(remove) = commit.remove_before.as_ref().filter(|_| rewrites)
-                        && !extend_over_previous(cookie, &range, remove)
-                    {
-                        continue;
-                    }
-                    let Some(written) = self.write_commit(cookie, context, &range, commit.text.as_slice(), caret_back, trigger) else { continue };
-                    if let Some(count) = left_keys {
-                        self.move_caret_after_commit(cookie, context, &range, &commit.text, count);
-                    }
-                    written.caret
-                }
-            };
-            next = moved_caret.or_else(|| tsf::collapsed(cookie, &range, true));
+            let Some(written) = self.write_commit(cookie, context, &range, commit.text.as_slice(), caret_back, trigger) else { continue };
+            if let Some(count) = left_keys {
+                self.move_caret_after_commit(cookie, context, &range, &commit.text, count);
+            }
+            next = written.caret.or_else(|| tsf::collapsed(cookie, &range, true));
         }
         match &result.view {
             Some(view) if !view.text.is_empty() => {
@@ -144,29 +116,6 @@ impl Ime {
         });
     }
 
-    /// 次の編集セッションで、キャレットの前の expected (前に確定した文字と今確定した語) を text に書き換える
-    fn rewrite_before_caret(&self, context: &ITfContext, end: ITfRange, expected: Wide, text: Wide) {
-        let me = self.me.clone();
-        let target = context.clone();
-        session::later(context, self.client, Access::Write, When::Async, move |cookie| {
-            let Some(ime) = me.upgrade() else { return };
-            // 動くまでに次の語を打ち始めていたら書き換えない
-            if ime.composing().is_some() {
-                return;
-            }
-            let Some(selection) = tsf::selection(cookie, &target) else { return };
-            // キャレットが今の語の後ろのまま (選んでいない) で、その前が expected のままのときだけ書き換える。
-            // キャレットが動いた (同じ文字が並んだ別の所へ動いたときも)・前の文字を読めないときは、今の語を確定したままにする
-            if !tsf::caret_at_end(cookie, &selection.range, &end) || !extend_over_previous(cookie, &selection.range, &expected) {
-                return;
-            }
-            ime.mark_own_edit(&target);
-            if ime.write_commit(cookie, &target, &selection.range, text.as_slice(), 0, Trigger::Key).is_none() {
-                ime.own_edit.set(false);
-            }
-        });
-    }
-
     /// 確定する。書けなければ None。
     /// caret_back: 確定した文字の末尾から、キャレットを左へ戻す数。キャレットを動かさないきっかけなら、選択位置を設定しない (アプリが動かした所のまま)
     pub(super) fn write_commit(
@@ -194,32 +143,24 @@ impl Ime {
         }
         tsf::clear_attribute(cookie, context, range);
         let written = tsf::set_text(cookie, range, text);
-        let mut caret_inside = None;
-        // 同じ編集セッションで、確定した範囲を基準に選択位置を設定する
-        if written
-            && !trigger.keeps_caret()
-            && let Some(caret) = tsf::collapsed(cookie, range, true)
-        {
-            let inside = (caret_back > 0 && caret_back <= text.len())
-                .then(|| {
-                    let offset = text.len() - caret_back;
-                    let target = tsf::collapsed(cookie, range, false)?;
-                    let mut shifted = 0;
-                    unsafe { target.ShiftEnd(cookie, offset as i32, &mut shifted, std::ptr::null()) }.ok()?;
-                    (shifted as usize == offset).then_some(())?;
-                    unsafe { target.Collapse(cookie, TF_ANCHOR_END) }.ok()?;
-                    Some(target)
-                })
-                .flatten();
-            match inside {
-                Some(target) if tsf::select(cookie, context, &target, TF_AE_END) => caret_inside = Some(target),
-                // 内側を指定できない場合も、通常の確定位置から続きの入力を反映する
-                _ => {
-                    tsf::select_caret(cookie, context, &caret);
-                }
-            }
+        let moves_caret = written && !trigger.keeps_caret();
+        if moves_caret && let Some(caret) = tsf::collapsed(cookie, range, true) {
+            tsf::select_caret(cookie, context, &caret);
         }
         self.end_composition(cookie);
+        // 内側へは変換を終えてから移す。Firefox は、変換中に設定した選択位置を変換の終わりに捨て、キャレットを確定した文字の後ろに置く。
+        // 続きの入力も内側に入れるため、同じ編集セッションで移す。移せなければ、キャレットは確定した文字の後ろのまま
+        let caret_inside = (moves_caret && caret_back > 0 && caret_back <= text.len())
+            .then(|| {
+                let offset = text.len() - caret_back;
+                let target = tsf::collapsed(cookie, range, false)?;
+                let mut shifted = 0;
+                unsafe { target.ShiftEnd(cookie, offset as i32, &mut shifted, std::ptr::null()) }.ok()?;
+                (shifted as usize == offset).then_some(())?;
+                unsafe { target.Collapse(cookie, TF_ANCHOR_END) }.ok()?;
+                tsf::select(cookie, context, &target, TF_AE_END).then_some(target)
+            })
+            .flatten();
         written.then_some(Written { caret: caret_inside })
     }
 
@@ -282,21 +223,4 @@ impl Ime {
         }
         let _ = unsafe { c.composition.EndComposition(cookie) };
     }
-}
-
-/// 範囲の始まりを expected の長さだけ前に広げる。前の文字が expected のままでなければ (アプリが書き換えた・前の文字を読めない) 広げない
-fn extend_over_previous(cookie: u32, range: &ITfRange, expected: &Wide) -> bool {
-    // Tk には文字をメッセージで送るので (keyboard::send_text_to_tk)、前に確定した文字を消せない。確定し直さない
-    let Ok(context) = (unsafe { range.GetContext() }) else { return false };
-    if tsf::window_of(&context).is_some_and(keyboard::is_tk) {
-        return false;
-    }
-    let count = expected.len();
-    let matches = tsf::collapsed(cookie, range, false)
-        .is_some_and(|previous| tsf::extend_back(cookie, &previous, count) == count && tsf::text_is(cookie, &previous, expected));
-    if !matches {
-        log!("前の文字が確定したときと違うので、確定し直しません");
-        return false;
-    }
-    tsf::extend_back(cookie, range, count) == count
 }

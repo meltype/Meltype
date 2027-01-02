@@ -34,7 +34,7 @@ public static class ProjectInfo
 
     /// <summary>
     /// 版 (1.3.1・1.3.1-pre.3) を比べる (Semantic Versioning の順。プレリリースは同じ数字の正式版より前)。
-    /// left が新しければ正、同じなら 0、古ければ負。読めない版があれば null。packaging/update.ps1 の Compare-MeltypeVersion と同じ順。
+    /// left が新しければ正、同じなら 0、古ければ負。読めない版があれば null。
     /// </summary>
     public static int? CompareVersions(string left, string right)
     {
@@ -106,7 +106,6 @@ public static class ProjectInfo
         .. OperatingSystem.IsWindows() ? WindowsEnvironment.Lines(settings) : [],
         $"Zenzai: {(settings.UseZenzai ? "ON" : "OFF")}",
         $"自動判定: {(settings.AutoDetection ? "ON" : "OFF")}",
-        $"入力方式: {settings.InputStyle}",
         $"ライブ変換: {(settings.LiveConversion ? "ON" : "OFF")}",
         $"言語: {System.Globalization.CultureInfo.CurrentUICulture.Name}",
     ]);

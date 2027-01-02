@@ -1,134 +1,137 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Config;
 using Meltype.Input;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
+/// <summary>かなの配列で打つ。かなは読みとして入り、英語の自動判定はしない。</summary>
 public static class KanaInputTests
 {
-    private static TypingHarness.Keyboard Kana(bool manual = false) => new() { Kana = true, Manual = manual };
+    [Fact]
+    public static void Jis_KanaKeysNeverTurnEnglish()
+    {
+        // G O O G L E のキーは き ら ら き り い。打ったキーの英字が英単語でも英語にしない
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type("google");
+        Assert.Equal("きららきりい", k.Showing);
+        k.Type("\n");
+        Assert.Equal("きららきりい", k.Host.Document);
+    }
 
     [Fact]
-    public static void KanaKeys_ProduceKana()
+    public static void Jis_KeysWithoutAsciiStartInput()
     {
-        var k = Kana();
-        k.TypeKanaKeys("tu");
-        Assert.Equal("かな", k.Showing, "T = か, U = な");
-        k.TypeKanaKeys("t@");
-        Assert.Equal("かなが", k.Showing, "濁点は直前のかなに付く");
+        // JIS 配列の Shift+0 は ASCII の文字を出さないが、打ち始めでも を を入れる (フロントは配列のキーを位置で受け取る: ImeCapture.LayoutKeys)
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.TypeKeys((0x30, true));
+        Assert.Equal("を", k.Showing);
+    }
+
+    [Fact]
+    public static void Jis_SoundMarksJoinThePreviousSound()
+    {
+        // ゛ (@) と ゜ ([) は直前の音に付ける (T U T @ = かなが、F [ = ぱ)。BackSpace は付けた音ごと消す
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type("tut@");
+        Assert.Equal("かなが", k.Showing);
         k.Press(VirtualKeys.Back);
-        Assert.Equal("かな", k.Showing, "BackSpace で が を 1 文字消す");
+        Assert.Equal("かな", k.Showing);
+        k.Type("f[");
+        Assert.Equal("かなぱ", k.Showing);
     }
 
     [Fact]
-    public static void KanaKeys_ShiftGivesSmallKanaAndPunctuation()
+    public static void Jis_BackspaceDeletesTheLastSound()
     {
-        var k = Kana();
-        k.TypeKeys((0x45, true), (0x5A, true), (0xBC, true), (0xBE, true), (0x33, false), (0x33, true));
-        Assert.Equal("ぃっ、。あぁ", k.Showing);
-        k.TypeKeys((0xBC, false));
-        Assert.Equal("ぃっ、。あぁね", k.Showing, "Shift なしの , は ね");
+        // BackSpace は最後の音を消す。半濁点を付けた音 (F [ = ぱ) は 1 音で消し、付かない ゛ (E @ = い゛) は ゛ だけを消す
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type("tf[");
+        Assert.Equal("かぱ", k.Showing);
+        k.Press(VirtualKeys.Back);
+        Assert.Equal("か", k.Showing);
+        var j = new Keyboard { Layout = InputLayout.Jis };
+        j.Type("e@");
+        Assert.Equal("い゛", j.Showing);
+        j.Press(VirtualKeys.Back);
+        Assert.Equal("い", j.Showing);
     }
 
     [Fact]
-    public static void KanaInput_EnglishWordsAreShownAsEnglish()
+    public static void Jis_SoundMarkJoinsTheSoundLeftByBackspace()
     {
-        var k = Kana();
-        k.TypeKanaKeys("google");
-        Assert.Equal("google", k.Showing, "打ったキーが英単語で、かなとしては日本語にならない");
-        k.Type("\n");
-        Assert.Equal("google", k.Host.Document);
+        // ゛ は変換ボックスに今ある最後の音に付ける (T U = かな、BackSpace、@ = が)
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type("tu");
+        k.Press(VirtualKeys.Back);
+        k.Type("@");
+        Assert.Equal("が", k.Showing);
+    }
 
-        var japanese = Kana();
-        japanese.TypeKanaKeys("byiaf");
-        Assert.Equal("こんにちは", japanese.Showing);
+    [Theory]
+    [InlineData("@", "゛")]
+    [InlineData("3@", "あ゛")]
+    public static void Jis_SoundMarkWithoutSoundToJoinIsAdded(string keys, string shown)
+    {
+        // 打ち始めの ゛ と、付かない音 (3 = あ) の後の ゛ は、そのまま足す
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type(keys);
+        Assert.Equal(shown, k.Showing);
     }
 
     [Fact]
-    public static void KanaInput_ShiftOverlappingAKey_StaysKana()
+    public static void Jis_SoundMarkDuringConversionCommitsFirst()
     {
-        // #135: にゅうりょく の ゅ (Shift+8) を打つ Shift が、前後のキー (に = I) に重なると、Shift+I が英字の I として残っていた (Iゅ雨力)。
-        // かな入力で、Shift を押した英字 1 文字の後ろにかなが続くなら、かなの打ち間違い (Shift の押しすぎ)
-        foreach (var keys in new[]
-        {
-            new[] { (0x49, true), (0x38, true), (0x34, false), (0x4C, false), (0x39, true), (0x48, false) },  // Shift+I ゅ う り ょ く
-            new[] { (0x49, false), (0x38, true), (0x34, false), (0x4C, true), (0x39, true), (0x48, false) }, // に ゅ う Shift+L ょ く
-        })
-        {
-            var k = Kana();
-            k.TypeKeys(keys);
-            Assert.Equal("にゅうりょく", k.Showing, string.Join(" ", keys.Select(x => (x.Item2 ? "Shift+" : "") + (char)x.Item1)));
-        }
-        // 大文字で始まる英単語 (Google) は今までどおり英字
-        var word = Kana();
-        word.TypeKeys((0x47, true), (0x4F, false), (0x4F, false), (0x47, false), (0x4C, false), (0x45, false));
-        Assert.Equal("Google", word.Showing);
+        // 変換中の ゛ は、変換を確定してから足す (T = か、Space で変換、@)
+        var k = new Keyboard { Layout = InputLayout.Jis };
+        k.Type("t ");
+        var converted = k.Showing;
+        k.Type("@");
+        Assert.Equal(converted, k.Host.Document);
+        Assert.Equal("゛", k.Showing);
     }
 
     [Fact]
-    public static void KanaInput_Punctuation_FollowsSetting()
+    public static void Nicola_PendingKeyComesOutWhenSwitchingToAlphanumeric()
     {
-        // かな入力の 、 (Shift+ね) と 。 (Shift+る) も句読点の設定に合わせる
-        var k = Kana();
-        k.Punctuation = PunctuationStyle.FullWidthCommaPeriod;
-        k.TypeKeys(KanaQualityTests.KeysFor("はい、はい。"));
-        k.Type("\n");
-        Assert.Equal("はい，はい．", k.Host.Document);
+        // F を保留したまま英数キーを押すと、保留していた け を入れてから確定して英数にする
+        var k = new Keyboard { Layout = InputLayout.Nicola };
+        k.Type("j");
+        k.Key('F');
+        k.Key(VirtualKeys.OemAttn);
+        Assert.Equal("とけ", k.Host.Document);
+        Assert.True(k.Direct);
     }
 
     [Fact]
-    public static void KanaInput_SpaceAroundEnglish()
+    public static void Nicola_ChordWithThumbKey()
     {
-        // かな入力でも、確定した英単語の前後に半角スペースが入る
-        var k = Kana();
-        k.SpaceAroundEnglish = true;
-        k.TypeKanaKeys("google");
-        k.Type("\n");
-        k.TypeKanaKeys("byiaf");
-        k.Type("\n");
-        Assert.Equal("google こんにちは", k.Host.Document);
+        // F だけは け、F と左親指 (無変換) を重ねて押すと ゅ、右親指 (変換) は げ
+        var k = new Keyboard { Layout = InputLayout.Nicola };
+        k.Type("f");
+        Assert.Equal("け", k.Showing);
+        k.Key('F');
+        k.Key(VirtualKeys.NonConvert);
+        k.Key('F', up: true);
+        k.Key(VirtualKeys.NonConvert, up: true);
+        Assert.Equal("けゅ", k.Showing);
+        k.Key(VirtualKeys.Convert);
+        k.Key('F');
+        k.Key('F', up: true);
+        k.Key(VirtualKeys.Convert, up: true);
+        Assert.Equal("けゅげ", k.Showing);
     }
 
     [Fact]
-    public static void KanaInput_ShiftSmallKana_IsNotCapitalLetter()
+    public static void Nicola_ThumbKeyTappedAloneKeepsItsRole()
     {
-        // っ (Shift+Z)・ぃ (Shift+E) は、大文字で打った英語ではない (たのしかった が たのしかZq になっていた)
-        var k = Kana();
-        k.TypeKeys(KanaQualityTests.KeysFor("たのしかった"));
-        k.Type("\n");
-        Assert.Equal("たのしかった", k.Host.Document);
-    }
-
-    [Fact]
-    public static void KanaInput_EnglishAfterJapanese()
-    {
-        // 日本語のすぐ後ろの英単語も英字にする (きょうは + google が きららきりい になっていた)
-        var k = Kana();
-        k.TypeKeys(KanaQualityTests.KeysFor("きょうは"));
-        k.TypeKanaKeys("google");
-        k.TypeKeys(KanaQualityTests.KeysFor("でけんさく"));
-        k.Type("\n");
-        Assert.Equal("きょうはgoogleでけんさく", k.Host.Document);
-
-        var after = Kana();
-        after.Host.PrecedingText = "今日は";
-        after.TypeKanaKeys("google");
-        after.Type("\n");
-        Assert.Equal("google", after.Host.Document, "確定済みの日本語の後ろ");
-    }
-
-    [Fact]
-    public static void KanaInput_FollowsManual()
-    {
-        var manual = Kana(manual: true);
-        manual.TypeKanaKeys("google");
-        Assert.Equal("きららきりい", manual.Showing, "手動: 自動では英字にしない");
-        Assert.True(manual.Host.View!.Hint.Contains("Tab → google"), manual.Host.View.Hint);
-
-        var shift = Kana(manual: true);
-        shift.TypeKanaKeys("Google");
-        Assert.Equal("Google", shift.Showing, "Shift で打った大文字始まりは英語");
+        // 文字に使わずに離した左親指は、無変換キーの働きをする (入力中なら確定して英数にする)
+        var k = new Keyboard { Layout = InputLayout.Nicola };
+        k.Type("fj");
+        Assert.Equal("けと", k.Showing);
+        k.Press(VirtualKeys.NonConvert);
+        Assert.Equal("けと", k.Host.Document);
+        Assert.True(k.Direct);
     }
 }

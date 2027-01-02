@@ -36,15 +36,14 @@ pnpm run test:ci
 Linux上に、次の依存関係を用意します。CIでは、[linux workflow](../../.github/workflows/linux.yml)の`app`ジョブがビルドした製品を、`ime-real`ジョブが同じ手順で検査します。
 
 - 実行環境: Python 3、IBus、GTK3のIBusモジュール、Xvfb、D-Bus、xdotool、setxkbmap
-- 製品のビルド: .NET 11 SDK、NativeAOT、Mozcのビルド依存
+- 製品のビルド: .NET 11 SDK、NativeAOT、変換辞書 `meltype.dic` (`native/dictionary/meltype.dic` に置くか環境変数 `MELTYPE_DIC` で指定。[native/mozc/README.md](../../native/mozc/README.md))
 
 ### 手順
 
-リポジトリのルートで製品をビルドし、パッケージの場所を指定して実行します。
+変換辞書 `meltype.dic` を用意したうえで、リポジトリのルートで製品をビルドし、パッケージの場所を指定して実行します。
 
 ```bash
 # 1. 製品をビルドする(リポジトリのルートで実行)
-native/mozc/build-mozc.sh
 native/zenzai/build-llama-server.sh
 linux/build.sh
 
@@ -151,7 +150,7 @@ type Target = {
 
 ### 追加先の判断
 
-- Coreだけで検査できる条件は、C#側に追加してください。`InputRegressionTests`も含め、既存の`core.yml`のCoreジョブ(Linux/macOS)で実行されます。既存のCoreテストをTypeScriptから再実行する構成にはしません。
+- Coreだけで検査できる条件は、C#側 (`src/Meltype.Core.Tests`) に追加してください。既存の`core.yml`のCoreジョブ(Linux/macOS)で実行されます。既存のCoreテストをTypeScriptから再実行する構成にはしません。
 - テストページは`tests/page/`、記録処理は`tests/unit/`のspecで確認します。各ディレクトリの`*.spec.ts`は、サブディレクトリも含めて自動で収集されます。
 
 ### 追加後の確認

@@ -7,10 +7,10 @@ namespace Meltype.Tests;
 
 public static class WordDictionaryTests
 {
-    // 語の辞書 (dictionaries/words/) と dictionaries/special/ の辞書。dictionaries/special/ の辞書も語の辞書の形式で書く
+    // 語の辞書 (dictionaries/words/) と、dictionaries/special/ のうち語の辞書の形式で書いた辞書
     private static IEnumerable<(string Name, IReadOnlyList<Word> Words)> Embedded() =>
         WordDictionary.EmbeddedNames.Select(name => (name, WordDictionary.ReadEmbedded(name)))
-            .Concat(DictionarySource.EmbeddedNames(DictionarySource.Special).Select(name => ($"special/{name}", WordDictionary.ReadEmbedded(name, DictionarySource.Special))));
+            .Concat(WordDictionary.SpecialNames.Select(name => ($"special/{name}", WordDictionary.ReadEmbedded(name, DictionarySource.Special))));
 
     [Fact]
     public static void EmbeddedDictionaries_AgreeOnTheSameWord()
@@ -23,7 +23,7 @@ public static class WordDictionaryTests
             foreach (var word in words)
             {
                 if (!first.TryAdd((word.Surface, word.Class), (name, word)) && first[(word.Surface, word.Class)] is var (otherName, other) &&
-                    (other.Spelling != word.Spelling || other.Variant != word.Variant))
+                    (other.Spelling != word.Spelling || other.RareSpelling != word.RareSpelling || other.Variant != word.Variant))
                     mismatches.Add($"{word.Surface} ({otherName} と {name})");
             }
         }
@@ -33,12 +33,11 @@ public static class WordDictionaryTests
     [Fact]
     public static void EmbeddedDictionaries_ReadingsCanBeTyped()
     {
-        // 読みは打ったかなと完全一致で引くので、打って作れる文字列だけ: ひらがな、記号の読み (/ @ . ast)、
-        // ローマ字入力で全角になる記号 (-> の読みは ー＞)。全角の英数字は打っても出てこない
+        // 読みは打ったかなと完全一致で引くので、打って作れる文字列だけ: ひらがな、記号の読み (/ @ . ast)。
+        // 打った記号は半角のまま読みに入る (-> の読みは ー>)。全角の記号・英数字は打っても出てこない (#3064: ー＞ の読みでは → が出なかった)
+        // 英数字とかなが混ざる読み (IgGそがいやく・iphone15けーす) は、ASCII の部分を打った文字と照らす (ReadingLattice)
         static bool Typeable(string reading) =>
-            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜') ||
-            reading.All(c => c is > ' ' and <= '~') ||
-            reading.All(c => c is 'ー' or (>= '！' and <= '／') or (>= '：' and <= '＠') or (>= '［' and <= '｀') or (>= '｛' and <= '～'));
+            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜' || c is > ' ' and <= '~');
         var untypeable = Embedded()
             .SelectMany(d => d.Words.SelectMany(w => w.Readings.Where(r => !Typeable(r.Text)).Select(r => $"{d.Name}: {w.Surface} {r.Text}")));
         Assert.Empty(untypeable);
@@ -67,7 +66,7 @@ public static class WordDictionaryTests
     public static void DictionaryWords_ReachMozcThroughExactlyOnePath()
     {
         // 語の辞書の語は、make-meltype-dictionary.py が Mozc のデータに、UserDictionary が活用する語 (Conjugates) を Mozc のユーザー辞書に渡す。
-        // CLASS ごとに 1 語書いた辞書をスクリプトに渡し、記号の CLASS はどちらにも渡らず、ほかの CLASS はどちらか一方だけに渡ることを確かめる。
+        // CLASS ごとに 1 語書いた辞書をスクリプトに渡し、どの CLASS もどちらか一方だけに渡ることを確かめる。
         var names = WordDictionary.ClassNames.ToList();
         var toMozcData = WordsForMozc("general.txt", names.Select((name, i) => $"語{i}\tCLASS {name}\tREADING ご"))
             .Select(line => line.Split('\t')[2]).ToHashSet(StringComparer.Ordinal);
@@ -75,7 +74,7 @@ public static class WordDictionaryTests
         {
             var wordClass = WordDictionary.Parse("general.txt", $"語\tCLASS {name}\tREADING ご").Single().Class;
             var toUserDictionary = Dictionary.UserDictionary.Conjugates(wordClass);
-            return wordClass == WordClass.Symbol ? toMozcData.Contains(name) || toUserDictionary : toMozcData.Contains(name) == toUserDictionary;
+            return toMozcData.Contains(name) == toUserDictionary;
         });
         Assert.Empty(wrong);
     }
@@ -98,22 +97,29 @@ public static class WordDictionaryTests
             "墜とす\tCLASS VERB_GODAN_S\tREADING おとす",
             "ー＞\tCLASS NOUN\tREADING ー＞",
             "々\tCLASS NOUN\tREADING ゝ",
+            "IgG阻害薬\tCLASS NOUN\tREADING IgGそがいやく",
+            "C++入門\tCLASS NOUN\tREADING c++にゅうもん",
+            "IgG\tCLASS NOUN\tREADING IgG",
+            "銀狼LV.999\tCLASS PROPER_NOUN\tREADING ぎんろうれべる999\tREADING 9ろう SHORTENED",
+            "999\tCLASS NOUN\tREADING 999",
+            "ミ＝ゴ\tCLASS PROPER_NOUN\tREADING み=ご RARE\tREADING みご RARE",
         ];
         var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
-            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))
-                .Select(r => $"{r.Text}\t{w.Surface}"));
+            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Variant, r.Text))
+                .SelectMany(r => WordDictionary.MozcReadings(r.Text).Select(reading => $"{reading}\t{w.Surface}")));
         var python = WordsForMozc("test.txt", lines).Select(line => string.Join('\t', line.Split('\t')[..2]));
         Assert.Equal(python.Order(StringComparer.Ordinal), csharp.Order(StringComparer.Ordinal));
     }
 
-    /// <summary>make-meltype-dictionary.py の words_for_mozc に、語の辞書 name (lines) だけのフォルダーを渡した結果 (読み・表記・CLASS をタブで区切った行)。</summary>
+    /// <summary>make-meltype-dictionary.py の words_for_mozc に、語の辞書 name (lines) だけの辞書のフォルダー (変換エンジンの補正の語句は空) を渡した結果 (読み・表記・CLASS をタブで区切った行)。</summary>
     private static List<string> WordsForMozc(string name, IEnumerable<string> lines)
     {
         // Python は、Windows の CI (setup-python) では python、Linux・macOS では python3
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "Meltype.sln"))) dir = Path.GetDirectoryName(dir);
-        using var words = new TempDirectory();
-        words.Write(name, string.Join('\n', lines));
+        using var dictionaries = new TempDirectory();
+        dictionaries.Write(Path.Combine("words", name), string.Join('\n', lines));
+        foreach (var fixes in WordDictionary.EngineFixNames) dictionaries.Write(Path.Combine("special", fixes), "");
         var start = new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3")
         {
             ArgumentList =
@@ -122,9 +128,9 @@ public static class WordDictionaryTests
                 "import importlib.util, pathlib, sys\n" +
                 "sys.stdout.reconfigure(encoding='utf-8')\n" +
                 "spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n" +
-                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]))))",
+                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]), set())))",
                 Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"),
-                words.Path,
+                dictionaries.Path,
             },
             RedirectStandardOutput = true,
             StandardOutputEncoding = System.Text.Encoding.UTF8,
@@ -138,11 +144,27 @@ public static class WordDictionaryTests
     }
 
     [Fact]
-    public static void SpelledWords_LeaveOutWordsWithOnlyRareReadings()
+    public static void SpelledWords_MarkRareSpellingsAndWordsWithOnlyRareReadings()
     {
-        // 分野の辞書の英字の固有名詞 (domain-names.txt の ITOH・domain-propernouns.txt の TIS) は、日英の判定と英字の名前の予測に入れない
-        Assert.DoesNotContain(WordDictionary.SpelledWords, w => w.Spelling is "itoh" or "tis");
-        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "xiaomi");
+        // 分野の辞書の英字の固有名詞 (person-names.generated.txt の ITOH・propernouns.generated.txt の TIS) は、読みがどれも RARE なので綴りも RARE。英字の名前の予測には読みを出さない
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "itoh" && w.Rare && w.Readings.IsEmpty);
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "tis" && w.Rare);
+        // SPELLING の RARE (web-services.txt の DeNA) は、読みを予測に出す
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "dena" && w.Rare && !w.Readings.IsEmpty);
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "xiaomi" && !w.Rare);
+        // 読みの無い語 (countries.generated.txt の Afghanistan) は RARE でない
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "afghanistan" && w.Readings.IsEmpty && !w.Rare);
+    }
+
+    [Fact]
+    public static void SpelledProperNouns_AgreeOnSurfaceAcrossDictionaries()
+    {
+        // ProperNouns は綴りで引いて表記を返すので、同じ綴りの固有名詞は辞書をまたいでも表記を 1 つにする (Gucci と GUCCI を両方書かない)
+        var conflicts = WordDictionary.SpelledWords.Where(w => w.Class == WordClass.ProperNoun)
+            .GroupBy(w => w.Spelling, StringComparer.Ordinal)
+            .Where(g => g.Select(w => w.Surface).Distinct(StringComparer.Ordinal).Count() > 1)
+            .Select(g => string.Join(" / ", g.Select(w => w.Surface).Distinct(StringComparer.Ordinal)));
+        Assert.Empty(conflicts);
     }
 
     [Fact]
@@ -156,17 +178,21 @@ public static class WordDictionaryTests
             "ChatGPT\tCLASS NOUN\tSPELLING chatgpt\tREADING ちゃっとじーぴーてぃー\tREADING ちゃっぴー SHORTENED",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
             "上\tCLASS NOUN\tREADING うえ\tREADING かみ RARE\r",
-            "Louis Vuitton\tCLASS PROPER_NOUN\tSPELLING louis vuitton\tREADING るいゔぃとん"));
+            "Louis Vuitton\tCLASS PROPER_NOUN\tSPELLING louis vuitton\tREADING るいゔぃとん",
+            "Heroku\tCLASS PROPER_NOUN\tSPELLING heroku",
+            "Oman\tCLASS PROPER_NOUN\tSPELLING oman RARE"));
         Assert.Equal(
             [
-                new Word("#⃣", WordClass.Symbol, null, false, [new("しゃーぷ", false, false, false)]),
-                new Word("ChatGPT", WordClass.Noun, "chatgpt", false, [new("ちゃっとじーぴーてぃー", false, false, false), new("ちゃっぴー", true, false, false)]),
-                new Word("氣", WordClass.Noun, null, true, [new("き", false, false, false)]),
-                new Word("上", WordClass.Noun, null, false, [new("うえ", false, false, false), new("かみ", false, false, true)]),
-                new Word("Louis Vuitton", WordClass.ProperNoun, "louis vuitton", false, [new("るいゔぃとん", false, false, false)]),
+                new Word("#⃣", WordClass.Symbol, null, false, false, [new("しゃーぷ", false, false, false)]),
+                new Word("ChatGPT", WordClass.Noun, "chatgpt", false, false, [new("ちゃっとじーぴーてぃー", false, false, false), new("ちゃっぴー", true, false, false)]),
+                new Word("氣", WordClass.Noun, null, false, true, [new("き", false, false, false)]),
+                new Word("上", WordClass.Noun, null, false, false, [new("うえ", false, false, false), new("かみ", false, false, true)]),
+                new Word("Louis Vuitton", WordClass.ProperNoun, "louis vuitton", false, false, [new("るいゔぃとん", false, false, false)]),
+                new Word("Heroku", WordClass.ProperNoun, "heroku", false, false, []),
+                new Word("Oman", WordClass.ProperNoun, "oman", true, false, []),
             ],
             words,
-            (a, b) => a.Surface == b.Surface && a.Class == b.Class && a.Spelling == b.Spelling && a.Variant == b.Variant && a.Readings.SequenceEqual(b.Readings));
+            (a, b) => a.Surface == b.Surface && a.Class == b.Class && a.Spelling == b.Spelling && a.RareSpelling == b.RareSpelling && a.Variant == b.Variant && a.Readings.SequenceEqual(b.Readings));
     }
 
     [Fact]
@@ -178,7 +204,7 @@ public static class WordDictionaryTests
 
     [Theory]
     [InlineData("上\tREADING うえ")]                                  // CLASS が無い
-    [InlineData("上\tCLASS NOUN")]                                     // READING が無い
+    [InlineData("上\tCLASS NOUN")]                                     // READING も SPELLING も無い
     [InlineData("上\tCLASS NOUN\tCLASS NOUN\tREADING うえ")]
     [InlineData("上\tCLASS PLACE\tREADING うえ")]
     [InlineData("上\tCLASS NOUN\tREADING うえ\tREADING うえ RARE")]
@@ -190,6 +216,7 @@ public static class WordDictionaryTests
     [InlineData("上\tCLASS NOUN\tREADING うえ ")]
     [InlineData("上\tCLASS NOUN\tVARIANT yes\tREADING うえ")]
     [InlineData("GitHub\tCLASS NOUN\tSPELLING GitHub\tREADING ぎっとはぶ")] // 綴りは小文字
+    [InlineData("Jan\tCLASS PROPER_NOUN\tSPELLING jan COMMON")]
     [InlineData("上\tCLASS NOUN\tREADING うえ\n上\tCLASS NOUN\tREADING かみ")] // 同じ語の重複
     public static void Parse_RejectsMalformedLine(string text)
     {

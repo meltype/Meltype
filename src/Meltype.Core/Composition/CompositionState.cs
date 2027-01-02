@@ -5,11 +5,8 @@ using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
-using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Notation;
-using Meltype.Rewriting;
 using System.Collections.Immutable;
 
 namespace Meltype.Composition;
@@ -20,7 +17,28 @@ namespace Meltype.Composition;
 internal sealed record CompositionEnv(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services, Config.Settings Settings)
     : ConversionEnv(Detector, Conversion, Services, Settings)
 {
-    public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns);
+    /// <summary>
+    /// 確定したときの学習。打っている間の打鍵では使わないので、使うときに作る (1 打鍵ごとに作らない)。
+    /// with で複製した env が古い値を使い回さないよう、持ち主と LogTypedText を確認する。
+    /// </summary>
+    public CompositionLearning Learning
+    {
+        get
+        {
+            var logTypedText = Settings.LogTypedText;
+            if (_learning is { } cached && ReferenceEquals(cached.Owner, this) && cached.LogTypedText == logTypedText) return cached.Value;
+            var built = new CompositionLearning(Services, logTypedText, Detector.ProperNouns, Detector.Engine.SurfaceCost);
+            _learning = new(this, logTypedText, built);
+            return built;
+        }
+    }
+
+    private sealed record LearningMemo(CompositionEnv Owner, bool LogTypedText, CompositionLearning Value);
+
+    private LearningMemo? _learning;
+
+    /// <summary>キーの働き。設定を読み直したときに作ったものを渡す。渡さなければ、使うときに Settings から作る。</summary>
+    public Keymap Keymap { get => field ??= Keymap.FromSettings(Settings); init; }
 
     /// <summary>フロントが入力中の文節の候補も出すか。</summary>
     public bool ShowTypingCandidates { get; init; }
@@ -34,25 +52,11 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     /// <summary>入力を覚えないように求める入力欄か。その欄で扱った未確定入力は、欄を離れて確定しても学習しない (<see cref="CompositionInput.Private"/>)。</summary>
     public bool PrivateField { get; init; }
 
-    /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
-    internal static readonly TimeSpan InputBudget = TimeSpan.FromMilliseconds(400);
-
-    internal CompositionEnv WaitingForInput() => LateResults ? this with { Deadline = Deadline.After(Time, InputBudget) } : this;
-
-    /// <summary>
-    /// 英数状態で打ち始めた文字がローマ字 (日本語) かを判定する。null なら英数状態では判定しない。
-    /// 引数は (打った英字, もう続きが無いか)。
-    /// </summary>
-    public Func<string, bool, Verdict>? ClassifyDirect { get; init; }
-
-    /// <summary>文字に使わずに離した親指キーの、もとの働き (変換・無変換) をしているか。かな配列を通さない。</summary>
-    public bool BypassKanaLayout { get; init; }
+    /// <summary>Space・確定では、答えを後から受け取れるフロントでも変換エンジンの答えを待つ (待つ上限は変換エンジンが決める)。</summary>
+    internal CompositionEnv WaitingForInput() => this with { WaitsForAnswers = true };
 
     /// <summary>フロントが送ってきた、キャレットの前の確定済みの文字 (この出来事の前のもの。読めなければ null)。</summary>
     public string? Before { get; init; }
-
-    /// <summary>今回の打鍵で実際に読めた前文。前の文字を安全に置き換えられる場合に限る。</summary>
-    public string? EditableBefore { get; init; }
 
     /// <summary>フロントが送ってきた、キャレットの後ろの確定済みの文字 (読めなければ null)。</summary>
     public string? After { get; init; }
@@ -62,59 +66,15 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 
     /// <summary>このキーで始める入力の、打ち始めの / を中黒 (・) にするか (<see cref="CompositionTextState.SlashAtStart"/>)。</summary>
     public bool SlashAtStart { get; init; }
-
-    /// <summary>
-    /// 入力欄の確定済みの文字を消せるか。消せない入力欄 (Linux で周りの文字の削除に対応していないアプリ) では、
-    /// 確定し直すと元の文字が残ったまま書き足されてしまう (api → apiあぴ) ので、確定し直さない。
-    /// </summary>
-    public bool CanDeleteBackward { get; init; } = true;
-
-    /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
-    public Func<string, string?> ReadingOf { get; init; } = _ => null;
-}
-
-/// <summary>
-/// 物理キーの層 (出来事をまたいで残す)。KanaLayout はかな配列 (JIS かな以外。設定が変わったら作り直す) の打鍵、
-/// Pressed は押したキー (離したことを受け取るまで。親指シフトの親指キーを、文字に使わずに離したかを見る)、
-/// LastPress は最後に押したキー (文字に使わずに離した親指キーのもとの働きは、このキーの修飾キーで処理する)。
-/// </summary>
-internal sealed record KeyLayer(KanaLayoutEngine KanaLayout, ImmutableHashSet<int> Pressed, KeyPress LastPress)
-{
-    public static readonly KeyLayer Initial = new(new KanaLayoutEngine(Input.KanaLayout.Jis), [], default);
-
-    /// <summary>親指キーを押したままか。離したことを受け取るまで、変換ボックスが空でもキーを受け取り続ける (文頭で親指キーだけを押したとき)。</summary>
-    public bool Holding => KanaLayout.ThumbHeld;
-
-    /// <summary>かな配列の前置シフトの打ちかけを忘れたもの。</summary>
-    public KeyLayer WithoutPending() => this with { KanaLayout = KanaLayout.WithoutPending() };
-
-    /// <summary>キーを押した (受け取らなかったキーも、修飾キーは覚える)。captured なら、離したことを受け取るまで押したキーに入れる。</summary>
-    public KeyLayer Press(KeyPress key, bool captured) => this with { LastPress = key, Pressed = captured ? Pressed.Add(key.Vk) : Pressed };
-
-    /// <summary>キーを離した。Pressed は、そのキーを押したことを受け取っていたか。</summary>
-    public (KeyLayer Keys, bool Pressed) Release(int vk) => (this with { Pressed = Pressed.Remove(vk) }, Pressed.Contains(vk));
-
-    /// <summary>かな配列を layout にしたもの (変わったら打ちかけを捨てて作り直す)。</summary>
-    public KeyLayer WithLayout(Input.KanaLayout layout) => KanaLayout.Layout == layout ? this : this with { KanaLayout = new KanaLayoutEngine(layout) };
-
-    /// <summary>出来事の最後。キーを受け取り続けていなければ (captured でも <see cref="Holding"/> でもなければ)、押したキーを忘れる。</summary>
-    public KeyLayer AfterEvent(bool captured) => captured || Holding ? this : this with { Pressed = [] };
 }
 
 internal enum ConversionTrigger { Other, Space, Tab }
 
-/// <summary>自分の確定の記録。Shown は確定したときにフロントが渡したキャレットの前の文字 (読めなければ null)、Text は確定した後のキャレットの前の文字 (末尾の 20 文字まで)。</summary>
-internal sealed record OwnCommit(string? Shown, string Text);
-
 /// <summary>
-/// 直前の確定 (出来事をまたいで残す)。
-/// Own は最後の確定の記録で、キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
-/// Correctable は続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。
+/// 自分の確定の記録。Shown は確定したときにフロントが渡したキャレットの前の文字 (読めなければ null)、Text は確定した後のキャレットの前の文字 (末尾の 20 文字まで)。
+/// キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
 /// </summary>
-internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable)
-{
-    public static readonly LastCommit None = new(null, []);
-}
+internal sealed record OwnCommit(string? Shown, string Text);
 
 /// <summary>
 /// 1 回の変換 (Space などで始めてから、確定するか取り消すまで) の値。書き換えず、操作のたびに新しい値を作る。
@@ -122,8 +82,7 @@ internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Co
 /// 区切りを動かしたときは、変換し直した文節の並びを新しい文の案にする (並びを区切りの位置から毎回作り直すと、変換エンジンへの要求が増える)。
 /// </summary>
 /// <param name="StartedBy">
-/// 変換を始めたキー。Space なら語の後に空白を打とうとした、とも取れる (確定し直して英語にするときに空白を足す)。
-/// Tab なら変換中の Tab で候補を送る (issue #219)。
+/// 変換を始めたキー。Tab なら変換中の Tab で候補を送る (issue #219)。
 /// </param>
 /// <param name="PreferJapanese">Shift+Space で、英語と判定した語もローマ字として読んで変換した。届いた答えで作り直すときも同じにする。</param>
 internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigger StartedBy, bool PreferJapanese, ConversionEdits Edits)
@@ -271,9 +230,22 @@ internal sealed class CompositionState
     /// <summary>英数 (直接入力) か。入力中なら、入力が終わったときに英数に戻るか (英数で再変換した・入力中に OS が IME を閉じた・ゲームに移った)。</summary>
     public bool Direct;
 
-    /// <summary>物理キーの層。</summary>
-    public KeyLayer Keys = KeyLayer.Initial;
+    /// <summary>直前の確定 (出来事をまたいで残す)。</summary>
+    public OwnCommit? Last
+    {
+        get => _last;
+        set
+        {
+            _last = value;
+            ContextVersion++;
+        }
+    }
 
-    /// <summary>直前の確定。</summary>
-    public LastCommit Last = LastCommit.None;
+    /// <summary>
+    /// <see cref="Last"/> を書いた回数。1 つの出来事の中で文脈 (<see cref="Conversion.TextContext"/>) を作り直すかの判定に使う。
+    /// <see cref="Last"/> を書く所が数えるので、書き忘れが無い。
+    /// </summary>
+    public int ContextVersion { get; private set; }
+
+    private OwnCommit? _last;
 }

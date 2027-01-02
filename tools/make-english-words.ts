@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// SCOWL (Spell Checker Oriented Word Lists、Kevin Atkinson) から、よく使う英単語の一覧 dictionaries/tables/english-words.txt を作る。
+// SCOWL (Spell Checker Oriented Word Lists、Kevin Atkinson) から、よく使う英単語の一覧 dictionaries/special/english-words.generated.txt を作る。
 // 全 OS で、英単語 (meeting) を知るのに使う。
-//   node tools/make-english-words.ts <SCOWL の final フォルダー> > dictionaries/tables/english-words.txt
+//   node tools/make-english-words.ts <SCOWL の final フォルダー> > dictionaries/special/english-words.generated.txt
 // SCOWL は http://wordlist.aspell.net/ (scowl-2020.12.07.zip)。大きさ 35 まで (よく使う語) の english / american は全部使う。
 // 大きさ 80 まで (あまり使わない語: interrobang) は、日本語を打つつもりで打つことがまず無い語だけを足す。
 import fs from "node:fs";
@@ -96,7 +96,7 @@ const parts = new Set(
 );
 for (const word of [40, 50, 55, 60, 70, 80].flatMap(read)) {
   // 短い語 (6 文字まで) は日本語の綴りの一部と重なりやすい。よく使う語の前後を欠いた綴り (function の unction) は、
-  // よく使う語を打ったときに区切りを誤らせる (かな入力の f は は なので は + unction に割れた)
+  // よく使う語を打ったときに区切りを誤らせる
   if (word.length >= 7 && !readsAsRomaji(word) && !parts.has(word))
     words.add(word);
 }

@@ -104,4 +104,23 @@ public static class SettingsFileTests
         Assert.True(!saved.Enabled && saved.Punctuation == PunctuationStyle.FullWidthCommaPeriod, "一時停止のまま、変えた項目だけを重ねる");
         Assert.True(!Settings.Load(path).Enabled, "保存したファイルも一時停止のまま");
     }
+
+    [Fact]
+    public static void EditOnce_ChangesOnlyTheGivenSetting()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", $$"""{ "SettingsVersion": {{Settings.CurrentVersion}}, "ZSymbols": false }""");
+        SettingsFile.EditOnce(path, settings => settings.Enabled = false);
+        Assert.True(Settings.Load(path) is { Enabled: false, ZSymbols: false }, "ほかの設定は残す");
+    }
+
+    [Fact]
+    public static void EditOnce_DoesNotOverwriteBrokenSettings()
+    {
+        using var directory = new TempDirectory();
+        const string Broken = "{ \"ZSymbols\": false, ";
+        var path = directory.Write("config.json", Broken);
+        Assert.ThrowsAny<Exception>(() => SettingsFile.EditOnce(path, settings => settings.Enabled = false));
+        Assert.Equal(Broken, File.ReadAllText(path));
+    }
 }

@@ -6,32 +6,20 @@
 use super::messages::AltKey;
 use super::*;
 
-/// キーの通知の段階。OnTestKeyDown で読んだ入力欄の種類を、続く OnKeyDown で使う
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Phase {
-    /// OnTestKeyDown・OnTestKeyUp: 受け取るかを答えるだけ
-    Test,
-    /// OnKeyDown・OnKeyUp
-    Handle,
-}
-
 /// 受け取るか
 enum Decision {
     Eat,
-    /// アプリに通す。ch はアプリに通したキーとして覚える印字文字
-    Pass {
-        ch: Option<char>,
-    },
-}
-
-impl Decision {
-    const PASS: Decision = Decision::Pass { ch: None };
+    /// アプリに通す
+    Pass,
 }
 
 /// 受け取ったキー
 struct Press {
     /// 正規化した仮想キー
     vk: u8,
+    /// 押した仮想キー (正規化する前)。本体が使わなければ、これをアプリに送り直す。
+    /// 正規化したかな (VK_KANA) を送ると、日本語の配列では OS のかなロックが切り替わり、アプリに通す英字が半角カタカナになる (#2915)
+    pressed: u8,
     param: KeyParam,
     ch: Option<u16>,
     /// 押したままの自動の繰り返し
@@ -83,7 +71,9 @@ impl ModeKey {
 
 impl Ime {
     fn captures(&self, vk: u8, param: KeyParam) -> bool {
-        keys::captures(&self.server.borrow().capture(), keyboard::shortcut_key(vk, param), keyboard::shortcut_modifiers(param))
+        // 応答の状態は借りずに写しを受け取る (この後で TSF を呼ぶ)
+        let capture = self.server.borrow().capture();
+        keys::captures(&capture, keyboard::shortcut_key(vk, param), keyboard::shortcut_modifiers(param))
     }
 
     pub(super) fn unpreserve_keys(&self) {
@@ -98,7 +88,8 @@ impl Ime {
 
     /// Meltype.exe から受け取った切り替えキーのうち、修飾キー付きのものを TSF (PreserveKey) に登録し直す
     pub(super) fn refresh_preserved_keys(&self) {
-        let wanted = if self.secure { Vec::new() } else { keys::preserved_keys(&self.server.borrow().capture().shortcuts, keyboard::grave_key()) };
+        let capture = self.server.borrow().capture();
+        let wanted = if self.secure { Vec::new() } else { keys::preserved_keys(&capture.shortcuts, keyboard::grave_key()) };
         if self.preserved.borrow().iter().map(|(k, _)| *k).eq(wanted.iter().copied()) {
             return;
         }
@@ -126,15 +117,15 @@ impl Ime {
         };
         let param = KeyParam(LPARAM((scan as isize) << 16));
         let vk = keyboard::shortcut_key(key.vk, param);
-        let slot = usize::from(vk);
         if key.edge == Edge::Up {
-            return std::mem::take(&mut self.eaten.borrow_mut()[slot]);
+            return self.key_up(context, vk, Phase::Handle);
         }
+        self.down.borrow_mut().pressed(vk);
         if self.secure || context.is_none_or(tsf::disabled) || keyboard::down(VK_LWIN) || keyboard::down(VK_RWIN) || !self.captures(key.vk, param) {
             return false;
         }
-        let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[slot], true);
-        self.handle_key(context, Press { vk, param, ch: None, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
+        let repeat = self.down.borrow_mut().eat(vk);
+        self.handle_key(context, Press { vk, pressed: key.vk, param, ch: None, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
         keyboard::mask_system_modifier();
         true
     }
@@ -142,22 +133,22 @@ impl Ime {
     fn decide(&self, context: Option<&ITfContext>, vk: u8, param: KeyParam, phase: Phase) -> Decision {
         // CapsLock は、キーシンクに届いた時点で OS がロックを切り替えている。受け取るなら Meltype.exe のフックが止めて知らせる (handle_caps_lock)
         if self.secure || vk == VK_CAPS_LOCK || (keys::is_modifier(vk) && !self.captures(vk, param)) {
-            return Decision::PASS;
+            return Decision::Pass;
         }
         let facts = keyboard::facts(vk, param);
         // メニューのキーは入力欄のキーではないので、前の欄に保持した未確定入力にも渡さない
         if keys::taskbar_key(&facts) {
-            return Decision::PASS;
+            return Decision::Pass;
         }
         // アプリが確定した打ちかけの文字があれば、このキーの前に、変換中に戻すか確定したことにする
         self.resume_or_commit(context);
         // VK_PACKET: ほかのソフト (パスワード管理・AutoHotkey など) が送り込んだ文字。送り直せないので受け取らずに通す。
-        // 変換中なら、変換中の文字の中に入って食い違わないように、先に確定する (キャレットは動かさず、前の語も確定し直さない)
+        // 変換中なら、変換中の文字の中に入って食い違わないように、先に確定する (キャレットは動かさない)
         if vk == VK_PACKET.0 as u8 || vk == VK_PROCESSKEY.0 as u8 {
             if vk == VK_PACKET.0 as u8 && self.composing().is_some() && !self.commit_now(Trigger::CaretMoved) {
                 self.commit_async(Trigger::CaretMoved);
             }
-            return Decision::PASS;
+            return Decision::Pass;
         }
         // フォーカスの通知より先に別の欄のキーが来た場合も、旧欄を確定または切り離してから新しい入力を始める
         if self.composing().is_some_and(|c| !tsf::same_option(Some(&c.context), context)) {
@@ -168,7 +159,7 @@ impl Ime {
             // 受け取ってから送り直すと、送り直したキーが届かないアプリがある。
             // stale_state: フォーカスが入ったときの受け取り (sync) が間に合わなかった。受け取れなくても待つのは 1 回だけにする。
             // Password: パスワード欄で止めたあと、同じ入力欄が通常欄へ戻ることがある。
-            let Some(context) = context.filter(|c| !tsf::disabled(c)) else { return Decision::PASS };
+            let Some(context) = context.filter(|c| !tsf::disabled(c)) else { return Decision::Pass };
             let _ = session::now(context, self.client, Access::Read, |cookie| {
                 if let Read::Field(field) = self.read_field(cookie, context)
                     && let Some(output) = self.send(EventKind::StateRequested, Some(&field), QUERY, None)
@@ -177,14 +168,14 @@ impl Ime {
                 }
             });
             if self.server.borrow().handling() == Some(Handling::Password) {
-                return Decision::PASS;
+                return Decision::Pass;
             }
         }
         let capture = self.server.borrow().capture();
         // 受け取るように言われたキー (Space・半角/全角・切り替えキーなど) は、変換中でもそうでなくても、意味は Meltype.exe が決める
         if self.composing().is_some() {
             // IME が無効になったときは変換を終える。同期の編集ができなければ、キーの処理で終えてから送り直す
-            let commit = |trigger| if self.commit_now(trigger) { Decision::PASS } else { Decision::Eat };
+            let commit = |trigger| if self.commit_now(trigger) { Decision::Pass } else { Decision::Eat };
             if context.is_none_or(tsf::disabled) {
                 return commit(Trigger::CaretMoved);
             }
@@ -203,13 +194,11 @@ impl Ime {
             Some(context) if tsf::disabled(context) => Document::ImeDisabled,
             Some(_) => Document::Editable,
         };
-        let passed = Decision::Pass { ch: facts.ch };
         match keys::idle(&capture, server, &facts, document) {
             Idle::Shortcut => Decision::Eat,
-            Idle::Pass(keys::Pass::NotCaptured) => passed,
-            Idle::Pass(_) => Decision::PASS,
+            Idle::Pass(_) => Decision::Pass,
             Idle::Text => {
-                let Some(context) = context else { return passed };
+                let Some(context) = context else { return Decision::Pass };
                 // OnTestKeyDown で読んだ結果は、続く同じキー・同じ入力欄の OnKeyDown で 1 回だけ使う (ほかのキー・入力欄には使わない)
                 let cached = self
                     .probe
@@ -223,9 +212,9 @@ impl Ime {
                     Scope::Password => {
                         log!("パスワードの入力欄なので、キーを通します");
                         self.committed_outside(Some(&Field::Password));
-                        passed
+                        Decision::Pass
                     }
-                    Scope::Unreadable => passed,
+                    Scope::Unreadable => Decision::Pass,
                     Scope::Regular(_) => Decision::Eat,
                 }
             }
@@ -235,13 +224,10 @@ impl Ime {
     /// 受け取るか。アプリにそのまま渡すキー (BackSpace・矢印・Enter・Space など) はキャレットを動かすので、編集の通知で Meltype.exe に伝えるために覚える
     fn would_eat(&self, context: Option<&ITfContext>, vk: u8, param: KeyParam, phase: Phase) -> bool {
         match self.decide(context, vk, param, phase) {
-            Decision::Eat => {
-                self.forget_passed_char();
-                true
-            }
-            Decision::Pass { ch } => {
+            Decision::Eat => true,
+            Decision::Pass => {
                 if !keys::is_modifier(vk) && vk != VK_CAPS_LOCK {
-                    self.remember_passed(context, vk, ch);
+                    self.remember_passed(context, vk);
                 }
                 false
             }
@@ -256,45 +242,73 @@ impl Ime {
             return false;
         }
         self.pass_through.set(None);
+        self.down.borrow_mut().pressed(keyboard::shortcut_key(vk, param));
         self.would_eat(context, vk, param, Phase::Test)
     }
 
     pub fn on_key_down(&self, context: Option<&ITfContext>, vk: u32, param: KeyParam) -> bool {
         let Ok(vk) = u8::try_from(vk) else { return false };
         let passed_through = self.pass_through.take().is_some_and(|(v, at)| v == vk && at.elapsed() < Duration::from_millis(500));
-        if passed_through || self.reinjector.borrow_mut().arrived(vk) || !self.would_eat(context, vk, param, Phase::Handle) {
+        if passed_through || self.reinjector.borrow_mut().arrived(vk) {
             return false;
         }
         let shortcut = keyboard::shortcut_key(vk, param);
-        let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[usize::from(shortcut)], true);
+        // OnTestKeyDown を呼ばないアプリもある
+        self.down.borrow_mut().pressed(shortcut);
+        if !self.would_eat(context, vk, param, Phase::Handle) {
+            return false;
+        }
+        let repeat = self.down.borrow_mut().eat(shortcut);
         if self.captures(vk, param) {
             let ch = (vk == VK_SPACE).then_some(u16::from(b' '));
-            self.handle_key(context, Press { vk: shortcut, param, ch, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
+            self.handle_key(context, Press { vk: shortcut, pressed: vk, param, ch, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
             keyboard::mask_system_modifier();
         } else {
-            self.handle_key(context, Press { vk, param, ch: keyboard::char_of(vk, param), repeat, kind: PressKind::Text, held: keyboard::held() });
+            let ch = keyboard::char_of(vk, param);
+            self.handle_key(context, Press { vk, pressed: vk, param, ch, repeat, kind: PressKind::Text, held: keyboard::held() });
         }
         true
     }
 
-    /// 受け取ったキーを離したことも受け取る。Phase::Test なら覚えたまま
-    pub fn on_key_up(&self, vk: u32, param: KeyParam, phase: Phase) -> bool {
-        let mut eaten = self.eaten.borrow_mut();
-        // VK_KANJI は解放の通知が来ない環境があるので、Alt を離したら次の操作を受け付ける
+    /// 受け取ったキーを離したことも受け取り、押下を本体に送ったキーなら離したことも送る
+    pub fn on_key_up(&self, context: Option<&ITfContext>, vk: u32, param: KeyParam, phase: Phase) -> bool {
+        // VK_KANJI は解放の通知が来ない環境があるので、Alt を離したら半角/全角も離したことにする
         if [VK_MENU.0, VK_LMENU.0, VK_RMENU.0].contains(&(vk as u16)) {
-            eaten[usize::from(VK_HANKAKU)] = false;
+            self.key_up(context, VK_HANKAKU, Phase::Handle);
         }
+        // CapsLock の解放は Meltype.exe のフックが止めて知らせる (handle_caps_lock_release)。ここに届くのは送り直した CapsLock の解放
         let Ok(vk) = u8::try_from(vk) else { return false };
-        let slot = usize::from(keyboard::shortcut_key(vk, param));
-        match phase {
-            Phase::Test => eaten[slot],
-            Phase::Handle => std::mem::take(&mut eaten[slot]),
+        if vk == VK_CAPS_LOCK {
+            return false;
         }
+        // 送り直したキーの解放は、押している物理キーの解放ではない (アプリによっては、OnTestKeyUp に続けて OnKeyUp も呼ぶ)
+        let passed_through = match phase {
+            Phase::Test => {
+                let arrived = self.reinjector.borrow_mut().up_arrived(vk);
+                self.pass_through_up.set(arrived.then(|| (vk, Instant::now())));
+                arrived
+            }
+            Phase::Handle => self.pass_through_up.take().is_some_and(|(v, at)| v == vk && at.elapsed() < Duration::from_millis(500)),
+        };
+        if passed_through {
+            return false;
+        }
+        self.key_up(context, keyboard::shortcut_key(vk, param), phase)
+    }
+
+    /// 解放の通知。vk は正規化した仮想キー。アプリに渡さないなら true
+    fn key_up(&self, context: Option<&ITfContext>, vk: u8, phase: Phase) -> bool {
+        let release = self.down.borrow_mut().release(vk, phase);
+        if let Some(sent) = release.send {
+            let key = || KeyRelease { vk: u32::from(vk), interrupted: sent.interrupted, physical: Physical::windows(sent.scan) };
+            self.send_key_event(context.cloned(), &|| EventKind::KeyReleased { key: key() });
+        }
+        release.eat
     }
 
     /// 受け取ったキーを Meltype.exe に送り、応答を入力欄に反映する
     fn handle_key(&self, context: Option<&ITfContext>, press: Press) {
-        let Press { vk, param, ch, repeat, kind, held } = press;
+        let Press { vk, pressed, param, ch, repeat, kind, held } = press;
         let shortcut = matches!(kind, PressKind::Shortcut);
         let handled = context
             .and_then(|context| {
@@ -339,6 +353,8 @@ impl Ime {
                         let inserted = ch.filter(|c| *c >= 0x20 && !held.system()).is_some_and(|ch| self.insert_at_caret(cookie, context, &[ch]));
                         return Handled::NoAnswer { inserted };
                     };
+                    // 本体が答えた押下は、離したことも送る (応答の無かった押下は送らない。応答しない間、離すたびに待たない)
+                    self.down.borrow_mut().sent(vk, param.scan(), held != Modifiers::NONE);
                     let consumed = self.apply_output(cookie, context, &output, Some(&field), Trigger::Key);
                     // 英数で使わなかった文字は、送り直さずにここで入れる (送り直しが届かないアプリがある)
                     let result = &output.result;
@@ -392,7 +408,9 @@ impl Ime {
         }
         self.flush_open();
         if unused {
-            self.reinject(vk);
+            // 受け取った印 (down) は正規化したキーで覚えている
+            self.down.borrow_mut().pass_release(vk);
+            self.reinject(pressed);
         }
     }
 
@@ -408,16 +426,28 @@ impl Ime {
             self.commit_on_focus_loss();
         }
         self.resume_or_commit(context.as_ref());
+        self.down.borrow_mut().pressed(VK_CAPS_LOCK);
         let scan = unsafe { MapVirtualKeyExW(u32::from(VK_CAPS_LOCK), MAPVK_VK_TO_VSC, Some(GetKeyboardLayout(0))) };
         let param = KeyParam(LPARAM((scan as isize) << 16));
-        self.handle_key(context.as_ref(), Press { vk: VK_CAPS_LOCK, param, ch: None, repeat: false, kind: PressKind::Shortcut, held });
+        self.handle_key(
+            context.as_ref(),
+            Press { vk: VK_CAPS_LOCK, pressed: VK_CAPS_LOCK, param, ch: None, repeat: false, kind: PressKind::Shortcut, held },
+        );
+    }
+
+    /// 切り替えキーに登録した CapsLock の解放。フックが押下を止めたときに、解放も止めて知らせる
+    pub(super) fn handle_caps_lock_release(&self) {
+        self.key_up(tsf::focused(&self.thread).as_ref(), VK_CAPS_LOCK, Phase::Handle);
     }
 
     /// 左右の Alt (VK_LMENU / VK_RMENU) の押下・解放を本体に送る (ImeCapture.AltKeys)。キーのシンクには Alt (WM_SYSKEYDOWN) が届かないので、
     /// Meltype.exe の低レベルフックが見て知らせる (TipServer.OnKey)。単独押しかは本体が決め、解放は Meltype.exe が送り直す
     pub(super) fn handle_alt_key(&self, alt: AltKey) {
+        if let AltKey::Pressed { vk, .. } = alt {
+            self.down.borrow_mut().pressed(vk);
+        }
         let kind = || match alt {
-            AltKey::Released { vk, interrupted } => EventKind::KeyReleased { key: KeyRelease { vk: u32::from(vk), interrupted } },
+            AltKey::Released { vk, interrupted } => EventKind::KeyReleased { key: KeyRelease { vk: u32::from(vk), interrupted, physical: None } },
             AltKey::Pressed { vk, modifiers } => EventKind::KeyPressed {
                 key: Key {
                     vk: u32::from(vk),
@@ -429,13 +459,17 @@ impl Ime {
                 },
             },
         };
-        let context = tsf::focused(&self.thread);
-        // Alt の単独押しでも未確定の文字を確定し得る。適用先が無い間に Core だけを確定させない
+        self.send_key_event(tsf::focused(&self.thread), &kind);
+    }
+
+    /// handle_key を経ないキーの出来事 (左右の Alt の押下・解放と、キーの解放) を入力欄の事実を付けて送り、応答を入力欄に反映する
+    fn send_key_event(&self, context: Option<ITfContext>, kind: &dyn Fn() -> EventKind) {
+        // Alt の単独押し・キーの解放でも未確定の文字を確定し得る。適用先が無い間に Core だけを確定させない
         if self.input_context().is_some_and(|held| !tsf::same_option(Some(&held), context.as_ref())) {
             self.commit_on_focus_loss();
         }
         self.resume_or_commit(context.as_ref());
-        // 単独押しで切り替えるときは変換中の文字を確定するので、入力欄を書き換えられる編集で送る
+        // 単独押しで切り替えるとき・かなの配列が離したことで文字を決めるときは入力欄も変わるので、入力欄を書き換えられる編集で送る
         // 送れたか (パスワード欄・読めない欄では送らない)
         let sent = context.as_ref().is_some_and(|context| {
             let sent = session::now(context, self.client, Access::Write, |cookie| {
@@ -478,20 +512,18 @@ impl Ime {
         self.flush_open();
     }
 
-    fn remember_passed(&self, context: Option<&ITfContext>, vk: u8, ch: Option<char>) {
+    fn remember_passed(&self, context: Option<&ITfContext>, vk: u8) {
         // 通常欄に戻った直後の通知にも、秘密欄で通したキーを持ち越さない
         if !self.active() || context.is_none_or(tsf::disabled) {
             self.passed.set(None);
             return;
         }
-        // 文字を生むキーでも、Esc や Enter は制御文字なので文字としては送らない (キーの番号だけを送る)
-        let ch = ch.filter(char::is_ascii_graphic);
-        self.passed.set(Some(Passed { vk, ch, ctrl: keyboard::down(VK_CONTROL), at: Instant::now() }));
+        self.passed.set(Some(Passed { vk, ctrl: keyboard::down(VK_CONTROL), at: Instant::now() }));
     }
 
     /// 受け取ったキーを使わなかった: アプリに送り直す (Ctrl などは押されたままなので、組み合わせもそのまま届く)
     pub(super) fn reinject(&self, vk: u8) -> bool {
-        self.eaten.borrow_mut()[usize::from(vk)] = false;
+        self.down.borrow_mut().pass_release(vk);
         self.reinjector.borrow_mut().send(vk)
     }
 }

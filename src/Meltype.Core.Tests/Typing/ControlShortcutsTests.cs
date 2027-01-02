@@ -8,7 +8,6 @@ using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
-using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -130,6 +129,49 @@ public static class ControlShortcutsTests
         Assert.True(k.Showing is { Length: > 0 }, "残りは未確定のまま");
     }
     [Fact]
+    public static void AtokConversionKeys_DownKeepsConvertingTheRest()
+    {
+        // #3584: ↓ で確定した後も残りの文節は変換中のまま (↓ を続けて押すと、文節ずつ確定する)
+        var k = new Keyboard();
+        k.Settings.AtokConversionKeys = true;
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        var clauses = k.Host.View!.Clauses!.ToList();
+        Assert.True(clauses.Count > 1, string.Join("|", clauses));
+        while (k.Host.View!.SelectedClause > 0) PressWithShift(k, VirtualKeys.Left);
+        // 2 番目の文節の候補を選び直してから、最初の文節を確定する
+        PressWithShift(k, VirtualKeys.Right);
+        k.Press(VirtualKeys.Space);
+        PressWithShift(k, VirtualKeys.Left);
+        clauses = [.. k.Host.View!.Clauses!];
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            Assert.True(k.Host.View is { Converting: true, SelectedClause: 0 }, $"{i}: 変換中のまま、次の文節を選ぶ");
+            Assert.Equal(string.Join("|", clauses.Skip(i)), string.Join("|", k.Host.View!.Clauses!), "区切りと選んだ候補を保つ");
+            k.Press(VirtualKeys.Down);
+            Assert.Equal(string.Concat(clauses.Take(i + 1)), k.Host.Document);
+        }
+        Assert.True(k.Host.View is null, "最後の文節で終わる");
+
+        k = new Keyboard();
+        k.Settings.AtokConversionKeys = true;
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        while (k.Host.View!.SelectedClause > 0) PressWithShift(k, VirtualKeys.Left);
+        k.Press(VirtualKeys.Down);
+        k.Press(VirtualKeys.Escape);
+        Assert.True(k.Host.View is { Converting: false }, "残りは Esc で変換前に戻る");
+    }
+
+    private static void PressWithShift(Keyboard k, int vk)
+    {
+        k.Host.PhysicalShift = true;
+        k.Key(VirtualKeys.LShift);
+        k.Press(vk);
+        k.Key(VirtualKeys.LShift, up: true);
+        k.Host.PhysicalShift = false;
+    }
+    [Fact]
     public static void BoundControlKey_ConfirmsCompositionWithoutSendingEnter()
     {
         var k = new Keyboard { ControlKeyBindings = "J=Enter" };
@@ -165,5 +207,109 @@ public static class ControlShortcutsTests
         k.Key(VirtualKeys.LControl, up: true);
         k.Type("kyou");
         Assert.Equal("きょう", k.Showing, "ショートカットの後も普通に変換ボックスが使える");
+    }
+    [Fact]
+    public static void CtrlEnter_CommitsWhileEditingReading()
+    {
+        // 読みの途中を直している間の Ctrl+Enter は、カーソルの後ろの読みも確定する
+        var k = new Keyboard();
+        k.Type("aiueo");
+        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Left);
+        CtrlPress(k, VirtualKeys.Return);
+        Assert.Equal("あいうえお", k.Host.Document);
+        Assert.True(k.Showing is null, "変換ボックスを閉じる");
+    }
+
+    // #599
+    [Fact]
+    public static void CtrlKLResizeTheClause()
+    {
+        var k = new Keyboard { ControlKeys = Meltype.Config.ControlKeyLayout.Atok };
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        Assert.Equal("単位を取る", string.Concat(k.Host.View!.Clauses!));
+        k.Key(VirtualKeys.LControl);
+        k.Key('K');
+        k.Key('K', up: true);
+        k.Key(VirtualKeys.LControl, up: true);
+        var shrunk = string.Concat(k.Host.View!.Clauses!);
+        Assert.True(k.Host.View!.Converting && shrunk != "単位を取る", "Ctrl+K で文節が縮む: " + shrunk);
+    }
+
+    // #2012
+    [Fact]
+    public static void CtrlAloneKeepsTheComposition()
+    {
+        // 変換中に Ctrl を押した瞬間に確定され、Ctrl+K / L で文節の長さを変えられなかった
+        foreach (var typed in new[] { "aiueo", "aiueo " })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var showing = k.Showing;
+            k.Key(VirtualKeys.LControl);
+            k.Key(VirtualKeys.LControl, up: true);
+            Assert.Equal(showing, k.Showing, typed);
+            Assert.Equal("", k.Host.Document, "確定しない: " + typed);
+        }
+    }
+
+    // #643
+    [Fact]
+    public static void MacControlKeysConvertLikeKotoeri()
+    {
+        var k = new Keyboard { ControlKeys = Meltype.Config.ControlKeyLayout.Mac };
+        k.Type("toukyou");
+        k.Key(VirtualKeys.LControl);
+        k.Key('K');
+        k.Key('K', up: true);
+        k.Key(VirtualKeys.LControl, up: true);
+        Assert.Equal("トウキョウ", k.Showing, "Control+K でカタカナ");
+        k.Key(VirtualKeys.LControl);
+        k.Key('J');
+        k.Key('J', up: true);
+        k.Key(VirtualKeys.LControl, up: true);
+        Assert.Equal("とうきょう", k.Showing, "Control+J でひらがな");
+        var normal = new Keyboard();
+        normal.Type("toukyou");
+        normal.Key(VirtualKeys.LControl);
+        normal.Key('K');
+        normal.Key('K', up: true);
+        normal.Key(VirtualKeys.LControl, up: true);
+        Assert.True(normal.Showing != "トウキョウ", "OFF は今までどおり");
+    }
+
+    // #63
+    [Fact]
+    public static void ControlKeysCanBeBound()
+    {
+        var k = new Keyboard { ControlKeyBindings = "T=F7; Y=F6" };
+        k.Type("toukyou");
+        k.Key(VirtualKeys.LControl);
+        k.Key('T');
+        k.Key('T', up: true);
+        k.Key(VirtualKeys.LControl, up: true);
+        Assert.Equal("トウキョウ", k.Showing, "Control+T = F7 (カタカナ)");
+        k.Key(VirtualKeys.LControl);
+        k.Key('Y');
+        k.Key('Y', up: true);
+        k.Key(VirtualKeys.LControl, up: true);
+        Assert.Equal("とうきょう", k.Showing, "Control+Y = F6 (ひらがな)");
+    }
+
+    [Fact]
+    public static void MicrosoftImeControlKeysCanBeBound()
+    {
+        // #209: 使い方 (docs/USAGE.md) に書いた、Microsoft IME と同じ割り当て。Ctrl+O は「Control キーの割り当て」の F10 より、個別の割り当ての F8 を優先する
+        foreach (var (letter, expected) in new[] { ('U', "とうきょう"), ('I', "トウキョウ"), ('O', "ﾄｳｷｮｳ"), ('P', "ｔｏｕｋｙｏｕ"), ('T', "toukyou") })
+        {
+            var k = new Keyboard { ControlKeyBindings = "U=F6;I=F7;O=F8;P=F9;T=F10" };
+            k.Type("toukyou");
+            k.Key(VirtualKeys.LControl);
+            k.Key(letter);
+            k.Key(letter, up: true);
+            k.Key(VirtualKeys.LControl, up: true);
+            Assert.Equal(expected, k.Showing, $"Control+{letter}");
+        }
     }
 }

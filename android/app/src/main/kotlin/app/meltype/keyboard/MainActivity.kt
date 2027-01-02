@@ -30,6 +30,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import app.meltype.keyboard.clipboard.ClipboardAccess
 import app.meltype.keyboard.core.CoreConfig
 import app.meltype.keyboard.dictionary.TypedReading
 import app.meltype.keyboard.dictionary.CoreUserDictionary
@@ -46,8 +47,10 @@ class MainActivity : Activity() {
     private val settings by lazy { Settings(this) }
     private val density by lazy { resources.displayMetrics.density }
     private fun dp(n: Int) = (n * density + .5f).toInt()
-    private enum class Page { HOME, LANGUAGES, GENERAL, CORRECTION, SYMBOLS, EMOJI, DICTIONARY, WORD_EDIT }
+    private enum class Page { HOME, LANGUAGES, GENERAL, CORRECTION, SYMBOLS, EMOJI, CLIPBOARD, DICTIONARY, WORD_EDIT }
     private var page = Page.HOME
+    private val clipboardAccess by lazy { ClipboardAccess.get(this) }
+    private val clipboardAccessListener: () -> Unit = { if (page == Page.CLIPBOARD) render() }
     /** 単語の画面で直している語。null なら新しく登録する。 */
     private var editingWord: UserWord? = null
 
@@ -139,6 +142,7 @@ class MainActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
         }
+        clipboardAccess.addListener(clipboardAccessListener)
         render()
     }
 
@@ -150,6 +154,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        clipboardAccess.removeListener(clipboardAccessListener)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             systemBackCallback?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
             systemBackCallback = null
@@ -385,6 +390,7 @@ class MainActivity : Activity() {
             Page.CORRECTION -> correction(content)
             Page.SYMBOLS -> symbols(content)
             Page.EMOJI -> emoji(content)
+            Page.CLIPBOARD -> clipboard(content)
             Page.DICTIONARY -> dictionary(content)
             Page.WORD_EDIT -> wordEditor(content)
         }
@@ -433,6 +439,10 @@ class MainActivity : Activity() {
         card(content) {
             entry("ユーザー辞書", "読みから変換する単語の一覧と登録", "✎",
                 selected = selected == Page.DICTIONARY || selected == Page.WORD_EDIT) { navigate(Page.DICTIONARY) }
+            divider()
+            entry("クリップボード", "履歴へのアクセス", "❐", selected = selected == Page.CLIPBOARD) {
+                navigate(Page.CLIPBOARD)
+            }
         }
         card(content) {
             entry("ライセンス", "オープンソースに関する情報", "ⓘ") {
@@ -495,14 +505,6 @@ class MainActivity : Activity() {
                 checked = settings.autoDetectionEnabled,
                 onToggle = { settings.autoDetectionEnabled = it })
             divider()
-            entry("英数状態でもローマ字を検知", "英数モードでもローマ字の打ち始めを検知して日本語に戻す",
-                checked = settings.directModeAutoDetectEnabled,
-                onToggle = { settings.directModeAutoDetectEnabled = it })
-            divider()
-            entry("確定後も文脈に合わせて直す", "後続の語から日英の判定がはっきりしたら確定し直す",
-                checked = settings.autoCorrectAfterCommitEnabled,
-                onToggle = { settings.autoCorrectAfterCommitEnabled = it })
-            divider()
             entry("/ $ @ で始まる語はそのまま入力", "先頭や空白直後の / $ @ に続く語を変換せずそのまま渡す",
                 checked = settings.sigilWordsDirectEnabled,
                 onToggle = { settings.sigilWordsDirectEnabled = it })
@@ -527,10 +529,6 @@ class MainActivity : Activity() {
             entry("英訳の候補", "変換候補の後ろに英訳も表示する",
                 checked = settings.translationCandidatesEnabled,
                 onToggle = { settings.translationCandidatesEnabled = it })
-            divider()
-            entry("子音の略入力を候補に出す", "子音だけの略入力から候補を出す",
-                checked = settings.consonantAbbreviationsEnabled,
-                onToggle = { settings.consonantAbbreviationsEnabled = it })
             divider()
             entry("候補の意味を表示", "候補の意味を添えて表示する",
                 checked = settings.showCandidateMeaningsEnabled,
@@ -560,10 +558,6 @@ class MainActivity : Activity() {
             entry("ユーザー学習を使う", "変換・英字/かな判定・候補選択の学習を記録する",
                 checked = settings.learningEnabled,
                 onToggle = { settings.learningEnabled = it })
-            divider()
-            entry("英語 / 日本語の学習を前の文脈ごとに分ける", "直前の日英文脈ごとに学習を分けて記録する",
-                checked = settings.contextualLearningEnabled,
-                onToggle = { settings.contextualLearningEnabled = it })
         }
         hint(content, "Core の config.json に保存され、次の入力から反映される。")
     }
@@ -670,6 +664,22 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun clipboard(content: LinearLayout) {
+        clipboardAccess.initialize()
+        val enabled = clipboardAccess.current.enabled
+        title(content, "クリップボード")
+        card(content) {
+            entry(
+                "クリップボードへのアクセス",
+                if (enabled == null) "履歴を確認中…" else "コピーした内容を履歴に保存する",
+                checked = enabled,
+                onToggle = { clipboardAccess.setEnabled(it) },
+            )
+        }
+        hint(content, "コピーした文字・画像・ファイルを端末の中に残し、キーボードのクリップボードのボタンから貼り付ける。" +
+            "コピーから 30 日を過ぎた履歴は削除される。")
+    }
+
     private fun dictionary(content: LinearLayout) {
         title(content, "ユーザー辞書")
         card(content) {
@@ -754,7 +764,7 @@ class MainActivity : Activity() {
         card(content) {
             setPadding(0, 0, 0, dp(8))
             reading = inputField(this, "読み", original?.reading.orEmpty(), "めるたいぷ (ローマ字でも可)")
-            // ローマ字で打ったら、登録する読み (ひらがな) を出す。設定アプリと同じ
+            // 英字を打ったら、登録する読み (ローマ字はひらがな、;ty は半角のまま) を出す。設定アプリと同じ
             val preview = text("", 13f, muted = true).apply { visibility = View.GONE }
             addView(preview, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(18) })
             reading.addTextChangedListener(object : TextWatcher {
@@ -780,7 +790,7 @@ class MainActivity : Activity() {
             error.visibility = View.VISIBLE
         }
         button(content, "保存", primary = true) {
-            // 英字の読みをひらがなにできなければ、登録しない (英字のまま残ると変換に出ない)
+            // 英字の読みを Core で登録する読みにできなければ (Core を読み込めない)、登録しない
             val kana = TypedReading.toHiragana(this@MainActivity, reading.text.toString())
             if (kana == null) {
                 failed(CoreUserDictionary.UNAVAILABLE)
@@ -807,5 +817,4 @@ class MainActivity : Activity() {
         }
         button(content, "キャンセル") { navigate(Page.DICTIONARY) }
     }
-
 }
