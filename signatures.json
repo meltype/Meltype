@@ -1243,6 +1243,18 @@
         "url": "https://github.com/meltype/Meltype/blob/a02688d5a7e95e6b0881fbe0edd3fd85c104f74c/CLA.md",
         "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
       }
+    },
+    {
+      "login": "sangikousenuser",
+      "id": 168276910,
+      "version": 2,
+      "pullRequest": 3696,
+      "comment": "https://github.com/meltype/Meltype/pull/3696#issuecomment-8302309811",
+      "createdAt": "2027-01-02T08:01:51Z",
+      "text": {
+        "url": "https://github.com/meltype/Meltype/blob/ea0cfe50fc1370f94d902df4ea13adb44410ce01/CLA.md",
+        "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
+      }
     }
   ]
 }
