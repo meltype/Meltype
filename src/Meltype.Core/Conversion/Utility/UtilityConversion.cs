@@ -51,6 +51,9 @@ internal sealed record UtilitySources
     public Func<string?> OtherTipVersion { get; init; } = () => null;
 
     public Func<GitHubIssueTitles?> GitHubTitles { get; init; } = () => null;
+
+    /// <summary>使う人を区別する文字 (「おみくじ」を人ごとに変える)。候補には出さない。</summary>
+    public string User { get; init; } = "";
 }
 
 internal enum UtilityPlacement
