@@ -578,6 +578,33 @@ public static class SessionFacadeTests
     }
 
     [Fact]
+    public static void CodeInput_JudgesMarkupText()
+    {
+        foreach (var (title, ending, rest) in new[] { ("page.html - site - Visual Studio Code", "</p>", "<p>いま</p>"), ("App.tsx - site - Visual Studio Code", "{name}</p>", "<p>いま{name}</p>") })
+        {
+            var session = Create();
+            session.CodeInput = true;
+            session.Title = title;
+            var field = new Field();
+            Assert.True(Type(session, "<p>", field).All(r => !r.Consumed), title + ": タグはコード");
+            Assert.True(!session.CodeEnglishAt("<p>"), title + ": 本文は日本語の表示");
+            Assert.Equal("いま", Type(session, "ima", field)[^1].View?.Text, title);
+            Assert.True(Type(session, ending, field).All(r => !r.Consumed), title + ": 本文を終える記号は、確定してからアプリに通す");
+            Assert.Equal(rest, field.Text, title);
+            Assert.True(session.CodeEnglishAt(field.Text), title + ": 閉じた後はコード");
+        }
+        foreach (var title in new[] { null, "main.ts - page.html - Visual Studio Code" })
+        {
+            var session = Create();
+            session.CodeInput = true;
+            session.Title = title;
+            Assert.True(Type(session, "ima", "<p>").All(r => !r.Consumed), "HTML・JSX のファイルでなければコード");
+        }
+        var terminal = new TestSession(() => new Settings { LiveConversion = false }) { CodeTerminal = true, CodeInput = true, Title = "vim page.html" };
+        Assert.True(Type(terminal, "ima", "$ echo <p>").All(r => !r.Consumed), "ターミナルはコード");
+    }
+
+    [Fact]
     public static void Terminal_GeneralProfileAllowsJapaneseInput()
     {
         var settings = new Settings

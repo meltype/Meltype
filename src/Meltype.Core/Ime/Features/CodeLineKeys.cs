@@ -14,17 +14,18 @@ internal sealed class CodeLineKeys : StatelessMiddleware<Turn>
         if (!turn.Active || turn.Key is not { } key) return next(turn);
         var core = turn.Core;
         var (state, before, settings) = (core.State, core.FieldBefore, core.Settings);
-        if (ClosesString(core, key.Char, key.Modifier, before, settings)) return (core.IsComposing ? core.CommitPending() : SessionCore.Pass) with { Consumed = false };
+        if (ReturnsToCode(core, key.Char, key.Modifier, before, settings)) return (core.IsComposing ? core.CommitPending() : SessionCore.Pass) with { Consumed = false };
         return PassesKey(state, key.Char, key.Modifier, before, CodeLines.KindForKey(state, before, settings), settings) ? core.PassThrough() : next(turn);
     }
 
     /// <summary>
-    /// 文字列を閉じる引用符か。英数のままアプリに通す (打っている途中の日本語は確定する。空の文字列 "" を閉じるときも)。
+    /// 文字列を閉じる引用符か、HTML・JSX の本文を終える記号 (タグの &lt;、文字参照の &amp;、JSX の式の {) か。
+    /// 英数のままアプリに通す (打っている途中の日本語は確定する。空の文字列 "" を閉じるときも)。
     /// 変換中の before は、変換中の文字より前 (フロントが渡す)。
     /// </summary>
-    private static bool ClosesString(SessionCore core, char? ch, bool modifier, string? before, Settings settings) =>
-        CodeLines.CodeInput(core.State) && !core.Direct && !modifier && ch is '"' or '\'' or '`' && before is { } line &&
-        CodeLines.CodeLineKind(core.State, line, settings) == LineKind.String && CodeLines.CodeLineKind(core.State, line + ch, settings) == LineKind.Code;
+    private static bool ReturnsToCode(SessionCore core, char? ch, bool modifier, string? before, Settings settings) =>
+        CodeLines.CodeInput(core.State) && !core.Direct && !modifier && ch is '"' or '\'' or '`' or '<' or '&' or '{' && before is { } line &&
+        CodeLines.CodeLineKind(core.State, line, settings) == (ch is '"' or '\'' or '`' ? LineKind.String : LineKind.Text) && CodeLines.CodeLineKind(core.State, line + ch, settings) == LineKind.Code;
 
     /// <summary>
     /// コードの行のキーを、変換せずにアプリに通すか。lineKind はキャレットの位置の種類 (コードの入力欄で入力していないときだけ。ほかは null)。

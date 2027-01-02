@@ -13,7 +13,7 @@
 | --- | --- | --- | --- |
 | キャレットの前 | 位置の判断に使う、キャレットより前の文字列 | `CodeLines.LineBefore`・`TrackLine` | `CodeInput_TerminalWithoutSurroundingText*` |
 | 位置の分類 | フォーカスの種類と、キャレットの位置の種類 | `CodeLines.CodeFocusOf`・`LineContext` (フォーカス)・`CodeText` (位置) | `CodeProfileTests`・`src/Meltype.Core.DevTools/Quality.cs` の `CodeLines` |
-| キーの扱い | 位置の種類から、キーを英数のまま通すか・判定するか | `CodeLineKeys.PassesKey`・`ClosesString` (`Ime/Features`)・`CodeLines.CodeEnglishAt` | `SessionFacadeTests` の `CodeInput_*` |
+| キーの扱い | 位置の種類から、キーを英数のまま通すか・判定するか | `CodeLineKeys.PassesKey`・`ReturnsToCode` (`Ime/Features`)・`CodeLines.CodeEnglishAt` | `SessionFacadeTests` の `CodeInput_*` |
 | コードの行の日本語 | コードの行を、利用者の操作で日本語にする状態 | `CodeField.JapaneseLine` | `SessionFacadeTests` の `CodeInput_*` |
 
 ## キャレットの前
@@ -49,6 +49,7 @@
 | `Prompt` | ターミナルの AI の入力行 (`> `・`› `。枠線の `│` は飛ばす)。コメントの設定に関係しない |
 | `String` | 閉じていない `"`・`'`・`` ` ``・`"""`・`'''`・```` ``` ```` (Markdown のコードブロック。Markdown の構文は解析せず、次の ```` ``` ```` で閉じる)。`'` は英単語の中 (`don't`) では文字列の始まりにしない。コメントの設定に関係しない |
 | `Comment` | 設定 (`CodeComment*`) で ON のコメントの記号の後ろ |
+| `Text` | エディターで HTML・JSX のファイルを編集していて、今の行のタグの後ろの本文 (`<p>ここ`)。ほかの種類より先に調べる |
 | `Code` | それ以外 |
 
 コメントの記号の決まりの原則:
@@ -58,6 +59,14 @@
 - URL (`https://`・`s3://` など) の中の `//`・`/*` はコメントにしない
 - `#region `・`#error ` など見出し・診断文を書く指令の後ろはコメント。行頭の `#!`・`#[` はシバン・属性としてコード
 
+HTML・JSX の本文 (`MarkupText`) の決まり:
+
+- ウィンドウのタイトルのファイル名の拡張子が `.html`・`.jsx`・`.tsx` のときだけ調べる。タイトルを Core に送るのは Windows だけなので、macOS・Linux では働かない
+- 今の行で開いて、まだ閉じていない要素の中を本文とする。前の行のタグの本文 (`<p>` で改行した次の行) と、`</p>` で要素をすべて閉じた後はコード。`<br>`・`<img>`・`<input>`・`<wbr>` の直後は、本文の外でも本文
+- JSX の式 `{ }` の中はコードで、その中のタグの後ろはまた本文 (`{items.map(i => <li>ここ`)。文字参照 (`&nbsp;`) の途中もコード
+- JSX の本文の外では、名前や `)` に続く `<` を型引数とする (`Array<string>`・`useState<number>(0)`)。`<T,>(`・`<T extends object>(` も型引数
+- `<script>`・`<style>` の中は、前の行も届いたときだけ見分けてコードにする。今の行しか届かなければ、スクリプトの中のタグの形 (`a = <b>`) の後ろを本文と取り違える。引用符の中のタグは文字列のまま
+
 記号ごとの細かい決まりと理由は `CodeText.cs` のコメントに書き、期待する分類は `CodeProfileTests` と `Quality.cs` の `CodeLines` に例として書く。
 
 ## キーの扱い
@@ -65,8 +74,9 @@
 フォーカスの種類が `Editor`・`Terminal` のときだけ働く。
 
 - `Code` の位置では、キーを英数のままアプリに通す (コードの行の日本語が ON なら判定する)
-- `Comment`・`String`・`Prompt` の位置では、ほかのアプリと同じに日英を判定する
+- `Comment`・`String`・`Prompt`・`Text` の位置では、ほかのアプリと同じに日英を判定する
 - 文字列を閉じる引用符 (打つと `String` から `Code` に変わる引用符) は、変換中の文字を確定してから英数のままアプリに通す
+- 本文を終える記号 (打つと `Text` から `Code` に変わる `<`・`&`、JSX の `{`) も同じ (`今日は` に続けて打った `</p>` を変換しない)
 - コメントの記号の続き (`//` に続けて打った `/`・`!`・`-`・`=`・`*`。`///`・`//!`・`//----`) は、本文ではないので英数のまま通す
 - エディターの指令の行頭の `#` の直後の `!`・`[` は、変換中の文字が無く、コードの行の日本語が OFF なら、元のキーとしてアプリに通す (エディターの括弧補完を効かせるため)
 
@@ -95,7 +105,7 @@
 
 ## 設定
 
-コメントの記号ごとの ON / OFF (`CodeCommentSlash` など 6 つ、既定はすべて ON) だけを持つ。言語の選択やアプリ別の記号は持たない。
+コメントの記号ごとの ON / OFF (`CodeCommentSlash` など 6 つ、既定はすべて ON) だけを持つ。言語の選択やアプリ別の記号は持たない。ファイルの拡張子で決まりを変えるのは、本文に日本語を書く HTML・JSX だけ。
 設定は `env.App` (アプリ別設定を反映したもの) から毎回読むので、変えると入力欄に入り直さなくても次のキーから効く。
 
 ## 変えるとき
