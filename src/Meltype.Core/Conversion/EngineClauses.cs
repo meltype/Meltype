@@ -53,7 +53,7 @@ internal static class EngineClauses
                 var english = ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, segment.Raw, shown[s].Text)]);
                 // 記号だけの英語区間にも、同梱の記号候補 (... → …) を出す。
                 if (AllSymbols(segment.Raw))
-                    english = ClauseCandidates.Distinct([.. english, .. env.Sources.Candidates?.Lookup(segment.Raw) ?? []]);
+                    english = ClauseCandidates.Distinct([.. english, .. (env.Sources.Candidates?.Lookup(segment.Raw) ?? []).Where(c => !env.HidesEmoji(segment.Raw, c))]);
                 var kana = typed.KanaForSegment(segments, s);
                 var reading = ClauseCandidates.EnglishReading(env, segment.Raw, kana);
                 List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, Before(), use);
@@ -190,7 +190,7 @@ internal static class EngineClauses
     /// <summary>そのままにする英字・記号の文節。ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く。</summary>
     private static Clause KeptClause(CompositionTextState text, ConversionEnv env, string run)
     {
-        Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(run) ?? [], run, .. env.Sources.Candidates?.Lookup(run) ?? [], ToFullWidth(run)]));
+        Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(run) ?? [], run, .. (env.Sources.Candidates?.Lookup(run) ?? []).Where(c => !env.HidesEmoji(run, c)), ToFullWidth(run)]));
         // 記号だけを打って変換したときは、覚えた候補 (? → ⁉)。英数字と一緒に打った記号は打ったまま (#519)
         return !TypedLetterOrDigit(text) && env.LearnedConversion(run, text) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
     }

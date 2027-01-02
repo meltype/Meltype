@@ -5,6 +5,7 @@ using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Learning;
+using Meltype.Libraries.Chars;
 using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
@@ -33,24 +34,33 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
 
     public UtilitySources Utility { get; init; } = new();
 
+    /// <summary>設定「絵文字・顔文字の候補」が OFF なので、読み reading の候補 text を出さないか。打ったままの文字と、ユーザー辞書に登録した語は出す。</summary>
+    public bool HidesEmoji(string reading, string text) =>
+        !Settings.EmojiCandidates && text != reading &&
+        (EmojiChars.IsEmoji(text) || EmojiChars.IsMozcKaomoji(text) || (EmojiChars.IsKaomoji(text) && Sources.Candidates?.LookupEmoji(reading).Contains(text) == true)) &&
+        Sources.UserDictionary?.Lookup(reading).Contains(text) != true;
+
+    /// <summary>前に選んで覚えた絵文字も、出さない設定なら使わない。</summary>
+    private string? Shown(string reading, string? learned) => learned is not null && HidesEmoji(reading, learned) ? null : learned;
+
     /// <summary>
     /// ユーザーが選び直して覚えた、読み reading の変換 (次から最初の候補にする)。無ければ null。
     /// text は reading を含む入力。語の一部の数字には使わない (<see cref="ConversionHistory.IsPartOfWord"/>)。
     /// </summary>
     public string? LearnedConversion(string reading, CompositionTextState text) =>
-        ConversionHistory.IsPartOfWord(reading, text.TypedRaw) ? null : Sources.History?.Get(reading);
+        ConversionHistory.IsPartOfWord(reading, text.TypedRaw) ? null : Shown(reading, Sources.History?.Get(reading));
 
     /// <summary>直前の文脈 (preceding) と直後の文脈 (following) に合う文脈学習の変換。無ければ null。</summary>
     public string? ContextualLearnedConversion(string reading, string preceding, string? engineText = null, string? following = null) =>
-        Sources.History?.GetContextual(reading, preceding, engineText, following, Detector.Engine.SurfaceCost);
+        Shown(reading, Sources.History?.GetContextual(reading, preceding, engineText, following, Detector.Engine.SurfaceCost));
 
     /// <summary>直前の文脈 (preceding) と直後の文脈 (following) に合う文脈学習の候補とスコア一覧 (スコア降順)。</summary>
     public IReadOnlyList<(string Text, double Score)> ContextualRankedConversions(string reading, string preceding, string? engineText = null, string? following = null) =>
-        Sources.History?.RankContextual(reading, preceding, engineText, following, Detector.Engine.SurfaceCost) ?? [];
+        [.. (Sources.History?.RankContextual(reading, preceding, engineText, following, Detector.Engine.SurfaceCost) ?? []).Where(c => !HidesEmoji(reading, c.Text))];
 
     /// <summary>文脈学習を優先し、無ければ文脈なしの学習を返す。</summary>
     public string? LearnedConversion(string reading, string? preceding, string? engineText = null, string? following = null) =>
-        Sources.History?.Get(reading, preceding, engineText, following, Detector.Engine.SurfaceCost);
+        Shown(reading, Sources.History?.Get(reading, preceding, engineText, following, Detector.Engine.SurfaceCost));
 
     /// <inheritdoc/>
     protected override string? ProperNounCanonical(string word) => Sources.History?.Get(word) == word ? null : base.ProperNounCanonical(word);

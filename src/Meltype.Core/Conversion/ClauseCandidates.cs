@@ -14,7 +14,15 @@ namespace Meltype.Conversion;
 internal static class ClauseCandidates
 {
     internal static Clause WithTypedCandidates(CompositionTextState text, ConversionEnv env, Clause clause) =>
-        MoveEmojiLast(env, AddRawCandidates(text, env, AddTranslations(env, AddOldKana(clause))));
+        MoveEmojiLast(env, WithoutHiddenEmoji(env, AddRawCandidates(text, env, AddTranslations(env, AddOldKana(clause)))));
+
+    /// <summary>変換エンジンの答えが絵文字でも、出さない設定なら除く。ほかに候補が無ければそのまま。</summary>
+    private static Clause WithoutHiddenEmoji(ConversionEnv env, Clause clause)
+    {
+        if (env.Settings.EmojiCandidates) return clause;
+        var built = clause.Built.Where(c => !env.HidesEmoji(clause.Reading, c)).ToList();
+        return built.Count == 0 || built.Count == clause.Built.Count ? clause : clause with { Built = built };
+    }
 
     private static Clause AddTranslations(ConversionEnv env, Clause clause)
     {
@@ -195,7 +203,10 @@ internal static class ClauseCandidates
         if (env.Sources.Candidates?.LookupEmoji(reading) is not { Count: > 0 } emoji) return [];
         // いちばんよく使う絵文字が最初なので、逆順にして最後に置く
         var reversed = new List<string>(emoji.Count);
-        for (var i = emoji.Count - 1; i >= 0; i--) reversed.Add(emoji[i]);
+        for (var i = emoji.Count - 1; i >= 0; i--)
+        {
+            if (!env.HidesEmoji(reading, emoji[i])) reversed.Add(emoji[i]);
+        }
         return reversed;
     }
 
@@ -362,7 +373,10 @@ internal static class ClauseCandidates
         // 変換エンジンの答えは、控えた位置 (anchor) の後ろに入れる
         var merged = new List<string?>(candidates.Count + engine.Count);
         for (var i = 0; i <= anchor && i < candidates.Count; i++) merged.Add(candidates[i]);
-        for (var i = 0; i < engine.Count; i++) merged.Add(NormalizeHalfWidth(engine[i], reading));
+        for (var i = 0; i < engine.Count; i++)
+        {
+            if (!env.HidesEmoji(reading, engine[i])) merged.Add(NormalizeHalfWidth(engine[i], reading));
+        }
         for (var i = anchor + 1; i < candidates.Count; i++) merged.Add(candidates[i]);
         return DistinctShown(env, clause.Reading, clause.IsEnglish, merged);
     }
