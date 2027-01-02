@@ -602,6 +602,20 @@ export function findPrByHead(
   return found.length === 1 ? found[0]!.number : null;
 }
 
+/**
+ * core の結果から「PR要対応」を付ける (true)・外す (false)・変えない (null) を決める。
+ * 外すのは、「辞書形式エラー」「精度低下」が付いていて直ったときだけ。メンテナーが手で付けたものは残す (labels は同期する前のラベル)。
+ */
+export function prActionRequiredAfterCore(
+  labels: ReadonlySet<string>,
+  dictFailed: boolean,
+): boolean | null {
+  if (dictFailed) return true;
+  const causedByDict =
+    labels.has(Labels.dictFormatError) || labels.has(Labels.accuracyRegression);
+  return causedByDict ? false : null;
+}
+
 /** Phase 2 自動マージキュー投入の承認判定（純粋関数）。 */
 export function hasValidModeratorApproval(
   reviews: readonly {
@@ -969,6 +983,10 @@ async function processEvent(reportPath?: string) {
       (s) => s.name === "精度を比較する" && s.conclusion === "failure",
     );
 
+    const actionRequired = prActionRequiredAfterCore(
+      currentLabels,
+      dictFormatFailed || accuracyFailed,
+    );
     await syncLabel(
       prNumber,
       currentLabels,
@@ -981,12 +999,13 @@ async function processEvent(reportPath?: string) {
       Labels.accuracyRegression,
       accuracyFailed,
     );
-    if (dictFormatFailed || accuracyFailed) {
-      await syncLabel(prNumber, currentLabels, Labels.prActionRequired, true);
-    } else if (event.workflow_run.conclusion === "success") {
-      // フォーマット・辞書形式・精度低下が解消されたら自動解除
-      await syncLabel(prNumber, currentLabels, Labels.prActionRequired, false);
-    }
+    if (actionRequired !== null)
+      await syncLabel(
+        prNumber,
+        currentLabels,
+        Labels.prActionRequired,
+        actionRequired,
+      );
   }
 
   // 4. 必須チェックと「レビュー待ち」ラベル

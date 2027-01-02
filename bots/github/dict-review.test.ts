@@ -12,6 +12,7 @@ import {
   isDictOnlyFiles,
   parseDictReport,
   parseWordEntryLine,
+  prActionRequiredAfterCore,
   renderDictReviewComment,
 } from "./dict-review.ts";
 import { codeCell } from "./markdown.ts";
@@ -304,4 +305,14 @@ test("hasValidModeratorApproval: 最新 SHA へのモデレーターまたはメ
     ),
     false,
   );
+});
+
+test("prActionRequiredAfterCore: 辞書の失敗で付けた PR要対応だけを外し、手で付けたものは残す", () => {
+  assert.equal(prActionRequiredAfterCore(new Set(), true), true);
+  for (const label of ["辞書形式エラー", "精度低下"])
+    assert.equal(
+      prActionRequiredAfterCore(new Set(["PR要対応", label]), false),
+      false,
+    );
+  assert.equal(prActionRequiredAfterCore(new Set(["PR要対応"]), false), null);
 });
