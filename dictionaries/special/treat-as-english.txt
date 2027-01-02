@@ -115,7 +115,7 @@ wagon wasabi wombat
 yacht yoga yogurt yummy
 zebra zenith zeppelin zigzag zombie
 
-# --- 日本語辞書 (v2) の語と先頭が重なる英単語 ---
+# --- 日本語辞書 (MeltCore) の語と先頭が重なる英単語 ---
 haha hahaha hehe madonna semantic semantics hair haircut hairy suitable suite suitcase abundant abundance
 mend naked torus matador nerd norm norms hare harem motif motive kidney hotel hotels nana karen
 oboe obey tamale seminar seminars moist musk mushroom musical music tsar kabob kiwi kiwis

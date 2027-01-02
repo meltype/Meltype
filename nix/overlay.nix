@@ -10,34 +10,44 @@ let
   inherit (final) lib;
 in
 {
-  meltypePackages = lib.makeScope final.newScope (self: {
-    meltypeVersion =
-      let
-        m = builtins.match ".*<Version>([^<]+)</Version>.*" (
-          builtins.readFile ../src/Directory.Build.props
-        );
-      in
-      if m == null then throw "src/Directory.Build.props に <Version> がありません" else builtins.head m;
+  meltypePackages = lib.makeScope final.newScope (
+    self:
+    let
+      meltype-devtools-unwrapped = self.callPackage ./meltype-devtools/package.nix { };
+    in
+    {
+      meltypeVersion =
+        let
+          m = builtins.match ".*<Version>([^<]+)</Version>.*" (
+            builtins.readFile ../src/Directory.Build.props
+          );
+        in
+        if m == null then throw "src/Directory.Build.props に <Version> がありません" else builtins.head m;
 
-    # native/zenzai/zenzai.env の KEY=VALUE。ハッシュは 16 進なので、使うところで SRI にする
-    zenzaiEnv = lib.pipe ../native/zenzai/zenzai.env [
-      builtins.readFile
-      (lib.splitString "\n")
-      (map (builtins.match "([A-Z0-9_]+)=(.*)"))
-      (lib.filter (m: m != null))
-      (map (m: lib.nameValuePair (builtins.elemAt m 0) (builtins.elemAt m 1)))
-      builtins.listToAttrs
-    ];
+      # native/zenzai/zenzai.env の KEY=VALUE。ハッシュは 16 進なので、使うところで SRI にする
+      zenzaiEnv = lib.pipe ../native/zenzai/zenzai.env [
+        builtins.readFile
+        (lib.splitString "\n")
+        (map (builtins.match "([A-Z0-9_]+)=(.*)"))
+        (lib.filter (m: m != null))
+        (map (m: lib.nameValuePair (builtins.elemAt m 0) (builtins.elemAt m 1)))
+        builtins.listToAttrs
+      ];
 
-    meltype-core = self.callPackage ./meltype-core/package.nix { };
-    meltype-settings = self.callPackage ./meltype-settings/package.nix { };
-    mozc-server = lockedPkgs.callPackage ./mozc-server/package.nix { };
-    llama-server = lockedPkgs.callPackage ./llama-server/package.nix { inherit (self) zenzaiEnv; };
-    zenz-model = self.callPackage ./zenz-model/package.nix { };
-    meltype-devtools = self.callPackage ./meltype-devtools/package.nix { };
-    meltype = self.callPackage ./meltype/package.nix { };
-    fcitx5-meltype = self.callPackage ./fcitx5-meltype/package.nix { };
-  });
+      meltype-core = self.callPackage ./meltype-core/package.nix { };
+      meltype-settings = self.callPackage ./meltype-settings/package.nix { };
+      meltype-dic = self.callPackage ./meltype-dic/package.nix {
+        meltype-devtools = meltype-devtools-unwrapped;
+      };
+      llama-server = lockedPkgs.callPackage ./llama-server/package.nix { inherit (self) zenzaiEnv; };
+      zenz-model = self.callPackage ./zenz-model/package.nix { };
+      meltype-devtools = self.callPackage ./meltype-devtools/wrapped.nix {
+        inherit meltype-devtools-unwrapped;
+      };
+      meltype = self.callPackage ./meltype/package.nix { };
+      fcitx5-meltype = self.callPackage ./fcitx5-meltype/package.nix { };
+    }
+  );
 
   inherit (final.meltypePackages) fcitx5-meltype;
   ibus-engines = prev.ibus-engines // {

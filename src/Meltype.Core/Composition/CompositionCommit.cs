@@ -13,9 +13,10 @@ internal static class CompositionCommit
 
     /// <summary>
     /// 選んでいる文節までを確定し、残りの文節は読み (英語の文節は打った英字) を
-    /// 未確定の入力として残す (残りは選び直した候補を忘れ、変換前に戻る)。issue #493
+    /// 未確定の入力として残す。残りは、選び直した候補を忘れて変換前に戻る (issue #493)。
+    /// keepConverting なら、残りの文節と選び直した候補をそのままにして、変換を続ける。
     /// </summary>
-    internal static void ThroughSelectedClause(CompositionState state, CompositionScene.Converting scene, CompositionEnv env)
+    internal static void ThroughSelectedClause(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, bool keepConverting = false)
     {
         var conversion = scene.Conversion;
         var all = conversion.ChosenClauses;
@@ -52,7 +53,10 @@ internal static class CompositionCommit
                 text = text.AppendReading(clause.Reading);
             }
         }
-        CompositionLifecycle.UpdateInput(state, input, input with { Text = text });
+        var remaining = CompositionLifecycle.UpdateInput(state, input, input with { Text = text }).Input;
+        // 残りの区切りは、確定した文節と一緒に見て決めたものなので、短くなった読みへの変換エンジンの答えで作り直さない (Resized)
+        if (keepConverting)
+            CompositionLifecycle.Convert(state, remaining, conversion with { Clauses = [.. conversion.Clauses.Skip(conversion.Selected + 1)], Edits = conversion.Edits with { Selected = 0, Resized = true } });
     }
 
     internal static void CommitIfAny(CompositionState state, CompositionEnv env, bool preserveText = false)
@@ -242,7 +246,8 @@ internal static class CompositionCommit
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
-        if (CompositionLifecycle.Learning(input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)]));
+        if (CompositionLifecycle.Learning(input, env))
+            env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], env.Context().PrecedingText ?? "", env.Context().FollowingText ?? ""));
     }
 
     /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>

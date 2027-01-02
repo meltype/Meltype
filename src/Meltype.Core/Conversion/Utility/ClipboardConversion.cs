@@ -19,7 +19,7 @@ internal sealed class ClipboardConversion : IUtilityConversion, IFunctionConvers
         var raw = input.Text.Raw.ToLowerInvariant();
         if (input.Reading is not ("くりっぷぼーど" or "ぺーすと" or "くりっぷ" or "はりつけ") && raw is not ("clip" or "paste"))
             return null;
-        return TextChars.CandidateLine(input.Context.Clipboard()) is { } line
+        return TextChars.CandidateLine(input.Context.Sources.Clipboard()) is { } line
             ? new([line], UtilityPlacement.Append) { Learnable = false }
             : null;
     }
@@ -27,6 +27,6 @@ internal sealed class ClipboardConversion : IUtilityConversion, IFunctionConvers
     public Func<UtilityContext, IReadOnlyList<FunctionCandidate>>? Parse(string name, string args, Config.Settings settings)
     {
         if (!settings.ClipboardCandidates || args.Length > 0 || name is not ("clip" or "paste")) return null;
-        return context => TextChars.CandidateLine(context.Clipboard()) is { } line ? [new FunctionCandidate(line)] : [];
+        return context => TextChars.CandidateLine(context.Sources.Clipboard()) is { } line ? [new FunctionCandidate(line)] : [];
     }
 }
